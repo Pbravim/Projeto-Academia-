@@ -34,7 +34,8 @@ export async function applyTreinos(
     if (rejected.has(row.id)) continue;
     const current = existingMap.get(row.id);
     const winner = lwwUpdate(row, current);
-    const enviaArquivamento = typeof row.arquivado === 'boolean' && typeof row.arquivamentoVersao === 'number';
+    const enviaArquivamento = typeof row.arquivado === 'boolean' && typeof row.arquivamentoVersao === 'number'
+      && typeof row.arquivamentoOrigem === 'string' && typeof row.arquivamentoNumero === 'number';
     const fichaMudou = !current || row.updatedAt !== current.updatedAt || row.deletedAt !== current.deletedAt
       || row.name !== current.name || row.objetivo !== current.objetivo;
     if (!enviaArquivamento || (winner === row && fichaMudou)) {
@@ -56,9 +57,19 @@ export async function applyTreinos(
     }
 
     if (enviaArquivamento) {
+      // A origem que já gravou pode enviar sua próxima ação mesmo se perdeu a resposta anterior.
       const alterados = await tx.treino.updateMany({
-        where: { id: row.id, userId, arquivamentoVersao: row.arquivamentoVersao },
-        data: { arquivado: row.arquivado, arquivamentoVersao: { increment: 1 }, serverUpdatedAt: now },
+        where: {
+          id: row.id, userId,
+          OR: [
+            { arquivamentoVersao: row.arquivamentoVersao },
+            { arquivamentoOrigem: row.arquivamentoOrigem, arquivamentoNumero: { lt: row.arquivamentoNumero } },
+          ],
+        },
+        data: {
+          arquivado: row.arquivado, arquivamentoVersao: { increment: 1 }, serverUpdatedAt: now,
+          arquivamentoOrigem: row.arquivamentoOrigem, arquivamentoNumero: row.arquivamentoNumero,
+        },
       });
       if (alterados.count === 0) {
         // Reenvia o estado vencedor mesmo se o cursor já passou pela última gravação.

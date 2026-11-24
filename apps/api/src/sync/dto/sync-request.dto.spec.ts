@@ -50,7 +50,7 @@ describe('SyncRequestDto validation', () => {
         ...emptyChanges(),
         treinos: [{
           id: 't1', name: 'Peito', objetivo: null, createdAt: now, updatedAt: now, deletedAt: null,
-          arquivado: true, arquivamentoVersao,
+          arquivado: true, arquivamentoVersao, arquivamentoOrigem: 'aparelho-a', arquivamentoNumero: 1,
         }],
       },
     })).rejects.toThrow();

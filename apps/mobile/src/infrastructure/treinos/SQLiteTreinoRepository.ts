@@ -2,6 +2,7 @@ import type { TreinoSyncRow } from '@academia/contracts';
 
 import { Treino, type TreinoPrimitives } from '../../domain/treinos/entities/Treino';
 import type { TreinoRepository } from '../../domain/treinos/repositories/TreinoRepository';
+import { generateId } from '../../shared/utils/generateId';
 import { nowIso } from '../../shared/utils/syncStamp';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
@@ -54,9 +55,11 @@ export class SQLiteTreinoRepository implements TreinoRepository {
   async setArquivado(id: string, arquivado: boolean): Promise<boolean> {
     const value = Number(arquivado);
     const changes = await this.database.runWithChanges(
-      `UPDATE treinos SET arquivado = ?, dirty = 1, arquivado_dirty = 1
+      `UPDATE treinos SET arquivado = ?, dirty = 1, arquivado_dirty = 1,
+         arquivamento_origem = COALESCE(arquivamento_origem, ?),
+         arquivamento_numero = arquivamento_numero + 1
        WHERE id = ? AND deleted_at IS NULL AND arquivado <> ?`,
-      [value, id, value]
+      [value, generateId(), id, value]
     );
     return changes > 0 || (await this.findById(id)) !== null;
   }
@@ -73,8 +76,11 @@ export class SQLiteTreinoRepository implements TreinoRepository {
       deleted_at: string | null;
       arquivado_dirty: number;
       arquivamento_versao: number;
+      arquivamento_origem: string | null;
+      arquivamento_numero: number;
     }>(
-      `SELECT id, name, objetivo, created_at, updated_at, arquivado, arquivado_dirty, arquivamento_versao, deleted_at
+      `SELECT id, name, objetivo, created_at, updated_at, arquivado, arquivado_dirty,
+              arquivamento_versao, arquivamento_origem, arquivamento_numero, deleted_at
        FROM treinos WHERE dirty = 1`
     );
     // Só envia o estado quando houve uma ação de arquivar ou restaurar neste aparelho.
@@ -84,6 +90,8 @@ export class SQLiteTreinoRepository implements TreinoRepository {
       ...(r.arquivado_dirty === 1 ? {
         arquivado: r.arquivado === 1,
         arquivamentoVersao: r.arquivamento_versao,
+        arquivamentoOrigem: r.arquivamento_origem ?? undefined,
+        arquivamentoNumero: r.arquivamento_numero,
       } : {}),
     }));
   }
@@ -114,9 +122,9 @@ export class SQLiteTreinoRepository implements TreinoRepository {
 
   private async applyArquivamento(row: TreinoSyncRow, enviado?: TreinoSyncRow): Promise<void> {
     if (typeof row.arquivado !== 'boolean' || row.arquivamentoVersao === undefined) return;
-    const tentativa = [enviado?.arquivamentoVersao ?? null, enviado?.arquivado === undefined ? null : Number(enviado.arquivado)];
+    const tentativa = enviado?.arquivamentoNumero ?? null;
     // Um recibo só baixa a alteração pendente se ela ainda for a do push.
-    const podeAplicar = 'arquivado_dirty = 0 OR (arquivamento_versao = ? AND arquivado = ?)';
+    const podeAplicar = 'arquivado_dirty = 0 OR arquivamento_numero = ?';
 
     await this.database.run(
       `UPDATE treinos
@@ -126,9 +134,9 @@ export class SQLiteTreinoRepository implements TreinoRepository {
            arquivamento_versao = ?, server_rev = 1
        WHERE id = ? AND arquivamento_versao <= ?`,
       [
-        ...tentativa, Number(row.arquivado),
-        ...tentativa,
-        row.updatedAt, ...tentativa,
+        tentativa, Number(row.arquivado),
+        tentativa,
+        row.updatedAt, tentativa,
         row.arquivamentoVersao, row.id, row.arquivamentoVersao,
       ]
     );

@@ -82,7 +82,8 @@ describe('Arquivamento de fichas em SQLite', () => {
     expect(await repo.setArquivado('desaparecido', true)).toBe(false);
     const enviados = await repo.getDirty();
     expect(enviados[0]).toMatchObject({
-      arquivado: true, arquivamentoVersao: 0, updatedAt: criadoEm,
+      arquivado: true, arquivamentoVersao: 0, arquivamentoOrigem: expect.any(String),
+      arquivamentoNumero: 1, updatedAt: criadoEm,
     });
 
     await repo.applyServerRows([{
@@ -101,11 +102,14 @@ describe('Arquivamento de fichas em SQLite', () => {
     await repo.setArquivado(treinoRemoto.id, true);
     const enviados = await repo.getDirty();
     await repo.setArquivado(treinoRemoto.id, false);
+    expect((await repo.getDirty())[0]).toMatchObject({
+      arquivado: false, arquivamentoVersao: 0, arquivamentoNumero: 2, arquivamentoOrigem: enviados[0].arquivamentoOrigem,
+    });
 
     await repo.applyServerRows([{ ...treinoRemoto, arquivado: true, arquivamentoVersao: 1 }], enviados);
     expect((await repo.findById(treinoRemoto.id))?.toPrimitives().arquivado).toBeFalsy();
     const restauracao = await repo.getDirty();
-    expect(restauracao[0]).toMatchObject({ arquivado: false, arquivamentoVersao: 1 });
+    expect(restauracao[0]).toMatchObject({ arquivado: false, arquivamentoVersao: 1, arquivamentoNumero: 2 });
 
     await repo.applyServerRows([{ ...treinoRemoto, arquivado: false, arquivamentoVersao: 2 }], restauracao);
     expect(await repo.getDirty()).toEqual([]);

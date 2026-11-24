@@ -107,7 +107,10 @@ describe('API (e2e)', () => {
 
     const editado = { ...base, name: 'Edição antiga', updatedAt: '2026-01-01T12:00:00.000Z' };
     expect(await syncTreino(editado)).toMatchObject({ arquivado: false, name: 'Edição antiga' });
-    const pedidoArquivar = { ...base, updatedAt: base.createdAt, arquivado: true, arquivamentoVersao: 0 };
+    const pedidoArquivar = {
+      ...base, updatedAt: base.createdAt, arquivado: true, arquivamentoVersao: 0,
+      arquivamentoOrigem: 'aparelho-a', arquivamentoNumero: 1,
+    };
     const arquivo = await sync({
       ...emptyChanges(),
       treinos: [pedidoArquivar],
@@ -121,7 +124,7 @@ describe('API (e2e)', () => {
     await prisma.treino.update({ where: { id }, data: { serverUpdatedAt: new Date('2026-01-02T00:00:00.000Z') } });
     const atraso = await sync({
       ...emptyChanges(),
-      treinos: [{ ...base, updatedAt: base.createdAt, arquivado: false, arquivamentoVersao: 0 }],
+      treinos: [{ ...pedidoArquivar, arquivado: false, arquivamentoOrigem: 'aparelho-b' }],
     }, accessToken, '2026-01-03T00:00:00.000Z');
     expect(atraso.treinos.find((treino) => treino.id === id)).toMatchObject({ arquivado: true, name: 'Nome final' });
 
@@ -129,13 +132,16 @@ describe('API (e2e)', () => {
     const registro = await request(app.getHttpServer()).post('/api/v1/auth/register')
       .send({ email: outroEmail, password, name: 'E2E outra conta' }).expect(201);
     try {
-      expect(await syncTreino({ ...editado, updatedAt: '2026-01-01T14:00:00.000Z', arquivado: false, arquivamentoVersao: 1 },
-        registro.body.accessToken)).toBeUndefined();
+      expect(await syncTreino({
+        ...pedidoArquivar, updatedAt: '2026-01-01T14:00:00.000Z', arquivado: false,
+        arquivamentoVersao: 1, arquivamentoNumero: 2,
+      }, registro.body.accessToken)).toBeUndefined();
       expect(await syncTreino()).toMatchObject({ arquivado: true });
     } finally {
       await prisma.user.delete({ where: { email: outroEmail } });
     }
-    expect(await syncTreino({ ...editado, arquivado: false, arquivamentoVersao: 1 }))
+    // Mesmo aparelho restaura sem ter recebido a resposta do arquivamento.
+    expect(await syncTreino({ ...pedidoArquivar, arquivado: false, arquivamentoNumero: 2 }))
       .toMatchObject({ arquivado: false, arquivamentoVersao: 2, name: 'Nome final' });
     expect(await syncTreino(pedidoArquivar))
       .toMatchObject({ arquivado: false, arquivamentoVersao: 2, name: 'Nome final' });

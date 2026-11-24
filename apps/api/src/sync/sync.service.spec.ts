@@ -182,7 +182,10 @@ describe('SyncService', () => {
     const result = await service.sync('user-1', {
       since: null,
       changes: { ...emptyChanges(), treinos: [{
-        ...row, updatedAt: depois, arquivado, arquivamentoVersao: arquivado === undefined ? undefined : 0,
+        ...row, updatedAt: depois,
+        ...(arquivado === undefined ? {} : {
+          arquivado, arquivamentoVersao: 0, arquivamentoOrigem: 'aparelho-a', arquivamentoNumero: 1,
+        }),
       }] },
     });
 
@@ -191,8 +194,14 @@ describe('SyncService', () => {
       expect(mockPrisma.treino.updateMany).not.toHaveBeenCalled();
     } else {
       expect(mockPrisma.treino.updateMany).toHaveBeenCalledWith({
-        where: { id: row.id, userId: 'user-1', arquivamentoVersao: 0 },
-        data: { arquivado, arquivamentoVersao: { increment: 1 }, serverUpdatedAt: expect.any(Date) },
+        where: {
+          id: row.id, userId: 'user-1',
+          OR: [{ arquivamentoVersao: 0 }, { arquivamentoOrigem: 'aparelho-a', arquivamentoNumero: { lt: 1 } }],
+        },
+        data: {
+          arquivado, arquivamentoVersao: { increment: 1 }, serverUpdatedAt: expect.any(Date),
+          arquivamentoOrigem: 'aparelho-a', arquivamentoNumero: 1,
+        },
       });
     }
     expect(result.serverChanges.treinos[0].arquivado).toBe(arquivado ?? true);
@@ -208,13 +217,16 @@ describe('SyncService', () => {
     await service.sync('user-1', {
       since: null,
       changes: { ...emptyChanges(), treinos: [
-        { ...row, updatedAt: atual, arquivado: true, arquivamentoVersao: 0 },
-        { ...row, updatedAt: '2026-01-01T11:00:00.000Z', arquivado: false, arquivamentoVersao: 0 },
+        { ...row, updatedAt: atual, arquivado: true, arquivamentoVersao: 0, arquivamentoOrigem: 'aparelho-a', arquivamentoNumero: 2 },
+        { ...row, updatedAt: '2026-01-01T11:00:00.000Z', arquivado: false, arquivamentoVersao: 0,
+          arquivamentoOrigem: 'aparelho-a', arquivamentoNumero: 1 },
       ] },
     });
     expect(mockPrisma.treino.upsert).toHaveBeenCalledTimes(1);
     expect(mockPrisma.treino.upsert.mock.calls[0][0].update.updatedAt).toBe(atual);
-    expect(mockPrisma.treino.updateMany.mock.calls[1][0].where.arquivamentoVersao).toBe(0);
+    expect(mockPrisma.treino.updateMany.mock.calls[1][0].where.OR).toContainEqual({
+      arquivamentoOrigem: 'aparelho-a', arquivamentoNumero: { lt: 1 },
+    });
   });
 
   it('aplica arquivamento atrasado sem regravar os metadados mais recentes da ficha', async () => {
@@ -226,7 +238,10 @@ describe('SyncService', () => {
       .mockResolvedValueOnce([{ id: row.id }]);
     await service.sync('user-1', {
       since: null,
-      changes: { ...emptyChanges(), treinos: [{ ...row, updatedAt: antigo, arquivado: true, arquivamentoVersao: 0 }] },
+      changes: { ...emptyChanges(), treinos: [{
+        ...row, updatedAt: antigo, arquivado: true, arquivamentoVersao: 0,
+        arquivamentoOrigem: 'aparelho-a', arquivamentoNumero: 1,
+      }] },
     });
     expect(mockPrisma.treino.upsert).not.toHaveBeenCalled();
     expect(mockPrisma.treino.updateMany.mock.calls[0][0].data).toMatchObject({
