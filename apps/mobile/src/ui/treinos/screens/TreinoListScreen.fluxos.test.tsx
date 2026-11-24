@@ -104,13 +104,17 @@ function leafPressablesWithText(renderer: ReactTestRenderer, text: string) {
     .filter((p) => !hasNestedPressable(p));
 }
 
-/** O card do treino (Pressable sem accessibilityRole="button", ao contrario
- * dos botoes de acao) que contem o titulo dado — amarra uma asserção ao
- * card certo em vez de "algum card"/"o primeiro card". */
+/** Link que abre a ficha com o título informado. */
 function cardWithTitle(renderer: ReactTestRenderer, title: string) {
   return renderer.root
     .findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole !== 'button')
     .find((p) => extractText(p.props.children).includes(title))!;
+}
+
+function cardContainerWithTitle(renderer: ReactTestRenderer, title: string) {
+  return renderer.root
+    .findAll((node) => node.type === 'View' && node.props.testID?.startsWith('treino-card-'))
+    .find((node) => extractText(node.props.children).includes(title))!;
 }
 
 function textInputWithPlaceholder(renderer: ReactTestRenderer, placeholder: string) {
@@ -190,6 +194,7 @@ describe('TreinoListScreen — arquivamento', () => {
       (node) => node.type === 'Pressable' && node.props.accessibilityLabel === label,
     )[0];
     expect(cardWithTitle(renderer, 'Treino arquivado')).toBeUndefined();
+    expect(hasNestedPressable(cardWithTitle(renderer, 'Treino ativo'))).toBe(false);
     await act(async () => { action('treinos.list.arquivo.arquivar Treino ativo').props.onPress(); });
     expect(onSetArquivado).toHaveBeenCalledWith('ativo', true);
 
@@ -466,8 +471,8 @@ describe('TreinoListScreen — duplicar', () => {
       createElement(TreinoListScreen, baseProps({ treinos: [t1, t2], duplicandoId: targetId })),
     );
 
-    expect(extractText(cardWithTitle(renderer, targetTitle).props.children)).toContain('treinos.list.duplicando');
-    expect(extractText(cardWithTitle(renderer, otherTitle).props.children)).toContain('treinos.list.duplicar');
+    expect(extractText(cardContainerWithTitle(renderer, targetTitle).props.children)).toContain('treinos.list.duplicando');
+    expect(extractText(cardContainerWithTitle(renderer, otherTitle).props.children)).toContain('treinos.list.duplicar');
 
     const duplicandoTexts = renderer.root
       .findAllByType('Text' as never)
@@ -566,8 +571,8 @@ describe('TreinoListScreen — excluir com confirmação', () => {
       createElement(TreinoListScreen, baseProps({ treinos: [t1, t2], deletingId: targetId })),
     );
 
-    expect(extractText(cardWithTitle(renderer, targetTitle).props.children)).toContain('treinos.list.excluindo');
-    expect(extractText(cardWithTitle(renderer, otherTitle).props.children)).toContain('common.delete');
+    expect(extractText(cardContainerWithTitle(renderer, targetTitle).props.children)).toContain('treinos.list.excluindo');
+    expect(extractText(cardContainerWithTitle(renderer, otherTitle).props.children)).toContain('common.delete');
 
     const excluindoTexts = renderer.root
       .findAllByType('Text' as never)

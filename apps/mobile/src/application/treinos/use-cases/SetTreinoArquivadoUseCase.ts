@@ -1,4 +1,5 @@
 import type { TreinoRepository } from '../../../domain/treinos/repositories/TreinoRepository';
+import { TreinoNotFoundError } from '../errors/TreinoNotFoundError';
 
 export class SetTreinoArquivadoUseCase {
   constructor(
@@ -7,6 +8,7 @@ export class SetTreinoArquivadoUseCase {
   ) {}
 
   async execute(id: string, arquivado: boolean): Promise<void> {
-    await this.treinoRepository.setArquivado(id, arquivado, this.now().toISOString());
+    const existe = await this.treinoRepository.setArquivado(id, arquivado, this.now().toISOString());
+    if (!existe) throw new TreinoNotFoundError(id);
   }
 }

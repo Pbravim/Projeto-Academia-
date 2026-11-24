@@ -32,7 +32,9 @@ export async function applyTreinos(
 
   for (const row of rows) {
     if (rejected.has(row.id)) continue;
-    const winner = lwwUpdate(row, existingMap.get(row.id));
+    const current = existingMap.get(row.id);
+    const winner = lwwUpdate(row, current);
+    const arquivado = winner === row && typeof row.arquivado === 'boolean' ? row.arquivado : undefined;
     await tx.treino.upsert({
       where: { id: row.id },
       create: {
@@ -44,11 +46,12 @@ export async function applyTreinos(
       },
       update: {
         name: winner.name, objetivo: winner.objetivo,
-        ...(winner === row && row.arquivado != null ? { arquivado: row.arquivado } : {}),
+        ...(arquivado === undefined ? {} : { arquivado }),
         updatedAt: winner.updatedAt, deletedAt: winner.deletedAt,
         dirty: false, serverUpdatedAt: now,
       },
     });
+    if (winner === row) existingMap.set(row.id, { ...row, arquivado: arquivado ?? current?.arquivado });
   }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { SessaoJaAtivaError } from '../../../application/sessoes/errors/SessaoJaAtivaError';
 import { TreinoSemExerciciosError } from '../../../application/sessoes/errors/TreinoSemExerciciosError';
@@ -26,6 +26,7 @@ export interface SessaoFeatureControllerDependencies {
   sugerirTreino: SugerirTreinoUseCase;
   listTreinos: ListTreinosUseCase;
   listTreinoExercicios: ListTreinoExerciciosUseCase;
+  onTreinosSincronizados: (listener: () => void) => () => void;
   logger: AppLogger;
 }
 
@@ -60,6 +61,32 @@ export function useSessaoFeatureController(
   const [sugestao, setSugestao] = useState<SugestaoTreino | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isIniciando, setIsIniciando] = useState(false);
+  const leitura = useRef(0);
+
+  const carregarOpcoesTreino = useCallback(async () => {
+    const atual = ++leitura.current;
+    try {
+      const [listaTreinos, sugestaoResult] = await Promise.all([
+        dependencies.listTreinos.execute(),
+        dependencies.sugerirTreino.execute(),
+      ]);
+      const treinosAtivos = listaTreinos.filter((treino) => !treino.arquivado);
+      const exerciciosPorTreino = await Promise.all(
+        treinosAtivos.map((treino) => dependencies.listTreinoExercicios.execute(treino.id))
+      );
+      if (atual !== leitura.current) return;
+      setTreinos(treinosAtivos);
+      setSugestao(sugestaoResult);
+      setTreinosComExercicios(new Set(
+        treinosAtivos.filter((_, i) => exerciciosPorTreino[i].length > 0).map((treino) => treino.id)
+      ));
+    } catch (error) {
+      dependencies.logger.error('sessao_feature.check_failed', error);
+    }
+  }, [dependencies]);
+
+  useEffect(() => dependencies.onTreinosSincronizados(() => { void carregarOpcoesTreino(); }),
+    [dependencies, carregarOpcoesTreino]);
 
   useEffect(() => {
     void checkSessaoAtiva();
@@ -84,22 +111,10 @@ export function useSessaoFeatureController(
 
   const checkSessaoAtiva = async () => {
     try {
-      const [sessao, listaTreinos, sugestaoResult] = await Promise.all([
+      const [sessao] = await Promise.all([
         dependencies.getSessaoAtiva.execute(),
-        dependencies.listTreinos.execute(),
-        dependencies.sugerirTreino.execute(),
+        carregarOpcoesTreino(),
       ]);
-      const treinosAtivos = listaTreinos.filter((treino) => !treino.arquivado);
-      setTreinos(treinosAtivos);
-      setSugestao(sugestaoResult);
-
-      const exerciciosPorTreino = await Promise.all(
-        treinosAtivos.map((t) => dependencies.listTreinoExercicios.execute(t.id))
-      );
-      const comExercicios = new Set(
-        treinosAtivos.filter((_, i) => exerciciosPorTreino[i].length > 0).map((t) => t.id)
-      );
-      setTreinosComExercicios(comExercicios);
 
       if (sessao) {
         setSessaoAtiva(sessao);
@@ -175,6 +190,7 @@ export function useSessaoFeatureController(
   const onSessaoCancelada = () => {
     setSessaoAtiva(null);
     setView('inicio');
+    void carregarOpcoesTreino();
   };
 
   const onFecharResumo = () => {

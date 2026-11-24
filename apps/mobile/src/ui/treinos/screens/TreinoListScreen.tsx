@@ -1,7 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -63,6 +65,12 @@ export function TreinoListScreen({
   // Excluir é destrutivo (leva a configuração de exercícios junto) — 1 toque
   // acidental não pode deletar; reset/import/deletar sessão já confirmam.
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (feedbackArquivo && Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibility(feedbackArquivo.mensagem);
+    }
+  }, [feedbackArquivo]);
 
   return (
     <>
@@ -199,23 +207,18 @@ export function TreinoListScreen({
           </View>
         ) : (
           viewModel.cards.map((card) => (
-            <Pressable
-              key={card.id}
-              onPress={() =>
-                onSelectTreino(visiveis.find((treino) => treino.id === card.id)!)
-              }
-              style={({ pressed }) => [
-                styles.treinoCard,
-                pressed ? styles.treinoCardPressed : null,
-              ]}
-            >
-              <View style={styles.treinoCardContent}>
+            <View key={card.id} testID={`treino-card-${card.id}`} style={styles.treinoCard}>
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => onSelectTreino(visiveis.find((treino) => treino.id === card.id)!)}
+                style={({ pressed }) => [styles.treinoCardContent, pressed && styles.treinoCardPressed]}
+              >
                 <View>
                   <Text style={styles.treinoTitle}>{card.title}</Text>
                   <Text style={styles.treinoSubtitle}>{card.subtitle}</Text>
                 </View>
                 <Text style={styles.treinoArrow}>›</Text>
-              </View>
+              </Pressable>
 
               <View style={styles.cardActions}>
                 <Pressable
@@ -266,7 +269,7 @@ export function TreinoListScreen({
                   </Text>
                 </Pressable>
               </View>
-            </Pressable>
+            </View>
           ))
         )}
       </View>

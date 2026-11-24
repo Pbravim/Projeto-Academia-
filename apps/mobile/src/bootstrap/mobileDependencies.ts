@@ -243,10 +243,12 @@ const syncEngine = new SyncEngine(
         for (const table of SYNC_DIRTY_TABLES) {
           await databaseClient.run(`UPDATE ${table} SET dirty = 0 WHERE dirty = 1`);
         }
+        await databaseClient.run('UPDATE treinos SET arquivado_dirty = 0 WHERE arquivado_dirty = 1');
       }),
   },
 );
 const backupSync = new BackupSyncService(authSession, syncEngine);
+const onTreinosSincronizados = (listener: () => void) => syncEngine.subscribeTreinos(listener);
 // Rehydrate any saved session at startup (fire-and-forget; UI also awaits via restore()).
 void authSession.restore().catch((e) =>
   logger.error('AuthSession.restore failed', e instanceof Error ? e : new Error(String(e))),
@@ -333,6 +335,7 @@ export const mobileDependencies = {
       }),
       listTreinos,
       setTreinoArquivado: new SetTreinoArquivadoUseCase(treinoRepository, () => new Date()),
+      onTreinosSincronizados,
       deleteTreino: new DeleteTreinoUseCase({
         treinoRepository,
         treinoExercicioRepository,
@@ -431,6 +434,7 @@ export const mobileDependencies = {
       }),
       listTreinos,
       listTreinoExercicios: new ListTreinoExerciciosUseCase(treinoExercicioRepository),
+      onTreinosSincronizados,
       logger,
     },
     ativa: {

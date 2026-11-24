@@ -60,10 +60,27 @@ describe('Arquivamento de fichas em SQLite', () => {
       id: treinoRemoto.id, name: 'Edição local', createdAt: new Date(criadoEm), updatedAt: new Date(editadoEm),
     }));
     await repo.applyServerRows([{ ...treinoRemoto, arquivado: false }]);
-    expect((await repo.getDirty())[0]).toMatchObject({ name: 'Edição local', arquivado: true });
+    expect((await repo.findById('treino-1'))?.toPrimitives().arquivado).toBe(true);
+    const [edicao] = await repo.getDirty();
+    expect(edicao.name).toBe('Edição local');
+    expect(edicao).not.toHaveProperty('arquivado');
 
     await repo.applyServerRows([{ ...treinoRemoto, arquivado: false, updatedAt: editadoEm }]);
     expect((await repo.findById('treino-1'))?.toPrimitives().arquivado).toBeFalsy();
+    expect(await repo.getDirty()).toEqual([]);
+  });
+
+  it('mantém o envio pendente até receber o campo de arquivamento', async () => {
+    const repo = new SQLiteTreinoRepository(createTestDatabase());
+    await repo.applyServerRows([treinoRemoto]);
+    expect(await repo.setArquivado(treinoRemoto.id, true, arquivadoEm)).toBe(true);
+    expect(await repo.setArquivado(treinoRemoto.id, true, editadoEm)).toBe(true);
+    expect(await repo.setArquivado('desaparecido', true, arquivadoEm)).toBe(false);
+    expect((await repo.getDirty())[0]).toMatchObject({ arquivado: true, updatedAt: arquivadoEm });
+
+    await repo.applyServerRows([{ ...treinoRemoto, updatedAt: arquivadoEm }]);
+    expect((await repo.getDirty())[0]).toMatchObject({ arquivado: true });
+    await repo.applyServerRows([{ ...treinoRemoto, updatedAt: arquivadoEm, arquivado: true }]);
     expect(await repo.getDirty()).toEqual([]);
   });
 });

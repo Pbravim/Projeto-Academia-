@@ -24,12 +24,14 @@ export class InMemoryTreinoRepository implements TreinoRepository {
     return this.treinosById.get(id) ?? null;
   }
 
-  async setArquivado(id: string, arquivado: boolean, updatedAt: string): Promise<void> {
+  async setArquivado(id: string, arquivado: boolean, updatedAt: string): Promise<boolean> {
     const props = this.treinosById.get(id)?.toPrimitives();
-    if (!props || (props.arquivado === true) === arquivado) return;
+    if (!props) return false;
+    if ((props.arquivado === true) === arquivado) return true;
     if (arquivado) props.arquivado = true;
     else delete props.arquivado;
     this.treinosById.set(id, Treino.restore({ ...props, updatedAt }));
+    return true;
   }
 
   async delete(id: string): Promise<void> {

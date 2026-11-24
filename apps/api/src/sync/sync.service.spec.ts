@@ -191,6 +191,25 @@ describe('SyncService', () => {
     expect(result.serverChanges.treinos[0].arquivado).toBe(arquivado ?? true);
   });
 
+  it('preserva o arquivamento mais recente entre linhas repetidas no mesmo push', async () => {
+    const anterior = '2026-01-01T10:00:00.000Z';
+    const atual = '2026-01-01T12:00:00.000Z';
+    const row = { id: 'treino-1', name: 'Peito', objetivo: null, createdAt: anterior, deletedAt: null };
+    mockPrisma.treino.findMany
+      .mockResolvedValueOnce([{ ...row, updatedAt: anterior, arquivado: false }])
+      .mockResolvedValueOnce([{ id: row.id }]);
+    await service.sync('user-1', {
+      since: null,
+      changes: { ...emptyChanges(), treinos: [
+        { ...row, updatedAt: atual, arquivado: true },
+        { ...row, updatedAt: '2026-01-01T11:00:00.000Z', arquivado: false },
+      ] },
+    });
+    expect(mockPrisma.treino.upsert.mock.calls[0][0].update.arquivado).toBe(true);
+    expect(mockPrisma.treino.upsert.mock.calls[1][0].update).not.toHaveProperty('arquivado');
+    expect(mockPrisma.treino.upsert.mock.calls[1][0].update.updatedAt).toBe(atual);
+  });
+
   it('upserts a sessaoTreino sem treino (sessao livre) com treinoId null no create e no pull', async () => {
     const now = new Date().toISOString();
     await service.sync('user-1', {

@@ -48,6 +48,8 @@ function isTransient(err: unknown): boolean {
 }
 
 export class SyncEngine {
+  private readonly treinoListeners = new Set<() => void>();
+
   constructor(
     private readonly client: SyncClient,
     private readonly storage: StorageAdapter,
@@ -73,6 +75,11 @@ export class SyncEngine {
       onSwitch: () => Promise<void>;
     },
   ) {}
+
+  subscribeTreinos(listener: () => void): () => void {
+    this.treinoListeners.add(listener);
+    return () => { this.treinoListeners.delete(listener); };
+  }
 
   private async syncWithRetry(request: SyncRequest): Promise<SyncResponse> {
     for (let attempt = 0; ; attempt++) {
@@ -176,5 +183,8 @@ export class SyncEngine {
 
     await this.storage.setItem(SYNC_CURSOR_KEY, newCursor);
     if (account) await this.storage.setItem(SYNC_ACCOUNT_KEY, account);
+    if (serverChanges.treinos.length > 0 || serverChanges.treinoExercicios.length > 0) {
+      this.treinoListeners.forEach((listener) => listener());
+    }
   }
 }

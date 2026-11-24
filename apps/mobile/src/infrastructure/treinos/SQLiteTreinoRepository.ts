@@ -49,13 +49,14 @@ export class SQLiteTreinoRepository implements TreinoRepository {
     return row ? Treino.restore(mapRowToPrimitives(row)) : null;
   }
 
-  async setArquivado(id: string, arquivado: boolean, updatedAt: string): Promise<void> {
+  async setArquivado(id: string, arquivado: boolean, updatedAt: string): Promise<boolean> {
     const value = Number(arquivado);
-    await this.database.run(
-      `UPDATE treinos SET arquivado = ?, updated_at = ?, dirty = 1
+    const changes = await this.database.runWithChanges(
+      `UPDATE treinos SET arquivado = ?, updated_at = ?, dirty = 1, arquivado_dirty = 1
        WHERE id = ? AND deleted_at IS NULL AND arquivado <> ?`,
       [value, updatedAt, id, value]
     );
+    return changes > 0 || (await this.findById(id)) !== null;
   }
 
   async delete(id: string): Promise<void> {
@@ -66,13 +67,15 @@ export class SQLiteTreinoRepository implements TreinoRepository {
   }
 
   async getDirty(): Promise<import('@academia/contracts').TreinoSyncRow[]> {
-    const rows = await this.database.getAll<TreinoRow & { deleted_at: string | null }>(
-      `SELECT id, name, objetivo, created_at, updated_at, arquivado, deleted_at
+    const rows = await this.database.getAll<TreinoRow & { deleted_at: string | null; arquivado_dirty: number }>(
+      `SELECT id, name, objetivo, created_at, updated_at, arquivado, arquivado_dirty, deleted_at
        FROM treinos WHERE dirty = 1`
     );
+    // Só envia o estado quando houve uma ação de arquivar ou restaurar neste aparelho.
     return rows.map((r) => ({
       id: r.id, name: r.name, objetivo: r.objetivo,
-      createdAt: r.created_at, updatedAt: r.updated_at, arquivado: r.arquivado === 1, deletedAt: r.deleted_at,
+      createdAt: r.created_at, updatedAt: r.updated_at, deletedAt: r.deleted_at,
+      ...(r.arquivado_dirty === 1 ? { arquivado: r.arquivado === 1 } : {}),
     }));
   }
 
@@ -92,10 +95,11 @@ export class SQLiteTreinoRepository implements TreinoRepository {
            updated_at = excluded.updated_at,
            arquivado = COALESCE(?, treinos.arquivado),
            deleted_at = excluded.deleted_at,
-           dirty = 0,
+           dirty = CASE WHEN ? IS NULL THEN treinos.arquivado_dirty ELSE 0 END,
+           arquivado_dirty = CASE WHEN ? IS NULL THEN treinos.arquivado_dirty ELSE 0 END,
            server_rev = 1
          WHERE treinos.dirty = 0 OR treinos.updated_at IS NULL OR excluded.updated_at >= treinos.updated_at`,
-        [r.id, r.name, r.objetivo, r.createdAt, r.updatedAt, arquivado, r.deletedAt, arquivado]
+        [r.id, r.name, r.objetivo, r.createdAt, r.updatedAt, arquivado, r.deletedAt, arquivado, arquivado, arquivado]
       );
     }
   }

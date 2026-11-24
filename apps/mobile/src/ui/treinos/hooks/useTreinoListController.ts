@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useState } from 'react';
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 
 import { DuplicateTreinoError } from '../../../application/treinos/errors/DuplicateTreinoError';
 import type { CreateTreinoUseCase } from '../../../application/treinos/use-cases/CreateTreinoUseCase';
@@ -20,6 +20,7 @@ export interface TreinoListControllerDependencies {
   createTreino: CreateTreinoUseCase;
   listTreinos: ListTreinosUseCase;
   setTreinoArquivado: SetTreinoArquivadoUseCase;
+  onTreinosSincronizados: (listener: () => void) => () => void;
   deleteTreino: DeleteTreinoUseCase;
   duplicarTreino: DuplicarTreinoUseCase;
   countExerciciosByTreino: () => Promise<Record<string, number>>;
@@ -66,29 +67,32 @@ export function useTreinoListController(
   const [duplicandoId, setDuplicandoId] = useState<string | null>(null);
   const [arquivandoId, setArquivandoId] = useState<string | null>(null);
   const [feedbackArquivo, setFeedbackArquivo] = useState<TreinoListControllerState['feedbackArquivo']>(null);
+  const leitura = useRef(0);
 
-  const loadTreinos = async () => {
+  const loadTreinos = useCallback(async () => {
+    const atual = ++leitura.current;
     try {
       const [result, counts] = await Promise.all([
         dependencies.listTreinos.execute(),
         dependencies.countExerciciosByTreino(),
       ]);
+      if (atual !== leitura.current) return;
       startTransition(() => {
         setTreinos(result);
         setTreinosVazios(new Set(result.filter((t) => !counts[t.id]).map((t) => t.id)));
       });
     } catch (error) {
       dependencies.logger.error('treino_list.load_failed', error);
-      setErrorMessage(translate(locale, 'treinos.list.errors.load'));
+      if (atual === leitura.current) setErrorMessage(translate(locale, 'treinos.list.errors.load'));
     } finally {
-      setIsLoading(false);
+      if (atual === leitura.current) setIsLoading(false);
     }
-  };
+  }, [dependencies, locale]);
 
   useEffect(() => {
     void loadTreinos();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadTreinos é recriada a cada render; este efeito é só de montagem (roda 1x)
-  }, []);
+    return dependencies.onTreinosSincronizados(() => { void loadTreinos(); });
+  }, [dependencies, loadTreinos]);
 
   const onChangeField = (field: keyof TreinoDraft, value: string) => {
     setDraft((d) => ({ ...d, [field]: value }));
@@ -167,7 +171,8 @@ export function useTreinoListController(
 
     try {
       await dependencies.setTreinoArquivado.execute(id, arquivado);
-      await loadTreinos();
+      setTreinos((lista) => lista.map((treino) => treino.id === id ? { ...treino, arquivado } : treino));
+      void loadTreinos();
       const chave = arquivado ? 'treinos.list.arquivo.arquivado' : 'treinos.list.arquivo.restaurado';
       setFeedbackArquivo({ mensagem: translate(locale, chave), erro: false });
     } catch (error) {

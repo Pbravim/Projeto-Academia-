@@ -78,18 +78,33 @@ describe('API (e2e)', () => {
   it('POST /sync preserva o arquivamento em edição antiga e permite restaurar o próprio treino', async () => {
     const id = `treino-arquivado-${Date.now()}`;
     const base = { id, name: 'Treino A', objetivo: null, createdAt: '2026-01-01T10:00:00.000Z', deletedAt: null };
-    const syncTreino = async (row?: TreinoSyncRow, token = accessToken) => {
+    const historico = {
+      id: `sessao-${id}`, treinoId: id, treinoNomeSnapshot: base.name,
+      dataHoraInicio: base.createdAt, dataHoraFim: '2026-01-01T10:30:00.000Z',
+      status: 'finalizada' as const, arquivado: false,
+      createdAt: base.createdAt, updatedAt: '2026-01-01T10:30:00.000Z', deletedAt: null,
+    };
+    const sync = async (changes: SyncRequest['changes'], token = accessToken) => {
       const res = await request(app.getHttpServer())
         .post('/api/v1/sync')
         .set('Authorization', `Bearer ${token}`)
-        .send({ since: null, changes: { ...emptyChanges(), treinos: row ? [row] : [] } })
+        .send({ since: null, changes })
         .expect(201);
-      return (res.body.serverChanges.treinos as TreinoSyncRow[]).find((treino) => treino.id === id);
+      return res.body.serverChanges as SyncRequest['changes'];
+    };
+    const syncTreino = async (row?: TreinoSyncRow, token = accessToken) => {
+      const changes = await sync({ ...emptyChanges(), treinos: row ? [row] : [] }, token);
+      return changes.treinos.find((treino) => treino.id === id);
     };
 
     expect(await syncTreino({ ...base, updatedAt: base.createdAt })).toMatchObject({ arquivado: false });
-    expect(await syncTreino({ ...base, updatedAt: '2026-01-01T11:00:00.000Z', arquivado: true }))
-      .toMatchObject({ arquivado: true });
+    const arquivo = await sync({
+      ...emptyChanges(),
+      treinos: [{ ...base, updatedAt: '2026-01-01T11:00:00.000Z', arquivado: true }],
+      sessaoTreinos: [historico],
+    });
+    expect(arquivo.treinos.find((treino) => treino.id === id)).toMatchObject({ arquivado: true });
+    expect(arquivo.sessaoTreinos).toContainEqual(expect.objectContaining(historico));
     const editado = { ...base, name: 'Edição antiga', updatedAt: '2026-01-01T12:00:00.000Z' };
     expect(await syncTreino(editado)).toMatchObject({ arquivado: true, name: 'Edição antiga' });
     expect(await syncTreino({ ...base, updatedAt: base.createdAt, arquivado: false }))
@@ -107,6 +122,7 @@ describe('API (e2e)', () => {
     }
     expect(await syncTreino({ ...editado, updatedAt: '2026-01-01T14:00:00.000Z', arquivado: false }))
       .toMatchObject({ arquivado: false, name: 'Edição antiga' });
+    expect((await sync(emptyChanges())).sessaoTreinos).toContainEqual(expect.objectContaining(historico));
   });
 
   it('POST /sync faz round-trip de um exercício custom (prova user.id + campos biomecânicos)', async () => {

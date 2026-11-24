@@ -31,6 +31,7 @@ const createMockDependencies = (overrides?: Partial<TreinoListControllerDependen
   setTreinoArquivado: {
     execute: vi.fn().mockResolvedValue(undefined),
   } as never,
+  onTreinosSincronizados: () => vi.fn(),
   deleteTreino: {
     execute: vi.fn().mockResolvedValue(undefined),
   } as never,
@@ -60,6 +61,23 @@ const flush = async () => {
 };
 
 describe('useTreinoListController', () => {
+  it('atualiza a lista quando chega um arquivamento remoto', async () => {
+    let notificar: (() => void) | undefined;
+    const dependencies = createMockDependencies({
+      listTreinos: { execute: vi.fn().mockResolvedValueOnce([treinoA]).mockResolvedValue([{ ...treinoA, arquivado: true }]) } as never,
+      onTreinosSincronizados: (listener) => {
+        notificar = listener;
+        return vi.fn();
+      },
+    });
+    const { result } = await renderHook(() => useTreinoListController(dependencies, vi.fn()));
+    await flush();
+    expect(result.current.treinos[0].arquivado).toBeUndefined();
+
+    await act(async () => { notificar?.(); });
+    expect(result.current.treinos[0].arquivado).toBe(true);
+  });
+
   it('recarrega a lista após arquivar e restaurar pela aplicação', async () => {
     const repository = new InMemoryTreinoRepository();
     await repository.save(Treino.restore(treinoA));
