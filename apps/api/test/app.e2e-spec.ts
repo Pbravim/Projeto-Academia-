@@ -6,7 +6,7 @@
  * Env injetada ANTES de importar o AppModule (o app não usa ConfigModule; a JwtStrategy
  * exige secret >= 32 chars).
  */
-import type { SyncRequest } from '@academia/contracts';
+import type { SyncRequest, TreinoSyncRow } from '@academia/contracts';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
@@ -73,6 +73,40 @@ describe('API (e2e)', () => {
       .post('/api/v1/sync')
       .send({ since: null, changes: emptyChanges() })
       .expect(401);
+  });
+
+  it('POST /sync preserva o arquivamento em edição antiga e permite restaurar o próprio treino', async () => {
+    const id = `treino-arquivado-${Date.now()}`;
+    const base = { id, name: 'Treino A', objetivo: null, createdAt: '2026-01-01T10:00:00.000Z', deletedAt: null };
+    const syncTreino = async (row?: TreinoSyncRow, token = accessToken) => {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/sync')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ since: null, changes: { ...emptyChanges(), treinos: row ? [row] : [] } })
+        .expect(201);
+      return (res.body.serverChanges.treinos as TreinoSyncRow[]).find((treino) => treino.id === id);
+    };
+
+    expect(await syncTreino({ ...base, updatedAt: base.createdAt })).toMatchObject({ arquivado: false });
+    expect(await syncTreino({ ...base, updatedAt: '2026-01-01T11:00:00.000Z', arquivado: true }))
+      .toMatchObject({ arquivado: true });
+    const editado = { ...base, name: 'Edição antiga', updatedAt: '2026-01-01T12:00:00.000Z' };
+    expect(await syncTreino(editado)).toMatchObject({ arquivado: true, name: 'Edição antiga' });
+    expect(await syncTreino({ ...base, updatedAt: base.createdAt, arquivado: false }))
+      .toMatchObject({ arquivado: true, name: 'Edição antiga' });
+
+    const outroEmail = `outro-${email}`;
+    const registro = await request(app.getHttpServer()).post('/api/v1/auth/register')
+      .send({ email: outroEmail, password, name: 'E2E outra conta' }).expect(201);
+    try {
+      expect(await syncTreino({ ...editado, updatedAt: '2026-01-01T13:00:00.000Z', arquivado: false },
+        registro.body.accessToken)).toBeUndefined();
+      expect(await syncTreino()).toMatchObject({ arquivado: true });
+    } finally {
+      await prisma.user.delete({ where: { email: outroEmail } });
+    }
+    expect(await syncTreino({ ...editado, updatedAt: '2026-01-01T14:00:00.000Z', arquivado: false }))
+      .toMatchObject({ arquivado: false, name: 'Edição antiga' });
   });
 
   it('POST /sync faz round-trip de um exercício custom (prova user.id + campos biomecânicos)', async () => {

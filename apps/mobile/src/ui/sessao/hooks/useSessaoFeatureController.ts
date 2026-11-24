@@ -89,14 +89,15 @@ export function useSessaoFeatureController(
         dependencies.listTreinos.execute(),
         dependencies.sugerirTreino.execute(),
       ]);
-      setTreinos(listaTreinos);
+      const treinosAtivos = listaTreinos.filter((treino) => !treino.arquivado);
+      setTreinos(treinosAtivos);
       setSugestao(sugestaoResult);
 
       const exerciciosPorTreino = await Promise.all(
-        listaTreinos.map((t) => dependencies.listTreinoExercicios.execute(t.id))
+        treinosAtivos.map((t) => dependencies.listTreinoExercicios.execute(t.id))
       );
       const comExercicios = new Set(
-        listaTreinos.filter((_, i) => exerciciosPorTreino[i].length > 0).map((t) => t.id)
+        treinosAtivos.filter((_, i) => exerciciosPorTreino[i].length > 0).map((t) => t.id)
       );
       setTreinosComExercicios(comExercicios);
 

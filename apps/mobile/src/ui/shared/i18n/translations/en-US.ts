@@ -391,6 +391,18 @@ export const enUS = {
     },
     list: {
       emptyStateMessage: 'No workouts created yet. Create the first one to get started.',
+      arquivo: {
+        ativos: 'Active',
+        arquivados: 'Archived',
+        arquivar: 'Archive',
+        restaurar: 'Restore',
+        arquivado: 'Workout archived.',
+        restaurado: 'Workout restored.',
+        semAtivos: 'No active workouts.',
+        semArquivados: 'No archived workouts.',
+        erro: 'Could not update the workout archive status.',
+        salvando: 'Saving…',
+      },
       emptyStateTitle: 'No workouts yet',
       emptyStateBody: 'Create your first workout to start recording sessions.',
       emptyStateCta: 'Create first workout',

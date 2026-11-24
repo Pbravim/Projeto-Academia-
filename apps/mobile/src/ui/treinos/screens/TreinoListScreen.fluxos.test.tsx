@@ -160,6 +160,9 @@ function baseProps(overrides: Partial<ScreenProps> = {}): ScreenProps {
     isSubmitting: false,
     deletingId: null,
     duplicandoId: null,
+    arquivandoId: null,
+    feedbackArquivo: null,
+    onSetArquivado: vi.fn(),
     onChangeField: vi.fn(),
     onSubmit: vi.fn().mockResolvedValue(undefined),
     onDelete: vi.fn().mockResolvedValue(undefined),
@@ -174,6 +177,29 @@ function baseProps(overrides: Partial<ScreenProps> = {}): ScreenProps {
 
 beforeEach(() => {
   focusSpy.mockClear();
+});
+
+describe('TreinoListScreen — arquivamento', () => {
+  it('separa as fichas por aba e envia a ação correspondente a cada uma', async () => {
+    const onSetArquivado = vi.fn().mockResolvedValue(undefined);
+    const renderer = await render(createElement(TreinoListScreen, baseProps({
+      treinos: [treino('ativo', 'Treino ativo'), { ...treino('arquivado', 'Treino arquivado'), arquivado: true }],
+      onSetArquivado,
+    })));
+    const action = (label: string) => renderer.root.findAll(
+      (node) => node.type === 'Pressable' && node.props.accessibilityLabel === label,
+    )[0];
+    expect(cardWithTitle(renderer, 'Treino arquivado')).toBeUndefined();
+    await act(async () => { action('treinos.list.arquivo.arquivar Treino ativo').props.onPress(); });
+    expect(onSetArquivado).toHaveBeenCalledWith('ativo', true);
+
+    const tabs = renderer.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'tab');
+    await act(async () => { tabs[1].props.onPress(); });
+    expect(cardWithTitle(renderer, 'Treino ativo')).toBeUndefined();
+    expect(cardWithTitle(renderer, 'Treino arquivado')).toBeDefined();
+    await act(async () => { action('treinos.list.arquivo.restaurar Treino arquivado').props.onPress(); });
+    expect(onSetArquivado).toHaveBeenCalledWith('arquivado', false);
+  });
 });
 
 describe('TreinoListScreen — lista vazia', () => {

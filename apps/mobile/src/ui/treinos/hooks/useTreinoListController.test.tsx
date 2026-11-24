@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
+import { ListTreinosUseCase } from '../../../application/treinos/use-cases/ListTreinosUseCase';
+import { SetTreinoArquivadoUseCase } from '../../../application/treinos/use-cases/SetTreinoArquivadoUseCase';
+import { Treino, type TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import { TreinoValidationError } from '../../../domain/treinos/errors/TreinoValidationError';
+import { InMemoryTreinoRepository } from '../../../infrastructure/treinos/InMemoryTreinoRepository';
 import { act,renderHook } from '../../../test/renderHook';
 
 import { type TreinoListControllerDependencies,useTreinoListController } from './useTreinoListController';
@@ -24,6 +27,9 @@ const createMockDependencies = (overrides?: Partial<TreinoListControllerDependen
   } as never,
   listTreinos: {
     execute: vi.fn().mockResolvedValue([treinoA]),
+  } as never,
+  setTreinoArquivado: {
+    execute: vi.fn().mockResolvedValue(undefined),
   } as never,
   deleteTreino: {
     execute: vi.fn().mockResolvedValue(undefined),
@@ -54,6 +60,36 @@ const flush = async () => {
 };
 
 describe('useTreinoListController', () => {
+  it('recarrega a lista após arquivar e restaurar pela aplicação', async () => {
+    const repository = new InMemoryTreinoRepository();
+    await repository.save(Treino.restore(treinoA));
+    const dependencies = createMockDependencies({
+      listTreinos: new ListTreinosUseCase(repository),
+      setTreinoArquivado: new SetTreinoArquivadoUseCase(repository, () => new Date('2026-11-24T09:00:00Z')),
+    });
+    const { result } = await renderHook(() => useTreinoListController(dependencies, vi.fn()));
+    await flush();
+
+    await act(async () => { await result.current.onSetArquivado(treinoA.id, true); });
+    expect(result.current.treinos[0].arquivado).toBe(true);
+    expect(result.current.feedbackArquivo?.erro).toBe(false);
+
+    await act(async () => { await result.current.onSetArquivado(treinoA.id, false); });
+    expect(result.current.treinos[0].arquivado).toBeFalsy();
+  });
+
+  it('mostra erro de arquivamento junto à lista após falha na gravação', async () => {
+    const execute = vi.fn().mockRejectedValue(new Error('falha ao persistir'));
+    const dependencies = createMockDependencies({ setTreinoArquivado: { execute } as never });
+    const { result } = await renderHook(() => useTreinoListController(dependencies, vi.fn()));
+    await flush();
+
+    await act(async () => { await result.current.onSetArquivado(treinoA.id, true); });
+    expect(execute).toHaveBeenCalledWith(treinoA.id, true);
+    expect(result.current.feedbackArquivo?.erro).toBe(true);
+    expect(result.current.arquivandoId).toBeNull();
+  });
+
   it('loads treinos on mount', async () => {
     const dependencies = createMockDependencies();
     const onSelectTreino = vi.fn();

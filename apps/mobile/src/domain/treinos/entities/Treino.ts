@@ -6,6 +6,7 @@ export interface TreinoPrimitives {
   objetivo: string | null;
   createdAt: string;
   updatedAt: string;
+  arquivado?: boolean;
 }
 
 export interface CreateTreinoProps {
@@ -42,10 +43,9 @@ export class Treino {
     const objetivo = normalizeOptionalText(input.objetivo);
 
     return new Treino({
-      id: current.id,
+      ...current,
       name,
       objetivo,
-      createdAt: current.createdAt,
       updatedAt: updatedAt.toISOString(),
     });
   }

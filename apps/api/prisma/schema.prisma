@@ -73,6 +73,7 @@ model Treino {
   id              String    @id
   name            String
   objetivo        String?
+  arquivado       Boolean   @default(false)
   createdAt       String    @map("created_at")
   updatedAt       String    @map("updated_at")
   deletedAt       String?   @map("deleted_at")

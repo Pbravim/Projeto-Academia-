@@ -34,10 +34,13 @@ export function TreinoListScreen({
   isSubmitting,
   deletingId,
   duplicandoId,
+  arquivandoId,
+  feedbackArquivo,
   onChangeField,
   onSubmit,
   onDelete,
   onDuplicate,
+  onSetArquivado,
   onSelectTreino,
   plano,
   onImportar,
@@ -47,7 +50,15 @@ export function TreinoListScreen({
   const t = useT();
   const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
-  const viewModel = useMemo(() => buildTreinoListViewModel(treinos, locale), [treinos, locale]);
+  const [mostrarArquivados, setMostrarArquivados] = useState(false);
+  const ativos = treinos.filter((treino) => !treino.arquivado);
+  const visiveis = mostrarArquivados ? treinos.filter((treino) => treino.arquivado) : ativos;
+  const viewModel = buildTreinoListViewModel(visiveis, locale);
+  const primeiraFicha = !mostrarArquivados && treinos.length === 0;
+  const emptyStateMessage = primeiraFicha
+    ? viewModel.emptyStateMessage
+    : t(mostrarArquivados ? 'treinos.list.arquivo.semArquivados' : 'treinos.list.arquivo.semAtivos');
+  const acaoArquivo = t(mostrarArquivados ? 'treinos.list.arquivo.restaurar' : 'treinos.list.arquivo.arquivar');
   const nameInputRef = useRef<TextInput>(null);
   // Excluir é destrutivo (leva a configuração de exercícios junto) — 1 toque
   // acidental não pode deletar; reset/import/deletar sessão já confirmam.
@@ -149,6 +160,27 @@ export function TreinoListScreen({
       <View style={styles.listCard}>
         <Text style={styles.sectionTitle}>{t('treinos.list.treinosCriados')}</Text>
 
+        <View accessibilityRole="tablist" style={styles.arquivoTabs}>
+          {[false, true].map((arquivados) => (
+            <Pressable
+              key={String(arquivados)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: mostrarArquivados === arquivados }}
+              onPress={() => setMostrarArquivados(arquivados)}
+              style={[styles.arquivoTab, mostrarArquivados === arquivados && styles.arquivoTabSelecionada]}
+            >
+              <Text style={styles.duplicateButtonText}>
+                {t(arquivados ? 'treinos.list.arquivo.arquivados' : 'treinos.list.arquivo.ativos')}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        {feedbackArquivo ? (
+          <Text accessibilityLiveRegion="polite" style={feedbackArquivo.erro ? styles.errorMessage : styles.successMessage}>
+            {feedbackArquivo.mensagem}
+          </Text>
+        ) : null}
+
         {isLoading ? (
           <ActivityIndicator
             size="small"
@@ -157,16 +189,20 @@ export function TreinoListScreen({
           />
         ) : viewModel.emptyStateMessage ? (
           <View style={styles.emptyStateBox}>
-            <Text style={styles.emptyStateIcon}>↑</Text>
-            <Text style={styles.emptyStateTitle}>{t('treinos.list.criePrimeiroTreino')}</Text>
-            <Text style={styles.emptyState}>{viewModel.emptyStateMessage}</Text>
+            {primeiraFicha ? (
+              <>
+                <Text style={styles.emptyStateIcon}>↑</Text>
+                <Text style={styles.emptyStateTitle}>{t('treinos.list.criePrimeiroTreino')}</Text>
+              </>
+            ) : null}
+            <Text style={styles.emptyState}>{emptyStateMessage}</Text>
           </View>
         ) : (
           viewModel.cards.map((card) => (
             <Pressable
               key={card.id}
               onPress={() =>
-                onSelectTreino(treinos.find((treino) => treino.id === card.id)!)
+                onSelectTreino(visiveis.find((treino) => treino.id === card.id)!)
               }
               style={({ pressed }) => [
                 styles.treinoCard,
@@ -187,7 +223,7 @@ export function TreinoListScreen({
                   onPress={() => {
                     void onDuplicate(card.id);
                   }}
-                  disabled={duplicandoId !== null || deletingId !== null}
+                  disabled={duplicandoId !== null || deletingId !== null || arquivandoId != null}
                   style={({ pressed }) => [
                     styles.duplicateButton,
                     pressed ? styles.duplicateButtonPressed : null,
@@ -202,10 +238,23 @@ export function TreinoListScreen({
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityLabel={`${acaoArquivo} ${card.title}`}
+                  disabled={arquivandoId != null || deletingId !== null || duplicandoId !== null}
+                  onPress={() => {
+                    void onSetArquivado(card.id, !mostrarArquivados);
+                  }}
+                  style={[styles.duplicateButton, styles.arquivoAction]}
+                >
+                  <Text style={styles.duplicateButtonText}>
+                    {arquivandoId === card.id ? t('treinos.list.arquivo.salvando') : acaoArquivo}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
                   onPress={() => {
                     setConfirmDeleteId(card.id);
                   }}
-                  disabled={deletingId !== null || duplicandoId !== null}
+                  disabled={deletingId !== null || duplicandoId !== null || arquivandoId != null}
                   style={({ pressed }) => [
                     styles.deleteButton,
                     pressed ? styles.deleteButtonPressed : null,
@@ -225,7 +274,7 @@ export function TreinoListScreen({
 
     <PlanoPickerModal
       dia={plano.diaSelecionado}
-      treinos={treinos}
+      treinos={ativos}
       treinosVazios={treinosVazios}
       treinoAtualId={plano.diaSelecionado ? plano.plano[plano.diaSelecionado] : null}
       onSelect={plano.onSetTreino}
@@ -620,7 +669,18 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       marginTop: 2,
     },
     treinoArrow: { color: c.textLabel, fontSize: 22, fontWeight: '700' },
-    cardActions: { flexDirection: 'row', gap: 8 },
+    cardActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+    arquivoTabs: { flexDirection: 'row', gap: 8 },
+    arquivoTab: {
+      minHeight: 44,
+      paddingHorizontal: 14,
+      justifyContent: 'center',
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: c.cardBorder,
+    },
+    arquivoTabSelecionada: { backgroundColor: c.cardAlt, borderColor: c.accentInk },
+    arquivoAction: { minHeight: 44, justifyContent: 'center' },
     duplicateButton: {
       paddingHorizontal: 14,
       paddingVertical: 7,

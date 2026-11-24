@@ -58,6 +58,7 @@ import { ListTreinoExerciciosUseCase } from '../application/treinos/use-cases/Li
 import { ListTreinosUseCase } from '../application/treinos/use-cases/ListTreinosUseCase';
 import { RemoveExercicioDoTreinoUseCase } from '../application/treinos/use-cases/RemoveExercicioDoTreinoUseCase';
 import { ReordenarExerciciosUseCase } from '../application/treinos/use-cases/ReordenarExerciciosUseCase';
+import { SetTreinoArquivadoUseCase } from '../application/treinos/use-cases/SetTreinoArquivadoUseCase';
 import { UpdateTreinoUseCase } from '../application/treinos/use-cases/UpdateTreinoUseCase';
 import { API_BASE_URL } from '../config/apiConfig';
 import type { SessaoExercicioPrimitives } from '../domain/sessoes/entities/SessaoExercicio';
@@ -331,6 +332,7 @@ export const mobileDependencies = {
         now: () => new Date(),
       }),
       listTreinos,
+      setTreinoArquivado: new SetTreinoArquivadoUseCase(treinoRepository, () => new Date()),
       deleteTreino: new DeleteTreinoUseCase({
         treinoRepository,
         treinoExercicioRepository,

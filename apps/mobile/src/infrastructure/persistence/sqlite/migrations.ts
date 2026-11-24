@@ -673,6 +673,7 @@ export const migrations: string[] = [
    CREATE INDEX IF NOT EXISTS idx_sessao_treinos_treino_id ON sessao_treinos (treino_id);
    CREATE INDEX IF NOT EXISTS idx_sessao_treinos_status_data ON sessao_treinos (status, arquivado, data_hora_inicio);
    CREATE INDEX IF NOT EXISTS idx_sessao_treinos_dirty ON sessao_treinos (dirty) WHERE dirty = 1;`,
+  `ALTER TABLE treinos ADD COLUMN arquivado INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 /**

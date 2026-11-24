@@ -59,6 +59,16 @@ async function flush() {
 }
 
 describe('useSessaoFeatureController', () => {
+  it('exclui fichas arquivadas da seleção de nova sessão', async () => {
+    const deps = makeDeps({
+      listTreinos: { execute: vi.fn().mockResolvedValue([{ ...treinoA, arquivado: true }, treinoB]) } as never,
+    });
+    const { result } = await renderHook(() => useSessaoFeatureController(deps));
+    await flush();
+    expect(result.current.treinos).toEqual([treinoB]);
+    expect(deps.listTreinoExercicios.execute).not.toHaveBeenCalledWith(treinoA.id);
+  });
+
   it('transitions to inicio after load when no sessao ativa', async () => {
     const deps = makeDeps();
     const { result } = await renderHook(() => useSessaoFeatureController(deps));

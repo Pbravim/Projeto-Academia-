@@ -100,6 +100,9 @@ export class TreinoSyncRowDto implements TreinoSyncRow {
   @IsOptional() @IsString() @MaxLength(TEXT_MAX)
   objetivo: string | null;
 
+  @IsOptional() @IsBoolean()
+  arquivado?: boolean;
+
   @IsISO8601()
   createdAt: string;
 }

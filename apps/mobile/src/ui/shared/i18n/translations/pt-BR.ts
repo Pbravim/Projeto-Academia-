@@ -392,6 +392,18 @@ export const ptBR = {
     },
     list: {
       emptyStateMessage: 'Nenhum treino criado ainda. Crie o primeiro para começar.',
+      arquivo: {
+        ativos: 'Ativos',
+        arquivados: 'Arquivados',
+        arquivar: 'Arquivar',
+        restaurar: 'Restaurar',
+        arquivado: 'Treino arquivado.',
+        restaurado: 'Treino restaurado.',
+        semAtivos: 'Nenhum treino ativo.',
+        semArquivados: 'Nenhum treino arquivado.',
+        erro: 'Não foi possível atualizar o arquivamento do treino.',
+        salvando: 'Salvando…',
+      },
       emptyStateTitle: 'Nenhum treino ainda',
       emptyStateBody: 'Crie seu primeiro treino para começar a registrar sessões.',
       emptyStateCta: 'Criar primeiro treino',
