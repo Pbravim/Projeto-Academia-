@@ -11,7 +11,7 @@ const makePrisma = () => ({
     // Return empty by default for ownership checks
     return Promise.resolve([]);
   }) },
-  treino: { upsert: jest.fn(), findMany: jest.fn().mockImplementation((args: any) => {
+  treino: { upsert: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }), findMany: jest.fn().mockImplementation((args: any) => {
     // Return empty by default for ownership checks
     return Promise.resolve([]);
   }) },
@@ -184,10 +184,18 @@ describe('SyncService', () => {
       changes: { ...emptyChanges(), treinos: [{ ...row, updatedAt: depois, arquivado }] },
     });
 
-    const { update, create } = mockPrisma.treino.upsert.mock.calls[0][0];
-    if (arquivado === undefined) expect(update).not.toHaveProperty('arquivado');
-    else expect(update.arquivado).toBe(arquivado);
-    expect(create.arquivado).toBe(arquivado ?? false);
+    expect(mockPrisma.treino.upsert.mock.calls[0][0].update).not.toHaveProperty('arquivado');
+    if (arquivado === undefined) {
+      expect(mockPrisma.treino.updateMany).not.toHaveBeenCalled();
+    } else {
+      expect(mockPrisma.treino.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: row.id, userId: 'user-1',
+          OR: [{ arquivamentoAtualizadoEm: null }, { arquivamentoAtualizadoEm: { lte: depois } }],
+        },
+        data: { arquivado, arquivamentoAtualizadoEm: depois, serverUpdatedAt: expect.any(Date) },
+      });
+    }
     expect(result.serverChanges.treinos[0].arquivado).toBe(arquivado ?? true);
   });
 
@@ -205,9 +213,29 @@ describe('SyncService', () => {
         { ...row, updatedAt: '2026-01-01T11:00:00.000Z', arquivado: false },
       ] },
     });
-    expect(mockPrisma.treino.upsert.mock.calls[0][0].update.arquivado).toBe(true);
-    expect(mockPrisma.treino.upsert.mock.calls[1][0].update).not.toHaveProperty('arquivado');
-    expect(mockPrisma.treino.upsert.mock.calls[1][0].update.updatedAt).toBe(atual);
+    expect(mockPrisma.treino.upsert).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.treino.upsert.mock.calls[0][0].update.updatedAt).toBe(atual);
+    expect(mockPrisma.treino.updateMany.mock.calls[1][0].where.OR).toContainEqual({
+      arquivamentoAtualizadoEm: { lte: '2026-01-01T11:00:00.000Z' },
+    });
+  });
+
+  it('aplica arquivamento atrasado sem regravar os metadados mais recentes da ficha', async () => {
+    const antigo = '2026-01-01T10:00:00.000Z';
+    const novo = '2026-01-01T12:00:00.000Z';
+    const row = { id: 'treino-1', name: 'Peito', objetivo: null, createdAt: antigo, deletedAt: null };
+    mockPrisma.treino.findMany
+      .mockResolvedValueOnce([{ ...row, name: 'Nome novo', updatedAt: novo }])
+      .mockResolvedValueOnce([{ id: row.id }]);
+    const arquivamentoAtualizadoEm = '2026-01-01T11:00:00.000Z';
+    await service.sync('user-1', {
+      since: null,
+      changes: { ...emptyChanges(), treinos: [{ ...row, updatedAt: antigo, arquivado: true, arquivamentoAtualizadoEm }] },
+    });
+    expect(mockPrisma.treino.upsert).not.toHaveBeenCalled();
+    expect(mockPrisma.treino.updateMany.mock.calls[0][0].data).toMatchObject({
+      arquivado: true, arquivamentoAtualizadoEm,
+    });
   });
 
   it('upserts a sessaoTreino sem treino (sessao livre) com treinoId null no create e no pull', async () => {

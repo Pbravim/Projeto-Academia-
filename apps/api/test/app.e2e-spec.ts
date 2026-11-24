@@ -84,11 +84,11 @@ describe('API (e2e)', () => {
       status: 'finalizada' as const, arquivado: false,
       createdAt: base.createdAt, updatedAt: '2026-01-01T10:30:00.000Z', deletedAt: null,
     };
-    const sync = async (changes: SyncRequest['changes'], token = accessToken) => {
+    const sync = async (changes: SyncRequest['changes'], token = accessToken, since: string | null = null) => {
       const res = await request(app.getHttpServer())
         .post('/api/v1/sync')
         .set('Authorization', `Bearer ${token}`)
-        .send({ since: null, changes })
+        .send({ since, changes })
         .expect(201);
       return res.body.serverChanges as SyncRequest['changes'];
     };
@@ -97,31 +97,45 @@ describe('API (e2e)', () => {
       return changes.treinos.find((treino) => treino.id === id);
     };
 
-    expect(await syncTreino({ ...base, updatedAt: base.createdAt })).toMatchObject({ arquivado: false });
-    const arquivo = await sync({
+    const antes = await sync({
       ...emptyChanges(),
-      treinos: [{ ...base, updatedAt: '2026-01-01T11:00:00.000Z', arquivado: true }],
+      treinos: [{ ...base, updatedAt: base.createdAt }],
       sessaoTreinos: [historico],
     });
-    expect(arquivo.treinos.find((treino) => treino.id === id)).toMatchObject({ arquivado: true });
-    expect(arquivo.sessaoTreinos).toContainEqual(expect.objectContaining(historico));
+    expect(antes.treinos.find((treino) => treino.id === id)).toMatchObject({ arquivado: false });
+    expect(antes.sessaoTreinos).toContainEqual(expect.objectContaining(historico));
+
     const editado = { ...base, name: 'Edição antiga', updatedAt: '2026-01-01T12:00:00.000Z' };
-    expect(await syncTreino(editado)).toMatchObject({ arquivado: true, name: 'Edição antiga' });
-    expect(await syncTreino({ ...base, updatedAt: base.createdAt, arquivado: false }))
-      .toMatchObject({ arquivado: true, name: 'Edição antiga' });
+    expect(await syncTreino(editado)).toMatchObject({ arquivado: false, name: 'Edição antiga' });
+    const arquivo = await sync({
+      ...emptyChanges(),
+      treinos: [{
+        ...base, updatedAt: base.createdAt, arquivado: true, arquivamentoAtualizadoEm: '2026-01-01T11:00:00.000Z',
+      }],
+    });
+    expect(arquivo.treinos.find((treino) => treino.id === id)).toMatchObject({ arquivado: true, name: 'Edição antiga' });
+    expect(arquivo.sessaoTreinos).toContainEqual(expect.objectContaining(historico));
+    const reeditado = { ...editado, name: 'Nome final', updatedAt: '2026-01-01T13:00:00.000Z' };
+    expect(await syncTreino(reeditado)).toMatchObject({ arquivado: true, name: 'Nome final' });
+    await prisma.treino.update({ where: { id }, data: { serverUpdatedAt: new Date('2026-01-02T00:00:00.000Z') } });
+    const atraso = await sync({
+      ...emptyChanges(),
+      treinos: [{ ...base, updatedAt: base.createdAt, arquivado: false }],
+    }, accessToken, '2026-01-03T00:00:00.000Z');
+    expect(atraso.treinos.find((treino) => treino.id === id)).toMatchObject({ arquivado: true, name: 'Nome final' });
 
     const outroEmail = `outro-${email}`;
     const registro = await request(app.getHttpServer()).post('/api/v1/auth/register')
       .send({ email: outroEmail, password, name: 'E2E outra conta' }).expect(201);
     try {
-      expect(await syncTreino({ ...editado, updatedAt: '2026-01-01T13:00:00.000Z', arquivado: false },
+      expect(await syncTreino({ ...editado, updatedAt: '2026-01-01T14:00:00.000Z', arquivado: false },
         registro.body.accessToken)).toBeUndefined();
       expect(await syncTreino()).toMatchObject({ arquivado: true });
     } finally {
       await prisma.user.delete({ where: { email: outroEmail } });
     }
-    expect(await syncTreino({ ...editado, updatedAt: '2026-01-01T14:00:00.000Z', arquivado: false }))
-      .toMatchObject({ arquivado: false, name: 'Edição antiga' });
+    expect(await syncTreino({ ...editado, arquivado: false, arquivamentoAtualizadoEm: '2026-01-01T15:00:00.000Z' }))
+      .toMatchObject({ arquivado: false, name: 'Nome final' });
     expect((await sync(emptyChanges())).sessaoTreinos).toContainEqual(expect.objectContaining(historico));
   });
 

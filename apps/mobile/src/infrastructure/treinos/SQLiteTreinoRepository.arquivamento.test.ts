@@ -40,19 +40,23 @@ describe('Arquivamento de fichas em SQLite', () => {
     await arquivar.execute('treino-1', true);
     const repoReaberto = new SQLiteTreinoRepository(db);
     expect((await repoReaberto.list())[0].toPrimitives().arquivado).toBe(true);
-    expect((await repoReaberto.getDirty())[0]).toMatchObject({ arquivado: true, updatedAt: arquivadoEm });
+    expect((await repoReaberto.getDirty())[0]).toMatchObject({
+      arquivado: true, arquivamentoAtualizadoEm: arquivadoEm, updatedAt: criadoEm,
+    });
     expect(await dashboard.findSugestaoRotacao()).toBeNull();
     expect(await dashboard.findTreinoComUltimaSessao('treino-1')).toBeNull();
 
     const restaurar = new SetTreinoArquivadoUseCase(repoReaberto, () => new Date(editadoEm));
     await restaurar.execute('treino-1', false);
-    expect((await repo.getDirty())[0]).toMatchObject({ arquivado: false, updatedAt: editadoEm });
+    expect((await repo.getDirty())[0]).toMatchObject({
+      arquivado: false, arquivamentoAtualizadoEm: editadoEm, updatedAt: criadoEm,
+    });
     expect(await dashboard.findTreinoComUltimaSessao('treino-1')).toMatchObject({ id: 'treino-1' });
   });
 
   it('preserva o estado em edição local e sincronização antiga e recebe restauração explícita', async () => {
     const repo = new SQLiteTreinoRepository(createTestDatabase());
-    await repo.applyServerRows([{ ...treinoRemoto, arquivado: true }]);
+    await repo.applyServerRows([{ ...treinoRemoto, arquivado: true, arquivamentoAtualizadoEm: arquivadoEm }]);
     await repo.applyServerRows([{ ...treinoRemoto, name: 'Renomeado', updatedAt: arquivadoEm }]);
     expect((await repo.findById('treino-1'))?.toPrimitives()).toMatchObject({ name: 'Renomeado', arquivado: true });
 
@@ -76,11 +80,31 @@ describe('Arquivamento de fichas em SQLite', () => {
     expect(await repo.setArquivado(treinoRemoto.id, true, arquivadoEm)).toBe(true);
     expect(await repo.setArquivado(treinoRemoto.id, true, editadoEm)).toBe(true);
     expect(await repo.setArquivado('desaparecido', true, arquivadoEm)).toBe(false);
-    expect((await repo.getDirty())[0]).toMatchObject({ arquivado: true, updatedAt: arquivadoEm });
+    expect((await repo.getDirty())[0]).toMatchObject({
+      arquivado: true, arquivamentoAtualizadoEm: arquivadoEm, updatedAt: criadoEm,
+    });
 
-    await repo.applyServerRows([{ ...treinoRemoto, updatedAt: arquivadoEm }]);
+    await repo.applyServerRows([{
+      ...treinoRemoto, updatedAt: editadoEm, arquivado: false, arquivamentoAtualizadoEm: null,
+    }]);
     expect((await repo.getDirty())[0]).toMatchObject({ arquivado: true });
-    await repo.applyServerRows([{ ...treinoRemoto, updatedAt: arquivadoEm, arquivado: true }]);
+    await repo.applyServerRows([{
+      ...treinoRemoto, updatedAt: editadoEm, arquivado: true, arquivamentoAtualizadoEm: arquivadoEm,
+    }]);
     expect(await repo.getDirty()).toEqual([]);
+  });
+
+  it('aplica arquivamento remoto mesmo enquanto uma edição local mais recente está pendente', async () => {
+    const repo = new SQLiteTreinoRepository(createTestDatabase());
+    await repo.applyServerRows([treinoRemoto]);
+    await repo.save(Treino.create({
+      id: treinoRemoto.id, name: 'Edição local', createdAt: new Date(criadoEm), updatedAt: new Date(editadoEm),
+    }));
+    await repo.applyServerRows([{ ...treinoRemoto, arquivado: true, arquivamentoAtualizadoEm: arquivadoEm }]);
+
+    expect((await repo.findById(treinoRemoto.id))?.toPrimitives()).toMatchObject({
+      name: 'Edição local', arquivado: true, updatedAt: editadoEm,
+    });
+    expect((await repo.getDirty())[0]).not.toHaveProperty('arquivado');
   });
 });

@@ -103,6 +103,9 @@ export class TreinoSyncRowDto implements TreinoSyncRow {
   @IsOptional() @IsBoolean()
   arquivado?: boolean;
 
+  @IsOptional() @IsISO8601()
+  arquivamentoAtualizadoEm?: string | null;
+
   @IsISO8601()
   createdAt: string;
 }

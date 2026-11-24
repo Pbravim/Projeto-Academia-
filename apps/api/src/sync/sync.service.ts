@@ -66,7 +66,12 @@ export class SyncService {
       if (r.deletedAt && r.deletedAt > nowIso) r.deletedAt = nowIso;
     };
     changes.exercises.forEach(clamp);
-    changes.treinos.forEach(clamp);
+    changes.treinos.forEach((row) => {
+      clamp(row);
+      if (row.arquivamentoAtualizadoEm && row.arquivamentoAtualizadoEm > nowIso) {
+        row.arquivamentoAtualizadoEm = nowIso;
+      }
+    });
     changes.treinoExercicios.forEach(clamp);
     changes.sessaoTreinos.forEach(clamp);
     changes.sessaoExercicios.forEach(clamp);

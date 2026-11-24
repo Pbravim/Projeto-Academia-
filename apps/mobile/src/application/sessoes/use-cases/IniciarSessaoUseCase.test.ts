@@ -76,7 +76,7 @@ describe('IniciarSessaoUseCase', () => {
     const iniciar = makeUseCase(repos);
     const sessao = await iniciar.execute('treino_1');
     const agora = new Date('2026-05-02T11:00:00.000Z');
-    await repos.treinoRepository.setArquivado('treino_1', true, agora.toISOString());
+    await repos.treinoRepository.setArquivado('treino_1', true);
 
     const finalizar = new FinalizarSessaoUseCase({ ...repos, now: () => agora });
     const finalizada = await finalizar.execute(sessao.id);

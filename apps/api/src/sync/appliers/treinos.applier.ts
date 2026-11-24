@@ -13,7 +13,7 @@ export async function applyTreinos(
   const existing: TreinoSyncRow[] = rows.length === 0 ? [] : await tx.treino.findMany({
     where: { id: { in: rows.map((r) => r.id) }, userId },
     select: {
-      id: true, name: true, objetivo: true, arquivado: true,
+      id: true, name: true, objetivo: true,
       createdAt: true, updatedAt: true, deletedAt: true,
     },
   });
@@ -34,29 +34,49 @@ export async function applyTreinos(
     if (rejected.has(row.id)) continue;
     const current = existingMap.get(row.id);
     const winner = lwwUpdate(row, current);
-    const arquivado = winner === row && typeof row.arquivado === 'boolean' ? row.arquivado : undefined;
-    await tx.treino.upsert({
-      where: { id: row.id },
-      create: {
-        id: winner.id, name: winner.name, objetivo: winner.objetivo,
-        arquivado: winner.arquivado ?? false,
-        createdAt: winner.createdAt, updatedAt: winner.updatedAt,
-        deletedAt: winner.deletedAt, dirty: false, serverUpdatedAt: now,
-        userId,
-      },
-      update: {
-        name: winner.name, objetivo: winner.objetivo,
-        ...(arquivado === undefined ? {} : { arquivado }),
-        updatedAt: winner.updatedAt, deletedAt: winner.deletedAt,
-        dirty: false, serverUpdatedAt: now,
-      },
-    });
-    if (winner === row) existingMap.set(row.id, { ...row, arquivado: arquivado ?? current?.arquivado });
+    const enviaArquivamento = typeof row.arquivado === 'boolean';
+    const fichaMudou = !current || row.updatedAt !== current.updatedAt || row.deletedAt !== current.deletedAt
+      || row.name !== current.name || row.objetivo !== current.objetivo;
+    if (!enviaArquivamento || (winner === row && fichaMudou)) {
+      await tx.treino.upsert({
+        where: { id: row.id },
+        create: {
+          id: winner.id, name: winner.name, objetivo: winner.objetivo,
+          createdAt: winner.createdAt, updatedAt: winner.updatedAt,
+          deletedAt: winner.deletedAt, dirty: false, serverUpdatedAt: now,
+          userId,
+        },
+        update: {
+          name: winner.name, objetivo: winner.objetivo,
+          updatedAt: winner.updatedAt, deletedAt: winner.deletedAt,
+          dirty: false, serverUpdatedAt: now,
+        },
+      });
+      existingMap.set(row.id, winner);
+    }
+
+    if (enviaArquivamento) {
+      const arquivamentoAtualizadoEm = row.arquivamentoAtualizadoEm ?? row.updatedAt;
+      const alterados = await tx.treino.updateMany({
+        where: {
+          id: row.id, userId,
+          OR: [
+            { arquivamentoAtualizadoEm: null },
+            { arquivamentoAtualizadoEm: { lte: arquivamentoAtualizadoEm } },
+          ],
+        },
+        data: { arquivado: row.arquivado, arquivamentoAtualizadoEm, serverUpdatedAt: now },
+      });
+      if (alterados.count === 0) {
+        // Reenvia o estado vencedor mesmo se o cursor já passou pela última gravação.
+        await tx.treino.updateMany({ where: { id: row.id, userId }, data: { serverUpdatedAt: now } });
+      }
+    }
   }
 }
 
 export const mapTreino = (r: TreinoSyncRow): TreinoSyncRow => ({
   id: r.id, name: r.name, objetivo: r.objetivo,
-  arquivado: r.arquivado,
+  arquivado: r.arquivado, arquivamentoAtualizadoEm: r.arquivamentoAtualizadoEm,
   createdAt: r.createdAt, updatedAt: r.updatedAt, deletedAt: r.deletedAt,
 });
