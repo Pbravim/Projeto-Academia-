@@ -334,7 +334,7 @@ export const mobileDependencies = {
         now: () => new Date(),
       }),
       listTreinos,
-      setTreinoArquivado: new SetTreinoArquivadoUseCase(treinoRepository, () => new Date()),
+      setTreinoArquivado: new SetTreinoArquivadoUseCase(treinoRepository),
       onTreinosSincronizados,
       deleteTreino: new DeleteTreinoUseCase({
         treinoRepository,

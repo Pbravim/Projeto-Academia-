@@ -74,7 +74,7 @@ model Treino {
   name            String
   objetivo        String?
   arquivado       Boolean   @default(false)
-  arquivamentoAtualizadoEm String? @map("arquivamento_atualizado_em")
+  arquivamentoVersao Int   @default(0) @map("arquivamento_versao")
   createdAt       String    @map("created_at")
   updatedAt       String    @map("updated_at")
   deletedAt       String?   @map("deleted_at")

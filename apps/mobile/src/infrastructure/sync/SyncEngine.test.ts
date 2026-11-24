@@ -78,7 +78,7 @@ describe('SyncEngine', () => {
     const cancelar = engine.subscribeTreinos(notificar);
 
     await engine.run();
-    expect(treinoRepo.applyServerRows).toHaveBeenCalledWith([treino]);
+    expect(treinoRepo.applyServerRows).toHaveBeenCalledWith([treino], []);
     expect(notificar).toHaveBeenCalledOnce();
     expect(notificar.mock.invocationCallOrder[0]).toBeGreaterThan(storage.setItem.mock.invocationCallOrder[0]);
 
@@ -174,6 +174,7 @@ describe('SyncEngine', () => {
     });
     expect(treinoRepo.applyServerRows).toHaveBeenCalledWith(
       serverResponse.serverChanges.treinos,
+      [expect.objectContaining({ id: 'local-1' })],
     );
     expect(storage.setItem).toHaveBeenCalledWith(
       '@sync/cursor',

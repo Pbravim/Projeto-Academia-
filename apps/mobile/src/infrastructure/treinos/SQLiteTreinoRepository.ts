@@ -51,12 +51,12 @@ export class SQLiteTreinoRepository implements TreinoRepository {
     return row ? Treino.restore(mapRowToPrimitives(row)) : null;
   }
 
-  async setArquivado(id: string, arquivado: boolean, instante: string): Promise<boolean> {
+  async setArquivado(id: string, arquivado: boolean): Promise<boolean> {
     const value = Number(arquivado);
     const changes = await this.database.runWithChanges(
-      `UPDATE treinos SET arquivado = ?, arquivamento_atualizado_em = ?, dirty = 1, arquivado_dirty = 1
+      `UPDATE treinos SET arquivado = ?, dirty = 1, arquivado_dirty = 1
        WHERE id = ? AND deleted_at IS NULL AND arquivado <> ?`,
-      [value, instante, id, value]
+      [value, id, value]
     );
     return changes > 0 || (await this.findById(id)) !== null;
   }
@@ -72,9 +72,9 @@ export class SQLiteTreinoRepository implements TreinoRepository {
     const rows = await this.database.getAll<TreinoRow & {
       deleted_at: string | null;
       arquivado_dirty: number;
-      arquivamento_atualizado_em: string | null;
+      arquivamento_versao: number;
     }>(
-      `SELECT id, name, objetivo, created_at, updated_at, arquivado, arquivado_dirty, arquivamento_atualizado_em, deleted_at
+      `SELECT id, name, objetivo, created_at, updated_at, arquivado, arquivado_dirty, arquivamento_versao, deleted_at
        FROM treinos WHERE dirty = 1`
     );
     // Só envia o estado quando houve uma ação de arquivar ou restaurar neste aparelho.
@@ -83,12 +83,13 @@ export class SQLiteTreinoRepository implements TreinoRepository {
       createdAt: r.created_at, updatedAt: r.updated_at, deletedAt: r.deleted_at,
       ...(r.arquivado_dirty === 1 ? {
         arquivado: r.arquivado === 1,
-        arquivamentoAtualizadoEm: r.arquivamento_atualizado_em,
+        arquivamentoVersao: r.arquivamento_versao,
       } : {}),
     }));
   }
 
-  async applyServerRows(rows: TreinoSyncRow[]): Promise<void> {
+  async applyServerRows(rows: TreinoSyncRow[], enviados: TreinoSyncRow[] = []): Promise<void> {
+    const enviadosPorId = new Map(enviados.map((row) => [row.id, row]));
     for (const r of rows) {
       // Guarda LWW no cliente: uma linha local dirty com updated_at mais novo
       // (edicao feita durante o round-trip do push) nunca e sobrescrita pelo
@@ -107,21 +108,29 @@ export class SQLiteTreinoRepository implements TreinoRepository {
          WHERE treinos.dirty = 0 OR treinos.updated_at IS NULL OR excluded.updated_at >= treinos.updated_at`,
         [r.id, r.name, r.objetivo, r.createdAt, r.updatedAt, r.deletedAt]
       );
-      await this.applyArquivamento(r);
+      await this.applyArquivamento(r, enviadosPorId.get(r.id));
     }
   }
 
-  private async applyArquivamento(row: TreinoSyncRow): Promise<void> {
-    if (typeof row.arquivado !== 'boolean') return;
-    const instante = row.arquivamentoAtualizadoEm === undefined ? row.updatedAt : row.arquivamentoAtualizadoEm;
-    if (instante === null) return;
+  private async applyArquivamento(row: TreinoSyncRow, enviado?: TreinoSyncRow): Promise<void> {
+    if (typeof row.arquivado !== 'boolean' || row.arquivamentoVersao === undefined) return;
+    const tentativa = [enviado?.arquivamentoVersao ?? null, enviado?.arquivado === undefined ? null : Number(enviado.arquivado)];
+    // Um recibo só baixa a alteração pendente se ela ainda for a do push.
+    const podeAplicar = 'arquivado_dirty = 0 OR (arquivamento_versao = ? AND arquivado = ?)';
 
     await this.database.run(
       `UPDATE treinos
-       SET arquivado = ?, arquivamento_atualizado_em = ?, arquivado_dirty = 0, server_rev = 1,
-           dirty = CASE WHEN updated_at > ? THEN dirty ELSE 0 END
-       WHERE id = ? AND (arquivamento_atualizado_em IS NULL OR arquivamento_atualizado_em <= ?)`,
-      [Number(row.arquivado), instante, row.updatedAt, row.id, instante]
+       SET arquivado = CASE WHEN ${podeAplicar} THEN ? ELSE arquivado END,
+           arquivado_dirty = CASE WHEN ${podeAplicar} THEN 0 ELSE arquivado_dirty END,
+           dirty = CASE WHEN updated_at > ? THEN dirty WHEN ${podeAplicar} THEN 0 ELSE dirty END,
+           arquivamento_versao = ?, server_rev = 1
+       WHERE id = ? AND arquivamento_versao <= ?`,
+      [
+        ...tentativa, Number(row.arquivado),
+        ...tentativa,
+        row.updatedAt, ...tentativa,
+        row.arquivamentoVersao, row.id, row.arquivamentoVersao,
+      ]
     );
   }
 }

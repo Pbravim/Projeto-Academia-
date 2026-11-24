@@ -6,7 +6,7 @@ TreinoExercicioSyncRow, TreinoSyncRow,   UserSettingSyncRow, } from '@academia/c
 import { Type } from 'class-transformer';
 import {
   IsArray, IsBoolean, IsDefined, IsInt, IsISO8601, IsNumber, IsObject,
-  IsOptional, IsString, MaxLength, Min, ValidateNested,
+  IsOptional, IsString, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 
 // Wire DTOs for POST /sync. Same shape as the @academia/contracts interfaces, but as
@@ -103,8 +103,9 @@ export class TreinoSyncRowDto implements TreinoSyncRow {
   @IsOptional() @IsBoolean()
   arquivado?: boolean;
 
-  @IsOptional() @IsISO8601()
-  arquivamentoAtualizadoEm?: string | null;
+  @ValidateIf((row: TreinoSyncRowDto) => typeof row.arquivado === 'boolean' || row.arquivamentoVersao !== undefined)
+  @IsInt() @Min(0) @Max(2_147_483_646)
+  arquivamentoVersao?: number;
 
   @IsISO8601()
   createdAt: string;

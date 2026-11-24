@@ -29,6 +29,10 @@ interface SyncableRepo<T> {
   applyServerRows(rows: T[]): Promise<void>;
 }
 
+interface TreinoSyncRepo extends SyncableRepo<TreinoSyncRow> {
+  applyServerRows(rows: TreinoSyncRow[], enviados?: TreinoSyncRow[]): Promise<void>;
+}
+
 interface TransactionRunner {
   withTransaction<T>(fn: () => Promise<T>): Promise<T>;
 }
@@ -54,7 +58,7 @@ export class SyncEngine {
     private readonly client: SyncClient,
     private readonly storage: StorageAdapter,
     private readonly exerciseRepo: SyncableRepo<ExerciseSyncRow>,
-    private readonly treinoRepo: SyncableRepo<TreinoSyncRow>,
+    private readonly treinoRepo: TreinoSyncRepo,
     private readonly treinoExercicioRepo: SyncableRepo<TreinoExercicioSyncRow>,
     private readonly sessaoTreinoRepo: SyncableRepo<SessaoTreinoSyncRow>,
     private readonly sessaoExercicioRepo: SyncableRepo<SessaoExercicioSyncRow>,
@@ -165,7 +169,9 @@ export class SyncEngine {
       await applyIfAny(serverChanges.exercises, this.exerciseRepo);
       // Depois de exercises (FK para exercises com ON DELETE CASCADE):
       await applyIfAny(serverChanges.exerciseAlternatives ?? [], this.exerciseAlternativeRepo);
-      await applyIfAny(serverChanges.treinos, this.treinoRepo);
+      if (serverChanges.treinos.length > 0) {
+        await this.treinoRepo.applyServerRows(serverChanges.treinos, treinos);
+      }
       await applyIfAny(serverChanges.treinoExercicios, this.treinoExercicioRepo);
       await applyIfAny(serverChanges.sessaoTreinos, this.sessaoTreinoRepo);
       await applyIfAny(serverChanges.sessaoExercicios, this.sessaoExercicioRepo);

@@ -42,6 +42,20 @@ describe('SyncRequestDto validation', () => {
     expect(result.changes.treinos[0].name).toBe('Peito');
   });
 
+  it.each([undefined, -1, 1.5])('rejeita arquivamento com versão inválida %s', async (arquivamentoVersao) => {
+    const now = '2026-07-07T10:00:00.000Z';
+    await expect(asBody({
+      since: null,
+      changes: {
+        ...emptyChanges(),
+        treinos: [{
+          id: 't1', name: 'Peito', objetivo: null, createdAt: now, updatedAt: now, deletedAt: null,
+          arquivado: true, arquivamentoVersao,
+        }],
+      },
+    })).rejects.toThrow();
+  });
+
   it('accepts a sessaoTreino row with treinoId null (sessao sem treino, #33)', async () => {
     const now = '2026-09-13T10:00:00.000Z';
     const result = await asBody({

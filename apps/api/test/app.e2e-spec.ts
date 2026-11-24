@@ -107,20 +107,21 @@ describe('API (e2e)', () => {
 
     const editado = { ...base, name: 'Edição antiga', updatedAt: '2026-01-01T12:00:00.000Z' };
     expect(await syncTreino(editado)).toMatchObject({ arquivado: false, name: 'Edição antiga' });
+    const pedidoArquivar = { ...base, updatedAt: base.createdAt, arquivado: true, arquivamentoVersao: 0 };
     const arquivo = await sync({
       ...emptyChanges(),
-      treinos: [{
-        ...base, updatedAt: base.createdAt, arquivado: true, arquivamentoAtualizadoEm: '2026-01-01T11:00:00.000Z',
-      }],
+      treinos: [pedidoArquivar],
     });
-    expect(arquivo.treinos.find((treino) => treino.id === id)).toMatchObject({ arquivado: true, name: 'Edição antiga' });
+    expect(arquivo.treinos.find((treino) => treino.id === id)).toMatchObject({
+      arquivado: true, arquivamentoVersao: 1, name: 'Edição antiga',
+    });
     expect(arquivo.sessaoTreinos).toContainEqual(expect.objectContaining(historico));
     const reeditado = { ...editado, name: 'Nome final', updatedAt: '2026-01-01T13:00:00.000Z' };
     expect(await syncTreino(reeditado)).toMatchObject({ arquivado: true, name: 'Nome final' });
     await prisma.treino.update({ where: { id }, data: { serverUpdatedAt: new Date('2026-01-02T00:00:00.000Z') } });
     const atraso = await sync({
       ...emptyChanges(),
-      treinos: [{ ...base, updatedAt: base.createdAt, arquivado: false }],
+      treinos: [{ ...base, updatedAt: base.createdAt, arquivado: false, arquivamentoVersao: 0 }],
     }, accessToken, '2026-01-03T00:00:00.000Z');
     expect(atraso.treinos.find((treino) => treino.id === id)).toMatchObject({ arquivado: true, name: 'Nome final' });
 
@@ -128,14 +129,16 @@ describe('API (e2e)', () => {
     const registro = await request(app.getHttpServer()).post('/api/v1/auth/register')
       .send({ email: outroEmail, password, name: 'E2E outra conta' }).expect(201);
     try {
-      expect(await syncTreino({ ...editado, updatedAt: '2026-01-01T14:00:00.000Z', arquivado: false },
+      expect(await syncTreino({ ...editado, updatedAt: '2026-01-01T14:00:00.000Z', arquivado: false, arquivamentoVersao: 1 },
         registro.body.accessToken)).toBeUndefined();
       expect(await syncTreino()).toMatchObject({ arquivado: true });
     } finally {
       await prisma.user.delete({ where: { email: outroEmail } });
     }
-    expect(await syncTreino({ ...editado, arquivado: false, arquivamentoAtualizadoEm: '2026-01-01T15:00:00.000Z' }))
-      .toMatchObject({ arquivado: false, name: 'Nome final' });
+    expect(await syncTreino({ ...editado, arquivado: false, arquivamentoVersao: 1 }))
+      .toMatchObject({ arquivado: false, arquivamentoVersao: 2, name: 'Nome final' });
+    expect(await syncTreino(pedidoArquivar))
+      .toMatchObject({ arquivado: false, arquivamentoVersao: 2, name: 'Nome final' });
     expect((await sync(emptyChanges())).sessaoTreinos).toContainEqual(expect.objectContaining(historico));
   });
 

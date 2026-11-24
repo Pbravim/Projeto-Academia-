@@ -83,7 +83,7 @@ describe('useTreinoListController', () => {
     await repository.save(Treino.restore(treinoA));
     const dependencies = createMockDependencies({
       listTreinos: new ListTreinosUseCase(repository),
-      setTreinoArquivado: new SetTreinoArquivadoUseCase(repository, () => new Date('2026-11-24T09:00:00Z')),
+      setTreinoArquivado: new SetTreinoArquivadoUseCase(repository),
     });
     const { result } = await renderHook(() => useTreinoListController(dependencies, vi.fn()));
     await flush();

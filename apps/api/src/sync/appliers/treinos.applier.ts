@@ -34,7 +34,7 @@ export async function applyTreinos(
     if (rejected.has(row.id)) continue;
     const current = existingMap.get(row.id);
     const winner = lwwUpdate(row, current);
-    const enviaArquivamento = typeof row.arquivado === 'boolean';
+    const enviaArquivamento = typeof row.arquivado === 'boolean' && typeof row.arquivamentoVersao === 'number';
     const fichaMudou = !current || row.updatedAt !== current.updatedAt || row.deletedAt !== current.deletedAt
       || row.name !== current.name || row.objetivo !== current.objetivo;
     if (!enviaArquivamento || (winner === row && fichaMudou)) {
@@ -56,16 +56,9 @@ export async function applyTreinos(
     }
 
     if (enviaArquivamento) {
-      const arquivamentoAtualizadoEm = row.arquivamentoAtualizadoEm ?? row.updatedAt;
       const alterados = await tx.treino.updateMany({
-        where: {
-          id: row.id, userId,
-          OR: [
-            { arquivamentoAtualizadoEm: null },
-            { arquivamentoAtualizadoEm: { lte: arquivamentoAtualizadoEm } },
-          ],
-        },
-        data: { arquivado: row.arquivado, arquivamentoAtualizadoEm, serverUpdatedAt: now },
+        where: { id: row.id, userId, arquivamentoVersao: row.arquivamentoVersao },
+        data: { arquivado: row.arquivado, arquivamentoVersao: { increment: 1 }, serverUpdatedAt: now },
       });
       if (alterados.count === 0) {
         // Reenvia o estado vencedor mesmo se o cursor já passou pela última gravação.
@@ -77,6 +70,6 @@ export async function applyTreinos(
 
 export const mapTreino = (r: TreinoSyncRow): TreinoSyncRow => ({
   id: r.id, name: r.name, objetivo: r.objetivo,
-  arquivado: r.arquivado, arquivamentoAtualizadoEm: r.arquivamentoAtualizadoEm,
+  arquivado: r.arquivado, arquivamentoVersao: r.arquivamentoVersao,
   createdAt: r.createdAt, updatedAt: r.updatedAt, deletedAt: r.deletedAt,
 });
