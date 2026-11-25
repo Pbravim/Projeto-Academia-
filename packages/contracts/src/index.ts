@@ -1,3 +1,3 @@
-export * from './auth.dto';
-export * from './cadastro-profissional.dto';
-export * from './sync.dto';
+export type * from './auth.dto';
+export type * from './cadastro-profissional.dto';
+export type * from './sync.dto';
