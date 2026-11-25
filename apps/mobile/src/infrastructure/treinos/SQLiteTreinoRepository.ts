@@ -122,9 +122,9 @@ export class SQLiteTreinoRepository implements TreinoRepository {
 
   private async applyArquivamento(row: TreinoSyncRow, enviado?: TreinoSyncRow): Promise<void> {
     if (typeof row.arquivado !== 'boolean' || row.arquivamentoVersao === undefined) return;
-    const tentativa = enviado?.arquivamentoNumero ?? null;
+    const tentativa = [enviado?.arquivamentoOrigem ?? null, enviado?.arquivamentoNumero ?? null] as const;
     // Um recibo só baixa a alteração pendente se ela ainda for a do push.
-    const podeAplicar = 'arquivado_dirty = 0 OR arquivamento_numero = ?';
+    const podeAplicar = 'arquivado_dirty = 0 OR (arquivamento_origem = ? AND arquivamento_numero = ?)';
 
     await this.database.run(
       `UPDATE treinos
@@ -134,9 +134,9 @@ export class SQLiteTreinoRepository implements TreinoRepository {
            arquivamento_versao = ?, server_rev = 1
        WHERE id = ? AND arquivamento_versao <= ?`,
       [
-        tentativa, Number(row.arquivado),
-        tentativa,
-        row.updatedAt, tentativa,
+        ...tentativa, Number(row.arquivado),
+        ...tentativa,
+        row.updatedAt, ...tentativa,
         row.arquivamentoVersao, row.id, row.arquivamentoVersao,
       ]
     );

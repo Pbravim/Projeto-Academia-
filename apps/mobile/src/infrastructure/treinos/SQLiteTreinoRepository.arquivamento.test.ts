@@ -5,6 +5,7 @@ import { Treino } from '../../domain/treinos/entities/Treino';
 import { createTestDatabase, createTestDatabaseAtVersion } from '../../test/db-setup';
 import { SqliteDashboardRepository } from '../dashboard/SqliteDashboardRepository';
 import { migrations } from '../persistence/sqlite/migrations';
+import { SYNC_CURSOR_KEY } from '../sync/SyncEngine';
 
 import { SQLiteTreinoRepository } from './SQLiteTreinoRepository';
 
@@ -52,6 +53,29 @@ describe('Arquivamento de fichas em SQLite', () => {
       arquivado: false, arquivamentoVersao: 0, updatedAt: criadoEm,
     });
     expect(await dashboard.findTreinoComUltimaSessao('treino-1')).toMatchObject({ id: 'treino-1' });
+  });
+
+  it('recupera arquivamento remoto que a versão anterior já ultrapassou no cursor', async () => {
+    const db = createTestDatabaseAtVersion(25);
+    const cursorAntigo = editadoEm;
+    const fichaArquivada = { ...treinoRemoto, arquivado: true, arquivamentoVersao: 1 };
+    await db.run('INSERT INTO settings (key, value) VALUES (?, ?), (?, ?)', [
+      SYNC_CURSOR_KEY, cursorAntigo, '@sync/account', 'mesma-conta',
+    ]);
+    await db.run('INSERT INTO treinos (id, name, created_at, updated_at, dirty) VALUES (?, ?, ?, ?, 1)', [
+      treinoRemoto.id, 'Edição local pendente', criadoEm, editadoEm,
+    ]);
+
+    await db.exec(migrations[25]);
+
+    const cursor = await db.getFirst<{ value: string }>('SELECT value FROM settings WHERE key = ?', [SYNC_CURSOR_KEY]);
+    expect(cursor).toBeNull();
+    await expect(db.getFirst('SELECT value FROM settings WHERE key = ?', ['@sync/account']))
+      .resolves.toEqual({ value: 'mesma-conta' });
+    const repo = new SQLiteTreinoRepository(db);
+    await repo.applyServerRows([fichaArquivada]);
+    expect((await repo.findById(treinoRemoto.id))?.toPrimitives()).toMatchObject({ arquivado: true });
+    expect((await repo.getDirty())[0]).toMatchObject({ name: 'Edição local pendente' });
   });
 
   it('preserva o estado em edição local e sincronização antiga e recebe restauração explícita', async () => {
@@ -113,6 +137,20 @@ describe('Arquivamento de fichas em SQLite', () => {
 
     await repo.applyServerRows([{ ...treinoRemoto, arquivado: false, arquivamentoVersao: 2 }], restauracao);
     expect(await repo.getDirty()).toEqual([]);
+  });
+
+  it('ignora recibo de outra origem para um comando pendente com o mesmo número', async () => {
+    const repo = new SQLiteTreinoRepository(createTestDatabase());
+    await repo.applyServerRows([treinoRemoto]);
+    await repo.setArquivado(treinoRemoto.id, true);
+    const [pendente] = await repo.getDirty();
+
+    await repo.applyServerRows(
+      [{ ...treinoRemoto, arquivado: false, arquivamentoVersao: 1 }],
+      [{ ...pendente, arquivamentoOrigem: 'origem-anterior' }],
+    );
+
+    expect((await repo.getDirty())[0]).toMatchObject({ arquivado: true, arquivamentoOrigem: pendente.arquivamentoOrigem });
   });
 
   it('aplica arquivamento remoto mesmo enquanto uma edição local mais recente está pendente', async () => {

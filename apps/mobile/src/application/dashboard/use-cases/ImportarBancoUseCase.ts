@@ -72,15 +72,27 @@ export class ImportarBancoUseCase {
       dest.delete();
     }
 
-    // Remove restos de WAL/SHM do banco antigo para evitar corrupção.
-    for (const suffix of ['-wal', '-shm']) {
-      const sidecar = new File(sqliteDir, `${dbName}${suffix}`);
-      if (sidecar.exists) sidecar.delete();
-    }
+    const removerSidecars = () => {
+      for (const suffix of ['-wal', '-shm']) {
+        const sidecar = new File(sqliteDir, `${dbName}${suffix}`);
+        if (sidecar.exists) sidecar.delete();
+      }
+    };
 
     try {
+      removerSidecars();
       await pickedFile.copy(dest);
+      // A cópia pode ser usada em outro aparelho. Preserve ações pendentes com uma nova origem.
+      await this.deps.databaseClient.run(
+        `UPDATE treinos
+         SET arquivamento_origem = CASE WHEN arquivado_dirty = 1 THEN lower(hex(randomblob(16))) ELSE NULL END,
+             arquivamento_numero = arquivado_dirty
+         WHERE arquivamento_origem IS NOT NULL`
+      );
     } catch (err) {
+      await this.deps.databaseClient.close();
+      if (dest.exists) dest.delete();
+      removerSidecars();
       if (backupFile?.exists) {
         await backupFile.copy(dest);
       }
