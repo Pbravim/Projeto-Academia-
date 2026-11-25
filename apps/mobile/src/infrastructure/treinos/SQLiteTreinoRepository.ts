@@ -64,6 +64,16 @@ export class SQLiteTreinoRepository implements TreinoRepository {
     return changes > 0 || (await this.findById(id)) !== null;
   }
 
+  async reidentificarArquivamentoImportado(): Promise<void> {
+    // A cópia pode ser usada em outro aparelho. Preserve ações pendentes com uma nova origem.
+    await this.database.run(
+      `UPDATE treinos
+       SET arquivamento_origem = CASE WHEN arquivado_dirty = 1 THEN lower(hex(randomblob(16))) ELSE NULL END,
+           arquivamento_numero = arquivado_dirty
+       WHERE arquivamento_origem IS NOT NULL`
+    );
+  }
+
   async delete(id: string): Promise<void> {
     await this.database.run(
       'UPDATE treinos SET deleted_at = ?, updated_at = ?, dirty = 1 WHERE id = ?',

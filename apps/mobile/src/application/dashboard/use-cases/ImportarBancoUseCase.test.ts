@@ -65,15 +65,14 @@ const makeDbBytes = (userVersion: number, marker = 1) => {
   return bytes;
 };
 
-const makeUseCase = (run = vi.fn().mockResolvedValue(undefined)) => {
+const makeUseCase = (reidentificarArquivamentoImportado = vi.fn().mockResolvedValue(undefined)) => {
   const databaseClient = {
     checkpointWal: vi.fn().mockResolvedValue(undefined),
     close: vi.fn().mockResolvedValue(undefined),
-    run,
     databaseFileName: 'academia.db',
     supportedSchemaVersion: SUPPORTED_VERSION,
   };
-  return new ImportarBancoUseCase({ databaseClient: databaseClient as never });
+  return new ImportarBancoUseCase({ databaseClient, reidentificarArquivamentoImportado });
 };
 
 const pickFile = (bytes: Uint8Array | null) => {
@@ -149,7 +148,7 @@ describe('ImportarBancoUseCase', () => {
     const [pedidoOriginal] = await repo.getDirty();
     pickFile(makeDbBytes(SUPPORTED_VERSION));
 
-    await expect(makeUseCase(vi.fn(db.run.bind(db))).execute()).resolves.toEqual({ status: 'imported' });
+    await expect(makeUseCase(vi.fn(() => repo.reidentificarArquivamentoImportado())).execute()).resolves.toEqual({ status: 'imported' });
 
     const [pedidoImportado] = await repo.getDirty();
     expect(pedidoImportado).toMatchObject({ arquivado: true, arquivamentoVersao: 1, arquivamentoNumero: 1 });
@@ -161,9 +160,9 @@ describe('ImportarBancoUseCase', () => {
     const previous = makeDbBytes(SUPPORTED_VERSION, 7);
     FakeFile.store.set(DEST, previous);
     pickFile(makeDbBytes(10, 9));
-    const run = vi.fn().mockRejectedValue(new Error('initialization failed'));
+    const reidentificar = vi.fn().mockRejectedValue(new Error('initialization failed'));
 
-    await expect(makeUseCase(run).execute()).rejects.toThrow('initialization failed');
+    await expect(makeUseCase(reidentificar).execute()).rejects.toThrow('initialization failed');
     expect(FakeFile.store.get(DEST)).toBe(previous);
   });
 

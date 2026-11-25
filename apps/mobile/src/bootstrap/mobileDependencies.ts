@@ -558,7 +558,10 @@ export const mobileDependencies = {
     resetHistorico: new ResetHistoricoUseCase({ database: databaseClient }),
     exportarHistorico: new ExportarHistoricoUseCase({ historicoExportRepository }),
     exportarBanco: new ExportarBancoUseCase({ databaseClient }),
-    importarBanco: new ImportarBancoUseCase({ databaseClient }),
+    importarBanco: new ImportarBancoUseCase({
+      databaseClient,
+      reidentificarArquivamentoImportado: () => treinoRepository.reidentificarArquivamentoImportado(),
+    }),
     arquivarSessao: new ArquivarSessaoUseCase({ dashboardRepository }),
     desarquivarSessao: new DesarquivarSessaoUseCase({ dashboardRepository }),
     deletarSessao: new DeletarSessaoUseCase({ dashboardRepository }),

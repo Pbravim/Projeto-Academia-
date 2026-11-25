@@ -1,10 +1,14 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
 
-import type { ExpoSQLiteDatabaseClient } from '../../../infrastructure/persistence/sqlite/ExpoSQLiteDatabaseClient';
+import type { DatabaseExportPort } from '../../../domain/dashboard/ports/DatabaseExportPort';
 
 interface ImportarBancoDependencies {
-  databaseClient: ExpoSQLiteDatabaseClient;
+  databaseClient: DatabaseExportPort & {
+    close(): Promise<void>;
+    readonly supportedSchemaVersion: number;
+  };
+  reidentificarArquivamentoImportado(): Promise<void>;
 }
 
 export type ImportarBancoResult = { status: 'imported' } | { status: 'cancelled' };
@@ -82,13 +86,7 @@ export class ImportarBancoUseCase {
     try {
       removerSidecars();
       await pickedFile.copy(dest);
-      // A cópia pode ser usada em outro aparelho. Preserve ações pendentes com uma nova origem.
-      await this.deps.databaseClient.run(
-        `UPDATE treinos
-         SET arquivamento_origem = CASE WHEN arquivado_dirty = 1 THEN lower(hex(randomblob(16))) ELSE NULL END,
-             arquivamento_numero = arquivado_dirty
-         WHERE arquivamento_origem IS NOT NULL`
-      );
+      await this.deps.reidentificarArquivamentoImportado();
     } catch (err) {
       await this.deps.databaseClient.close();
       if (dest.exists) dest.delete();
