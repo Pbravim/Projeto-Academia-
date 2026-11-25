@@ -22,8 +22,31 @@ model User {
   settings       UserSetting[]
   refreshTokens  RefreshToken[]
   exerciseAlternatives ExerciseAlternative[]
+  cadastroProfissional CadastroProfissional?
 
   @@map("users")
+}
+
+enum EstadoCadastroProfissional {
+  PENDENTE
+  APROVADO
+  RECUSADO
+}
+
+model CadastroProfissional {
+  id               String                     @id @default(uuid())
+  userId           String                     @unique @map("user_id")
+  user             User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nome             String                     @db.VarChar(160)
+  numeroRegistro   String                     @map("numero_registro") @db.VarChar(40)
+  conselhoRegional String                    @map("conselho_regional") @db.VarChar(100)
+  estado           EstadoCadastroProfissional @default(PENDENTE)
+  solicitadoEm     DateTime                   @default(now()) @map("solicitado_em") @db.Timestamptz
+  revisadoEm       DateTime?                  @map("revisado_em") @db.Timestamptz
+  revisorId        String?                    @map("revisor_id")
+
+  @@index([estado, solicitadoEm, id])
+  @@map("cadastros_profissionais")
 }
 
 model RefreshToken {

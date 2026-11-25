@@ -1,4 +1,7 @@
+import { cadastroProfissionalEnUS } from '../../../cadastro-profissional/cadastroProfissionalTranslations';
+
 export const enUS = {
+  cadastroProfissional: cadastroProfissionalEnUS,
   progressao: {
     newPR: 'PR · New personal record', dayPRs: 'Today’s PRs',
     last: 'Last: %{serie}', previous: 'Previous: %{serie}',

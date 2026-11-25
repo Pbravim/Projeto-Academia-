@@ -64,6 +64,7 @@ import type { SessaoExercicioPrimitives } from '../domain/sessoes/entities/Sessa
 import type { MetodoExercicio } from '../domain/treinos/entities/TreinoExercicio';
 import { AuthApiClient } from '../infrastructure/auth/AuthApiClient';
 import { SecureTokenStore } from '../infrastructure/auth/SecureTokenStore';
+import { CadastroProfissionalApi } from '../infrastructure/cadastro-profissional/CadastroProfissionalApi';
 import { SqliteDashboardRepository } from '../infrastructure/dashboard/SqliteDashboardRepository';
 import { SqliteHistoricoExportRepository } from '../infrastructure/dashboard/SqliteHistoricoExportRepository';
 import { ExerciseSeedLoader, type SeedFile } from '../infrastructure/exercises/ExerciseSeedLoader';
@@ -285,6 +286,7 @@ export const mobileDependencies = {
 
   backup: {
     session: authSession,
+    cadastroProfissional: new CadastroProfissionalApi(API_BASE_URL, authSession),
     syncNow: () => backupSync.syncNow(),
     getLastResult: () => backupSync.getLastResult(),
     restore: () => authSession.restore(),

@@ -1,11 +1,16 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { type CadastroProfissionalClient, CadastroProfissionalSection } from '../../cadastro-profissional/CadastroProfissionalSection';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 import { type BackupSyncDependencies,useBackupSync } from '../hooks/useBackupSync';
 
-export function BackupSyncSection({ backup }: { backup: BackupSyncDependencies }) {
+export interface ContaPerfilDependencies extends BackupSyncDependencies {
+  cadastroProfissional?: CadastroProfissionalClient;
+}
+
+export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies }) {
   const c = useTheme();
   const t = useT();
   const styles = makeStyles(c);
@@ -97,16 +102,23 @@ export function BackupSyncSection({ backup }: { backup: BackupSyncDependencies }
           </Pressable>
         </View>
       )}
+      {backup.cadastroProfissional ? (
+        <CadastroProfissionalSection
+          key={accountEmail ?? ''}
+          client={backup.cadastroProfissional}
+          email={authenticated ? accountEmail : null}
+        />
+      ) : null}
     </View>
   );
 }
 
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
-    section: { marginTop: 8 },
+    section: { marginTop: 8, gap: 10 },
     label: {
       fontSize: 13, fontWeight: '700', color: c.textLabel,
-      textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10,
+      textTransform: 'uppercase', letterSpacing: 0.5,
     },
     card: {
       backgroundColor: c.card, borderRadius: 16, borderWidth: 1, borderColor: c.cardBorder,

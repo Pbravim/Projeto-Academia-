@@ -24,11 +24,12 @@ function readJwtExpMs(jwt: string): number | null {
 /**
  * Owns the authenticated session: login / register / logout and minting a fresh
  * access token (refreshing transparently when the current one is near expiry).
- * Offline-first: the app works without a session; this is only exercised when the
- * user opts into backup/sync.
+ * Offline-first: workouts remain available without a session. Online account
+ * features share these credentials and the same in-flight token refresh.
  */
 export class AuthSession {
   private tokens: StoredTokens | null = null;
+  private refreshing: { refreshToken: string; result: Promise<string> } | null = null;
 
   constructor(
     private readonly client: AuthApiClient,
@@ -79,18 +80,32 @@ export class AuthSession {
    * out, and clears the session if the refresh token is rejected.
    */
   async getAccessToken(): Promise<string> {
-    if (!this.tokens) throw new NotAuthenticatedError();
+    const current = this.tokens;
+    if (!current) throw new NotAuthenticatedError();
 
-    const expMs = readJwtExpMs(this.tokens.accessToken);
+    const expMs = readJwtExpMs(current.accessToken);
     const stillValid = expMs === null || this.now() < expMs - this.refreshSkewMs;
-    if (stillValid) return this.tokens.accessToken;
+    if (stillValid) return current.accessToken;
 
+    if (this.refreshing?.refreshToken === current.refreshToken) return this.refreshing.result;
+    const refreshing = { refreshToken: current.refreshToken, result: this.refresh(current) };
+    this.refreshing = refreshing;
     try {
-      const refreshed = await this.client.refresh({ refreshToken: this.tokens.refreshToken });
-      await this.persist(this.tokens.email, refreshed);
+      return await refreshing.result;
+    } finally {
+      if (this.refreshing === refreshing) this.refreshing = null;
+    }
+  }
+
+  private async refresh(current: StoredTokens): Promise<string> {
+    try {
+      const refreshed = await this.client.refresh({ refreshToken: current.refreshToken });
+      if (this.tokens?.refreshToken !== current.refreshToken) throw new NotAuthenticatedError();
+      await this.persist(current.email, refreshed);
       return refreshed.accessToken;
     } catch (err) {
-      if (err instanceof AuthApiError && (err.status === 401 || err.status === 403)) {
+      if (err instanceof AuthApiError && (err.status === 401 || err.status === 403)
+        && this.tokens?.refreshToken === current.refreshToken) {
         await this.logout();
       }
       throw err;

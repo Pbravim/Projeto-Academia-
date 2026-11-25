@@ -1,4 +1,7 @@
+import { cadastroProfissionalPtBR } from '../../../cadastro-profissional/cadastroProfissionalTranslations';
+
 export const ptBR = {
+  cadastroProfissional: cadastroProfissionalPtBR,
   progressao: {
     newPR: 'PR · Novo recorde pessoal', dayPRs: 'PRs do dia',
     last: 'Último: %{serie}', previous: 'Anterior: %{serie}',

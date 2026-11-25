@@ -46,6 +46,9 @@ describe('OpenAPI (e2e)', () => {
       '/api/v1/auth/login',
       '/api/v1/auth/refresh',
       '/api/v1/auth/register',
+      '/api/v1/cadastro-profissional',
+      '/api/v1/cadastro-profissional/revisao',
+      '/api/v1/cadastro-profissional/revisao/{id}',
       '/api/v1/exercises',
       '/api/v1/exercises/{id}',
       '/api/v1/sync',
@@ -54,10 +57,14 @@ describe('OpenAPI (e2e)', () => {
     ]);
   });
 
-  it('expõe os schemas dos DTOs de entrada', () => {
+  it('expõe os schemas dos DTOs', () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
+      'ConsultaCadastroProfissionalDto',
+      'PedidoCadastroProfissionalDto',
       'RefreshDto',
       'RegisterDto',
+      'RevisarCadastroProfissionalDto',
+      'SolicitarCadastroProfissionalDto',
       'SyncRequestDto',
     ]);
   });
