@@ -29,6 +29,7 @@ function readJwtExpMs(jwt: string): number | null {
  */
 export class AuthSession {
   private tokens: StoredTokens | null = null;
+  private refreshing?: { refreshToken: string; pending: Promise<string> };
 
   constructor(
     private readonly client: AuthApiClient,
@@ -79,18 +80,33 @@ export class AuthSession {
    * out, and clears the session if the refresh token is rejected.
    */
   async getAccessToken(): Promise<string> {
-    if (!this.tokens) throw new NotAuthenticatedError();
+    const tokens = this.tokens;
+    if (!tokens) throw new NotAuthenticatedError();
 
-    const expMs = readJwtExpMs(this.tokens.accessToken);
+    const expMs = readJwtExpMs(tokens.accessToken);
     const stillValid = expMs === null || this.now() < expMs - this.refreshSkewMs;
-    if (stillValid) return this.tokens.accessToken;
+    if (stillValid) return tokens.accessToken;
 
+    // Sync and account requests can ask for the same rotating token together.
+    if (this.refreshing?.refreshToken === tokens.refreshToken) return this.refreshing.pending;
+    const refresh = { refreshToken: tokens.refreshToken, pending: this.refreshAccessToken(tokens) };
+    this.refreshing = refresh;
     try {
-      const refreshed = await this.client.refresh({ refreshToken: this.tokens.refreshToken });
-      await this.persist(this.tokens.email, refreshed);
+      return await refresh.pending;
+    } finally {
+      if (this.refreshing === refresh) this.refreshing = undefined;
+    }
+  }
+
+  private async refreshAccessToken(tokens: StoredTokens): Promise<string> {
+    const { email, refreshToken } = tokens;
+    try {
+      const refreshed = await this.client.refresh({ refreshToken });
+      if (this.tokens?.refreshToken !== refreshToken) throw new NotAuthenticatedError();
+      await this.persist(email, refreshed);
       return refreshed.accessToken;
     } catch (err) {
-      if (err instanceof AuthApiError && (err.status === 401 || err.status === 403)) {
+      if (this.tokens?.refreshToken === refreshToken && err instanceof AuthApiError && (err.status === 401 || err.status === 403)) {
         await this.logout();
       }
       throw err;

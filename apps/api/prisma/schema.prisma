@@ -14,6 +14,7 @@ model User {
   name      String?
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
+  emailVerifiedAt DateTime? @map("email_verified_at")
 
   exercises      Exercise[]
   treinos        Treino[]
@@ -22,8 +23,28 @@ model User {
   settings       UserSetting[]
   refreshTokens  RefreshToken[]
   exerciseAlternatives ExerciseAlternative[]
+  emailVerification EmailVerificationChallenge?
 
   @@map("users")
+}
+
+enum EmailVerificationDelivery {
+  SENDING
+  SENT
+  FAILED
+}
+
+model EmailVerificationChallenge {
+  userId    String                    @id @map("user_id")
+  user      User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email     String
+  codeHash  String                    @map("code_hash")
+  createdAt DateTime                  @map("created_at")
+  expiresAt DateTime                  @map("expires_at")
+  attempts  Int                       @default(0)
+  delivery  EmailVerificationDelivery
+
+  @@map("email_verification_challenges")
 }
 
 model RefreshToken {

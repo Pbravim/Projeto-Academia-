@@ -43,6 +43,9 @@ describe('OpenAPI (e2e)', () => {
 
   it('expõe as rotas públicas sob o prefixo /api/v1', () => {
     expect(Object.keys(doc.paths).sort()).toEqual([
+      '/api/v1/account/email-verification',
+      '/api/v1/account/email-verification/confirm',
+      '/api/v1/account/email-verification/request',
       '/api/v1/auth/login',
       '/api/v1/auth/refresh',
       '/api/v1/auth/register',
@@ -56,6 +59,7 @@ describe('OpenAPI (e2e)', () => {
 
   it('expõe os schemas dos DTOs de entrada', () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
+      'ConfirmEmailVerificationDto',
       'RefreshDto',
       'RegisterDto',
       'SyncRequestDto',

@@ -1,0 +1,43 @@
+const ptBR = {
+  loading: 'Consultando confirmação de e-mail…',
+  working: 'Aguarde…',
+  unverified: 'E-mail não confirmado',
+  sending: 'Enviando o código…',
+  sent: 'Confira sua caixa de entrada e cole o código recebido.',
+  'delivery-failed': 'Não foi possível enviar o código. Tente reenviar em instantes.',
+  expired: 'O código expirou. Solicite um novo.',
+  'attempts-exhausted': 'Limite de tentativas atingido. Solicite um novo código.',
+  verified: 'E-mail confirmado',
+  unavailable: 'Não foi possível consultar a confirmação agora.',
+  actionError: 'Não foi possível concluir a solicitação. Tente novamente.',
+  invalidCode: 'Código incorreto. Confira o código mais recente e tente novamente.',
+  retryStatus: 'Consultar novamente',
+  cooldown: 'O reenvio ficará disponível em até um minuto.',
+  request: 'Enviar código',
+  resend: 'Reenviar código',
+  code: 'Código de confirmação',
+  confirm: 'Confirmar e-mail',
+};
+
+const enUS: typeof ptBR = {
+  loading: 'Checking email verification…',
+  working: 'Please wait…',
+  unverified: 'Email not verified',
+  sending: 'Sending the code…',
+  sent: 'Check your inbox and paste the code you received.',
+  'delivery-failed': 'We could not send the code. Try resending in a moment.',
+  expired: 'The code expired. Request a new one.',
+  'attempts-exhausted': 'Too many attempts. Request a new code.',
+  verified: 'Email verified',
+  unavailable: 'We could not check email verification right now.',
+  actionError: 'We could not complete the request. Try again.',
+  invalidCode: 'Incorrect code. Check the most recent code and try again.',
+  retryStatus: 'Check again',
+  cooldown: 'You can resend in up to one minute.',
+  request: 'Send code',
+  resend: 'Resend code',
+  code: 'Verification code',
+  confirm: 'Verify email',
+};
+
+export const emailVerificationTranslations = { 'pt-BR': ptBR, 'en-US': enUS };

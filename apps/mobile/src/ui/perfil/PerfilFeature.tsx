@@ -13,8 +13,7 @@ import { ExportFormatDialog } from '../shared/components/ExportFormatDialog';
 import { useExportarHistorico } from '../shared/hooks/useExportarHistorico';
 import { useT } from '../shared/i18n';
 
-import { BackupSyncSection } from './components/BackupSyncSection';
-import type { BackupSyncDependencies } from './hooks/useBackupSync';
+import { BackupSyncSection,type BackupSyncSectionDependencies } from './components/BackupSyncSection';
 import { usePerfilController } from './hooks/usePerfilController';
 import { useStatsController } from './hooks/useStatsController';
 import { PerfilScreen } from './screens/PerfilScreen';
@@ -27,7 +26,7 @@ export interface PerfilDependencies {
   importarBanco: ImportarBancoUseCase;
   resetHistorico: ResetHistoricoUseCase;
   logger: AppLogger;
-  backup: BackupSyncDependencies;
+  backup: BackupSyncSectionDependencies;
 }
 
 interface PerfilFeatureProps {

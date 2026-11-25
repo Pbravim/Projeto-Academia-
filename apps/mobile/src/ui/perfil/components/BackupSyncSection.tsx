@@ -1,11 +1,16 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { type EmailVerificationActions,EmailVerificationSection } from '../../email-verification/EmailVerificationSection';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 import { type BackupSyncDependencies,useBackupSync } from '../hooks/useBackupSync';
 
-export function BackupSyncSection({ backup }: { backup: BackupSyncDependencies }) {
+export interface BackupSyncSectionDependencies extends BackupSyncDependencies {
+  emailVerification: EmailVerificationActions;
+}
+
+export function BackupSyncSection({ backup }: { backup: BackupSyncSectionDependencies }) {
   const c = useTheme();
   const t = useT();
   const styles = makeStyles(c);
@@ -32,7 +37,7 @@ export function BackupSyncSection({ backup }: { backup: BackupSyncDependencies }
       {authenticated ? (
         <View style={styles.card}>
           <Text style={styles.connected}>{t('perfil.backup.conectadoComo')}</Text>
-          <Text style={styles.email}>{accountEmail}</Text>
+          <EmailVerificationSection key={accountEmail} accountEmail={accountEmail} actions={backup.emailVerification} />
           {status ? <Text style={styles.status}>{status}</Text> : null}
           <Pressable
             disabled={busy}
@@ -114,7 +119,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     },
     help: { fontSize: 13, color: c.textSecondary, lineHeight: 18 },
     connected: { fontSize: 12, color: c.textMeta },
-    email: { fontSize: 16, fontWeight: '700', color: c.textPrimary, marginBottom: 4 },
     status: { fontSize: 13, color: c.textSecondary },
     error: { fontSize: 13, color: c.error },
     input: {

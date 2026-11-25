@@ -34,12 +34,17 @@ vi.mock('../../shared/theme', async () => {
 
 vi.mock('../../shared/i18n', () => ({
   useT: () => (key: string) => key,
+  useLocale: () => 'pt-BR',
 }));
+
+const emailVerification = {
+  status: vi.fn(async () => ({ email: 'a@b.com', state: 'unverified', retryAt: null })),
+};
 
 async function render(): Promise<ReactTestRenderer> {
   let renderer!: ReactTestRenderer;
   await act(async () => {
-    renderer = TestRenderer.create(createElement(BackupSyncSection, { backup: {} as never }));
+    renderer = TestRenderer.create(createElement(BackupSyncSection, { backup: { emailVerification } as never }));
   });
   return renderer;
 }
@@ -106,6 +111,7 @@ describe('BackupSyncSection', () => {
 
     const texts = renderer.root.findAllByType('Text').map((n) => n.props.children);
     expect(texts).toContain('a@b.com');
+    expect(texts).toContain('E-mail não confirmado');
 
     const sync = renderer.root
       .findAllByType('Pressable')

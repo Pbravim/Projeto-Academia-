@@ -63,6 +63,7 @@ import { API_BASE_URL } from '../config/apiConfig';
 import type { SessaoExercicioPrimitives } from '../domain/sessoes/entities/SessaoExercicio';
 import type { MetodoExercicio } from '../domain/treinos/entities/TreinoExercicio';
 import { AuthApiClient } from '../infrastructure/auth/AuthApiClient';
+import { EmailVerificationApiClient } from '../infrastructure/auth/EmailVerificationApiClient';
 import { SecureTokenStore } from '../infrastructure/auth/SecureTokenStore';
 import { SqliteDashboardRepository } from '../infrastructure/dashboard/SqliteDashboardRepository';
 import { SqliteHistoricoExportRepository } from '../infrastructure/dashboard/SqliteHistoricoExportRepository';
@@ -285,6 +286,7 @@ export const mobileDependencies = {
 
   backup: {
     session: authSession,
+    emailVerification: new EmailVerificationApiClient(API_BASE_URL, () => authSession.getAccessToken()),
     syncNow: () => backupSync.syncNow(),
     getLastResult: () => backupSync.getLastResult(),
     restore: () => authSession.restore(),
