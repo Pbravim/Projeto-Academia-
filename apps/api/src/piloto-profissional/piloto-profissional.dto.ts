@@ -1,10 +1,10 @@
 import type {
   ConsultaEquipePilotoProfissional,
   ConsultaPilotoProfissional,
-  EstadoCadastroProfissional,
   LiberacaoPilotoProfissional,
 } from '@academia/contracts';
 import { ApiProperty } from '@nestjs/swagger';
+import { EstadoCadastroProfissional } from '@prisma/client';
 
 export class ConsultaPilotoProfissionalDto implements ConsultaPilotoProfissional {
   @ApiProperty()
@@ -29,7 +29,7 @@ export class ConsultaEquipePilotoProfissionalDto extends ConsultaPilotoProfissio
   @ApiProperty({ format: 'uuid' })
   userId!: string;
 
-  @ApiProperty({ enum: ['PENDENTE', 'APROVADO', 'RECUSADO'], nullable: true })
+  @ApiProperty({ enum: EstadoCadastroProfissional, nullable: true })
   estadoCadastro!: EstadoCadastroProfissional | null;
 
   @ApiProperty({ type: () => LiberacaoPilotoProfissionalDto, nullable: true })
