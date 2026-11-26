@@ -1,3 +1,3 @@
-export * from './auth.dto';
-export * from './email-verification.dto';
-export * from './sync.dto';
+export type * from './auth.dto';
+export type * from './email-verification.dto';
+export type * from './sync.dto';

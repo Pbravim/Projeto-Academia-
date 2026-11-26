@@ -1,11 +1,6 @@
-export type EmailVerificationState =
-  | 'unverified'
-  | 'sending'
-  | 'sent'
-  | 'delivery-failed'
-  | 'expired'
-  | 'attempts-exhausted'
-  | 'verified';
+export type EmailVerificationChallengeState = 'sending' | 'sent' | 'delivery-failed' | 'expired' | 'attempts-exhausted';
+
+export type EmailVerificationState = 'unverified' | 'verified' | EmailVerificationChallengeState;
 
 export interface EmailVerificationStatusDto {
   email: string;

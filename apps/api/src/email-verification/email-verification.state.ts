@@ -1,4 +1,4 @@
-import type { EmailVerificationState, EmailVerificationStatusDto } from '@academia/contracts';
+import type { EmailVerificationChallengeState, EmailVerificationStatusDto } from '@academia/contracts';
 import type { EmailVerificationChallenge, User } from '@prisma/client';
 
 export const EMAIL_RESEND_WAIT_MS = 60_000;
@@ -11,7 +11,11 @@ export function canConfirm(challenge: EmailVerificationChallenge, now: Date): bo
   return challenge.expiresAt > now && challenge.attempts < MAX_ATTEMPTS;
 }
 
-function verificationState(challenge: EmailVerificationChallenge, now: Date, coolingDown: boolean): EmailVerificationState {
+function verificationState(
+  challenge: EmailVerificationChallenge,
+  now: Date,
+  coolingDown: boolean,
+): EmailVerificationChallengeState {
   if (challenge.expiresAt <= now) return 'expired';
   if (challenge.attempts >= MAX_ATTEMPTS) return 'attempts-exhausted';
   if (challenge.delivery === 'SENT') return 'sent';
