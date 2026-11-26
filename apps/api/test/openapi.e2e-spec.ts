@@ -51,6 +51,8 @@ describe('OpenAPI (e2e)', () => {
       '/api/v1/cadastro-profissional/revisao/{id}',
       '/api/v1/exercises',
       '/api/v1/exercises/{id}',
+      '/api/v1/piloto-profissional',
+      '/api/v1/piloto-profissional/equipe/{userId}',
       '/api/v1/sync',
       '/api/v1/treinos',
       '/api/v1/treinos/{id}',
@@ -60,6 +62,9 @@ describe('OpenAPI (e2e)', () => {
   it('expõe os schemas dos DTOs', () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
       'ConsultaCadastroProfissionalDto',
+      'ConsultaEquipePilotoProfissionalDto',
+      'ConsultaPilotoProfissionalDto',
+      'LiberacaoPilotoProfissionalDto',
       'PedidoCadastroProfissionalDto',
       'RefreshDto',
       'RegisterDto',
