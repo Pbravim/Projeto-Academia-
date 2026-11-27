@@ -90,7 +90,7 @@ export class ConviteAcompanhamentoService {
         where: { id: linha.id }, include: includeVinculo,
       });
       return situacao(convite, conta, new Date()) ?? this.consumir(tx, convite, conta);
-    });
+    }, { isolationLevel: 'ReadCommitted' });
   }
 
   private async consumir(tx: Prisma.TransactionClient, convite: Convite, conta: Conta): Promise<AceiteConviteAcompanhamento> {
