@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 
 import { type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -33,6 +35,7 @@ describe('Cadastro profissional (e2e)', () => {
   let revisora: Conta;
   let segundoRevisor: Conta;
   const contas: string[] = [];
+  const schema = `fila_cref_${randomUUID().replaceAll('-', '')}`;
   const revisoresAnteriores = process.env.CADASTRO_PROFISSIONAL_REVISORES;
 
   async function criarConta(): Promise<Conta> {
@@ -57,12 +60,19 @@ describe('Cadastro profissional (e2e)', () => {
   }
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    // A fila é global e outras suítes criam cadastros em paralelo.
+    const url = new URL(process.env.DATABASE_URL!);
+    url.searchParams.set('schema', schema);
+    prisma = new PrismaService({ datasourceUrl: url.href });
+    execFileSync(process.execPath, [
+      require.resolve('prisma/build/index.js'), 'migrate', 'deploy', '--schema', join(__dirname, '../prisma/schema.prisma'),
+    ], { env: { ...process.env, DATABASE_URL: url.href } });
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PrismaService).useValue(prisma).compile();
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api/v1');
     app.useGlobalPipes(buildValidationPipe());
     await app.init();
-    prisma = app.get(PrismaService);
     profissional = app.get(CadastroProfissionalService);
     [titular, outraConta, revisora, segundoRevisor] = await Promise.all([
       criarConta(), criarConta(), criarConta(), criarConta(),
@@ -81,8 +91,12 @@ describe('Cadastro profissional (e2e)', () => {
   afterAll(async () => {
     if (revisoresAnteriores === undefined) delete process.env.CADASTRO_PROFISSIONAL_REVISORES;
     else process.env.CADASTRO_PROFISSIONAL_REVISORES = revisoresAnteriores;
-    await prisma?.user.deleteMany({ where: { id: { in: contas } } });
-    await app?.close();
+    try {
+      await prisma?.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    } finally {
+      await app?.close();
+      await prisma?.$disconnect();
+    }
   });
 
   it('exige autenticação, limita a consulta ao titular e mantém os treinos disponíveis', async () => {

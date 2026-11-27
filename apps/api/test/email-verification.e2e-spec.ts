@@ -101,7 +101,7 @@ describe('Confirmação de e-mail (E2E)', () => {
     process.env.CADASTRO_PROFISSIONAL_REVISORES = revisora.id;
     try {
       await http().post(`${cadastro}/revisao/${pedido.id}`).auth(revisora.token, { type: 'bearer' })
-        .send({ resultado: 'APROVADO' }).expect(200);
+        .send({ resultado: 'APROVADO', validadeCip: '2099-12-31' }).expect(200);
     } finally {
       if (revisoresAnteriores === undefined) delete process.env.CADASTRO_PROFISSIONAL_REVISORES;
       else process.env.CADASTRO_PROFISSIONAL_REVISORES = revisoresAnteriores;
