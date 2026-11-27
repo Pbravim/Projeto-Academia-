@@ -10,11 +10,13 @@ import { RevisarCadastroProfissionalDto, SolicitarCadastroProfissionalDto } from
 import { CadastroProfissionalModule } from './cadastro-profissional.module';
 import { CadastroProfissionalService } from './cadastro-profissional.service';
 import { LIMITE_CIP_BYTES, validarCip } from './cip';
+import * as relogioCref from './revalidacao-cref';
 
 describe(CadastroProfissionalModule.name, () => {
   const titular = { id: randomUUID() };
   const revisor = { id: randomUUID() };
   const outro = { id: randomUUID() };
+  const validadeCip = '2099-12-31';
   const dados = { nome: 'Pessoa Teste', numeroRegistro: '000001-G/PB', conselhoRegional: 'CREF10/PB' };
   const registro = {
     ...dados,
@@ -53,6 +55,8 @@ describe(CadastroProfissionalModule.name, () => {
     jest.resetAllMocks();
     process.env.CADASTRO_PROFISSIONAL_REVISORES = ` ${revisor.id}, ${randomUUID()} `;
   });
+
+  afterEach(() => jest.restoreAllMocks());
 
   afterAll(() => {
     if (autorizacaoAnterior === undefined) delete process.env.CADASTRO_PROFISSIONAL_REVISORES;
@@ -95,13 +99,21 @@ describe(CadastroProfissionalModule.name, () => {
 
   it('registra o resultado com o ID autenticado e usa uma escrita condicional', async () => {
     const revisadoEm = new Date();
-    repo.update.mockResolvedValue({ ...registro, estado: 'APROVADO', revisadoEm, revisorId: revisor.id });
-    await expect(controller.revisar(revisor, registro.id, { resultado: 'APROVADO' })).resolves.toEqual({
+    const validade = new Date(validadeCip);
+    const revisaoAnualEm = new Date('2098-12-31');
+    repo.update.mockResolvedValue({
+      ...registro, estado: 'APROVADO', revisadoEm, revisorId: revisor.id, validadeCip: validade, revisaoAnualEm,
+    });
+    await expect(controller.revisar(revisor, registro.id, { resultado: 'APROVADO', validadeCip })).resolves.toEqual({
       ...publico, estado: 'APROVADO', revisadoEm: revisadoEm.toISOString(),
+      acessoProfissional: 'ATENDIMENTO', validadeCip, revisaoAnualEm: '2098-12-31',
     });
     expect(repo.update).toHaveBeenCalledWith({
       where: { id: registro.id, estado: 'PENDENTE', rodada: 1, NOT: { userId: revisor.id } },
-      data: { estado: 'APROVADO', revisadoEm: expect.any(Date), revisorId: revisor.id },
+      data: {
+        estado: 'APROVADO', revisadoEm: expect.any(Date), revisorId: revisor.id,
+        aprovadoEm: expect.any(Date), validadeAnalisada: validade, validadeCip: validade, revisaoAnualEm: expect.any(Date),
+      },
       include: { cip: { select: { cadastroId: true } } },
     });
   });
@@ -125,7 +137,75 @@ describe(CadastroProfissionalModule.name, () => {
     await expect(service.estaAprovado(titular.id)).resolves.toBe(false);
     await expect(service.exigirAprovacao(titular.id)).rejects.toMatchObject({ status: 403 });
     await expect(service.exigirAprovacao(titular.id)).resolves.toBeUndefined();
-    expect(repo.findUnique).toHaveBeenLastCalledWith({ where: { userId: titular.id }, select: { estado: true } });
+    expect(repo.findUnique).toHaveBeenLastCalledWith({
+      where: { userId: titular.id }, select: { estado: true, aprovadoEm: true, validadeCip: true },
+    });
+  });
+
+  it('consulta a vigência a cada autorização mesmo quando usa o cliente de uma transação', async () => {
+    const relogio = jest.spyOn(relogioCref, 'agoraCref').mockReturnValue(new Date('2030-06-02T02:59:59.999Z'));
+    repo.findUnique.mockResolvedValue({
+      ...registro, estado: 'PENDENTE', aprovadoEm: new Date('2030-05-20'), validadeCip: new Date('2030-06-01'),
+    });
+    await expect(service.exigirAtendimento(titular.id, db as unknown as Prisma.TransactionClient)).resolves.toBeUndefined();
+    relogio.mockReturnValue(new Date('2030-06-02T03:00:00Z'));
+    await expect(service.exigirAtendimento(titular.id)).rejects.toMatchObject({ status: 403 });
+    await expect(service.exigirAprovacao(titular.id)).resolves.toBeUndefined();
+    repo.findUnique.mockResolvedValue(null);
+    await expect(service.podeAtender(titular.id)).resolves.toBe(false);
+  });
+
+  it('pagina a fila e diferencia aprovação antiga, revisão anual e carteira vencida', async () => {
+    jest.spyOn(relogioCref, 'agoraCref').mockReturnValue(new Date('2030-06-30T12:00:00Z'));
+    const base = { ...registro, estado: 'APROVADO', revisaoAnualEm: new Date('2030-06-30') };
+    const faltamDatas = Array.from({ length: 48 }, () => ({ ...base, id: randomUUID(), validadeCip: null }));
+    const vencido = { ...base, id: randomUUID(), validadeCip: new Date('2030-06-29') };
+    const anual = { ...base, id: randomUUID(), validadeCip: new Date('2031-01-01') };
+    repo.findMany.mockResolvedValueOnce([...faltamDatas, vencido, anual, base]).mockResolvedValueOnce([]);
+    await expect(controller.listarRevalidacoes(outro)).rejects.toMatchObject({ status: 403 });
+    const pagina = await controller.listarRevalidacoes(revisor);
+    expect(pagina.pedidos).toHaveLength(50);
+    expect(pagina.proximoCursor).toBe(anual.id);
+    expect(pagina.pedidos).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: faltamDatas[0].id, motivoRevalidacao: 'SEM_VALIDADE', acessoProfissional: 'CONSULTA' }),
+      expect.objectContaining({ id: vencido.id, motivoRevalidacao: 'VENCIMENTO', acessoProfissional: 'CONSULTA' }),
+      expect.objectContaining({ id: anual.id, motivoRevalidacao: 'ANUAL', acessoProfissional: 'ATENDIMENTO' }),
+    ]));
+    await expect(controller.listarRevalidacoes(revisor, anual.id)).resolves.toEqual({ pedidos: [] });
+    const hoje = new Date('2030-06-30');
+    expect(repo.findMany).toHaveBeenLastCalledWith({
+      where: {
+        estado: 'APROVADO', userId: { not: revisor.id }, id: { gt: anual.id },
+        OR: [{ validadeCip: null }, { validadeCip: { lt: hoje } }, { revisaoAnualEm: { lte: hoje } }],
+      },
+      orderBy: { id: 'asc' },
+      take: 51,
+      include: { cip: { select: { cadastroId: true } } },
+    });
+  });
+
+  it.each([undefined, '2030-02-29', '2030-05-31'])('rejeita aprovação com validade %s', async (validadeCip) => {
+    jest.spyOn(relogioCref, 'agoraCref').mockReturnValue(new Date('2030-06-01T12:00:00Z'));
+    await expect(controller.revisar(revisor, registro.id, { resultado: 'APROVADO', validadeCip }))
+      .rejects.toMatchObject({ status: 400 });
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('registra a validade analisada na recusa e revoga a vigência anterior', async () => {
+    repo.update.mockResolvedValue({ ...registro, estado: 'RECUSADO', aprovadoEm: new Date() });
+    await controller.revisar(revisor, registro.id, { resultado: 'RECUSADO', validadeCip });
+    expect(repo.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ validadeAnalisada: new Date(validadeCip), validadeCip: null, revisaoAnualEm: null }),
+    }));
+  });
+
+  it('agenda a primeira revisão anual em 28 de fevereiro quando o aniversário não tem 29', async () => {
+    jest.spyOn(relogioCref, 'agoraCref').mockReturnValue(new Date('2032-02-29T12:00:00Z'));
+    repo.update.mockResolvedValue({ ...registro, estado: 'APROVADO', validadeCip: new Date(validadeCip) });
+    await controller.revisar(revisor, registro.id, { resultado: 'APROVADO', validadeCip });
+    expect(repo.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ revisaoAnualEm: new Date('2033-02-28') }),
+    }));
   });
 
   it('valida a entrada e rejeita adulteração dos dados de revisão', async () => {
@@ -142,8 +222,9 @@ describe(CadastroProfissionalModule.name, () => {
   it('exige o anexo solicitado e sincroniza uma reapresentação com a CIP', async () => {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBNsAAAAASUVORK5CYII=', 'base64');
     const entrada = { ...dados, rodada: 1 };
-    repo.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
-    repo.findUnique.mockResolvedValueOnce({ ...registro, estado: 'CIP_SOLICITADA', motivo: 'Envie a CIP.' })
+    const solicitada = { ...registro, estado: 'CIP_SOLICITADA', motivo: 'Envie a CIP.' };
+    repo.updateMany.mockResolvedValue({ count: 1 });
+    repo.findUnique.mockResolvedValueOnce(solicitada).mockResolvedValueOnce(solicitada)
       .mockResolvedValueOnce({ ...registro, rodada: 2 });
     await expect(controller.reapresentar(titular, entrada)).rejects.toMatchObject({ status: 400 });
     await expect(controller.reapresentar(titular, entrada, { mimetype: 'image/png', buffer: png }))
@@ -158,11 +239,14 @@ describe(CadastroProfissionalModule.name, () => {
 
   it('mantém o anexo atual em uma reapresentação sem substituição e rejeita rodadas antigas', async () => {
     repo.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValue({ count: 0 });
-    repo.findUnique.mockResolvedValueOnce({ ...registro, rodada: 3, cip: { cadastroId: registro.id } })
+    repo.findUnique.mockResolvedValueOnce({ ...registro, estado: 'DEVOLVIDO', rodada: 2 })
+      .mockResolvedValueOnce({ ...registro, rodada: 3, cip: { cadastroId: registro.id } })
       .mockResolvedValueOnce({ ...registro, rodada: 3 })
+      .mockResolvedValueOnce({ ...registro, estado: 'DEVOLVIDO', rodada: 2 })
       .mockResolvedValueOnce(null);
     await expect(controller.reapresentar(titular, { ...dados, rodada: 2 }))
       .resolves.toEqual({ ...publico, rodada: 3, temCip: true });
+    await expect(controller.reapresentar(titular, { ...dados, rodada: 2 })).rejects.toMatchObject({ status: 409 });
     await expect(controller.reapresentar(titular, { ...dados, rodada: 2 })).rejects.toMatchObject({ status: 409 });
     await expect(controller.reapresentar(outro, { ...dados, rodada: 2 })).rejects.toMatchObject({ status: 404 });
     expect(cipRepo.upsert).not.toHaveBeenCalled();
@@ -171,7 +255,7 @@ describe(CadastroProfissionalModule.name, () => {
   it('omite o erro original do armazenamento da CIP', async () => {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBNsAAAAASUVORK5CYII=', 'base64');
     repo.updateMany.mockResolvedValue({ count: 1 });
-    repo.findUnique.mockResolvedValue({ ...registro, rodada: 2 });
+    repo.findUnique.mockResolvedValueOnce({ ...registro, estado: 'RECUSADO' }).mockResolvedValueOnce({ ...registro, rodada: 2 });
     cipRepo.upsert.mockRejectedValue(new Error('Detalhes confidenciais'));
     await expect(controller.reapresentar(titular, { ...dados, rodada: 1 }, { mimetype: 'image/png', buffer: png }))
       .rejects.toMatchObject({ status: 500, message: 'Não foi possível armazenar a CIP.', cause: undefined });

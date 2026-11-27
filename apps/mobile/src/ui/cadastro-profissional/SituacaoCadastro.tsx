@@ -10,6 +10,7 @@ import { useTheme } from '../shared/theme';
 import type { CadastroProfissionalClient } from './CadastroProfissionalSection';
 import { EncerrarCadastro } from './EncerrarCadastro';
 import { FormularioCadastroProfissional } from './FormularioCadastroProfissional';
+import { SituacaoCref } from './SituacaoCref';
 import { VisualizarCip } from './VisualizarCip';
 
 interface Props {
@@ -25,6 +26,7 @@ export function SituacaoCadastro({ pedido, email, client, atualizar, onAlterado 
   const locale = useLocale();
   const styles = makeStyles(useTheme());
   const [editando, setEditando] = useState(false);
+  const revalidar = pedido.estado === 'APROVADO';
   const podeCorrigir = ['RECUSADO', 'DEVOLVIDO', 'CIP_SOLICITADA'].includes(pedido.estado);
   const data = (iso: string) => formatFullDate(new Date(iso), locale);
 
@@ -34,6 +36,7 @@ export function SituacaoCadastro({ pedido, email, client, atualizar, onAlterado 
         {t(`cadastroProfissional.estado.${pedido.estado}`)}
       </Text>
       <Text style={styles.texto}>{t(`cadastroProfissional.detalhe.${pedido.estado}`)}</Text>
+      <SituacaoCref pedido={pedido} />
       {pedido.motivo ? <>
         <Text style={styles.rotulo}>{t('cadastroProfissional.motivo')}</Text>
         <Text style={styles.texto}>{pedido.motivo}</Text>
@@ -53,9 +56,9 @@ export function SituacaoCadastro({ pedido, email, client, atualizar, onAlterado 
           {pedido.encerradoEm ? <Text style={styles.texto}>{t('cadastroProfissional.encerradoEm', { data: data(pedido.encerradoEm) })}</Text> : null}
         </>
       )}
-      {podeCorrigir ? (
+      {podeCorrigir || revalidar ? (
         <SecondaryButton
-          label={t(editando ? 'cadastroProfissional.cancelarEdicao' : 'cadastroProfissional.corrigir')}
+          label={t(editando ? 'cadastroProfissional.cancelarEdicao' : revalidar ? 'cadastroProfissional.revalidar' : 'cadastroProfissional.corrigir')}
           onPress={() => setEditando(!editando)}
         />
       ) : null}

@@ -1,10 +1,10 @@
 import {
-  Body, Controller, Delete, Get, Header, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post,
+  Body, Controller, Delete, Get, Header, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query,
   StreamableFile, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
-  ApiBearerAuth, ApiBody, ApiConsumes, ApiCreatedResponse, ApiExtraModels, ApiOkResponse, ApiTags, getSchemaPath,
+  ApiBearerAuth, ApiBody, ApiConsumes, ApiCreatedResponse, ApiExtraModels, ApiOkResponse, ApiQuery, ApiTags, getSchemaPath,
 } from '@nestjs/swagger';
 
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -12,6 +12,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 import {
   ConsultaCadastroProfissionalDto,
+  FilaRevalidacaoCrefDto,
   PedidoCadastroProfissionalDto,
   ReapresentarCadastroProfissionalDto,
   RevisarCadastroProfissionalDto,
@@ -94,6 +95,17 @@ export class CadastroProfissionalController {
   @ApiOkResponse({ type: [PedidoCadastroProfissionalDto] })
   listarPendentes(@CurrentUser() user: { id: string }) {
     return this.cadastro.listarPendentes(user.id);
+  }
+
+  @Get('revisao/revalidacoes')
+  @Header('Cache-Control', 'no-store')
+  @ApiQuery({ name: 'cursor', required: false, schema: { type: 'string', format: 'uuid' } })
+  @ApiOkResponse({ type: FilaRevalidacaoCrefDto })
+  listarRevalidacoes(
+    @CurrentUser() user: { id: string },
+    @Query('cursor', new ParseUUIDPipe({ version: '4', optional: true })) cursor?: string,
+  ) {
+    return this.cadastro.listarRevalidacoes(user.id, cursor);
   }
 
   @Post('revisao/:id')

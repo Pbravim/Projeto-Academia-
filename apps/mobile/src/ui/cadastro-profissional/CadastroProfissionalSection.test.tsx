@@ -22,7 +22,8 @@ vi.mock('expo-image', () => ({ Image: host('Image') }));
 vi.mock('../shared/theme', () => ({ useTheme: () => ({}) }));
 vi.mock('../shared/i18n', () => ({
   useLocale: () => 'pt-BR',
-  useT: () => (key: string) => key,
+  useT: () => (key: string, vars?: { data?: string }) =>
+    vars?.data && key === 'cadastroProfissional.validadeCip' ? `${key} ${vars.data}` : key,
 }));
 const useBackupSync = vi.hoisted(() => vi.fn());
 vi.mock('../perfil/hooks/useBackupSync', () => ({ useBackupSync }));
@@ -260,6 +261,46 @@ describe('cadastro profissional no Perfil', () => {
     expect(content()).toContain('cadastroProfissional.estado.ENCERRADO');
     expect(button('abrirCip')).toBeUndefined();
     expect(button('encerrar')).toBeUndefined();
+  });
+
+  it('exibe consulta por vencimento, exige CIP atual e atualiza o estado após revisão', async () => {
+    const vencido: PedidoCadastroProfissional = {
+      ...pendente, estado: 'APROVADO', revisadoEm, acessoProfissional: 'CONSULTA',
+      motivoRevalidacao: 'VENCIMENTO', validadeCip: '2026-11-30', revisaoAnualEm: '2027-11-25',
+    };
+    const emAnalise: PedidoCadastroProfissional = { ...vencido, estado: 'PENDENTE', rodada: 2, temCip: true };
+    const vigente: PedidoCadastroProfissional = {
+      ...emAnalise, estado: 'APROVADO', acessoProfissional: 'ATENDIMENTO',
+      validadeCip: '2028-06-30', motivoRevalidacao: undefined,
+    };
+    const arquivo = new File(['imagem sintética'], 'revalidacao.png', { type: 'image/png' });
+    fetchFn.mockResolvedValueOnce(Response.json({ pedido: vencido }))
+      .mockResolvedValueOnce(Response.json(emAnalise))
+      .mockResolvedValueOnce(Response.json({ pedido: vigente }));
+    getDocumentAsync.mockResolvedValueOnce({ canceled: false, assets: [{
+      name: arquivo.name, mimeType: arquivo.type, size: arquivo.size, file: arquivo, uri: URL.createObjectURL(arquivo),
+    }] });
+
+    await render();
+    await press('abrir');
+    expect(content()).toEqual(expect.arrayContaining([
+      'cadastroProfissional.acesso.CONSULTA', 'cadastroProfissional.revisaoCref.VENCIMENTO',
+      'cadastroProfissional.validadeCip 30/11/2026', 'cadastroProfissional.revisaoAnualEm',
+    ]));
+    await press('revalidar');
+    expect(content()).toContain('cadastroProfissional.instrucoesRevalidacao');
+    await press('reapresentar');
+    expect(content()).toContain('cadastroProfissional.faltaCip');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    await press('selecionarCip');
+    await press('reapresentar');
+    expect((fetchFn.mock.lastCall?.[1]?.body as FormData).get('cip')).toMatchObject({ type: 'image/png' });
+    expect(content()).toContain('cadastroProfissional.estado.PENDENTE');
+    expect(content()).toContain('cadastroProfissional.acesso.CONSULTA');
+    expect(button('revalidar')).toBeUndefined();
+    await press('atualizar');
+    expect(content()).toContain('cadastroProfissional.acesso.ATENDIMENTO');
+    expect(content()).not.toContain('cadastroProfissional.revisaoCref.VENCIMENTO');
   });
 
   it('impede a requisição se a conta esperada não estiver mais conectada', async () => {

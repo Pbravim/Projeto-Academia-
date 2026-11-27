@@ -1,6 +1,7 @@
 import type {
   ConsultaCadastroProfissional,
   EstadoCadastroProfissional,
+  FilaRevalidacaoCref,
   PedidoCadastroProfissional,
   ReapresentarCadastroProfissional,
   ResultadoRevisaoProfissional,
@@ -59,6 +60,12 @@ export class RevisarCadastroProfissionalDto implements RevisarCadastroProfission
   @Min(1)
   @Max(maxRodada)
   rodada?: number;
+
+  @ApiPropertyOptional({ type: String, format: 'date', description: 'Data da CIP analisada. Obrigatória em APROVADO.' })
+  @ValidateIf((_dados, valor: unknown) => valor !== undefined)
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  validadeCip?: string;
 }
 
 export class ReapresentarCadastroProfissionalDto extends SolicitarCadastroProfissionalDto implements ReapresentarCadastroProfissional {
@@ -95,6 +102,26 @@ export class PedidoCadastroProfissionalDto extends SolicitarCadastroProfissional
 
   @ApiPropertyOptional({ format: 'date-time' })
   encerradoEm?: string;
+
+  @ApiPropertyOptional({ enum: ['CONSULTA', 'ATENDIMENTO'] })
+  acessoProfissional?: PedidoCadastroProfissional['acessoProfissional'];
+
+  @ApiPropertyOptional({ type: String, format: 'date' })
+  validadeCip?: string;
+
+  @ApiPropertyOptional({ type: String, format: 'date' })
+  revisaoAnualEm?: string;
+
+  @ApiPropertyOptional({ enum: ['SEM_VALIDADE', 'VENCIMENTO', 'ANUAL'] })
+  motivoRevalidacao?: PedidoCadastroProfissional['motivoRevalidacao'];
+}
+
+export class FilaRevalidacaoCrefDto implements FilaRevalidacaoCref {
+  @ApiProperty({ type: [PedidoCadastroProfissionalDto] })
+  pedidos!: PedidoCadastroProfissional[];
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  proximoCursor?: string;
 }
 
 export class ConsultaCadastroProfissionalDto implements ConsultaCadastroProfissional {

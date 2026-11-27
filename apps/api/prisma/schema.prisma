@@ -50,6 +50,10 @@ model CadastroProfissional {
   rodada           Int                        @default(1)
   motivo           String?                    @db.VarChar(500)
   encerradoEm      DateTime?                  @map("encerrado_em") @db.Timestamptz
+  aprovadoEm       DateTime?                  @map("aprovado_em") @db.Timestamptz
+  validadeCip      DateTime?                  @map("validade_cip") @db.Date
+  revisaoAnualEm   DateTime?                  @map("revisao_anual_em") @db.Date
+  validadeAnalisada DateTime?                 @map("validade_analisada") @db.Date
   cip              CipCadastroProfissional?
   revisoes         RevisaoCadastroProfissional[]
 
@@ -78,6 +82,7 @@ model RevisaoCadastroProfissional {
   solicitadoEm     DateTime                   @map("solicitado_em") @db.Timestamptz
   revisadoEm       DateTime                   @map("revisado_em") @db.Timestamptz
   revisorId        String                     @map("revisor_id")
+  validadeCip      DateTime?                  @map("validade_cip") @db.Date
 
   @@id([cadastroId, rodada])
   @@map("revisoes_cadastro_profissional")
