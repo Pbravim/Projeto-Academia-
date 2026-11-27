@@ -1,4 +1,4 @@
-import type { PedidoCadastroProfissional } from '@academia/contracts';
+import type { EmailVerificationStatusDto, PedidoCadastroProfissional } from '@academia/contracts';
 import { createElement, type ReactNode } from 'react';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -38,6 +38,13 @@ describe('cadastro profissional no Perfil', () => {
   const client = new CadastroProfissionalApi(apiUrl, session, fetchFn);
   const backup = {
     cadastroProfissional: client,
+    emailVerification: {
+      status: async (): Promise<EmailVerificationStatusDto> => ({
+        email: session.email ?? email, state: 'unverified', retryAt: null,
+      }),
+      request: vi.fn(),
+      confirm: vi.fn(),
+    },
     session: {} as never,
     syncNow: vi.fn(),
     restore: vi.fn(),

@@ -1,0 +1,19 @@
+# Confirmação do e-mail da conta
+
+Contas novas e existentes podem solicitar um código em **Perfil → Configurações → Backup na nuvem**. O mesmo cartão mostra o endereço cadastrado, permite colar o código recebido e informa o resultado. A sessão e o treino continuam disponíveis durante a confirmação.
+
+## Configuração da API
+
+1. Verifique o domínio remetente no Resend e crie uma chave com permissão de envio. [Documentação do Resend](https://resend.com/docs/api-reference/emails/send-email)
+2. Configure `EMAIL_VERIFICATION_FROM` com um endereço desse domínio e `EMAIL_VERIFICATION_RESEND_API_KEY` no gerenciador de segredos do backend. Em desenvolvimento com a API local, as duas variáveis podem ser definidas em `apps/api/.env`.
+3. Aplique as migrations com `prisma migrate deploy` e reinicie a API. O backend precisa alcançar `https://api.resend.com` por HTTPS. Nenhuma variável de e-mail é necessária no app mobile.
+
+Com configuração incompleta, rejeição do provedor ou falha de rede, o app exibe a falha e disponibiliza o reenvio após o intervalo. A resposta bem-sucedida do provedor significa aceitação da mensagem. Bounces posteriores não atualizam o cartão. O E2E usa um remetente em memória e a unidade testa a requisição HTTPS com `fetch` simulado. Os dois rodam sem credenciais do Resend.
+
+## Contrato e persistência
+
+- `GET /api/v1/account/email-verification` retorna o e-mail atual, o estado e `retryAt` quando há intervalo de reenvio.
+- `POST /api/v1/account/email-verification/request` solicita envio para o e-mail atual e devolve o estado. Uma solicitação concorrente dentro do intervalo de 60 segundos reutiliza o estado da primeira sem emitir outro código.
+- `POST /api/v1/account/email-verification/confirm` recebe `{ code }` no corpo e devolve `result` (`confirmed`, `invalid-code` ou `unavailable`) e o estado atualizado. As três rotas usam a sessão autenticada para determinar a conta.
+- O código aleatório tem 96 bits, expira em 15 minutos e permite até cinco tentativas de confirmação. Apenas o hash é persistido. Um reenvio substitui o desafio anterior. A confirmação consome o desafio e grava `User.emailVerifiedAt` na mesma transação.
+- `User.emailVerifiedAt` pode ser consultado no servidor com o endereço atual e o ID estável da conta. Um gatilho no PostgreSQL limpa a data e remove o desafio em toda alteração de `User.email`, inclusive quando o endereço volta a um valor anterior. O app atual usa o endereço cadastrado e não oferece edição de e-mail.

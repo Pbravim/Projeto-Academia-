@@ -2,7 +2,7 @@ import { createElement, type ReactNode } from 'react';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { describe, expect, it, vi } from 'vitest';
 
-import { BackupSyncSection } from './BackupSyncSection';
+import { BackupSyncSection, type ContaPerfilDependencies } from './BackupSyncSection';
 
 /** Smoke test de render: este componente nunca era executado por teste. */
 
@@ -34,12 +34,17 @@ vi.mock('../../shared/theme', async () => {
 
 vi.mock('../../shared/i18n', () => ({
   useT: () => (key: string) => key,
+  useLocale: () => 'pt-BR',
 }));
 
-async function render(): Promise<ReactTestRenderer> {
+const emailVerification = {
+  status: vi.fn(async () => ({ email: 'a@b.com', state: 'unverified', retryAt: null })),
+};
+
+async function render(cadastroProfissional?: ContaPerfilDependencies['cadastroProfissional']): Promise<ReactTestRenderer> {
   let renderer!: ReactTestRenderer;
   await act(async () => {
-    renderer = TestRenderer.create(createElement(BackupSyncSection, { backup: {} as never }));
+    renderer = TestRenderer.create(createElement(BackupSyncSection, { backup: { emailVerification, cadastroProfissional } as never }));
   });
   return renderer;
 }
@@ -106,6 +111,7 @@ describe('BackupSyncSection', () => {
 
     const texts = renderer.root.findAllByType('Text').map((n) => n.props.children);
     expect(texts).toContain('a@b.com');
+    expect(texts).toContain('E-mail não confirmado');
 
     const sync = renderer.root
       .findAllByType('Pressable')
@@ -114,5 +120,20 @@ describe('BackupSyncSection', () => {
       (sync!.props as { onPress: () => void }).onPress();
     });
     expect(syncNow).toHaveBeenCalled();
+  });
+
+  it('permite abrir o cadastro profissional com o e-mail ainda não confirmado', async () => {
+    useBackupSync.mockReturnValue({ authenticated: true, email: 'a@b.com', busy: false });
+    const consultar = vi.fn().mockResolvedValue(null);
+    const renderer = await render({ consultar, solicitar: vi.fn() });
+    const abrir = renderer.root.findAllByType('Pressable')
+      .find((p) => p.findAllByType('Text').some((t) => t.props.children === 'cadastroProfissional.abrir'));
+
+    await act(async () => { (abrir!.props as { onPress: () => void }).onPress(); });
+
+    expect(consultar).toHaveBeenCalledWith('a@b.com');
+    const texts = renderer.root.findAllByType('Text').map((n) => n.props.children);
+    expect(texts).toContain('cadastroProfissional.instrucoes');
+    expect(texts).toContain('E-mail não confirmado');
   });
 });

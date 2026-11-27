@@ -63,6 +63,7 @@ import { API_BASE_URL } from '../config/apiConfig';
 import type { SessaoExercicioPrimitives } from '../domain/sessoes/entities/SessaoExercicio';
 import type { MetodoExercicio } from '../domain/treinos/entities/TreinoExercicio';
 import { AuthApiClient } from '../infrastructure/auth/AuthApiClient';
+import { EmailVerificationApiClient } from '../infrastructure/auth/EmailVerificationApiClient';
 import { SecureTokenStore } from '../infrastructure/auth/SecureTokenStore';
 import { CadastroProfissionalApi } from '../infrastructure/cadastro-profissional/CadastroProfissionalApi';
 import { SqliteDashboardRepository } from '../infrastructure/dashboard/SqliteDashboardRepository';
@@ -287,6 +288,7 @@ export const mobileDependencies = {
   backup: {
     session: authSession,
     cadastroProfissional: new CadastroProfissionalApi(API_BASE_URL, authSession),
+    emailVerification: new EmailVerificationApiClient(API_BASE_URL, () => authSession.getAccessToken()),
     syncNow: () => backupSync.syncNow(),
     getLastResult: () => backupSync.getLastResult(),
     restore: () => authSession.restore(),

@@ -87,6 +87,33 @@ describe('AuthSession', () => {
     expect(store.clear).toHaveBeenCalled();
   });
 
+  it('shares a token rotation between concurrent clients', async () => {
+    const fresh = jwtWithExp(10_000);
+    store.current = { email: 'a@b.com', accessToken: jwtWithExp(10), refreshToken: 'ref-1' };
+    const fetchFn = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ accessToken: fresh, refreshToken: 'ref-2' }) });
+    const session = new AuthSession(makeClient(fetchFn), store, () => 1_000_000);
+    await session.restore();
+
+    await expect(Promise.all([session.getAccessToken(), session.getAccessToken()])).resolves.toEqual([fresh, fresh]);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(store.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores an in-flight token rotation after logout', async () => {
+    store.current = { email: 'a@b.com', accessToken: jwtWithExp(10), refreshToken: 'ref-1' };
+    let respond!: (response: Response) => void;
+    const fetchFn = vi.fn(() => new Promise<Response>((resolve) => { respond = resolve; }));
+    const session = new AuthSession(makeClient(fetchFn), store, () => 1_000_000);
+    await session.restore();
+    const pending = session.getAccessToken();
+    await session.logout();
+    respond(new Response(JSON.stringify({ accessToken: jwtWithExp(10_000), refreshToken: 'ref-2' })));
+
+    await expect(pending).rejects.toBeInstanceOf(NotAuthenticatedError);
+    expect(store.save).not.toHaveBeenCalled();
+    expect(session.isAuthenticated()).toBe(false);
+  });
+
   it('logout clears tokens and the store', async () => {
     store.current = { email: 'a@b.com', accessToken: jwtWithExp(2_000), refreshToken: 'ref' };
     const session = new AuthSession(makeClient(vi.fn()), store, () => 0);
