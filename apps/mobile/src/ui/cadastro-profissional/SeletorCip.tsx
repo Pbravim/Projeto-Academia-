@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import {
-  type AnexoCip, LIMITE_CIP_BYTES, TIPOS_CIP, type TipoCip,
+  type AnexoCip, LIMITE_CIP_BYTES, type TipoCip, TIPOS_CIP,
 } from '../../infrastructure/cadastro-profissional/CadastroProfissionalApi';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useT } from '../shared/i18n';
