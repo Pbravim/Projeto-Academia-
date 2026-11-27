@@ -72,8 +72,8 @@ export class CadastroProfissionalService {
     }
   }
 
-  async estaAprovado(userId: string): Promise<boolean> {
-    const cadastro = await this.prisma.cadastroProfissional.findUnique({ where: { userId }, select: { estado: true } });
+  async estaAprovado(userId: string, db: Prisma.TransactionClient = this.prisma): Promise<boolean> {
+    const cadastro = await db.cadastroProfissional.findUnique({ where: { userId }, select: { estado: true } });
     return cadastro?.estado === 'APROVADO';
   }
 

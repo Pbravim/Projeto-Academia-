@@ -6,7 +6,8 @@ import type { SyncResult } from '../../../application/sync/BackupSyncService';
 import { type AppLocale,translate, useLocale } from '../../shared/i18n';
 
 export interface BackupSyncDependencies {
-  session: Pick<AuthSession, 'isAuthenticated' | 'email' | 'login' | 'register' | 'logout' | 'restore'>;
+  session: Pick<AuthSession, 'isAuthenticated' | 'email' | 'login' | 'register' | 'logout' | 'restore'>
+    & Partial<Pick<AuthSession, 'subscribe'>>;
   syncNow: () => Promise<SyncResult>;
   restore: () => Promise<void>;
 }
@@ -30,12 +31,13 @@ function errorMessage(err: unknown, locale: AppLocale): string {
  * Drives the opt-in Backup & Sync UI: session state, login/register/logout, a
  * manual "sync now", and an automatic sync when the app returns to foreground.
  */
-export function useBackupSync(deps: BackupSyncDependencies) {
+export function useBackupSync(deps: BackupSyncDependencies, syncOnForeground = true) {
   const locale = useLocale();
   const [authenticated, setAuthenticated] = useState(deps.session.isAuthenticated());
   const [email, setEmail] = useState<string | null>(deps.session.email);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
 
   const refresh = useCallback(() => {
     setAuthenticated(deps.session.isAuthenticated());
@@ -60,17 +62,25 @@ export function useBackupSync(deps: BackupSyncDependencies) {
   // Rehydrate a saved session at mount.
   useEffect(() => {
     let active = true;
-    void deps.restore().finally(() => { if (active) refresh(); });
-    return () => { active = false; };
+    const unsubscribe = deps.session.subscribe?.(refresh);
+    const restored = () => {
+      if (active) {
+        refresh();
+        setReady(true);
+      }
+    };
+    void deps.restore().then(restored, restored);
+    return () => { active = false; unsubscribe?.(); };
   }, [deps, refresh]);
 
   // Sync when the app returns to the foreground (only if logged in).
   useEffect(() => {
+    if (!syncOnForeground) return undefined;
     const subscription = AppState.addEventListener('change', (next) => {
       if (next === 'active' && deps.session.isAuthenticated()) void sync();
     });
     return () => subscription.remove();
-  }, [deps.session, sync]);
+  }, [deps.session, sync, syncOnForeground]);
 
   const login = useCallback(async (e: string, password: string) => {
     setBusy(true);
@@ -106,5 +116,5 @@ export function useBackupSync(deps: BackupSyncDependencies) {
     refresh();
   }, [deps.session, refresh]);
 
-  return { authenticated, email, busy, status, login, register, logout, syncNow: sync };
+  return { authenticated, email, busy, status, ready, login, register, logout, syncNow: sync };
 }

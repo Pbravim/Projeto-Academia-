@@ -7,6 +7,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 
 import { mobileDependencies } from '../bootstrap/mobileDependencies';
 import { registerGlobalErrorHandler } from '../infrastructure/logging/registerGlobalErrorHandler';
+import { EntradaConvite } from '../ui/convites-acompanhamento/EntradaConvite';
 import { DashboardFeature } from '../ui/dashboard/DashboardFeature';
 import { ExerciseCatalogFeature } from '../ui/exercises/ExerciseCatalogFeature';
 import { PERFIL_FOTO_KEY,PERFIL_NOME_KEY } from '../ui/perfil/hooks/usePerfilController';
@@ -45,6 +46,9 @@ export function MobileApp() {
       <LocaleProvider>
         <SafeAreaProvider>
           <AppContent />
+          {mobileDependencies.backup.convites ? (
+            <EntradaConvite backup={mobileDependencies.backup} api={mobileDependencies.backup.convites} />
+          ) : null}
         </SafeAreaProvider>
       </LocaleProvider>
     </ThemeContext.Provider>

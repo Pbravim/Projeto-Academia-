@@ -26,14 +26,18 @@ function useResendCooldown(retryAt: string | null | undefined) {
 interface Props {
   accountEmail: string | null;
   actions: EmailVerificationActions;
+  onVerified?: () => void;
 }
 
-export function EmailVerificationSection({ accountEmail, actions }: Props) {
+export function EmailVerificationSection({ accountEmail, actions, onVerified }: Props) {
   const text = emailVerificationTranslations[useLocale()];
   const styles = makeStyles(useTheme());
   const verification = useEmailVerification(actions);
   const { status, busy, load } = verification;
   const state = status?.state;
+  useEffect(() => {
+    if (state === 'verified') onVerified?.();
+  }, [state, onVerified]);
 
   return (
     <View style={styles.section}>

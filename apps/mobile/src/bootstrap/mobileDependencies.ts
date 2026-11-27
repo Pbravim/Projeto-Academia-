@@ -66,6 +66,7 @@ import { AuthApiClient } from '../infrastructure/auth/AuthApiClient';
 import { EmailVerificationApiClient } from '../infrastructure/auth/EmailVerificationApiClient';
 import { SecureTokenStore } from '../infrastructure/auth/SecureTokenStore';
 import { CadastroProfissionalApi } from '../infrastructure/cadastro-profissional/CadastroProfissionalApi';
+import { ConviteAcompanhamentoApi } from '../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
 import { SqliteDashboardRepository } from '../infrastructure/dashboard/SqliteDashboardRepository';
 import { SqliteHistoricoExportRepository } from '../infrastructure/dashboard/SqliteHistoricoExportRepository';
 import { ExerciseSeedLoader, type SeedFile } from '../infrastructure/exercises/ExerciseSeedLoader';
@@ -289,6 +290,7 @@ export const mobileDependencies = {
     session: authSession,
     cadastroProfissional: new CadastroProfissionalApi(API_BASE_URL, authSession),
     emailVerification: new EmailVerificationApiClient(API_BASE_URL, () => authSession.getAccessToken()),
+    convites: new ConviteAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     syncNow: () => backupSync.syncNow(),
     getLastResult: () => backupSync.getLastResult(),
     restore: () => authSession.restore(),

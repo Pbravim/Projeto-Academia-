@@ -30,6 +30,7 @@ function readJwtExpMs(jwt: string): number | null {
 export class AuthSession {
   private tokens: StoredTokens | null = null;
   private refreshing: { refreshToken: string; result: Promise<string> } | null = null;
+  private readonly listeners = new Set<() => void>();
 
   constructor(
     private readonly client: AuthApiClient,
@@ -47,7 +48,16 @@ export class AuthSession {
 
   /** Rehydrate a previously-saved session at app start. */
   async restore(): Promise<void> {
-    this.tokens = await this.store.load();
+    const previous = this.tokens;
+    const stored = await this.store.load();
+    if (this.tokens !== previous) return;
+    this.tokens = stored;
+    this.notify();
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
   }
 
   isAuthenticated(): boolean {
@@ -70,6 +80,7 @@ export class AuthSession {
 
   async logout(): Promise<void> {
     this.tokens = null;
+    this.notify();
     await this.store.clear();
     await this.onLogout?.();
   }
@@ -115,5 +126,10 @@ export class AuthSession {
   private async persist(email: string, tokens: { accessToken: string; refreshToken: string }): Promise<void> {
     this.tokens = { email, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken };
     await this.store.save(this.tokens);
+    this.notify();
+  }
+
+  private notify(): void {
+    for (const listener of this.listeners) listener();
   }
 }
