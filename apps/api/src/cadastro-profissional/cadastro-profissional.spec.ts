@@ -184,9 +184,9 @@ describe(CadastroProfissionalModule.name, () => {
     });
   });
 
-  it.each([undefined, '2030-02-29', '2030-05-31'])('rejeita aprovação com validade %s', async (validadeCip) => {
+  it.each([undefined, '2030-02-29', '2030-05-31'])('rejeita aprovação com validade %s', async (validadeInvalida) => {
     jest.spyOn(relogioCref, 'agoraCref').mockReturnValue(new Date('2030-06-01T12:00:00Z'));
-    await expect(controller.revisar(revisor, registro.id, { resultado: 'APROVADO', validadeCip }))
+    await expect(controller.revisar(revisor, registro.id, { resultado: 'APROVADO', validadeCip: validadeInvalida }))
       .rejects.toMatchObject({ status: 400 });
     expect(repo.update).not.toHaveBeenCalled();
   });

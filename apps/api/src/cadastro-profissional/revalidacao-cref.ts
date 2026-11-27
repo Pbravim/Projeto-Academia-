@@ -26,19 +26,20 @@ export function temAprovacao(cadastro: Pick<Credencial, 'estado' | 'aprovadoEm'>
 }
 
 export function carteiraVigente({ validadeCip }: Pick<Credencial, 'validadeCip'>, hoje: Date): boolean {
-  return validadeCip != null && validadeCip >= hoje;
+  return Boolean(validadeCip && validadeCip >= hoje);
 }
 
 export function motivoRevalidacao(cadastro: Credencial, hoje: Date): MotivoRevalidacaoCref | undefined {
   if (!cadastro.validadeCip) return 'SEM_VALIDADE';
   if (!carteiraVigente(cadastro, hoje)) return 'VENCIMENTO';
   if (cadastro.revisaoAnualEm && cadastro.revisaoAnualEm <= hoje) return 'ANUAL';
+  return undefined;
 }
 
 export function vigenciaDaDecisao({ resultado, validadeCip }: RevisarCadastroProfissional, agora: Date) {
   const hoje = diaCivil(agora);
   const validadeAnalisada = validadeCip === undefined ? null : new Date(`${validadeCip}T00:00:00Z`);
-  if (validadeAnalisada && (!Number.isFinite(+validadeAnalisada) || dataIso(validadeAnalisada) !== validadeCip
+  if (validadeAnalisada && (!Number.isFinite(validadeAnalisada.getTime()) || dataIso(validadeAnalisada) !== validadeCip
     || validadeAnalisada.getUTCFullYear() < 1)) {
     throw new BadRequestException('Informe uma data de validade da CIP no formato AAAA-MM-DD.');
   }
