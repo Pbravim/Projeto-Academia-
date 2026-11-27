@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   removeBack: vi.fn(),
   storage: new Map<string, string>(),
   isDev: true,
+  backup: { convites: undefined as object | undefined },
 }));
 
 /**
@@ -65,7 +66,7 @@ vi.mock('../bootstrap/mobileDependencies', () => ({
   mobileDependencies: {
     logger,
     baixarTodasMidias,
-    backup: {},
+    backup: state.backup,
     exerciseCatalog: { logger },
     plano: {},
     treinos: { list: {}, detail: {}, plano: {} },
@@ -157,6 +158,7 @@ const visibleFeatures = () =>
 beforeEach(() => {
   state.backHandlers.length = 0;
   state.storage.clear();
+  state.backup.convites = undefined;
   vi.clearAllMocks();
   vi.stubGlobal('__DEV__', true);
 });
@@ -170,6 +172,14 @@ afterEach(async () => {
 });
 
 describe('MobileApp — boot', () => {
+  it('monta a entrada de convite no shell sem abrir o Perfil', async () => {
+    state.backup.convites = { consultar: vi.fn(), aceitar: vi.fn() };
+    await render();
+    const entrada = renderer.root.findByType('EntradaConvite');
+    expect(entrada.props.api).toBe(state.backup.convites);
+    expect(mountedFeatures()).toEqual(['sessao']);
+  });
+
   it('instala o handler global de erro com o logger do app', async () => {
     await render();
 

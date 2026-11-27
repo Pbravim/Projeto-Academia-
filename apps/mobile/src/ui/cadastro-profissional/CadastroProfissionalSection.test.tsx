@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
 import { CadastroProfissionalApi } from '../../infrastructure/cadastro-profissional/CadastroProfissionalApi';
+import { ConviteAcompanhamentoApi } from '../../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
 import { BackupSyncSection } from '../perfil/components/BackupSyncSection';
 
 const host = vi.hoisted(() => (name: string) => (props: { children?: ReactNode }) =>
@@ -38,6 +39,7 @@ describe('cadastro profissional no Perfil', () => {
   const client = new CadastroProfissionalApi(apiUrl, session, fetchFn);
   const backup = {
     cadastroProfissional: client,
+    convites: new ConviteAcompanhamentoApi(apiUrl, session.getAccessToken, fetchFn),
     emailVerification: {
       status: async (): Promise<EmailVerificationStatusDto> => ({
         email: session.email ?? email, state: 'unverified', retryAt: null,
@@ -139,10 +141,12 @@ describe('cadastro profissional no Perfil', () => {
     await act(async () => resposta.resolve(Response.json(pendente, { status: 201 })));
     expect(content()).toContain('cadastroProfissional.estado.PENDENTE');
     expect(content()).toContain('cadastroProfissional.detalhe.PENDENTE');
+    expect(content()).not.toContain('Convidar aluno');
     expect(button('enviar')).toBeUndefined();
     await press('atualizar');
     expect(content()).toContain('cadastroProfissional.estado.APROVADO');
     expect(content()).toContain('cadastroProfissional.revisadoEm');
+    expect(content()).toContain('Convidar aluno');
   });
 
   it('permite repetir consultas e envios falhos preservando o formulário', async () => {
