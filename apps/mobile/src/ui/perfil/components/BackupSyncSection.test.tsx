@@ -19,6 +19,8 @@ vi.mock('react-native', () => ({
   ActivityIndicator: host('ActivityIndicator'),
   StyleSheet: { create: (s: unknown) => s },
 }));
+vi.mock('expo-document-picker', () => ({ getDocumentAsync: vi.fn() }));
+vi.mock('expo-image', () => ({ Image: host('Image') }));
 
 const useBackupSync = vi.hoisted(() => vi.fn());
 vi.mock('../hooks/useBackupSync', () => ({ useBackupSync }));

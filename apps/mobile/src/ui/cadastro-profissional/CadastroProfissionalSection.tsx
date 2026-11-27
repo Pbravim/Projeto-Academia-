@@ -5,13 +5,15 @@ import { StyleSheet, Text } from 'react-native';
 import type { CadastroProfissionalApi } from '../../infrastructure/cadastro-profissional/CadastroProfissionalApi';
 import { ContentCard } from '../shared/components/ContentCard';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
-import { useLocale, useT } from '../shared/i18n';
-import { formatFullDate } from '../shared/i18n/formatters';
+import { useT } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
 
 import { FormularioCadastroProfissional } from './FormularioCadastroProfissional';
+import { SituacaoCadastro } from './SituacaoCadastro';
 
-export type CadastroProfissionalClient = Pick<CadastroProfissionalApi, 'consultar' | 'solicitar'>;
+export type CadastroProfissionalClient = Pick<
+CadastroProfissionalApi, 'consultar' | 'solicitar' | 'reapresentar' | 'abrirCip' | 'encerrar'
+>;
 
 interface Props {
   client: CadastroProfissionalClient;
@@ -68,38 +70,25 @@ function CadastroProfissionalConteudo({ client, email }: { client: CadastroProfi
       </>
     );
   }
-  if (consulta.pedido) return <SituacaoCadastro pedido={consulta.pedido} atualizar={consultar} />;
+  const onEnviado = (pedido: PedidoCadastroProfissional) => setConsulta({ estado: 'consultado', pedido });
+  if (consulta.pedido) {
+    return (
+      <SituacaoCadastro
+        key={`${consulta.pedido.rodada ?? 1}:${consulta.pedido.estado}`}
+        pedido={consulta.pedido}
+        client={client}
+        email={email}
+        atualizar={consultar}
+        onAlterado={onEnviado}
+      />
+    );
+  }
 
   return (
     <FormularioCadastroProfissional
       enviar={(dados) => client.solicitar(email, dados)}
-      onEnviado={(pedido) => setConsulta({ estado: 'consultado', pedido })}
+      onEnviado={onEnviado}
     />
-  );
-}
-
-function SituacaoCadastro({ pedido, atualizar }: { pedido: PedidoCadastroProfissional; atualizar: () => Promise<void> }) {
-  const t = useT();
-  const locale = useLocale();
-  const styles = makeStyles(useTheme());
-  return (
-    <>
-      <Text accessibilityLiveRegion="polite" style={styles.titulo}>
-        {t(`cadastroProfissional.estado.${pedido.estado}`)}
-      </Text>
-      <Text style={styles.texto}>{t(`cadastroProfissional.detalhe.${pedido.estado}`)}</Text>
-      <Text style={styles.texto}>{pedido.nome}</Text>
-      <Text style={styles.texto}>{pedido.numeroRegistro} · {pedido.conselhoRegional}</Text>
-      <Text style={styles.texto}>
-        {t('cadastroProfissional.solicitadoEm', { data: formatFullDate(new Date(pedido.solicitadoEm), locale) })}
-      </Text>
-      {pedido.revisadoEm ? (
-        <Text style={styles.texto}>
-          {t('cadastroProfissional.revisadoEm', { data: formatFullDate(new Date(pedido.revisadoEm), locale) })}
-        </Text>
-      ) : null}
-      <SecondaryButton label={t('cadastroProfissional.atualizar')} onPress={() => { void atualizar(); }} />
-    </>
   );
 }
 

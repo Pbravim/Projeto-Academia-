@@ -16,6 +16,9 @@ vi.mock('react-native', () => ({
   TextInput: host('TextInput'), ActivityIndicator: host('ActivityIndicator'),
   StyleSheet: { create: (styles: unknown) => styles },
 }));
+const getDocumentAsync = vi.hoisted(() => vi.fn());
+vi.mock('expo-document-picker', () => ({ getDocumentAsync }));
+vi.mock('expo-image', () => ({ Image: host('Image') }));
 vi.mock('../shared/theme', () => ({ useTheme: () => ({}) }));
 vi.mock('../shared/i18n', () => ({
   useLocale: () => 'pt-BR',
@@ -53,12 +56,14 @@ describe('cadastro profissional no Perfil', () => {
 
   beforeEach(() => {
     fetchFn.mockReset();
+    getDocumentAsync.mockReset();
     setAccount(email);
   });
 
   afterEach(async () => {
     await act(async () => renderer?.unmount());
     renderer = undefined;
+    vi.unstubAllGlobals();
   });
 
   function setAccount(account: string | null) {
@@ -181,6 +186,87 @@ describe('cadastro profissional no Perfil', () => {
     await act(async () => emAndamento.resolve(Response.json({ pedido: pendente })));
     expect(content()).not.toContain(dados.nome);
     expect(button('enviar')).toBeDefined();
+  });
+
+  it('pede o anexo obrigatório, valida a seleção e envia a correção na rodada do titular', async () => {
+    const motivo = 'Anexe a CIP vigente.';
+    const pedido = { ...pendente, estado: 'CIP_SOLICITADA', rodada: 2, revisadoEm, motivo };
+    const corrigido = { ...pendente, nome: 'Maria Corrigida', rodada: 3, temCip: true };
+    const arquivo = new File(['imagem sintética'], 'foto-privada.png', { type: 'image/png' });
+    fetchFn.mockResolvedValueOnce(Response.json({ pedido }))
+      .mockResolvedValueOnce(Response.json(corrigido));
+    getDocumentAsync.mockResolvedValueOnce({ canceled: true, assets: null })
+      .mockResolvedValueOnce({ canceled: false, assets: [{ name: 'teste.pdf', mimeType: 'application/pdf', size: 10 }] })
+      .mockResolvedValueOnce({ canceled: false, assets: [{
+        name: arquivo.name, mimeType: arquivo.type, size: arquivo.size, file: arquivo, uri: URL.createObjectURL(arquivo),
+      }] });
+
+    await render();
+    await press('abrir');
+    expect(content()).toContain(motivo);
+    await press('corrigir');
+    await press('reapresentar');
+    expect(content()).toContain('cadastroProfissional.faltaCip');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    await press('selecionarCip');
+    await press('selecionarCip');
+    expect(content()).toContain('cadastroProfissional.formatoCip');
+    await press('selecionarCip');
+    expect(content()).toContain(arquivo.name);
+    await input('nome', corrigido.nome);
+    await press('reapresentar');
+
+    const [url, requisicao] = fetchFn.mock.lastCall!;
+    expect(url).toBe(`${apiUrl}/cadastro-profissional/reapresentacao`);
+    expect(requisicao).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer token-da-conta' } });
+    const corpo = requisicao?.body as FormData;
+    expect(corpo.get('nome')).toBe(corrigido.nome);
+    expect(corpo.get('rodada')).toBe('2');
+    expect(corpo.get('cip')).toMatchObject({ name: 'cip.png', type: 'image/png', size: arquivo.size });
+    expect(content()).toContain('cadastroProfissional.estado.PENDENTE');
+    expect(content()).not.toContain(motivo);
+    expect(button('abrirCip')).toBeDefined();
+  });
+
+  it('abre a CIP com a sessão atual e confirma o encerramento com opção de repetir após falha', async () => {
+    const pedido = { ...pendente, estado: 'APROVADO', revisadoEm, temCip: true };
+    const fechado = { ...pendente, estado: 'ENCERRADO', revisadoEm, encerradoEm: revisadoEm };
+    const uriImagem = 'data:image/png;base64,AQID';
+    class LeitorDeImagem {
+      result = uriImagem;
+      onload?: () => void;
+      readAsDataURL() { this.onload?.(); }
+    }
+    vi.stubGlobal('FileReader', LeitorDeImagem);
+    fetchFn.mockResolvedValueOnce(Response.json({ pedido }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { headers: { 'Content-Type': 'image/png' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json(fechado));
+
+    await render();
+    await press('abrir');
+    await press('abrirCip');
+    expect(content()).toContain('cadastroProfissional.erroAbrirCip');
+    await press('abrirCip');
+    expect(fetchFn).toHaveBeenLastCalledWith(`${apiUrl}/cadastro-profissional/${pedido.id}/cip`, expect.objectContaining({
+      method: 'GET', headers: { Authorization: 'Bearer token-da-conta' },
+    }));
+    expect(renderer!.root.findByType('Image').props).toMatchObject({ source: { uri: uriImagem }, cachePolicy: 'none' });
+    await press('fecharCip');
+    expect(renderer!.root.findAllByType('Image')).toHaveLength(0);
+    await press('encerrar');
+    expect(content()).toContain('cadastroProfissional.exclusaoCip');
+    await press('manterCadastro');
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+    await press('encerrar');
+    await press('confirmarEncerramento');
+    expect(content()).toContain('cadastroProfissional.erroEncerrar');
+    await press('confirmarEncerramento');
+    expect(fetchFn).toHaveBeenLastCalledWith(`${apiUrl}/cadastro-profissional`, expect.objectContaining({ method: 'DELETE' }));
+    expect(content()).toContain('cadastroProfissional.estado.ENCERRADO');
+    expect(button('abrirCip')).toBeUndefined();
+    expect(button('encerrar')).toBeUndefined();
   });
 
   it('impede a requisição se a conta esperada não estiver mais conectada', async () => {

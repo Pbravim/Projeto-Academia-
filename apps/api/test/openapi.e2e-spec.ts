@@ -50,8 +50,10 @@ describe('OpenAPI (e2e)', () => {
       '/api/v1/auth/refresh',
       '/api/v1/auth/register',
       '/api/v1/cadastro-profissional',
+      '/api/v1/cadastro-profissional/reapresentacao',
       '/api/v1/cadastro-profissional/revisao',
       '/api/v1/cadastro-profissional/revisao/{id}',
+      '/api/v1/cadastro-profissional/{id}/cip',
       '/api/v1/exercises',
       '/api/v1/exercises/{id}',
       '/api/v1/sync',
@@ -65,11 +67,29 @@ describe('OpenAPI (e2e)', () => {
       'ConfirmEmailVerificationDto',
       'ConsultaCadastroProfissionalDto',
       'PedidoCadastroProfissionalDto',
+      'ReapresentarCadastroProfissionalDto',
       'RefreshDto',
       'RegisterDto',
       'RevisarCadastroProfissionalDto',
       'SolicitarCadastroProfissionalDto',
       'SyncRequestDto',
     ]);
+  });
+
+  it('documenta autenticação, envio e leitura da CIP e encerramento do cadastro', () => {
+    expect(doc.paths['/api/v1/cadastro-profissional/reapresentacao'].post).toMatchObject({
+      security: [{ bearer: [] }],
+      requestBody: { content: { 'multipart/form-data': { schema: { allOf: expect.arrayContaining([
+        { properties: { cip: { type: 'string', format: 'binary', description: expect.any(String) } } },
+      ]) } } } },
+    });
+    expect(doc.paths['/api/v1/cadastro-profissional/{id}/cip'].get).toMatchObject({
+      security: [{ bearer: [] }],
+      responses: { '200': { content: {
+        'image/jpeg': { schema: { type: 'string', format: 'binary' } },
+        'image/png': { schema: { type: 'string', format: 'binary' } },
+      } } },
+    });
+    expect(doc.paths['/api/v1/cadastro-profissional'].delete).toMatchObject({ security: [{ bearer: [] }] });
   });
 });

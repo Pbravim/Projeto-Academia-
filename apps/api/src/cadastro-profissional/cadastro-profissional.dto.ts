@@ -2,16 +2,18 @@ import type {
   ConsultaCadastroProfissional,
   EstadoCadastroProfissional,
   PedidoCadastroProfissional,
+  ReapresentarCadastroProfissional,
   ResultadoRevisaoProfissional,
   RevisarCadastroProfissional,
   SolicitarCadastroProfissional,
 } from '@academia/contracts';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsIn, IsString, Length, Matches } from 'class-validator';
+import { IsIn, IsInt, IsString, Length, Matches, Max, Min, ValidateIf } from 'class-validator';
 
 const digitoNoRegistroCref = /[0-9]/;
-const resultadosRevisaoProfissional: ResultadoRevisaoProfissional[] = ['APROVADO', 'RECUSADO'];
+const resultadosRevisaoProfissional: ResultadoRevisaoProfissional[] = ['APROVADO', 'RECUSADO', 'DEVOLVIDO', 'CIP_SOLICITADA'];
+const maxRodada = 2147483647;
 
 function trim({ value }: { value: unknown }): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -42,13 +44,38 @@ export class RevisarCadastroProfissionalDto implements RevisarCadastroProfission
   @ApiProperty({ enum: resultadosRevisaoProfissional })
   @IsIn(resultadosRevisaoProfissional)
   resultado!: ResultadoRevisaoProfissional;
+
+  @ApiPropertyOptional({ minLength: 1, maxLength: 500, description: 'Obrigatório em DEVOLVIDO e CIP_SOLICITADA.' })
+  @Transform(trim)
+  @ValidateIf(({ resultado, motivo }: RevisarCadastroProfissional) =>
+    motivo !== undefined || resultado === 'DEVOLVIDO' || resultado === 'CIP_SOLICITADA')
+  @IsString()
+  @Length(1, 500)
+  motivo?: string;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: maxRodada, description: 'Obrigatório a partir da segunda rodada.' })
+  @ValidateIf((_dados, valor: unknown) => valor !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(maxRodada)
+  rodada?: number;
+}
+
+export class ReapresentarCadastroProfissionalDto extends SolicitarCadastroProfissionalDto implements ReapresentarCadastroProfissional {
+  @ApiProperty({ minimum: 1, maximum: maxRodada })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && /^[1-9][0-9]*$/.test(value) ? Number(value) : value)
+  @IsInt()
+  @Min(1)
+  @Max(maxRodada)
+  rodada!: number;
 }
 
 export class PedidoCadastroProfissionalDto extends SolicitarCadastroProfissionalDto implements PedidoCadastroProfissional {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
-  @ApiProperty({ enum: ['PENDENTE', ...resultadosRevisaoProfissional] })
+  @ApiProperty({ enum: ['PENDENTE', 'ENCERRADO', ...resultadosRevisaoProfissional] })
   estado!: EstadoCadastroProfissional;
 
   @ApiProperty({ format: 'date-time' })
@@ -56,6 +83,18 @@ export class PedidoCadastroProfissionalDto extends SolicitarCadastroProfissional
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   revisadoEm!: string | null;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  motivo?: string;
+
+  @ApiPropertyOptional({ minimum: 2, description: 'A primeira rodada é representada pela ausência do campo.' })
+  rodada?: number;
+
+  @ApiPropertyOptional({ description: 'Presente quando a CIP está disponível.' })
+  temCip?: boolean;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  encerradoEm?: string;
 }
 
 export class ConsultaCadastroProfissionalDto implements ConsultaCadastroProfissional {
