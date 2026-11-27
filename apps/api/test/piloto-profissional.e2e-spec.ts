@@ -44,7 +44,7 @@ describe('Piloto profissional (e2e)', () => {
 
   async function revisar(conta: Conta, estado: 'APROVADO' | 'RECUSADO') {
     const pedido = await cadastro.solicitar(conta.id, dados);
-    await cadastro.revisar(revisora.id, pedido.id, estado);
+    await cadastro.revisar(revisora.id, pedido.id, { resultado: estado });
   }
 
   function chamar(metodo: 'get' | 'put' | 'delete', rota: string, conta: Conta) {
@@ -125,7 +125,7 @@ describe('Piloto profissional (e2e)', () => {
     const pedido = await cadastro.solicitar(titular.id, dados);
     await acesso(titular, false);
     await chamar('put', rota, operadora).expect(403);
-    await cadastro.revisar(revisora.id, pedido.id, 'RECUSADO');
+    await cadastro.revisar(revisora.id, pedido.id, { resultado: 'RECUSADO' });
     await acesso(titular, false);
     await chamar('put', rota, operadora).expect(403);
 

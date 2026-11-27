@@ -97,4 +97,16 @@ describe('OpenAPI (e2e)', () => {
     });
     expect(doc.paths['/api/v1/cadastro-profissional'].delete).toMatchObject({ security: [{ bearer: [] }] });
   });
+
+  it('documenta todos os estados do cadastro na consulta administrativa do piloto', () => {
+    expect(doc.components?.schemas?.ConsultaEquipePilotoProfissionalDto).toMatchObject({
+      properties: {
+        estadoCadastro: {
+          nullable: true,
+          enum: ['PENDENTE', 'APROVADO', 'RECUSADO', 'DEVOLVIDO', 'CIP_SOLICITADA', 'ENCERRADO'],
+        },
+        ultimaLiberacao: { nullable: true },
+      },
+    });
+  });
 });
