@@ -152,6 +152,7 @@ describe(CadastroProfissionalModule.name, () => {
       where: { cadastroId: registro.id },
       create: { cadastroId: registro.id, tipo: 'image/png', conteudo: png },
       update: { tipo: 'image/png', conteudo: png },
+      select: { cadastroId: true },
     });
   });
 

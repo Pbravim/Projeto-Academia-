@@ -26,4 +26,6 @@ Todos os endpoints abaixo usam o prefixo `/api/v1` e exigem o token de acesso. O
 
 A CIP é armazenada no PostgreSQL privado, em tabela própria. Consultas do cadastro e da fila autorizada indicam a presença do anexo sem carregar seu conteúdo. O histórico de verificação registra os dados do pedido, o resultado, o motivo, as datas e o revisor de cada rodada. O encerramento preserva esse histórico e o acesso aos recursos de praticante.
 
+Restrinja o acesso aos backups e aos logs do banco. A API devolve um erro genérico quando a gravação falha. Configure o PostgreSQL para omitir detalhes das linhas e valores dos parâmetros das consultas, pois esses detalhes podem incluir parte da imagem.
+
 A conta existe como praticante desde a criação. A aprovação deriva do estado do cadastro em vez de alterar o papel de praticante. Módulos profissionais podem importar `CadastroProfissionalModule` e usar `CadastroProfissionalService.estaAprovado(userId)` ou `exigirAprovacao(userId)` com o ID obtido da identidade autenticada. `exigirAprovacao` retorna `403` quando a conta carece de aprovação. A consulta ocorre no banco a cada chamada.

@@ -115,6 +115,7 @@ export class CadastroProfissionalService {
             where: { cadastroId: registro.id },
             create: { ...cip, cadastroId: registro.id },
             update: cip,
+            select: { cadastroId: true },
           });
         } catch {
           // Detalhes de erros do banco podem conter os bytes da imagem.
