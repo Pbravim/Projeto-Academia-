@@ -127,7 +127,13 @@ describe('BackupSyncSection', () => {
   it('permite abrir o cadastro profissional com o e-mail ainda não confirmado', async () => {
     useBackupSync.mockReturnValue({ authenticated: true, email: 'a@b.com', busy: false });
     const consultar = vi.fn().mockResolvedValue(null);
-    const renderer = await render({ consultar, solicitar: vi.fn() });
+    const renderer = await render({
+      consultar,
+      solicitar: vi.fn(),
+      reapresentar: vi.fn(),
+      abrirCip: vi.fn(),
+      encerrar: vi.fn(),
+    });
     const abrir = renderer.root.findAllByType('Pressable')
       .find((p) => p.findAllByType('Text').some((t) => t.props.children === 'cadastroProfissional.abrir'));
 
