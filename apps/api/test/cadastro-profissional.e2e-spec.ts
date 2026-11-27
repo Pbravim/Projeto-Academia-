@@ -8,6 +8,7 @@ import { AppModule } from '../src/app.module';
 import { AuthService } from '../src/auth/auth.service';
 import { CadastroProfissionalService } from '../src/cadastro-profissional/cadastro-profissional.service';
 import { LIMITE_CIP_BYTES } from '../src/cadastro-profissional/cip';
+import * as relogioCref from '../src/cadastro-profissional/revalidacao-cref';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { buildValidationPipe } from '../src/validation';
 
@@ -16,6 +17,8 @@ process.env.DATABASE_URL ||= 'postgresql://academia:academia@localhost:5433/acad
 
 const cadastro = '/api/v1/cadastro-profissional';
 const revisao = `${cadastro}/revisao`;
+const revalidacoes = `${revisao}/revalidacoes`;
+const aprovacao = { resultado: 'APROVADO', validadeCip: '2099-12-31' };
 const dados = { nome: '  Rosa de Teste  ', numeroRegistro: ' 000123-G/SP ', conselhoRegional: ' CREF4/SP ' };
 const cipPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBNsAAAAASUVORK5CYII=', 'base64');
 const cipJpeg = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVP/Z', 'base64');
@@ -71,6 +74,7 @@ describe('Cadastro profissional (e2e)', () => {
   });
 
   afterEach(async () => {
+    jest.restoreAllMocks();
     await prisma?.cadastroProfissional.deleteMany({ where: { userId: { in: contas } } });
   });
 
@@ -126,7 +130,7 @@ describe('Cadastro profissional (e2e)', () => {
     await get(revisao, titular).expect(403);
     await post(`${revisao}/${pedido.id}`, outraConta).send({ resultado: 'APROVADO' }).expect(403);
     await post(`${revisao}/${pedido.id}`, titular).send({ resultado: 'APROVADO' }).expect(403);
-    await post(`${revisao}/${daRevisora.id}`, revisora).send({ resultado: 'APROVADO' }).expect(403);
+    await post(`${revisao}/${daRevisora.id}`, revisora).send(aprovacao).expect(403);
 
     const fila = (await get(revisao, revisora).expect(200).expect('Cache-Control', 'no-store')).body;
     expect(fila).toContainEqual(pedido);
@@ -146,8 +150,14 @@ describe('Cadastro profissional (e2e)', () => {
     const pedido = (await post(cadastro, titular).send(dados).expect(201)).body;
     await expect(prisma.cadastroProfissional.update({ where: { id: pedido.id }, data: { estado: resultado } }))
       .rejects.toThrow();
-    const revisado = (await post(`${revisao}/${pedido.id}`, revisora).send({ resultado }).expect(200)).body;
-    expect(revisado).toEqual({ ...pedido, estado: resultado, revisadoEm: expect.any(String) });
+    const decisao = resultado === 'APROVADO' ? aprovacao : { resultado };
+    const revisado = (await post(`${revisao}/${pedido.id}`, revisora).send(decisao).expect(200)).body;
+    expect(revisado).toEqual({
+      ...pedido, estado: resultado, revisadoEm: expect.any(String),
+      ...(resultado === 'APROVADO' && {
+        acessoProfissional: 'ATENDIMENTO', validadeCip: aprovacao.validadeCip, revisaoAnualEm: expect.any(String),
+      }),
+    });
     const salvo = await prisma.cadastroProfissional.findUniqueOrThrow({ where: { id: pedido.id } });
     expect(salvo.revisorId).toBe(revisora.id);
     expect(salvo.revisadoEm?.toISOString()).toBe(revisado.revisadoEm);
@@ -163,7 +173,7 @@ describe('Cadastro profissional (e2e)', () => {
   it('preserva a primeira decisão e seus dados de auditoria sob revisão concorrente', async () => {
     const pedido = (await post(cadastro, titular).send(dados).expect(201)).body;
     const decisoes = await Promise.all([
-      post(`${revisao}/${pedido.id}`, revisora).send({ resultado: 'APROVADO' }),
+      post(`${revisao}/${pedido.id}`, revisora).send(aprovacao),
       post(`${revisao}/${pedido.id}`, segundoRevisor).send({ resultado: 'RECUSADO' }),
     ]);
     expect(decisoes.map((res) => res.status).sort()).toEqual([200, 409]);
@@ -209,9 +219,9 @@ describe('Cadastro profissional (e2e)', () => {
     await get(caminhoCip, revisora).expect(404);
     process.env.CADASTRO_PROFISSIONAL_REVISORES = `${revisora.id},${segundoRevisor.id}`;
     expect((await get(revisao, revisora).expect(200)).body).toContainEqual(enviada);
-    await post(`${revisao}/${id}`, revisora).send({ resultado: 'APROVADO' }).expect(409);
-    await post(`${revisao}/${id}`, revisora).send({ resultado: 'APROVADO', rodada: 1 }).expect(409);
-    const aprovado = (await post(`${revisao}/${id}`, segundoRevisor).send({ resultado: 'APROVADO', rodada: 2 }).expect(200)).body;
+    await post(`${revisao}/${id}`, revisora).send(aprovacao).expect(409);
+    await post(`${revisao}/${id}`, revisora).send({ ...aprovacao, rodada: 1 }).expect(409);
+    const aprovado = (await post(`${revisao}/${id}`, segundoRevisor).send({ ...aprovacao, rodada: 2 }).expect(200)).body;
     expect(aprovado.estado).toBe('APROVADO');
     await expect(profissional.exigirAprovacao(titular.id)).resolves.toBeUndefined();
     await get(caminhoCip, titular).expect(200);
@@ -270,5 +280,83 @@ describe('Cadastro profissional (e2e)', () => {
     const novo = (await reapresentar(titular, 3).expect(200)).body;
     expect(novo).toMatchObject({ estado: 'PENDENTE', rodada: 4, temCip: true });
     expect(await prisma.revisaoCadastroProfissional.count({ where: { cadastroId: id } })).toBe(3);
+  });
+
+  it('limita atendimento no primeiro instante após o vencimento e recupera com nova decisão', async () => {
+    const relogio = jest.spyOn(relogioCref, 'agoraCref').mockReturnValue(new Date('2030-06-02T02:59:59.999Z'));
+    const { id } = (await post(cadastro, titular).send(dados).expect(201)).body;
+    const decidir = (conta = revisora) => post(`${revisao}/${id}`, conta);
+    await decidir().send({ resultado: 'APROVADO' }).expect(400);
+    await decidir().send({ ...aprovacao, validadeCip: '2030-02-29' }).expect(400);
+    await decidir().send({ ...aprovacao, validadeCip: '2030-06-01T00:00:00Z' }).expect(400);
+    await decidir().send({ ...aprovacao, validadeCip: '2030-05-31' }).expect(400);
+    await decidir().send({ ...aprovacao, validadeCip: '2030-06-01' }).expect(200);
+    await expect(profissional.exigirAtendimento(titular.id)).resolves.toBeUndefined();
+    expect((await get(revalidacoes, revisora).expect(200)).body).toEqual({ pedidos: [] });
+
+    relogio.mockReturnValue(new Date('2030-06-02T03:00:00.000Z'));
+    await expect(profissional.exigirAprovacao(titular.id)).resolves.toBeUndefined();
+    await expect(profissional.exigirAtendimento(titular.id)).rejects.toMatchObject({ status: 403 });
+    await expect(profissional.podeAtender(outraConta.id)).resolves.toBe(false);
+    await get('/api/v1/treinos', titular).expect(200);
+    const { pedido: vencido } = (await get(cadastro, titular).expect(200)).body;
+    expect(vencido).toMatchObject({
+      estado: 'APROVADO', acessoProfissional: 'CONSULTA', validadeCip: '2030-06-01', motivoRevalidacao: 'VENCIMENTO',
+    });
+    await get(revalidacoes, outraConta).expect(403);
+    await get(`${revalidacoes}?cursor=inválido`, revisora).expect(400);
+    const fila = (await get(revalidacoes, revisora).expect(200).expect('Cache-Control', 'no-store')).body;
+    expect(fila.pedidos).toContainEqual(vencido);
+    expect((await get(`${revalidacoes}?cursor=${id}`, revisora).expect(200)).body.pedidos).not.toContainEqual(vencido);
+    await reapresentar(titular).expect(400);
+    const envios = await Promise.all([1, 2].map(() => reapresentar(titular).attach('cip', cipPng, 'teste.png')));
+    expect(envios.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const novo = envios.find(({ status }) => status === 200)?.body;
+    expect(novo).toMatchObject({ estado: 'PENDENTE', rodada: 2, temCip: true, acessoProfissional: 'CONSULTA' });
+    expect((await get(revisao, revisora).expect(200)).body).toContainEqual(novo);
+    expect((await get(revalidacoes, revisora).expect(200)).body.pedidos).toEqual([]);
+    await get(`${cadastro}/${id}/cip`, outraConta).expect(404);
+    await expect(profissional.exigirAtendimento(titular.id)).rejects.toMatchObject({ status: 403 });
+    await decidir().send(aprovacao).expect(409);
+    const decisoes = await Promise.all([revisora, segundoRevisor].map((conta) =>
+      decidir(conta).send({ ...aprovacao, rodada: 2, validadeCip: '2031-05-01' })));
+    expect(decisoes.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const vencedor = decisoes.findIndex(({ status }) => status === 200);
+    expect(decisoes[vencedor].body).toMatchObject({ acessoProfissional: 'ATENDIMENTO', validadeCip: '2031-05-01' });
+    await expect(profissional.exigirAtendimento(titular.id)).resolves.toBeUndefined();
+    expect(await prisma.revisaoCadastroProfissional.findMany({ where: { cadastroId: id }, orderBy: { rodada: 'asc' } }))
+      .toEqual([
+        expect.objectContaining({ rodada: 1, resultado: 'APROVADO', validadeCip: new Date('2030-06-01'), revisorId: revisora.id }),
+        expect.objectContaining({
+          rodada: 2, resultado: 'APROVADO', validadeCip: new Date('2031-05-01'),
+          revisorId: [revisora.id, segundoRevisor.id][vencedor], revisadoEm: relogioCref.agoraCref(),
+        }),
+      ]);
+  });
+
+  it('detecta aniversário em ano não bissexto e preserva a carteira vigente enquanto revisa os mesmos dados', async () => {
+    const relogio = jest.spyOn(relogioCref, 'agoraCref').mockReturnValue(new Date('2032-02-29T12:00:00Z'));
+    const { id } = (await post(cadastro, titular).send(dados).expect(201)).body;
+    await post(`${revisao}/${id}`, revisora).send({ ...aprovacao, validadeCip: '2033-06-30' }).expect(200)
+      .expect(({ body }) => expect(body.revisaoAnualEm).toBe('2033-02-28'));
+    relogio.mockReturnValue(new Date('2033-02-28T02:59:59.999Z'));
+    expect((await get(revalidacoes, revisora).expect(200)).body.pedidos).toEqual([]);
+    relogio.mockReturnValue(new Date('2033-02-28T03:00:00Z'));
+    const fila = (await get(revalidacoes, revisora).expect(200)).body;
+    expect(fila.pedidos).toEqual([expect.objectContaining({ id, motivoRevalidacao: 'ANUAL', acessoProfissional: 'ATENDIMENTO' })]);
+    process.env.CADASTRO_PROFISSIONAL_REVISORES += `,${titular.id}`;
+    expect((await get(revalidacoes, titular).expect(200)).body.pedidos).toEqual([]);
+    await post(`${cadastro}/reapresentacao`, titular)
+      .field({ ...dados, rodada: '1' }).attach('cip', cipPng, 'teste.png').expect(200);
+    await expect(profissional.exigirAtendimento(titular.id)).resolves.toBeUndefined();
+    await post(`${revisao}/${id}`, revisora)
+      .send({ resultado: 'RECUSADO', validadeCip: '2033-01-01', rodada: 2 }).expect(200);
+    await expect(profissional.exigirAtendimento(titular.id)).rejects.toMatchObject({ status: 403 });
+    await expect(profissional.exigirAprovacao(titular.id)).resolves.toBeUndefined();
+    const historico = await prisma.revisaoCadastroProfissional.findUniqueOrThrow({ where: { cadastroId_rodada: { cadastroId: id, rodada: 2 } } });
+    expect(historico).toMatchObject({ resultado: 'RECUSADO', validadeCip: new Date('2033-01-01') });
+    await reapresentar(titular, 2).expect(400);
+    await reapresentar(titular, 2).attach('cip', cipPng, 'teste.png').expect(200);
+    await expect(profissional.exigirAtendimento(titular.id)).rejects.toMatchObject({ status: 403 });
   });
 });

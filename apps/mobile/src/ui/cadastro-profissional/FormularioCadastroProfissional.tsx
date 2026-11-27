@@ -41,7 +41,9 @@ export function FormularioCadastroProfissional({ pedido, enviar, onEnviado }: Pr
   const [falhou, setFalhou] = useState(false);
   const [cip, setCip] = useState<AnexoCip>();
   const [selecionando, setSelecionando] = useState(false);
-  const exigeCip = pedido?.estado === 'CIP_SOLICITADA';
+  const revalidacao = Boolean(pedido?.acessoProfissional) || pedido?.estado === 'APROVADO';
+  const exigeCip = revalidacao || pedido?.estado === 'CIP_SOLICITADA';
+  const instrucoes = revalidacao ? 'instrucoesRevalidacao' : pedido ? 'instrucoesReapresentacao' : 'instrucoes';
 
   const submit = async () => {
     setTentouEnviar(true);
@@ -63,7 +65,7 @@ export function FormularioCadastroProfissional({ pedido, enviar, onEnviado }: Pr
 
   return (
     <>
-      <Text style={styles.texto}>{t(pedido ? 'cadastroProfissional.instrucoesReapresentacao' : 'cadastroProfissional.instrucoes')}</Text>
+      <Text style={styles.texto}>{t(`cadastroProfissional.${instrucoes}`)}</Text>
       {campos.map((campo) => {
         const label = t(`cadastroProfissional.${campo}`);
         const erro = tentouEnviar || visitados[campo] ? erroDeValidacao(campo, dados[campo]) : null;

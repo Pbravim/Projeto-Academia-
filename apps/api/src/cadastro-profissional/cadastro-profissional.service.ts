@@ -1,4 +1,5 @@
 import type {
+  FilaRevalidacaoCref,
   PedidoCadastroProfissional,
   ReapresentarCadastroProfissional,
   RevisarCadastroProfissional,
@@ -12,11 +13,28 @@ import { type CadastroProfissional, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 import { type ArquivoCip, validarCip } from './cip';
+import { agoraCref, carteiraVigente, dataIso, diaCivil, motivoRevalidacao, temAprovacao, vigenciaDaDecisao } from './revalidacao-cref';
 
 const incluirPresencaCip = { cip: { select: { cadastroId: true } } } satisfies Prisma.CadastroProfissionalInclude;
-const estadosReapresentaveis = ['DEVOLVIDO', 'CIP_SOLICITADA', 'RECUSADO'] as const;
+const estadosReapresentaveis = ['DEVOLVIDO', 'CIP_SOLICITADA', 'RECUSADO', 'APROVADO'] as const;
+const tamanhoFila = 50;
+const selecionarCredencial = { estado: true, aprovadoEm: true, validadeCip: true } as const;
 
-function pedidoDto(pedido: CadastroProfissional & { cip?: { cadastroId: string } | null }): PedidoCadastroProfissional {
+function acessoDto(pedido: CadastroProfissional, hoje: Date): Partial<PedidoCadastroProfissional> {
+  if (!temAprovacao(pedido)) return {};
+  const motivo = motivoRevalidacao(pedido, hoje);
+  return {
+    acessoProfissional: carteiraVigente(pedido, hoje) ? 'ATENDIMENTO' : 'CONSULTA',
+    ...(pedido.validadeCip && { validadeCip: dataIso(pedido.validadeCip) }),
+    ...(pedido.revisaoAnualEm && { revisaoAnualEm: dataIso(pedido.revisaoAnualEm) }),
+    ...(motivo && { motivoRevalidacao: motivo }),
+  };
+}
+
+function pedidoDto(
+  pedido: CadastroProfissional & { cip?: { cadastroId: string } | null },
+  hoje = diaCivil(agoraCref()),
+): PedidoCadastroProfissional {
   return {
     id: pedido.id,
     nome: pedido.nome,
@@ -29,6 +47,7 @@ function pedidoDto(pedido: CadastroProfissional & { cip?: { cadastroId: string }
     ...(pedido.rodada > 1 ? { rodada: pedido.rodada } : {}),
     ...(pedido.cip ? { temCip: true } : {}),
     ...(pedido.encerradoEm ? { encerradoEm: pedido.encerradoEm.toISOString() } : {}),
+    ...acessoDto(pedido, hoje),
   };
 }
 
@@ -65,22 +84,46 @@ export class CadastroProfissionalService {
     const pedidos = await this.prisma.cadastroProfissional.findMany({
       where: { estado: 'PENDENTE', userId: { not: revisorId } },
       orderBy: [{ solicitadoEm: 'asc' }, { id: 'asc' }],
-      take: 50,
+      take: tamanhoFila,
       include: incluirPresencaCip,
     });
-    return pedidos.map(pedidoDto);
+    const hoje = diaCivil(agoraCref());
+    return pedidos.map((pedido) => pedidoDto(pedido, hoje));
   }
 
-  async revisar(revisorId: string, id: string, { resultado, motivo, rodada = 1 }: RevisarCadastroProfissional) {
+  async listarRevalidacoes(revisorId: string, cursor?: string): Promise<FilaRevalidacaoCref> {
     this.exigirRevisor(revisorId);
+    const hoje = diaCivil(agoraCref());
+    const pedidos = await this.prisma.cadastroProfissional.findMany({
+      where: {
+        estado: 'APROVADO',
+        userId: { not: revisorId },
+        ...(cursor && { id: { gt: cursor } }),
+        OR: [{ validadeCip: null }, { validadeCip: { lt: hoje } }, { revisaoAnualEm: { lte: hoje } }],
+      },
+      orderBy: { id: 'asc' },
+      take: tamanhoFila + 1,
+      include: incluirPresencaCip,
+    });
+    return {
+      pedidos: pedidos.slice(0, tamanhoFila).map((pedido) => pedidoDto(pedido, hoje)),
+      ...(pedidos.length > tamanhoFila && { proximoCursor: pedidos[tamanhoFila - 1].id }),
+    };
+  }
+
+  async revisar(revisorId: string, id: string, dados: RevisarCadastroProfissional) {
+    this.exigirRevisor(revisorId);
+    const { resultado, motivo, rodada = 1 } = dados;
+    const agora = agoraCref();
+    const vigencia = vigenciaDaDecisao(dados, agora);
     try {
       // PostgreSQL reavalia o predicado ao obter o lock da linha.
       const pedido = await this.prisma.cadastroProfissional.update({
         where: { id, rodada, estado: 'PENDENTE', NOT: { userId: revisorId } },
-        data: { estado: resultado, revisadoEm: new Date(), revisorId, ...(motivo === undefined ? {} : { motivo }) },
+        data: { estado: resultado, revisadoEm: agora, revisorId, motivo, ...vigencia },
         include: incluirPresencaCip,
       });
-      return pedidoDto(pedido);
+      return pedidoDto(pedido, diaCivil(agora));
     } catch (error) {
       if (!registroAusente(error)) throw error;
       const pedido = await this.prisma.cadastroProfissional.findUnique({ where: { id }, select: { userId: true } });
@@ -92,23 +135,28 @@ export class CadastroProfissionalService {
 
   async reapresentar(userId: string, { rodada, ...dados }: ReapresentarCadastroProfissional, arquivo?: ArquivoCip) {
     const cip = arquivo && validarCip(arquivo);
-    const estadosPermitidos = estadosReapresentaveis.filter((estado) => cip || estado !== 'CIP_SOLICITADA');
     const pedido = await this.prisma.$transaction(async (tx) => {
+      const atual = await tx.cadastroProfissional.findUnique({ where: { userId } });
+      if (!atual) throw new NotFoundException('Pedido de cadastro profissional não encontrado.');
+      this.validarReapresentacao(atual, rodada, Boolean(cip));
+      const alterouCadastro = (['nome', 'numeroRegistro', 'conselhoRegional'] as const).some((campo) => atual[campo] !== dados[campo]);
       const { count } = await tx.cadastroProfissional.updateMany({
-        where: { userId, rodada, estado: { in: estadosPermitidos } },
+        where: { userId, rodada, estado: atual.estado },
         data: {
           ...dados,
           rodada: { increment: 1 },
           estado: 'PENDENTE',
-          solicitadoEm: new Date(),
+          solicitadoEm: agoraCref(),
           revisadoEm: null,
           revisorId: null,
           motivo: null,
+          validadeAnalisada: null,
+          ...(alterouCadastro && { validadeCip: null, revisaoAnualEm: null }),
         },
       });
+      if (!count) throw new ConflictException('O pedido mudou ou não aceita reapresentação. Atualize a situação.');
       const registro = await tx.cadastroProfissional.findUnique({ where: { userId }, include: incluirPresencaCip });
       if (!registro) throw new NotFoundException('Pedido de cadastro profissional não encontrado.');
-      if (!count) this.rejeitarReapresentacao(registro, rodada, Boolean(cip));
       if (cip) {
         try {
           await tx.cipCadastroProfissional.upsert({
@@ -128,11 +176,13 @@ export class CadastroProfissionalService {
     return pedidoDto(pedido);
   }
 
-  private rejeitarReapresentacao(pedido: CadastroProfissional, rodada: number, temCip: boolean): never {
-    if (!temCip && pedido.rodada === rodada && pedido.estado === 'CIP_SOLICITADA') {
-      throw new BadRequestException('Anexe a CIP solicitada pela equipe de verificação.');
+  private validarReapresentacao(pedido: CadastroProfissional, rodada: number, temCip: boolean): void {
+    if (pedido.rodada !== rodada || !estadosReapresentaveis.some((estado) => estado === pedido.estado)) {
+      throw new ConflictException('O pedido mudou ou não aceita reapresentação. Atualize a situação.');
     }
-    throw new ConflictException('O pedido mudou ou não aceita reapresentação. Atualize a situação.');
+    if (!temCip && (pedido.estado === 'CIP_SOLICITADA' || temAprovacao(pedido))) {
+      throw new BadRequestException('Anexe uma imagem atual da CIP para a equipe de verificação.');
+    }
   }
 
   async abrirCip(userId: string, cadastroId: string) {
@@ -159,13 +209,24 @@ export class CadastroProfissionalService {
   }
 
   async estaAprovado(userId: string): Promise<boolean> {
-    const cadastro = await this.prisma.cadastroProfissional.findUnique({ where: { userId }, select: { estado: true } });
-    return cadastro?.estado === 'APROVADO';
+    const cadastro = await this.prisma.cadastroProfissional.findUnique({ where: { userId }, select: selecionarCredencial });
+    return cadastro !== null && temAprovacao(cadastro);
   }
 
   async exigirAprovacao(userId: string): Promise<void> {
     if (!(await this.estaAprovado(userId))) {
       throw new ForbiddenException('O cadastro profissional precisa estar aprovado.');
+    }
+  }
+
+  async podeAtender(userId: string, db: Pick<Prisma.TransactionClient, 'cadastroProfissional'> = this.prisma): Promise<boolean> {
+    const cadastro = await db.cadastroProfissional.findUnique({ where: { userId }, select: selecionarCredencial });
+    return cadastro !== null && temAprovacao(cadastro) && carteiraVigente(cadastro, diaCivil(agoraCref()));
+  }
+
+  async exigirAtendimento(userId: string, db?: Pick<Prisma.TransactionClient, 'cadastroProfissional'>): Promise<void> {
+    if (!(await this.podeAtender(userId, db))) {
+      throw new ForbiddenException('O atendimento profissional exige uma CIP vigente aprovada.');
     }
   }
 

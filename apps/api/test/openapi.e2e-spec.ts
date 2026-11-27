@@ -52,6 +52,7 @@ describe('OpenAPI (e2e)', () => {
       '/api/v1/cadastro-profissional',
       '/api/v1/cadastro-profissional/reapresentacao',
       '/api/v1/cadastro-profissional/revisao',
+      '/api/v1/cadastro-profissional/revisao/revalidacoes',
       '/api/v1/cadastro-profissional/revisao/{id}',
       '/api/v1/cadastro-profissional/{id}/cip',
       '/api/v1/exercises',
@@ -70,6 +71,7 @@ describe('OpenAPI (e2e)', () => {
       'ConsultaCadastroProfissionalDto',
       'ConsultaEquipePilotoProfissionalDto',
       'ConsultaPilotoProfissionalDto',
+      'FilaRevalidacaoCrefDto',
       'LiberacaoPilotoProfissionalDto',
       'PedidoCadastroProfissionalDto',
       'ReapresentarCadastroProfissionalDto',
@@ -107,6 +109,17 @@ describe('OpenAPI (e2e)', () => {
         },
         ultimaLiberacao: { nullable: true },
       },
+    });
+  });
+
+  it('documenta a fila autenticada, cursor e validade civil da CIP', () => {
+    expect(doc.paths['/api/v1/cadastro-profissional/revisao/revalidacoes'].get).toMatchObject({
+      security: [{ bearer: [] }],
+      parameters: expect.arrayContaining([{ name: 'cursor', in: 'query', required: false, schema: { type: 'string', format: 'uuid' } }]),
+      responses: { '200': { content: { 'application/json': { schema: { $ref: '#/components/schemas/FilaRevalidacaoCrefDto' } } } } },
+    });
+    expect(doc.components?.schemas?.RevisarCadastroProfissionalDto).toMatchObject({
+      properties: { validadeCip: { type: 'string', format: 'date' } },
     });
   });
 });

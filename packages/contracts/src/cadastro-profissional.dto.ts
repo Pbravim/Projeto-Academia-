@@ -1,5 +1,7 @@
 export type ResultadoRevisaoProfissional = 'APROVADO' | 'RECUSADO' | 'DEVOLVIDO' | 'CIP_SOLICITADA';
 export type EstadoCadastroProfissional = 'PENDENTE' | 'ENCERRADO' | ResultadoRevisaoProfissional;
+export type AcessoProfissional = 'CONSULTA' | 'ATENDIMENTO';
+export type MotivoRevalidacaoCref = 'SEM_VALIDADE' | 'VENCIMENTO' | 'ANUAL';
 
 export interface SolicitarCadastroProfissional {
   nome: string;
@@ -15,6 +17,7 @@ export interface RevisarCadastroProfissional {
   resultado: ResultadoRevisaoProfissional;
   motivo?: string;
   rodada?: number;
+  validadeCip?: string;
 }
 
 export interface PedidoCadastroProfissional extends SolicitarCadastroProfissional {
@@ -26,6 +29,15 @@ export interface PedidoCadastroProfissional extends SolicitarCadastroProfissiona
   rodada?: number;
   temCip?: boolean;
   encerradoEm?: string;
+  acessoProfissional?: AcessoProfissional;
+  validadeCip?: string;
+  revisaoAnualEm?: string;
+  motivoRevalidacao?: MotivoRevalidacaoCref;
+}
+
+export interface FilaRevalidacaoCref {
+  pedidos: PedidoCadastroProfissional[];
+  proximoCursor?: string;
 }
 
 export interface ConsultaCadastroProfissional {
