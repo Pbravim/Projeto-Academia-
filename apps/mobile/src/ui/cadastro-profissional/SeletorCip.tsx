@@ -1,4 +1,4 @@
-import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
+import { type DocumentPickerAsset, getDocumentAsync } from 'expo-document-picker';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
