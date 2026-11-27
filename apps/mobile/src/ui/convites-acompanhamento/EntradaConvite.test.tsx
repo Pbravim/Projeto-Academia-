@@ -1,5 +1,5 @@
 import type { ConsultaConviteAcompanhamento, EmailVerificationStatusDto } from '@academia/contracts';
-import { createElement, type ReactNode } from 'react';
+import { createElement, type ReactElement, type ReactNode } from 'react';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -70,12 +70,12 @@ function fixture(account: string | null) {
   };
   const backup: ContaPerfilDependencies = {
     session,
-    syncNow: async () => ({ status: 'synced' }),
+    syncNow: async () => ({ status: 'synced', at: Date.now() }),
     restore: session.restore,
     emailVerification: {
       status: vi.fn(async () => verificationStatus('unverified')),
       request: vi.fn(async () => verificationStatus('sent')),
-      confirm: vi.fn(async () => ({ result: 'confirmed', status: verificationStatus('verified') })),
+      confirm: vi.fn(async () => ({ result: 'confirmed' as const, status: verificationStatus('verified') })),
     },
   };
   const api = {
@@ -97,7 +97,7 @@ describe('Convite no app', () => {
     renderer = undefined;
   });
 
-  async function render(element: ReactNode) {
+  async function render(element: ReactElement) {
     await act(async () => { renderer = TestRenderer.create(element); });
   }
   function texts() {

@@ -59,6 +59,23 @@ describe('AuthSession', () => {
     expect(session.email).toBe('a@b.com');
   });
 
+  it('shows persisted account changes to subscribers shared by profile and invitations', async () => {
+    const stored = { email: 'a@b.com', accessToken: jwtWithExp(2_000), refreshToken: 'ref' };
+    store.current = stored;
+    const session = new AuthSession(makeClient(vi.fn()), store);
+    const listener = vi.fn(() => ({ email: session.email, persisted: store.current }));
+    const unsubscribe = session.subscribe(listener);
+    await session.restore();
+    await session.logout();
+    expect(listener.mock.results.map(({ value }) => value)).toEqual([
+      { email: stored.email, persisted: stored },
+      { email: null, persisted: null },
+    ]);
+    unsubscribe();
+    await session.restore();
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
   it('refreshes the access token when the current one is expired', async () => {
     const expired = jwtWithExp(10); // exp = 10s
     const fresh = jwtWithExp(10_000);

@@ -14,13 +14,17 @@ import { PrismaService } from '../prisma/prisma.service';
 
 import { CONVITE_VALIDADE_HORAS, ConviteAcompanhamentoMailer } from './convite-acompanhamento.mailer';
 
-type Conta = { id: string; email: string; emailVerifiedAt: Date | null };
+interface Conta {
+  id: string;
+  email: string;
+  emailVerifiedAt: Date | null;
+}
 type Convite = ConviteAcompanhamento & { vinculo: { id: string; alunoId: string } | null };
 const includeVinculo = { vinculo: { select: { id: true, alunoId: true } } } as const;
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
-function situacao(convite: Convite | null, conta: Conta, agora: Date): AceiteConviteAcompanhamento | null {
-  if (!convite || convite.personalId === conta.id) return { estado: 'invalido' };
+function situacao(convite: Convite, conta: Conta, agora: Date): AceiteConviteAcompanhamento | null {
+  if (convite.personalId === conta.id) return { estado: 'invalido' };
   if (convite.email !== conta.email) return { estado: 'conta-incorreta' };
   if (convite.vinculo && convite.vinculo.alunoId !== conta.id) return { estado: 'conta-incorreta' };
   if (!convite.vinculo && convite.expiraEm <= agora) return { estado: 'expirado' };
@@ -65,8 +69,9 @@ export class ConviteAcompanhamentoService {
       where: { tokenHash: hash(token) },
       include: includeVinculo,
     });
+    if (!convite) return { estado: 'invalido' };
     const estado = situacao(convite, conta, new Date());
-    if (estado || !convite) return estado ?? { estado: 'invalido' };
+    if (estado) return estado;
     if (!(await this.profissionais.estaAprovado(convite.personalId))) return { estado: 'personal-indisponivel' };
     const { pedido } = await this.profissionais.consultar(convite.personalId);
     if (pedido?.estado !== 'APROVADO') return { estado: 'personal-indisponivel' };

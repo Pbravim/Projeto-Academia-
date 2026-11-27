@@ -19,11 +19,14 @@ import { conviteText } from './translations';
 import { useConvitePendente } from './useConvitePendente';
 
 type Api = Pick<ConviteAcompanhamentoApi, 'consultar' | 'aceitar'>;
-type Convite = { token: string; id: number };
-type Props = {
+interface Convite {
+  token: string;
+  id: number;
+}
+interface Props {
   backup: ContaPerfilDependencies;
   api: Api;
-};
+}
 
 export function EntradaConvite({ backup, api }: Props) {
   const { convite, fechar, descartar } = useConvitePendente();
@@ -113,7 +116,7 @@ function AceiteConvite({ token, email, logout, api, verification, concluir }: {
       setSituacao(result);
       if (result.estado === 'aceito' || result.estado === 'expirado' || result.estado === 'invalido') concluir();
     } catch (error) {
-      if (error instanceof NotAuthenticatedError) await logout();
+      if (error instanceof NotAuthenticatedError) await logout().catch(() => undefined);
       setSituacao({ estado: 'erro' });
     }
   }, [api, token, concluir, logout]);

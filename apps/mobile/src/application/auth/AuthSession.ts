@@ -80,9 +80,12 @@ export class AuthSession {
 
   async logout(): Promise<void> {
     this.tokens = null;
-    this.notify();
-    await this.store.clear();
-    await this.onLogout?.();
+    try {
+      await this.store.clear();
+      await this.onLogout?.();
+    } finally {
+      this.notify();
+    }
   }
 
   /**

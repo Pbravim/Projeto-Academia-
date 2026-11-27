@@ -14,7 +14,11 @@ import {
 } from './convite-acompanhamento.dto';
 import { ConviteAcompanhamentoService } from './convite-acompanhamento.service';
 
-type Conta = { id: string; email: string; emailVerifiedAt: Date | null };
+interface Conta {
+  id: string;
+  email: string;
+  emailVerifiedAt: Date | null;
+}
 
 @ApiTags('convites-acompanhamento')
 @Controller('convites-acompanhamento')

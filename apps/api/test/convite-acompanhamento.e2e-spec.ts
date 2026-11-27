@@ -40,7 +40,10 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
         password: randomUUID(),
         emailVerifiedAt: role === 'verificada' ? new Date() : null,
         cadastroProfissional: role === 'personal' ? {
-          create: { estado: 'APROVADO', nome: label, numeroRegistro: '1234', conselhoRegional: 'CREF' },
+          create: {
+            estado: 'APROVADO', nome: label, numeroRegistro: '1234', conselhoRegional: 'CREF',
+            revisadoEm: new Date(), revisorId: 'revisor-fixture',
+          },
         } : undefined,
       },
     });
@@ -81,7 +84,9 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
   it('expõe contrato autenticado e encaminha a credencial no fragmento do navegador', async () => {
     const { paths, components } = SwaggerModule.createDocument(app, new DocumentBuilder().addBearerAuth().build());
     expect(paths[route].post?.security).toEqual([{ bearer: [] }]);
-    expect(paths[`${route}/aceitar`].post?.responses['200'].content?.['application/json'].schema?.oneOf).toHaveLength(2);
+    expect(paths[`${route}/aceitar`].post?.responses?.['200']).toMatchObject({
+      content: { 'application/json': { schema: { oneOf: [expect.any(Object), expect.any(Object)] } } },
+    });
     expect(components?.schemas?.CredencialConviteAcompanhamentoDto).toMatchObject({
       properties: { token: { writeOnly: true } },
     });

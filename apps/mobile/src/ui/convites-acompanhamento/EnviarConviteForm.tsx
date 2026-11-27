@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { ConviteAcompanhamentoApiError, type ConviteAcompanhamentoApi } from '../../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
+import { type ConviteAcompanhamentoApi, ConviteAcompanhamentoApiError } from '../../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';

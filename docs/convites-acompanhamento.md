@@ -6,7 +6,7 @@ No celular, abra o link do e-mail e toque em **Abrir no Projeto Academia**. Entr
 
 ## Configuração do app e do backend
 
-- Use um build Android ou iOS que inclua o esquema Expo `academia`, registrado em `apps/mobile/app.json`. Após incluir esse esquema, gere e instale um novo build nativo. Para testar o roteamento local sem envio de e-mail, abra `academia://convite#token=<token-do-transporte-fake>` com o build instalado e apontado para a API de teste.
+- Use um build Android ou iOS que inclua o esquema Expo `academia`, registrado em `apps/mobile/app.json`. Gere e instale um novo build nativo e defina `EXPO_PUBLIC_API_URL` com a URL da API até `/api/v1`. Para testar o roteamento sem envio de e-mail, aponte o build para a API de teste e abra `academia://convite#token=<token-do-transporte-fake>`.
 - Configure `CONVITE_ACOMPANHAMENTO_URL` com a URL HTTPS pública e direta da página da API, por exemplo `https://api.example.com/api/v1/convites-acompanhamento/abrir`. A URL deve estar livre de consulta e fragmento. A página abre o scheme por ação explícita da pessoa. Evite reescrita de links de e-mail, rastreamento de cliques e scripts de terceiros nessa página.
 - Configure `EMAIL_VERIFICATION_FROM` e `EMAIL_VERIFICATION_RESEND_API_KEY` como na [confirmação de e-mail](email-verification.md). A entrega bem-sucedida indica que o provedor aceitou a mensagem. Um timeout pode ocorrer após o provedor aceitar a mensagem, então uma nova tentativa envia outro convite sem invalidar o anterior.
 - Aplique as migrações com `prisma migrate deploy`. Mantenha a captura de corpos de `/convites-acompanhamento/consultar`, `/convites-acompanhamento/aceitar` e das chamadas de envio ao provedor desabilitada no proxy e na observabilidade.
