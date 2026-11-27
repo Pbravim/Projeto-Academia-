@@ -1,6 +1,6 @@
 # Acesso ao piloto profissional
 
-O piloto gratuito exige um cadastro profissional atualmente `APROVADO` e uma liberação ativa vinculada ao ID da mesma conta. Os recursos de praticante continuam disponíveis durante todo o processo.
+O piloto gratuito exige aprovação profissional e uma liberação ativa vinculada ao ID da mesma conta. A primeira concessão exige o estado `APROVADO`. Durante a revalidação, a liberação ativa continua permitindo consulta enquanto o cadastro mantiver uma aprovação e estiver aberto. Recusa ou encerramento interrompem o acesso ao piloto. Os recursos de praticante continuam disponíveis durante todo o processo.
 
 ## Configuração da equipe
 
@@ -23,6 +23,6 @@ Todos os métodos exigem autenticação e usam o prefixo `/api/v1`. Os contratos
 
 ## Uso por outros serviços
 
-Importe `PilotoProfissionalModule` no módulo que oferece recursos do piloto e chame `PilotoProfissionalService.exigirAcesso(user.id)` com o ID da identidade autenticada antes de executar a operação. A consulta verifica a aprovação e a liberação ativa no banco a cada chamada e retorna `403` quando falta algum dos dois requisitos.
+Importe `PilotoProfissionalModule` no módulo que oferece recursos do piloto. Use `PilotoProfissionalService.exigirAcesso(user.id)` para leitura. A consulta verifica a aprovação e a liberação ativa no banco a cada chamada e retorna `403` quando falta algum dos requisitos. Para nova ação, use `exigirAtendimento(user.id, tx)` na transação da operação. O servidor verifica a liberação e aplica a autorização do CREF. O indicador `acessoLiberado` mantém o formato booleano e representa a permissão de consulta ao piloto. O cadastro profissional informa se a CIP permite atendimento ou apenas consulta.
 
 A assinatura profissional começa no lançamento público, conforme Q31. A transição de sete dias para o acompanhamento manual dos alunos atuais pertence à oferta pública descrita em Q40 e à issue #112.

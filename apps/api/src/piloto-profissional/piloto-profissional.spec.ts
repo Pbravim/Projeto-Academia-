@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
+import type { Prisma } from '@prisma/client';
+
+import type { CadastroProfissionalService } from '../cadastro-profissional/cadastro-profissional.service';
 import type { PrismaService } from '../prisma/prisma.service';
 
 import { PilotoProfissionalController } from './piloto-profissional.controller';
@@ -32,7 +35,8 @@ describe('PilotoProfissional', () => {
     $transaction: jest.fn(),
     user: { findFirst: jest.fn(), findUnique: jest.fn() },
   };
-  const service = new PilotoProfissionalService(prisma as unknown as PrismaService);
+  const cadastro = { podeAtender: jest.fn() };
+  const service = new PilotoProfissionalService(prisma as unknown as PrismaService, cadastro as unknown as CadastroProfissionalService);
   const controller = new PilotoProfissionalController(service);
 
   beforeEach(() => {
@@ -54,18 +58,38 @@ describe('PilotoProfissional', () => {
   }
 
   it('consulta e exige aprovação e liberação ativa para o ID autenticado', async () => {
-    prisma.user.findFirst.mockResolvedValueOnce(titular).mockResolvedValueOnce(null).mockResolvedValueOnce(titular);
+    const aprovado = { cadastroProfissional: { estado: 'APROVADO', aprovadoEm: null } };
+    prisma.user.findFirst.mockResolvedValueOnce(aprovado).mockResolvedValueOnce(null).mockResolvedValueOnce(aprovado);
     await expect(controller.consultar(titular)).resolves.toEqual({ acessoLiberado: true });
     await expect(service.exigirAcesso(titular.id)).rejects.toMatchObject({ status: 403 });
     await expect(service.exigirAcesso(titular.id)).resolves.toBeUndefined();
     expect(prisma.user.findFirst).toHaveBeenCalledWith({
       where: {
         id: titular.id,
-        cadastroProfissional: { is: { estado: 'APROVADO' } },
         liberacoesPilotoProfissional: { some: { revogadoEm: null } },
       },
-      select: { id: true },
+      select: { cadastroProfissional: { select: { estado: true, aprovadoEm: true } } },
     });
+  });
+
+  it('exige liberação ativa e consulta a política de atendimento dentro da transação', async () => {
+    const transacao = tx as unknown as Prisma.TransactionClient;
+    tx.$queryRaw.mockResolvedValueOnce([titular]).mockResolvedValueOnce([]);
+    await expect(service.exigirAtendimento(titular.id, transacao)).rejects.toMatchObject({ status: 403 });
+    expect(cadastro.podeAtender).not.toHaveBeenCalled();
+
+    tx.$queryRaw.mockResolvedValue([liberacao]);
+    cadastro.podeAtender.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await expect(service.exigirAtendimento(titular.id, transacao)).rejects.toMatchObject({ status: 403 });
+    await expect(service.exigirAtendimento(titular.id, transacao)).resolves.toBeUndefined();
+    expect(cadastro.podeAtender).toHaveBeenLastCalledWith(titular.id, transacao);
+  });
+
+  it('mantém a consulta durante a revalidação e exige CIP vigente para nova ação', async () => {
+    prisma.user.findFirst.mockResolvedValue({ cadastroProfissional: { estado: 'PENDENTE', aprovadoEm: new Date() } });
+    await expect(controller.consultar(titular)).resolves.toEqual({ acessoLiberado: true });
+    cadastro.podeAtender.mockResolvedValue(false);
+    await expect(service.podeAtender(titular.id)).resolves.toBe(false);
   });
 
   it('exige permissão da equipe antes de consultar ou alterar o banco', async () => {

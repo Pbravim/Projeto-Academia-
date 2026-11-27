@@ -1,18 +1,27 @@
 import type { ConsultaEquipePilotoProfissional, ConsultaPilotoProfissional } from '@academia/contracts';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { type EstadoCadastroProfissional, type LiberacaoPilotoProfissional, Prisma } from '@prisma/client';
+import { type CadastroProfissional, type LiberacaoPilotoProfissional, Prisma } from '@prisma/client';
 
+import { CadastroProfissionalService } from '../cadastro-profissional/cadastro-profissional.service';
+import { temAprovacao } from '../cadastro-profissional/revalidacao-cref';
 import { PrismaService } from '../prisma/prisma.service';
+
+type Aprovacao = Pick<CadastroProfissional, 'estado' | 'aprovadoEm'>;
+const selecionarAprovacao = { estado: true, aprovadoEm: true } as const;
+
+function podeConsultarPiloto(cadastro: Aprovacao | null | undefined): boolean {
+  return Boolean(cadastro && cadastro.estado !== 'RECUSADO' && temAprovacao(cadastro));
+}
 
 function consultaEquipeDto(
   userId: string,
-  estadoCadastro: EstadoCadastroProfissional | null,
+  cadastro: Aprovacao | null,
   liberacao: LiberacaoPilotoProfissional | null,
 ): ConsultaEquipePilotoProfissional {
   return {
     userId,
-    estadoCadastro,
-    acessoLiberado: estadoCadastro === 'APROVADO' && liberacao?.revogadoEm === null,
+    estadoCadastro: cadastro?.estado ?? null,
+    acessoLiberado: podeConsultarPiloto(cadastro) && liberacao?.revogadoEm === null,
     ultimaLiberacao: liberacao && {
       concedidoPor: liberacao.concedidoPor,
       concedidoEm: liberacao.concedidoEm.toISOString(),
@@ -24,18 +33,20 @@ function consultaEquipeDto(
 
 @Injectable()
 export class PilotoProfissionalService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cadastro: CadastroProfissionalService,
+  ) {}
 
   async consultar(userId: string): Promise<ConsultaPilotoProfissional> {
     const conta = await this.prisma.user.findFirst({
       where: {
         id: userId,
-        cadastroProfissional: { is: { estado: 'APROVADO' } },
         liberacoesPilotoProfissional: { some: { revogadoEm: null } },
       },
-      select: { id: true },
+      select: { cadastroProfissional: { select: selecionarAprovacao } },
     });
-    return { acessoLiberado: conta !== null };
+    return { acessoLiberado: podeConsultarPiloto(conta?.cadastroProfissional) };
   }
 
   async exigirAcesso(userId: string): Promise<void> {
@@ -44,18 +55,38 @@ export class PilotoProfissionalService {
     }
   }
 
+  async podeAtender(userId: string, tx?: Prisma.TransactionClient): Promise<boolean> {
+    const liberado = tx ? await this.bloquearParaAtendimento(userId, tx) : (await this.consultar(userId)).acessoLiberado;
+    return liberado && await this.cadastro.podeAtender(userId, tx);
+  }
+
+  async exigirAtendimento(userId: string, tx: Prisma.TransactionClient): Promise<void> {
+    if (!(await this.podeAtender(userId, tx))) {
+      throw new ForbiddenException('Esta conta não pode realizar novos atendimentos no piloto profissional.');
+    }
+  }
+
+  private async bloquearParaAtendimento(userId: string, tx: Prisma.TransactionClient): Promise<boolean> {
+    // A revisão e a revogação da liberação disputam estes locks com a nova ação.
+    await tx.$queryRaw`SELECT id FROM cadastros_profissionais WHERE user_id = ${userId} FOR SHARE`;
+    const [liberacao] = await tx.$queryRaw<{ id: number }[]>`
+      SELECT id FROM liberacoes_piloto_profissional WHERE user_id = ${userId} AND revogado_em IS NULL FOR SHARE
+    `;
+    return Boolean(liberacao);
+  }
+
   async consultarEquipe(operadorId: string, userId: string): Promise<ConsultaEquipePilotoProfissional> {
     this.exigirEquipe(operadorId);
     // As consultas às relações devem observar a mesma versão do cadastro e das liberações.
     const [conta] = await this.prisma.$transaction([this.prisma.user.findUnique({
       where: { id: userId },
       select: {
-        cadastroProfissional: { select: { estado: true } },
+        cadastroProfissional: { select: selecionarAprovacao },
         liberacoesPilotoProfissional: { orderBy: { id: 'desc' }, take: 1 },
       },
     })], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     if (!conta) throw new NotFoundException('Conta não encontrada.');
-    return consultaEquipeDto(userId, conta.cadastroProfissional?.estado ?? null, conta.liberacoesPilotoProfissional[0] ?? null);
+    return consultaEquipeDto(userId, conta.cadastroProfissional, conta.liberacoesPilotoProfissional[0] ?? null);
   }
 
   async definirLiberacao(operadorId: string, userId: string, conceder: boolean): Promise<ConsultaEquipePilotoProfissional> {
@@ -67,11 +98,10 @@ export class PilotoProfissionalService {
       `;
       if (!conta) throw new NotFoundException('Conta não encontrada.');
 
-      const [cadastro] = await tx.$queryRaw<{ estado: EstadoCadastroProfissional }[]>`
-        SELECT estado::text AS estado FROM cadastros_profissionais WHERE user_id = ${userId} FOR SHARE
+      const [cadastro] = await tx.$queryRaw<Aprovacao[]>`
+        SELECT estado::text AS estado, aprovado_em AS "aprovadoEm" FROM cadastros_profissionais WHERE user_id = ${userId} FOR SHARE
       `;
-      const estado = cadastro?.estado ?? null;
-      if (conceder && estado !== 'APROVADO') {
+      if (conceder && cadastro?.estado !== 'APROVADO') {
         throw new ForbiddenException('O cadastro profissional precisa estar aprovado.');
       }
 
@@ -87,7 +117,7 @@ export class PilotoProfissionalService {
           data: { revogadoPor: operadorId, revogadoEm: new Date() },
         });
       }
-      return consultaEquipeDto(userId, estado, liberacao);
+      return consultaEquipeDto(userId, cadastro ?? null, liberacao);
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   }
 

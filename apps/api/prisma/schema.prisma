@@ -26,6 +26,9 @@ model User {
   cadastroProfissional CadastroProfissional?
   emailVerification EmailVerificationChallenge?
   liberacoesPilotoProfissional LiberacaoPilotoProfissional[]
+  convitesEnviados ConviteAcompanhamento[]
+  vinculosComoPersonal VinculoAcompanhamento[] @relation("PersonalDoVinculo")
+  vinculosComoAluno VinculoAcompanhamento[] @relation("AlunoDoVinculo")
 
   @@map("users")
 }
@@ -108,6 +111,39 @@ model RevisaoCadastroProfissional {
 
   @@id([cadastroId, rodada])
   @@map("revisoes_cadastro_profissional")
+}
+
+model ConviteAcompanhamento {
+  id          String  @id @default(uuid())
+  personalId  String  @map("personal_id")
+  personal    User    @relation(fields: [personalId], references: [id], onDelete: Cascade)
+  email       String
+  tokenHash   String  @unique @map("token_hash")
+  criadoEm    DateTime @map("criado_em") @db.Timestamptz
+  expiraEm    DateTime @map("expira_em") @db.Timestamptz
+  aceitoEm    DateTime? @map("aceito_em") @db.Timestamptz
+  vinculoId   String? @map("vinculo_id")
+  vinculo     VinculoAcompanhamento? @relation(fields: [vinculoId, personalId], references: [id, personalId], onDelete: Cascade)
+
+  @@index([personalId])
+  @@index([vinculoId])
+  @@map("convites_acompanhamento")
+}
+
+model VinculoAcompanhamento {
+  id          String  @id @default(uuid())
+  personalId  String  @map("personal_id")
+  personal    User    @relation("PersonalDoVinculo", fields: [personalId], references: [id], onDelete: Cascade)
+  alunoId     String  @map("aluno_id")
+  aluno       User    @relation("AlunoDoVinculo", fields: [alunoId], references: [id], onDelete: Cascade)
+  iniciadoEm  DateTime @map("iniciado_em") @db.Timestamptz
+  encerradoEm DateTime? @map("encerrado_em") @db.Timestamptz
+  convites    ConviteAcompanhamento[]
+
+  @@unique([id, personalId])
+  @@index([personalId])
+  @@index([alunoId])
+  @@map("vinculos_acompanhamento")
 }
 
 model RefreshToken {

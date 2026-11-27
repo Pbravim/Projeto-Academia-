@@ -1,5 +1,5 @@
 import type { PedidoCadastroProfissional } from '@academia/contracts';
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
 import type { CadastroProfissionalApi } from '../../infrastructure/cadastro-profissional/CadastroProfissionalApi';
@@ -18,6 +18,7 @@ CadastroProfissionalApi, 'consultar' | 'solicitar' | 'reapresentar' | 'abrirCip'
 interface Props {
   client: CadastroProfissionalClient;
   email: string | null;
+  atendimentoContent?: ReactNode;
 }
 
 type Consulta =
@@ -25,7 +26,7 @@ type Consulta =
   | { estado: 'erro' }
   | { estado: 'consultado'; pedido: PedidoCadastroProfissional | null };
 
-export function CadastroProfissionalSection({ client, email }: Props) {
+export function CadastroProfissionalSection({ client, email, atendimentoContent }: Props) {
   const [aberto, setAberto] = useState(false);
   const t = useT();
   const styles = makeStyles(useTheme());
@@ -38,12 +39,12 @@ export function CadastroProfissionalSection({ client, email }: Props) {
           onPress={() => setAberto(!aberto)}
         />
       ) : <Text style={styles.texto}>{t('cadastroProfissional.entrar')}</Text>}
-      {aberto && email ? <CadastroProfissionalConteudo client={client} email={email} /> : null}
+      {aberto && email ? <CadastroProfissionalConteudo client={client} email={email} atendimentoContent={atendimentoContent} /> : null}
     </ContentCard>
   );
 }
 
-function CadastroProfissionalConteudo({ client, email }: { client: CadastroProfissionalClient; email: string }) {
+function CadastroProfissionalConteudo({ client, email, atendimentoContent }: Props & { email: string }) {
   const [consulta, setConsulta] = useState<Consulta>({ estado: 'carregando' });
   const t = useT();
   const styles = makeStyles(useTheme());
@@ -73,14 +74,17 @@ function CadastroProfissionalConteudo({ client, email }: { client: CadastroProfi
   const onEnviado = (pedido: PedidoCadastroProfissional) => setConsulta({ estado: 'consultado', pedido });
   if (consulta.pedido) {
     return (
-      <SituacaoCadastro
-        key={`${consulta.pedido.rodada ?? 1}:${consulta.pedido.estado}`}
-        pedido={consulta.pedido}
-        client={client}
-        email={email}
-        atualizar={consultar}
-        onAlterado={onEnviado}
-      />
+      <>
+        <SituacaoCadastro
+          key={`${consulta.pedido.rodada ?? 1}:${consulta.pedido.estado}`}
+          pedido={consulta.pedido}
+          client={client}
+          email={email}
+          atualizar={consultar}
+          onAlterado={onEnviado}
+        />
+        {consulta.pedido.acessoProfissional === 'ATENDIMENTO' ? atendimentoContent : null}
+      </>
     );
   }
 

@@ -1,4 +1,5 @@
 import type {
+  AcessoProfissional,
   FilaRevalidacaoCref,
   PedidoCadastroProfissional,
   ReapresentarCadastroProfissional,
@@ -20,11 +21,20 @@ const estadosReapresentaveis = ['DEVOLVIDO', 'CIP_SOLICITADA', 'RECUSADO', 'APRO
 const tamanhoFila = 50;
 const selecionarCredencial = { estado: true, aprovadoEm: true, validadeCip: true } as const;
 
+function acessoProfissional(
+  cadastro: Pick<CadastroProfissional, keyof typeof selecionarCredencial>, hoje: Date,
+): AcessoProfissional | undefined {
+  if (!temAprovacao(cadastro)) return undefined;
+  if (cadastro.estado !== 'RECUSADO' && carteiraVigente(cadastro, hoje)) return 'ATENDIMENTO';
+  return 'CONSULTA';
+}
+
 function acessoDto(pedido: CadastroProfissional, hoje: Date): Partial<PedidoCadastroProfissional> {
-  if (!temAprovacao(pedido)) return {};
+  const acesso = acessoProfissional(pedido, hoje);
+  if (!acesso) return {};
   const motivo = motivoRevalidacao(pedido, hoje);
   return {
-    acessoProfissional: carteiraVigente(pedido, hoje) ? 'ATENDIMENTO' : 'CONSULTA',
+    acessoProfissional: acesso,
     ...(pedido.validadeCip && { validadeCip: dataIso(pedido.validadeCip) }),
     ...(pedido.revisaoAnualEm && { revisaoAnualEm: dataIso(pedido.revisaoAnualEm) }),
     ...(motivo && { motivoRevalidacao: motivo }),
@@ -221,7 +231,7 @@ export class CadastroProfissionalService {
 
   async podeAtender(userId: string, db: Pick<Prisma.TransactionClient, 'cadastroProfissional'> = this.prisma): Promise<boolean> {
     const cadastro = await db.cadastroProfissional.findUnique({ where: { userId }, select: selecionarCredencial });
-    return cadastro !== null && temAprovacao(cadastro) && carteiraVigente(cadastro, diaCivil(agoraCref()));
+    return cadastro !== null && acessoProfissional(cadastro, diaCivil(agoraCref())) === 'ATENDIMENTO';
   }
 
   async exigirAtendimento(userId: string, db?: Pick<Prisma.TransactionClient, 'cadastroProfissional'>): Promise<void> {

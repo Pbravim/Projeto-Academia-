@@ -44,7 +44,7 @@ describe('Piloto profissional (e2e)', () => {
 
   async function revisar(conta: Conta, estado: 'APROVADO' | 'RECUSADO') {
     const pedido = await cadastro.solicitar(conta.id, dados);
-    await cadastro.revisar(revisora.id, pedido.id, { resultado: estado });
+    await cadastro.revisar(revisora.id, pedido.id, { resultado: estado, validadeCip: '2099-12-31' });
   }
 
   function chamar(metodo: 'get' | 'put' | 'delete', rota: string, conta: Conta) {

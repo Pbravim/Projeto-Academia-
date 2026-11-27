@@ -112,7 +112,7 @@ describe('Fluxo profissional integrado (e2e)', () => {
     const habilitacao = app.get(CadastroProfissionalService);
     const acessoPiloto = app.get(PilotoProfissionalService);
     await expect(habilitacao.exigirAprovacao(titular.id)).rejects.toMatchObject({ status: 403 });
-    await chamar('post', rotaRevisao, revisora).send({ resultado: 'APROVADO', rodada: 4 }).expect(200);
+    await chamar('post', rotaRevisao, revisora).send({ resultado: 'APROVADO', rodada: 4, validadeCip: '2099-12-31' }).expect(200);
     await expect(habilitacao.exigirAprovacao(titular.id)).resolves.toBeUndefined();
     await chamar('get', piloto, titular).expect(200, { acessoLiberado: false });
     const { body: liberacao }: { body: ConsultaEquipePilotoProfissional } = await chamar('put', rotaEquipe, operadora).expect(200);

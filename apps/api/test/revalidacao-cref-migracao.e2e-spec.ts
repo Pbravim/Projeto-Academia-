@@ -8,6 +8,7 @@ import { CadastroProfissionalService } from '../src/cadastro-profissional/cadast
 import { PrismaService } from '../src/prisma/prisma.service';
 
 const migracao = '20261127120000_revalidacao_cref';
+const migracaoConvites = '20261125120000_convites_acompanhamento';
 const prismaDir = join(__dirname, '../prisma');
 
 describe('Migração da revalidação do CREF', () => {
@@ -22,14 +23,23 @@ describe('Migração da revalidação do CREF', () => {
     ], { env: { ...process.env, DATABASE_URL: url.href } });
     const aprovadoEm = new Date('2026-11-24T14:58:00Z');
     const titular = randomUUID();
+    const aluno = randomUUID();
     const revisor = randomUUID();
     const cadastro = randomUUID();
+    const cip = Buffer.from('cip sintética');
     const ambienteAnterior = process.env.CADASTRO_PROFISSIONAL_REVISORES;
 
     try {
-      cpSync(prismaDir, pasta, { recursive: true, filter: (origem) => basename(origem) !== migracao });
+      cpSync(prismaDir, pasta, {
+        recursive: true, filter: (origem) => ![migracao, migracaoConvites].includes(basename(origem)),
+      });
       aplicarMigracoes();
-      await prisma.user.create({ data: { id: titular, email: 'cref-legado@example.test', password: randomUUID() } });
+      const email = 'cref-legado@example.test';
+      const emailAluno = 'aluno-legado@example.test';
+      await prisma.user.createMany({ data: [
+        { id: titular, email, password: randomUUID(), emailVerifiedAt: aprovadoEm },
+        { id: aluno, email: emailAluno, password: randomUUID(), emailVerifiedAt: aprovadoEm },
+      ] });
       await prisma.$executeRaw`
         INSERT INTO "cadastros_profissionais" ("id", "user_id", "nome", "numero_registro", "conselho_regional")
         VALUES (${cadastro}, ${titular}, 'Pessoa do Cadastro Legado', '1-G/PB', 'CREF10/PB')
@@ -39,6 +49,17 @@ describe('Migração da revalidação do CREF', () => {
         SET "estado" = 'APROVADO', "revisado_em" = ${aprovadoEm}, "revisor_id" = ${revisor}
         WHERE "id" = ${cadastro}
       `;
+      await prisma.cipCadastroProfissional.create({ data: { cadastroId: cadastro, tipo: 'image/png', conteudo: cip } });
+      const liberacao = await prisma.liberacaoPilotoProfissional.create({
+        data: { userId: titular, concedidoPor: revisor, concedidoEm: aprovadoEm },
+      });
+      cpSync(join(prismaDir, 'migrations', migracaoConvites), join(pasta, 'migrations', migracaoConvites), { recursive: true });
+      aplicarMigracoes();
+      const vinculo = await prisma.vinculoAcompanhamento.create({ data: { personalId: titular, alunoId: aluno, iniciadoEm: aprovadoEm } });
+      const convite = await prisma.conviteAcompanhamento.create({ data: {
+        personalId: titular, email: emailAluno, tokenHash: randomUUID(), criadoEm: aprovadoEm,
+        expiraEm: new Date(aprovadoEm.getTime() + 72 * 3_600_000), aceitoEm: aprovadoEm, vinculoId: vinculo.id,
+      } });
       cpSync(join(prismaDir, 'migrations', migracao), join(pasta, 'migrations', migracao), { recursive: true });
       aplicarMigracoes();
 
@@ -46,6 +67,11 @@ describe('Migração da revalidação do CREF', () => {
       const servico = new CadastroProfissionalService(prisma);
       const legado = await prisma.cadastroProfissional.findUniqueOrThrow({ where: { id: cadastro } });
       expect(legado).toMatchObject({ estado: 'APROVADO', aprovadoEm, validadeCip: null, revisaoAnualEm: null });
+      expect(await prisma.user.findUnique({ where: { id: titular } })).toMatchObject({ email, emailVerifiedAt: aprovadoEm });
+      expect(await prisma.cipCadastroProfissional.findUnique({ where: { cadastroId: cadastro } })).toMatchObject({ conteudo: cip });
+      expect(await prisma.liberacaoPilotoProfissional.findUnique({ where: { id: liberacao.id } })).toEqual(liberacao);
+      expect(await prisma.conviteAcompanhamento.findUnique({ where: { id: convite.id }, include: { vinculo: true } }))
+        .toEqual({ ...convite, vinculo });
       expect(await prisma.revisaoCadastroProfissional.findMany()).toEqual([
         expect.objectContaining({ rodada: 1, resultado: 'APROVADO', revisadoEm: aprovadoEm, revisorId: revisor, validadeCip: null }),
       ]);

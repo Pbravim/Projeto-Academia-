@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { AuthModule } from './auth/auth.module';
 import { CadastroProfissionalModule } from './cadastro-profissional/cadastro-profissional.module';
+import { ConviteAcompanhamentoModule } from './convites-acompanhamento/convite-acompanhamento.module';
 import { EmailVerificationModule } from './email-verification/email-verification.module';
 import { ExercisesModule } from './exercises/exercises.module';
 import { PilotoProfissionalModule } from './piloto-profissional/piloto-profissional.module';
@@ -15,6 +16,7 @@ import { UsersModule } from './users/users.module';
     PrismaModule,
     AuthModule,
     CadastroProfissionalModule,
+    ConviteAcompanhamentoModule,
     EmailVerificationModule,
     PilotoProfissionalModule,
     UsersModule,

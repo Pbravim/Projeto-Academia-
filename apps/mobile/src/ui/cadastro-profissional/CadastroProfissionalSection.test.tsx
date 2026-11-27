@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
 import { CadastroProfissionalApi } from '../../infrastructure/cadastro-profissional/CadastroProfissionalApi';
+import { ConviteAcompanhamentoApi } from '../../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
 import { BackupSyncSection } from '../perfil/components/BackupSyncSection';
 
 const host = vi.hoisted(() => (name: string) => (props: { children?: ReactNode }) =>
@@ -42,6 +43,7 @@ describe('cadastro profissional no Perfil', () => {
   const client = new CadastroProfissionalApi(apiUrl, session, fetchFn);
   const backup = {
     cadastroProfissional: client,
+    convites: new ConviteAcompanhamentoApi(apiUrl, session.getAccessToken, fetchFn),
     emailVerification: {
       status: async (): Promise<EmailVerificationStatusDto> => ({
         email: session.email ?? email, state: 'unverified', retryAt: null,
@@ -125,7 +127,10 @@ describe('cadastro profissional no Perfil', () => {
     const resposta = Promise.withResolvers<Response>();
     fetchFn.mockResolvedValueOnce(Response.json({ pedido: null }))
       .mockReturnValueOnce(resposta.promise)
-      .mockResolvedValueOnce(Response.json({ pedido: { ...pendente, estado: 'APROVADO', revisadoEm } }));
+      .mockResolvedValueOnce(Response.json({ pedido: { ...pendente, estado: 'APROVADO', revisadoEm, acessoProfissional: 'ATENDIMENTO' } }))
+      .mockResolvedValueOnce(Response.json({ acessoLiberado: false }))
+      .mockResolvedValueOnce(Response.json({ pedido: { ...pendente, estado: 'APROVADO', revisadoEm, acessoProfissional: 'ATENDIMENTO' } }))
+      .mockResolvedValueOnce(Response.json({ acessoLiberado: true }));
     await render();
     await press('abrir');
     await input('nome', ` ${dados.nome} `);
@@ -145,10 +150,17 @@ describe('cadastro profissional no Perfil', () => {
     await act(async () => resposta.resolve(Response.json(pendente, { status: 201 })));
     expect(content()).toContain('cadastroProfissional.estado.PENDENTE');
     expect(content()).toContain('cadastroProfissional.detalhe.PENDENTE');
+    expect(content()).not.toContain('Convidar aluno');
     expect(button('enviar')).toBeUndefined();
     await press('atualizar');
     expect(content()).toContain('cadastroProfissional.estado.APROVADO');
     expect(content()).toContain('cadastroProfissional.revisadoEm');
+    expect(content()).not.toContain('Convidar aluno');
+    expect(fetchFn).toHaveBeenLastCalledWith(`${apiUrl}/piloto-profissional`, {
+      method: 'GET', headers: { Authorization: 'Bearer token-da-conta' },
+    });
+    await press('atualizar');
+    expect(content()).toContain('Convidar aluno');
   });
 
   it('permite repetir consultas e envios falhos preservando o formulário', async () => {
@@ -283,7 +295,8 @@ describe('cadastro profissional no Perfil', () => {
     const arquivo = new File(['imagem sintética'], 'revalidacao.png', { type: 'image/png' });
     fetchFn.mockResolvedValueOnce(Response.json({ pedido: vencido }))
       .mockResolvedValueOnce(Response.json(emAnalise))
-      .mockResolvedValueOnce(Response.json({ pedido: vigente }));
+      .mockResolvedValueOnce(Response.json({ pedido: vigente }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
     getDocumentAsync.mockResolvedValueOnce({ canceled: false, assets: [{
       name: arquivo.name, mimeType: arquivo.type, size: arquivo.size, file: arquivo, uri: URL.createObjectURL(arquivo),
     }] });
@@ -294,6 +307,7 @@ describe('cadastro profissional no Perfil', () => {
       'cadastroProfissional.acesso.CONSULTA', 'cadastroProfissional.revisaoCref.VENCIMENTO',
       'cadastroProfissional.validadeCip 30/11/2026', 'cadastroProfissional.revisaoAnualEm',
     ]));
+    expect(content()).not.toContain('Convidar aluno');
     await press('revalidar');
     expect(content()).toContain('cadastroProfissional.instrucoesRevalidacao');
     await press('reapresentar');
@@ -308,6 +322,8 @@ describe('cadastro profissional no Perfil', () => {
     await press('atualizar');
     expect(content()).toContain('cadastroProfissional.acesso.ATENDIMENTO');
     expect(content()).not.toContain('cadastroProfissional.revisaoCref.VENCIMENTO');
+    expect(content()).toContain('Algo falhou. Verifique sua conexão e tente novamente.');
+    expect(content()).not.toContain('Convidar aluno');
   });
 
   it('impede a requisição se a conta esperada não estiver mais conectada', async () => {
