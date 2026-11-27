@@ -4,6 +4,7 @@ import { AuthModule } from './auth/auth.module';
 import { CadastroProfissionalModule } from './cadastro-profissional/cadastro-profissional.module';
 import { EmailVerificationModule } from './email-verification/email-verification.module';
 import { ExercisesModule } from './exercises/exercises.module';
+import { PilotoProfissionalModule } from './piloto-profissional/piloto-profissional.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SyncModule } from './sync/sync.module';
 import { TreinosModule } from './treinos/treinos.module';
@@ -15,6 +16,7 @@ import { UsersModule } from './users/users.module';
     AuthModule,
     CadastroProfissionalModule,
     EmailVerificationModule,
+    PilotoProfissionalModule,
     UsersModule,
     ExercisesModule,
     TreinosModule,

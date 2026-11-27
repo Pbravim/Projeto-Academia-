@@ -25,6 +25,7 @@ model User {
   exerciseAlternatives ExerciseAlternative[]
   cadastroProfissional CadastroProfissional?
   emailVerification EmailVerificationChallenge?
+  liberacoesPilotoProfissional LiberacaoPilotoProfissional[]
 
   @@map("users")
 }
@@ -339,4 +340,17 @@ model UserSetting {
 
   @@id([userId, key])
   @@map("user_settings")
+}
+
+model LiberacaoPilotoProfissional {
+  id           Int       @id @default(autoincrement())
+  userId       String    @map("user_id")
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  concedidoPor String    @map("concedido_por")
+  concedidoEm  DateTime  @map("concedido_em") @db.Timestamptz(3)
+  revogadoPor  String?   @map("revogado_por")
+  revogadoEm   DateTime? @map("revogado_em") @db.Timestamptz(3)
+
+  @@index([userId, id])
+  @@map("liberacoes_piloto_profissional")
 }

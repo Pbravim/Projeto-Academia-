@@ -56,6 +56,8 @@ describe('OpenAPI (e2e)', () => {
       '/api/v1/cadastro-profissional/{id}/cip',
       '/api/v1/exercises',
       '/api/v1/exercises/{id}',
+      '/api/v1/piloto-profissional',
+      '/api/v1/piloto-profissional/equipe/{userId}',
       '/api/v1/sync',
       '/api/v1/treinos',
       '/api/v1/treinos/{id}',
@@ -66,6 +68,9 @@ describe('OpenAPI (e2e)', () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
       'ConfirmEmailVerificationDto',
       'ConsultaCadastroProfissionalDto',
+      'ConsultaEquipePilotoProfissionalDto',
+      'ConsultaPilotoProfissionalDto',
+      'LiberacaoPilotoProfissionalDto',
       'PedidoCadastroProfissionalDto',
       'ReapresentarCadastroProfissionalDto',
       'RefreshDto',
