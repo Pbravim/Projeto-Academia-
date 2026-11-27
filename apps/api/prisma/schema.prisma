@@ -31,6 +31,9 @@ enum EstadoCadastroProfissional {
   PENDENTE
   APROVADO
   RECUSADO
+  DEVOLVIDO
+  CIP_SOLICITADA
+  ENCERRADO
 }
 
 model CadastroProfissional {
@@ -44,9 +47,40 @@ model CadastroProfissional {
   solicitadoEm     DateTime                   @default(now()) @map("solicitado_em") @db.Timestamptz
   revisadoEm       DateTime?                  @map("revisado_em") @db.Timestamptz
   revisorId        String?                    @map("revisor_id")
+  rodada           Int                        @default(1)
+  motivo           String?                    @db.VarChar(500)
+  encerradoEm      DateTime?                  @map("encerrado_em") @db.Timestamptz
+  cip              CipCadastroProfissional?
+  revisoes         RevisaoCadastroProfissional[]
 
   @@index([estado, solicitadoEm, id])
   @@map("cadastros_profissionais")
+}
+
+model CipCadastroProfissional {
+  cadastroId String               @id @map("cadastro_id")
+  cadastro   CadastroProfissional @relation(fields: [cadastroId], references: [id], onDelete: Cascade)
+  tipo       String               @db.VarChar(10)
+  conteudo   Bytes
+
+  @@map("cips_cadastro_profissional")
+}
+
+model RevisaoCadastroProfissional {
+  cadastroId       String                     @map("cadastro_id")
+  cadastro         CadastroProfissional       @relation(fields: [cadastroId], references: [id], onDelete: Cascade)
+  rodada           Int
+  resultado        EstadoCadastroProfissional
+  motivo           String?                    @db.VarChar(500)
+  nome             String                     @db.VarChar(160)
+  numeroRegistro   String                     @map("numero_registro") @db.VarChar(40)
+  conselhoRegional String                     @map("conselho_regional") @db.VarChar(100)
+  solicitadoEm     DateTime                   @map("solicitado_em") @db.Timestamptz
+  revisadoEm       DateTime                   @map("revisado_em") @db.Timestamptz
+  revisorId        String                     @map("revisor_id")
+
+  @@id([cadastroId, rodada])
+  @@map("revisoes_cadastro_profissional")
 }
 
 model RefreshToken {

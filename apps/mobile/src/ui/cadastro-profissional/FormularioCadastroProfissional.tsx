@@ -2,9 +2,12 @@ import type { PedidoCadastroProfissional, SolicitarCadastroProfissional } from '
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
+import type { AnexoCip } from '../../infrastructure/cadastro-profissional/CadastroProfissionalApi';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { useT } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
+
+import { SeletorCip } from './SeletorCip';
 
 type Campo = keyof SolicitarCadastroProfissional;
 const campos: Campo[] = ['nome', 'numeroRegistro', 'conselhoRegional'];
@@ -22,23 +25,27 @@ function erroDeValidacao(campo: Campo, valor: string): string | null {
 }
 
 interface Props {
-  enviar: (dados: SolicitarCadastroProfissional) => Promise<PedidoCadastroProfissional>;
+  pedido?: PedidoCadastroProfissional;
+  enviar: (dados: SolicitarCadastroProfissional, cip?: AnexoCip) => Promise<PedidoCadastroProfissional>;
   onEnviado: (pedido: PedidoCadastroProfissional) => void;
 }
 
-export function FormularioCadastroProfissional({ enviar, onEnviado }: Props) {
+export function FormularioCadastroProfissional({ pedido, enviar, onEnviado }: Props) {
   const t = useT();
   const colors = useTheme();
   const styles = makeStyles(colors);
-  const [dados, setDados] = useState(dadosIniciais);
+  const [dados, setDados] = useState(pedido ?? dadosIniciais);
   const [visitados, setVisitados] = useState<Partial<Record<Campo, boolean>>>({});
   const [tentouEnviar, setTentouEnviar] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [falhou, setFalhou] = useState(false);
+  const [cip, setCip] = useState<AnexoCip>();
+  const [selecionando, setSelecionando] = useState(false);
+  const exigeCip = pedido?.estado === 'CIP_SOLICITADA';
 
   const submit = async () => {
     setTentouEnviar(true);
-    if (campos.some((campo) => erroDeValidacao(campo, dados[campo]))) return;
+    if (campos.some((campo) => erroDeValidacao(campo, dados[campo])) || (exigeCip && !cip)) return;
     setFalhou(false);
     setEnviando(true);
     try {
@@ -46,7 +53,7 @@ export function FormularioCadastroProfissional({ enviar, onEnviado }: Props) {
         nome: dados.nome.trim(),
         numeroRegistro: dados.numeroRegistro.trim(),
         conselhoRegional: dados.conselhoRegional.trim(),
-      }));
+      }, cip));
     } catch {
       setFalhou(true);
     } finally {
@@ -56,7 +63,7 @@ export function FormularioCadastroProfissional({ enviar, onEnviado }: Props) {
 
   return (
     <>
-      <Text style={styles.texto}>{t('cadastroProfissional.instrucoes')}</Text>
+      <Text style={styles.texto}>{t(pedido ? 'cadastroProfissional.instrucoesReapresentacao' : 'cadastroProfissional.instrucoes')}</Text>
       {campos.map((campo) => {
         const label = t(`cadastroProfissional.${campo}`);
         const erro = tentouEnviar || visitados[campo] ? erroDeValidacao(campo, dados[campo]) : null;
@@ -86,10 +93,20 @@ export function FormularioCadastroProfissional({ enviar, onEnviado }: Props) {
           </View>
         );
       })}
+      {pedido ? (
+        <SeletorCip
+          arquivo={cip}
+          obrigatorio={exigeCip}
+          mostrarObrigatorio={tentouEnviar && !cip}
+          enviando={enviando}
+          onArquivo={setCip}
+          onSelecionando={setSelecionando}
+        />
+      ) : null}
       {falhou ? <Text accessibilityRole="alert" style={styles.erro}>{t('cadastroProfissional.erroEnvio')}</Text> : null}
       <PrimaryButton
-        disabled={enviando}
-        label={t(enviando ? 'cadastroProfissional.enviando' : 'cadastroProfissional.enviar')}
+        disabled={enviando || selecionando}
+        label={t(enviando ? 'cadastroProfissional.enviando' : pedido ? 'cadastroProfissional.reapresentar' : 'cadastroProfissional.enviar')}
         onPress={() => { void submit(); }}
       />
     </>

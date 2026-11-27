@@ -7,6 +7,7 @@ import * as request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { AuthService } from '../src/auth/auth.service';
 import { CadastroProfissionalService } from '../src/cadastro-profissional/cadastro-profissional.service';
+import { LIMITE_CIP_BYTES } from '../src/cadastro-profissional/cip';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { buildValidationPipe } from '../src/validation';
 
@@ -16,6 +17,8 @@ process.env.DATABASE_URL ||= 'postgresql://academia:academia@localhost:5433/acad
 const cadastro = '/api/v1/cadastro-profissional';
 const revisao = `${cadastro}/revisao`;
 const dados = { nome: '  Rosa de Teste  ', numeroRegistro: ' 000123-G/SP ', conselhoRegional: ' CREF4/SP ' };
+const cipPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBNsAAAAASUVORK5CYII=', 'base64');
+const cipJpeg = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVP/Z', 'base64');
 interface Conta { id: string; token: string }
 
 describe('Cadastro profissional (e2e)', () => {
@@ -43,6 +46,11 @@ describe('Cadastro profissional (e2e)', () => {
 
   function post(path: string, conta: Conta) {
     return request(app.getHttpServer()).post(path).set('Authorization', conta.token);
+  }
+
+  function reapresentar(conta: Conta, rodada = 1) {
+    return post(`${cadastro}/reapresentacao`, conta)
+      .field({ ...dados, nome: 'Rosa Corrigida', rodada: String(rodada) });
   }
 
   beforeAll(async () => {
@@ -167,5 +175,100 @@ describe('Cadastro profissional (e2e)', () => {
     const salvo = await prisma.cadastroProfissional.findUniqueOrThrow({ where: { id: pedido.id } });
     expect(salvo.revisorId).toBe(index === 0 ? revisora.id : segundoRevisor.id);
     expect(salvo.revisadoEm?.toISOString()).toBe(vencedor.revisadoEm);
+  });
+
+  it('reapresenta com CIP privada e exige nova aprovação manual da rodada atual', async () => {
+    const { id } = (await post(cadastro, titular).send(dados).expect(201)).body;
+    const caminhoCip = `${cadastro}/${id}/cip`;
+    const solicitarCip = { resultado: 'CIP_SOLICITADA', motivo: '  Envie uma imagem da carteira.  ' };
+    await post(`${revisao}/${id}`, revisora).send({ ...solicitarCip, motivo: ' ' }).expect(400);
+    await post(`${revisao}/${id}`, revisora).send({ ...solicitarCip, motivo: null }).expect(400);
+    const solicitada = (await post(`${revisao}/${id}`, revisora).send(solicitarCip).expect(200)).body;
+    expect(solicitada).toMatchObject({ estado: 'CIP_SOLICITADA', motivo: 'Envie uma imagem da carteira.' });
+    await reapresentar(titular).expect(400);
+    await reapresentar(outraConta).attach('cip', cipPng, { filename: 'teste.png', contentType: 'image/png' }).expect(404);
+
+    const enviada = (await reapresentar(titular).attach('cip', cipPng, {
+      filename: 'nome-privado.png', contentType: 'image/png',
+    }).expect(200)).body;
+    expect(enviada).toMatchObject({ id, estado: 'PENDENTE', rodada: 2, nome: 'Rosa Corrigida', temCip: true, revisadoEm: null });
+    expect(enviada).not.toHaveProperty('motivo');
+    await expect(profissional.exigirAprovacao(titular.id)).rejects.toMatchObject({ status: 403 });
+    await get('/api/v1/treinos', titular).expect(200);
+    await get(cadastro, outraConta).expect(200, { pedido: null });
+    await get(revisao, outraConta).expect(403);
+    await get(caminhoCip, outraConta).expect(404);
+    await get(`${cadastro}/${randomUUID()}/cip`, outraConta).expect(404);
+    await request(app.getHttpServer()).get(caminhoCip).expect(401);
+    for (const conta of [titular, revisora]) {
+      const imagem = await get(caminhoCip, conta).expect(200).expect('Content-Type', 'image/png')
+        .expect('Cache-Control', 'private, no-store').expect('Content-Disposition', 'inline; filename="cip.png"');
+      expect(imagem.body).toEqual(cipPng);
+    }
+    process.env.CADASTRO_PROFISSIONAL_REVISORES = segundoRevisor.id;
+    await get(caminhoCip, revisora).expect(404);
+    process.env.CADASTRO_PROFISSIONAL_REVISORES = `${revisora.id},${segundoRevisor.id}`;
+    expect((await get(revisao, revisora).expect(200)).body).toContainEqual(enviada);
+    await post(`${revisao}/${id}`, revisora).send({ resultado: 'APROVADO' }).expect(409);
+    await post(`${revisao}/${id}`, revisora).send({ resultado: 'APROVADO', rodada: 1 }).expect(409);
+    const aprovado = (await post(`${revisao}/${id}`, segundoRevisor).send({ resultado: 'APROVADO', rodada: 2 }).expect(200)).body;
+    expect(aprovado.estado).toBe('APROVADO');
+    await expect(profissional.exigirAprovacao(titular.id)).resolves.toBeUndefined();
+    await get(caminhoCip, titular).expect(200);
+
+    const encerramento = () => request(app.getHttpServer()).delete(cadastro).set('Authorization', titular.token);
+    await request(app.getHttpServer()).delete(cadastro).set('Authorization', outraConta.token).expect(404);
+    const fechado = (await encerramento().expect(200)).body;
+    expect(fechado).toMatchObject({ estado: 'ENCERRADO', encerradoEm: expect.any(String) });
+    expect(fechado).not.toHaveProperty('temCip');
+    await encerramento().expect(200, fechado);
+    await get(cadastro, titular).expect(200, { pedido: fechado });
+    await get(caminhoCip, titular).expect(404);
+    await get(caminhoCip, revisora).expect(404);
+    expect(await prisma.cipCadastroProfissional.count({ where: { cadastroId: id } })).toBe(0);
+    await expect(profissional.exigirAprovacao(titular.id)).rejects.toMatchObject({ status: 403 });
+    await get('/api/v1/treinos', titular).expect(200);
+    expect(await prisma.revisaoCadastroProfissional.findMany({ where: { cadastroId: id }, orderBy: { rodada: 'asc' } }))
+      .toEqual([
+        expect.objectContaining({ rodada: 1, nome: dados.nome.trim(), resultado: 'CIP_SOLICITADA', revisorId: revisora.id, revisadoEm: new Date(solicitada.revisadoEm) }),
+        expect.objectContaining({ rodada: 2, nome: 'Rosa Corrigida', resultado: 'APROVADO', revisorId: segundoRevisor.id, revisadoEm: new Date(aprovado.revisadoEm) }),
+      ]);
+  });
+
+  it('valida o payload e preserva imagem e revisão se a substituição falhar no banco', async () => {
+    const { id } = (await post(cadastro, titular).send(dados).expect(201)).body;
+    const caminhoCip = `${cadastro}/${id}/cip`;
+    await reapresentar(titular).expect(409);
+    await post(`${revisao}/${id}`, revisora).send({ resultado: 'CIP_SOLICITADA', motivo: 'Comprove a titularidade.' }).expect(200);
+    await reapresentar(titular).attach('cip', Buffer.from('não é PNG'), { filename: 'teste.png', contentType: 'image/png' }).expect(400);
+    await reapresentar(titular).attach('cip', cipPng, { filename: 'teste.jpg', contentType: 'image/jpeg' }).expect(400);
+    await reapresentar(titular).attach('cip', Buffer.alloc(LIMITE_CIP_BYTES + 1), 'grande.png').expect(413);
+    await reapresentar(titular).field('estado', 'APROVADO').attach('cip', cipPng, 'teste.png').expect(400);
+    await reapresentar(titular).attach('cip', cipPng, 'teste.png').expect(200);
+    await post(`${revisao}/${id}`, revisora).send({ resultado: 'DEVOLVIDO', rodada: 2 }).expect(400);
+    const devolvido = (await post(`${revisao}/${id}`, revisora)
+      .send({ resultado: 'DEVOLVIDO', rodada: 2, motivo: 'Atualize o número e a imagem.' }).expect(200)).body;
+
+    await prisma.$executeRawUnsafe(`ALTER TABLE "cips_cadastro_profissional" ADD CONSTRAINT "teste_falha_substituicao"
+      CHECK ("tipo" <> 'image/jpeg') NOT VALID`);
+    try {
+      const falha = await reapresentar(titular, 2).attach('cip', cipJpeg, 'teste.jpg').expect(500);
+      expect(falha.body.message).toBe('Não foi possível armazenar a CIP.');
+      await get(cadastro, titular).expect(200, { pedido: devolvido });
+      expect((await get(caminhoCip, titular).expect(200)).body).toEqual(cipPng);
+    } finally {
+      await prisma.$executeRawUnsafe('ALTER TABLE "cips_cadastro_profissional" DROP CONSTRAINT "teste_falha_substituicao"');
+    }
+    const respostas = await Promise.all([
+      reapresentar(titular, 2).attach('cip', cipJpeg, 'teste.jpg'),
+      reapresentar(titular, 2).attach('cip', cipJpeg, 'teste.jpg'),
+    ]);
+    expect(respostas.map(({ status }) => status).sort()).toEqual([200, 409]);
+    expect((await get(caminhoCip, revisora).expect(200).expect('Content-Type', 'image/jpeg')).body).toEqual(cipJpeg);
+    await post(`${revisao}/${id}`, segundoRevisor)
+      .send({ resultado: 'RECUSADO', rodada: 3, motivo: 'Registro fora da jurisdição.' }).expect(200);
+    const novo = (await reapresentar(titular, 3).expect(200)).body;
+    expect(novo).toMatchObject({ estado: 'PENDENTE', rodada: 4, temCip: true });
+    expect(await prisma.revisaoCadastroProfissional.count({ where: { cadastroId: id } })).toBe(3);
   });
 });
