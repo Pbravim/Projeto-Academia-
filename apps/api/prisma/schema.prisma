@@ -138,6 +138,9 @@ model VinculoAcompanhamento {
   aluno       User    @relation("AlunoDoVinculo", fields: [alunoId], references: [id], onDelete: Cascade)
   iniciadoEm  DateTime @map("iniciado_em") @db.Timestamptz
   encerradoEm DateTime? @map("encerrado_em") @db.Timestamptz
+  encerradoPorId String? @map("encerrado_por_id")
+  nomePersonalAoEncerrar String? @map("nome_personal_ao_encerrar")
+  nomeAlunoAoEncerrar String? @map("nome_aluno_ao_encerrar")
   convites    ConviteAcompanhamento[]
 
   @@unique([id, personalId])

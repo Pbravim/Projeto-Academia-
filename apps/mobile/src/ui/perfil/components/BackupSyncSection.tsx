@@ -6,6 +6,7 @@ import { EnviarConviteNoPiloto } from '../../convites-acompanhamento/EnviarConvi
 import { type EmailVerificationActions, EmailVerificationSection } from '../../email-verification/EmailVerificationSection';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
+import { VinculosAcompanhamentoSection, type VinculosClient } from '../../vinculos-acompanhamento/VinculosAcompanhamentoSection';
 import { type BackupSyncDependencies, useBackupSync } from '../hooks/useBackupSync';
 
 import { ContaAccessForm } from './ContaAccessForm';
@@ -14,6 +15,7 @@ export interface ContaPerfilDependencies extends BackupSyncDependencies {
   cadastroProfissional?: CadastroProfissionalClient;
   emailVerification: EmailVerificationActions;
   convites?: ConviteAcompanhamentoApi;
+  vinculos?: VinculosClient;
 }
 
 export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies }) {
@@ -49,6 +51,9 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
           <ContaAccessForm {...{ busy, status, login, register }} />
         </View>
       )}
+      {authenticated && backup.vinculos ? (
+        <VinculosAcompanhamentoSection key={accountEmail} api={backup.vinculos} />
+      ) : null}
       {backup.cadastroProfissional ? (
         <CadastroProfissionalSection
           key={accountEmail ?? ''}

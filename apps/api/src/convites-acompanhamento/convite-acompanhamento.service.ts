@@ -12,6 +12,7 @@ import type { ConviteAcompanhamento, Prisma } from '@prisma/client';
 import { CadastroProfissionalService } from '../cadastro-profissional/cadastro-profissional.service';
 import { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { bloquearParDoVinculo } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
 import { CONVITE_VALIDADE_HORAS, ConviteAcompanhamentoMailer } from './convite-acompanhamento.mailer';
 
@@ -20,8 +21,8 @@ interface Conta {
   email: string;
   emailVerifiedAt: Date | null;
 }
-type Convite = ConviteAcompanhamento & { vinculo: { id: string; alunoId: string } | null };
-const includeVinculo = { vinculo: { select: { id: true, alunoId: true } } } as const;
+const includeVinculo = { vinculo: { select: { id: true, alunoId: true, encerradoEm: true } } } as const;
+type Convite = Prisma.ConviteAcompanhamentoGetPayload<{ include: typeof includeVinculo }>;
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
 function situacao(convite: Convite, conta: Conta, agora: Date): AceiteConviteAcompanhamento | null {
@@ -30,11 +31,28 @@ function situacao(convite: Convite, conta: Conta, agora: Date): AceiteConviteAco
   if (convite.vinculo && convite.vinculo.alunoId !== conta.id) return { estado: 'conta-incorreta' };
   if (!convite.vinculo && convite.expiraEm <= agora) return { estado: 'expirado' };
   if (!conta.emailVerifiedAt) return { estado: 'confirmar-email' };
-  return convite.vinculo ? { estado: 'aceito', vinculoId: convite.vinculo.id } : null;
+  if (!convite.vinculo) return null;
+  return {
+    estado: convite.vinculo.encerradoEm ? 'vinculo-encerrado' : 'aceito',
+    vinculoId: convite.vinculo.id,
+  };
+}
+
+async function emitidoAntesDoEncerramento(
+  db: Pick<Prisma.TransactionClient, '$queryRaw'>, convite: ConviteAcompanhamento, alunoId: string,
+): Promise<boolean> {
+  const [linha] = await db.$queryRaw<{ anterior: boolean }[]>`
+    SELECT EXISTS (
+      SELECT 1 FROM vinculos_acompanhamento AS v
+      JOIN convites_acompanhamento AS c ON c.id = ${convite.id}
+      WHERE v.personal_id = ${convite.personalId} AND v.aluno_id = ${alunoId}
+        AND v.encerrado_em >= c.criado_em
+    ) AS anterior`;
+  return linha.anterior;
 }
 
 async function ativarVinculo(tx: Prisma.TransactionClient, personalId: string, alunoId: string, agora: Date) {
-  // O índice parcial arbitra aceites concorrentes de convites diferentes para o mesmo par.
+  // O lock do par cobre a leitura do vínculo que o índice parcial seleciona.
   await tx.$executeRaw`
     INSERT INTO vinculos_acompanhamento (id, personal_id, aluno_id, iniciado_em)
     VALUES (${randomUUID()}, ${personalId}, ${alunoId}, ${agora})
@@ -58,11 +76,11 @@ export class ConviteAcompanhamentoService {
     const token = randomBytes(32).toString('hex');
     await this.prisma.$transaction(async (tx) => {
       await this.piloto.exigirAtendimento(personalId, tx);
-      const criadoEm = new Date();
-      const expiraEm = new Date(criadoEm.getTime() + CONVITE_VALIDADE_HORAS * 3_600_000);
-      await tx.conviteAcompanhamento.create({
-        data: { personalId, email, tokenHash: hash(token), criadoEm, expiraEm },
-      });
+      await tx.$executeRaw`
+        INSERT INTO convites_acompanhamento (id, personal_id, email, token_hash, criado_em, expira_em)
+        SELECT ${randomUUID()}, ${personalId}, ${email}, ${hash(token)}, agora,
+               agora + ${CONVITE_VALIDADE_HORAS} * interval '1 hour'
+        FROM (SELECT clock_timestamp() AS agora) AS emissao`;
     }, { isolationLevel: 'ReadCommitted' });
     const enviado = await this.mailer.send(email, token);
     return { estado: enviado ? 'enviado' : 'falha-entrega' };
@@ -76,6 +94,7 @@ export class ConviteAcompanhamentoService {
     if (!convite) return { estado: 'invalido' };
     const estado = situacao(convite, conta, new Date());
     if (estado) return estado;
+    if (await emitidoAntesDoEncerramento(this.prisma, convite, conta.id)) return { estado: 'invalido' };
     if (!(await this.piloto.podeAtender(convite.personalId))) return { estado: 'personal-indisponivel' };
     const { pedido } = await this.profissionais.consultar(convite.personalId);
     if (pedido?.acessoProfissional !== 'ATENDIMENTO') return { estado: 'personal-indisponivel' };
@@ -99,6 +118,8 @@ export class ConviteAcompanhamentoService {
 
   private async consumir(tx: Prisma.TransactionClient, convite: Convite, conta: Conta): Promise<AceiteConviteAcompanhamento> {
     if (!(await this.piloto.podeAtender(convite.personalId, tx))) return { estado: 'personal-indisponivel' };
+    await bloquearParDoVinculo(tx, { personalId: convite.personalId, alunoId: conta.id });
+    if (await emitidoAntesDoEncerramento(tx, convite, conta.id)) return { estado: 'invalido' };
     const agora = new Date();
     if (convite.expiraEm <= agora) return { estado: 'expirado' };
     const vinculo = await ativarVinculo(tx, convite.personalId, conta.id, agora);

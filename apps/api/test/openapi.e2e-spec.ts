@@ -66,6 +66,8 @@ describe('OpenAPI (e2e)', () => {
       '/api/v1/sync',
       '/api/v1/treinos',
       '/api/v1/treinos/{id}',
+      '/api/v1/vinculos-acompanhamento/{papel}',
+      '/api/v1/vinculos-acompanhamento/{papel}/{id}/encerrar',
     ]);
   });
 
@@ -83,6 +85,7 @@ describe('OpenAPI (e2e)', () => {
       'ReapresentarCadastroProfissionalDto',
       'RefreshDto',
       'RegisterDto',
+      'RegistroVinculoDto',
       'RevisarCadastroProfissionalDto',
       'SolicitarCadastroProfissionalDto',
       'SyncRequestDto',

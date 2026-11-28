@@ -116,6 +116,7 @@ import { compartilharArquivoTexto } from '../infrastructure/treinos/compartilhar
 import { lerArquivoTexto } from '../infrastructure/treinos/lerArquivoTexto';
 import { SQLiteTreinoExercicioRepository } from '../infrastructure/treinos/SQLiteTreinoExercicioRepository';
 import { SQLiteTreinoRepository } from '../infrastructure/treinos/SQLiteTreinoRepository';
+import { VinculoAcompanhamentoApi } from '../infrastructure/vinculos-acompanhamento/VinculoAcompanhamentoApi';
 import { generateId } from '../shared/utils/generateId';
 
 import { databaseClient } from './databaseClient';
@@ -291,6 +292,7 @@ export const mobileDependencies = {
     cadastroProfissional: new CadastroProfissionalApi(API_BASE_URL, authSession),
     emailVerification: new EmailVerificationApiClient(API_BASE_URL, () => authSession.getAccessToken()),
     convites: new ConviteAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
+    vinculos: new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     syncNow: () => backupSync.syncNow(),
     getLastResult: () => backupSync.getLastResult(),
     restore: () => authSession.restore(),

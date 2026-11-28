@@ -18,10 +18,21 @@ No celular, abra o link do e-mail e toque em **Abrir no Projeto Academia**. Entr
 | `POST /` | `{ email }` com sessão do personal. Retorna `enviado` ou `falha-entrega`, e HTTP 403 se a habilitação estiver indisponível. |
 | `GET /abrir` | HTML estático. O navegador recebe a credencial no fragmento e a usa para abrir o app. |
 | `POST /consultar` | `{ token }` com sessão. Retorna a situação. Apenas um convite disponível para a conta confirmada expõe o nome do personal e a data de expiração. |
-| `POST /aceitar` | `{ token }` com sessão. Retorna a situação e o ID do vínculo quando aceito. A mesma conta confirmada recebe o mesmo ID em uma repetição. |
+| `POST /aceitar` | `{ token }` com sessão. Retorna a situação e o ID do vínculo quando aceito. A mesma conta confirmada recebe o mesmo ID em uma repetição e o estado `vinculo-encerrado` se ele terminou. |
 
 Os estados completos estão no OpenAPI e em `@academia/contracts`. O servidor compara o endereço indicado com o e-mail confirmado atual da conta. A comparação preserva a grafia usada pelo cadastro e login existentes. Um link encaminhado só funciona com a conta confirmada correspondente. A credencial de 256 bits fica no fragmento do link, no corpo das chamadas autenticadas que a usam e no armazenamento protegido local do app enquanto estiver pendente. O banco guarda seu hash. O app limpa o convite ao aceitar, detectar que expirou ou é inválido, descartar ou substituir por um link mais recente. Uma pendência local pode ser retomada após reiniciar o app durante até 72 horas após a abertura inicial, sujeita ao prazo do servidor.
 
 A emissão e o aceite de um convite pendente exigem liberação ativa no piloto e permissão de atendimento vigente. Se a CIP vencer entre essas etapas, o aceite fica indisponível até que a equipe aprove a revalidação. O mesmo convite funciona após a aprovação enquanto estiver dentro das 72 horas e a liberação do piloto estiver ativa. Um convite já aceito continua retornando o vínculo à mesma conta confirmada. O servidor verifica as permissões na transação que grava o convite ou ativa o vínculo.
 
-O índice parcial do PostgreSQL garante um único vínculo ativo por par. Convites diferentes para o mesmo par resolvem para esse vínculo, e personals distintos geram vínculos independentes. `CadastroProfissionalService` decide a permissão pelo CREF, e `PilotoProfissionalService` aplica a liberação da oferta atual.
+O índice parcial do PostgreSQL garante um único vínculo ativo por par. Convites válidos diferentes para o mesmo par resolvem para esse vínculo, e personals distintos geram vínculos independentes. Após o encerramento, o retorno exige um convite emitido depois dele e outro aceite. `CadastroProfissionalService` decide a permissão pelo CREF, e `PilotoProfissionalService` aplica a liberação da oferta atual.
+
+## Consulta e encerramento
+
+No app, entre na conta e abra **Perfil → Configurações → Vínculos de acompanhamento**. Consulte os vínculos como aluno ou personal. Cada parte pode encerrar um vínculo que integra, mesmo se o personal estiver em modo de consulta ou tiver perdido a habilitação. O encerramento preserva o nome da outra parte, as datas, o status e a autoria. Os dados já recebidos pelo aluno seguem as regras de cada recurso.
+
+| Rota sob `/api/v1/vinculos-acompanhamento` | Resultado |
+| --- | --- |
+| `GET /{papel}` | Registros administrativos da conta no papel `aluno` ou `personal`. |
+| `POST /{papel}/{id}/encerrar` | Registro administrativo atualizado. Repetir retorna a data e a autoria do primeiro encerramento. Um vínculo fora do papel e da conta da sessão retorna 404. |
+
+Para consultar ou alterar dados de um acompanhamento como personal, importe `VinculoAcompanhamentoModule` e execute `VinculoAcompanhamentoPolicy.exigirAcompanhamentoDoPersonal(tx, personalId, vinculoId, operacao)` antes de acessar o recurso, na mesma transação `ReadCommitted`. A política verifica a habilitação na modalidade `consulta` ou `atendimento` e bloqueia para leitura a linha do vínculo ativo com `FOR SHARE`. Use o ID exato do vínculo e filtre o recurso pelo vínculo e pelo aluno retornado. O encerramento toma um lock exclusivo do par e usa `FOR NO KEY UPDATE` na linha. Assim, uma ação que já obteve o lock termina antes do encerramento, e uma ação seguinte perde acesso. O aceite toma os locks do convite e da conta, verifica a habilitação, depois bloqueia o mesmo par antes de ativar ou consumir o convite. Mantenha a ordem de habilitação, par quando aplicável e linha do vínculo. A leitura de dados recebidos pelo aluno segue a regra do próprio recurso e pode continuar no vínculo encerrado.

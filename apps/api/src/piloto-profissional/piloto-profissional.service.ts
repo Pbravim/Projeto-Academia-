@@ -38,8 +38,8 @@ export class PilotoProfissionalService {
     private readonly cadastro: CadastroProfissionalService,
   ) {}
 
-  async consultar(userId: string): Promise<ConsultaPilotoProfissional> {
-    const conta = await this.prisma.user.findFirst({
+  async consultar(userId: string, db: Pick<Prisma.TransactionClient, 'user'> = this.prisma): Promise<ConsultaPilotoProfissional> {
+    const conta = await db.user.findFirst({
       where: {
         id: userId,
         liberacoesPilotoProfissional: { some: { revogadoEm: null } },
@@ -49,14 +49,15 @@ export class PilotoProfissionalService {
     return { acessoLiberado: podeConsultarPiloto(conta?.cadastroProfissional) };
   }
 
-  async exigirAcesso(userId: string): Promise<void> {
-    if (!(await this.consultar(userId)).acessoLiberado) {
+  async exigirAcesso(userId: string, tx?: Prisma.TransactionClient): Promise<void> {
+    const liberado = !tx || await this.bloquearHabilitacao(userId, tx);
+    if (!liberado || !(await this.consultar(userId, tx)).acessoLiberado) {
       throw new ForbiddenException('Esta conta não tem acesso ao piloto profissional.');
     }
   }
 
   async podeAtender(userId: string, tx?: Prisma.TransactionClient): Promise<boolean> {
-    const liberado = tx ? await this.bloquearParaAtendimento(userId, tx) : (await this.consultar(userId)).acessoLiberado;
+    const liberado = tx ? await this.bloquearHabilitacao(userId, tx) : (await this.consultar(userId)).acessoLiberado;
     return liberado && await this.cadastro.podeAtender(userId, tx);
   }
 
@@ -66,7 +67,7 @@ export class PilotoProfissionalService {
     }
   }
 
-  private async bloquearParaAtendimento(userId: string, tx: Prisma.TransactionClient): Promise<boolean> {
+  private async bloquearHabilitacao(userId: string, tx: Prisma.TransactionClient): Promise<boolean> {
     // A revisão e a revogação da liberação disputam estes locks com a nova ação.
     await tx.$queryRaw`SELECT id FROM cadastros_profissionais WHERE user_id = ${userId} FOR SHARE`;
     const [liberacao] = await tx.$queryRaw<{ id: number }[]>`

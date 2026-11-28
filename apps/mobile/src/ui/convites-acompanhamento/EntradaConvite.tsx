@@ -114,7 +114,7 @@ function AceiteConvite({ token, email, logout, api, verification, concluir }: {
     try {
       const result = await api[operation](token);
       setSituacao(result);
-      if (result.estado === 'aceito' || result.estado === 'expirado' || result.estado === 'invalido') concluir();
+      if ('vinculoId' in result || result.estado === 'expirado' || result.estado === 'invalido') concluir();
     } catch (error) {
       if (error instanceof NotAuthenticatedError) await logout().catch(() => undefined);
       setSituacao({ estado: 'erro' });
