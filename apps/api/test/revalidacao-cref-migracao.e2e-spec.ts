@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import { CadastroProfissionalService } from '../src/cadastro-profissional/cadastro-profissional.service';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -10,6 +10,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 const migracao = '20261127120000_revalidacao_cref';
 const migracaoConvites = '20261125120000_convites_acompanhamento';
 const prismaDir = join(__dirname, '../prisma');
+const migracoesDir = join(prismaDir, 'migrations');
 
 describe('Migração da revalidação do CREF', () => {
   it('preserva aprovação e auditoria antigas e coloca a carteira sem validade na fila', async () => {
@@ -31,7 +32,12 @@ describe('Migração da revalidação do CREF', () => {
 
     try {
       cpSync(prismaDir, pasta, {
-        recursive: true, filter: (origem) => ![migracao, migracaoConvites].includes(basename(origem)),
+        recursive: true,
+        filter: (origem) => {
+          const nome = basename(origem);
+          if (dirname(origem) !== migracoesDir || nome === 'migration_lock.toml') return true;
+          return nome < migracao && nome !== migracaoConvites;
+        },
       });
       aplicarMigracoes();
       const email = 'cref-legado@example.test';
