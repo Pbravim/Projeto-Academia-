@@ -28,7 +28,7 @@ const estado = (...valores: string[]) => ({
 
 const estadoAceito = {
   type: 'object',
-  properties: { ...estado('aceito').properties, vinculoId: { type: 'string', format: 'uuid' } },
+  properties: { ...estado('aceito', 'vinculo-encerrado').properties, vinculoId: { type: 'string', format: 'uuid' } },
   required: ['estado', 'vinculoId'],
 };
 const estadoDisponivel = {

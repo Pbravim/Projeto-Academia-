@@ -14,6 +14,7 @@ import { ConviteAcompanhamentoMailer } from '../src/convites-acompanhamento/conv
 import { EmailVerificationMailer } from '../src/email-verification/email-verification.mailer';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { buildValidationPipe } from '../src/validation';
+import { VinculoAcompanhamentoPolicy } from '../src/vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
 process.env.JWT_ACCESS_SECRET = 'convites-e2e-' + 'x'.repeat(32);
 process.env.DATABASE_URL ||= 'postgresql://academia:academia@localhost:5433/academia_db';
@@ -22,6 +23,7 @@ const route = '/api/v1/convites-acompanhamento';
 const cadastroRoute = '/api/v1/cadastro-profissional';
 const pilotoRoute = '/api/v1/piloto-profissional';
 const emailRoute = '/api/v1/account/email-verification';
+const vinculosRoute = '/api/v1/vinculos-acompanhamento';
 const prefix = `convite-${randomUUID()}`;
 const address = (label: string) => `${prefix}-${label}@example.test`;
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -44,11 +46,15 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
   const operar = (op: 'consultar' | 'aceitar', sessao: string, token: string) =>
     http().post(`${route}/${op}`).auth(sessao, { type: 'bearer' }).send({ token });
   const liberar = (userId: string) => http().put(`${pilotoRoute}/equipe/${userId}`).auth(operadora.token, { type: 'bearer' });
+  const vinculos = (sessao: string, papel: string) => http().get(`${vinculosRoute}/${papel}`).auth(sessao, { type: 'bearer' });
+  const encerrar = (sessao: string, papel: string, id: string) =>
+    http().post(`${vinculosRoute}/${papel}/${id}/encerrar`).auth(sessao, { type: 'bearer' });
 
   async function conta(label: string, role: 'personal' | 'verificada' | 'pendente' = 'verificada') {
     const user = await prisma.user.create({
       data: {
         email: address(label),
+        name: label,
         password: randomUUID(),
         emailVerifiedAt: role === 'verificada' ? new Date() : null,
         cadastroProfissional: role === 'personal' ? {
@@ -300,5 +306,123 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
     await operar('aceitar', aluno.token, credential).expect(200, { estado: 'conta-incorreta' });
     await prisma.user.update({ where: { id: aluno.id }, data: { email: aluno.email } });
     await operar('aceitar', aluno.token, credential).expect(200, { estado: 'confirmar-email' });
+  });
+
+  it('consulta e encerra pelo papel correto, preservando o registro e o acesso do outro personal', async () => {
+    const personal = await conta('encerrar-personal', 'personal');
+    const outroPersonal = await conta('encerrar-outro-personal', 'personal');
+    const aluno = await conta('encerrar-aluno');
+    const projeto = await convite(personal.token, aluno.email);
+    const outroConvite = await convite(outroPersonal.token, aluno.email);
+    const { body: { vinculoId } } = await operar('aceitar', aluno.token, projeto).expect(200);
+    const { body: { vinculoId: outroId } } = await operar('aceitar', aluno.token, outroConvite).expect(200);
+    const { paths, components } = SwaggerModule.createDocument(app, new DocumentBuilder().addBearerAuth().build());
+    const encerrarPath = `${vinculosRoute}/{papel}/{id}/encerrar`;
+    expect(paths[encerrarPath].post?.security).toEqual([{ bearer: [] }]);
+    expect(components?.schemas?.RegistroVinculoDto).toMatchObject({
+      required: ['id', 'papel', 'nome', 'estado', 'iniciadoEm', 'encerradoEm', 'encerradoPor'],
+      properties: { papel: { enum: ['aluno', 'personal'] }, encerradoEm: { nullable: true } },
+    });
+
+    await http().get(`${vinculosRoute}/personal`).expect(401);
+    await http().post(`${vinculosRoute}/aluno/${vinculoId}/encerrar`).expect(401);
+    await vinculos(aluno.token, 'observador').expect(400);
+    await encerrar(aluno.token, 'aluno', 'id-invalido').expect(400);
+    await vinculos(aluno.token, 'personal').expect(200, []);
+    await vinculos(personal.token, 'aluno').expect(200, []);
+    await encerrar(aluno.token, 'personal', vinculoId).expect(404);
+    await encerrar(personal.token, 'aluno', vinculoId).expect(404);
+    await encerrar(outroPersonal.token, 'personal', vinculoId).expect(404);
+
+    const { body: [ativo] } = await vinculos(personal.token, 'personal').expect(200).expect('Cache-Control', 'no-store');
+    expect(ativo).toEqual({
+      id: vinculoId, papel: 'personal', nome: aluno.name, estado: 'ativo',
+      iniciadoEm: expect.any(String), encerradoEm: null, encerradoPor: null,
+    });
+    const { body: encerrado } = await encerrar(aluno.token, 'aluno', vinculoId).expect(200).expect('Cache-Control', 'no-store');
+    expect(encerrado).toEqual({
+      ...ativo, papel: 'aluno', nome: personal.name, estado: 'encerrado', encerradoEm: expect.any(String), encerradoPor: 'aluno',
+    });
+    const { encerradoEm, encerradoPorId } = await prisma.vinculoAcompanhamento.findUniqueOrThrow({ where: { id: vinculoId } });
+    expect(encerradoPorId).toBe(aluno.id);
+    expect(encerradoEm?.toISOString()).toBe(encerrado.encerradoEm);
+    await prisma.user.update({ where: { id: aluno.id }, data: { name: 'Nome alterado depois' } });
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { nome: 'Outro nome profissional' } });
+    await vinculos(personal.token, 'personal').expect(200, [{ ...encerrado, papel: 'personal', nome: aluno.name }]);
+    await vinculos(aluno.token, 'aluno').expect(200).expect(({ body }) => {
+      expect(body).toEqual([expect.objectContaining({ id: outroId, estado: 'ativo' }), encerrado]);
+    });
+
+    const policy = app.get(VinculoAcompanhamentoPolicy);
+    const consultar = (personalId: string, id: string) =>
+      prisma.$transaction((tx) => policy.exigirAcompanhamentoDoPersonal(tx, personalId, id, 'consulta'));
+    await expect(consultar(personal.id, vinculoId)).rejects.toMatchObject({ status: 404 });
+    await expect(consultar(outroPersonal.id, vinculoId)).rejects.toMatchObject({ status: 404 });
+    await expect(consultar(outroPersonal.id, outroId)).resolves.toEqual({ personalId: outroPersonal.id, alunoId: aluno.id });
+  });
+
+  it('preserva a primeira autoria entre encerramentos simultâneos e aceita novo convite somente no novo vínculo', async () => {
+    const personal = await conta('retorno-personal', 'personal');
+    const aluno = await conta('retorno-aluno');
+    const consumido = await convite(personal.token, aluno.email);
+    const pendente = await convite(personal.token, aluno.email);
+    const intercalado = await convite(personal.token, aluno.email);
+    const { body: { vinculoId } } = await operar('aceitar', aluno.token, consumido).expect(200);
+
+    const [porAluno, porPersonal, aceite] = await Promise.all([
+      encerrar(aluno.token, 'aluno', vinculoId).expect(200),
+      encerrar(personal.token, 'personal', vinculoId).expect(200),
+      operar('aceitar', aluno.token, intercalado).expect(200),
+    ]);
+    expect(porAluno.body.encerradoEm).toEqual(expect.any(String));
+    expect(['aluno', 'personal']).toContain(porAluno.body.encerradoPor);
+    expect(porAluno.body.encerradoPor).toBe(porPersonal.body.encerradoPor);
+    expect(porAluno.body.encerradoEm).toBe(porPersonal.body.encerradoEm);
+    const vinculo = await prisma.vinculoAcompanhamento.findUniqueOrThrow({ where: { id: vinculoId } });
+    expect(vinculo.encerradoPorId).toBe(porAluno.body.encerradoPor === 'aluno' ? aluno.id : personal.id);
+    expect([{ estado: 'invalido' }, { estado: 'aceito', vinculoId }]).toContainEqual(aceite.body);
+    await operar('consultar', aluno.token, pendente).expect(200, { estado: 'invalido' });
+    await operar('aceitar', aluno.token, pendente).expect(200, { estado: 'invalido' });
+
+    const novo = await convite(personal.token, aluno.email);
+    const resultadoAnterior = { estado: 'vinculo-encerrado', vinculoId };
+    const [resultadoNovo] = await Promise.all([
+      operar('aceitar', aluno.token, novo).expect(200),
+      operar('aceitar', aluno.token, consumido).expect(200, resultadoAnterior),
+      encerrar(personal.token, 'personal', vinculoId).expect(200, porPersonal.body),
+    ]);
+    expect(resultadoNovo.body).toEqual({ estado: 'aceito', vinculoId: expect.any(String) });
+    expect(resultadoNovo.body.vinculoId).not.toBe(vinculoId);
+    await operar('consultar', aluno.token, consumido).expect(200, resultadoAnterior);
+    await operar('aceitar', aluno.token, novo).expect(200, resultadoNovo.body);
+    const par = { personalId: personal.id, alunoId: aluno.id };
+    expect(await prisma.vinculoAcompanhamento.count({ where: par })).toBe(2);
+    expect(await prisma.vinculoAcompanhamento.count({ where: { ...par, encerradoEm: null } })).toBe(1);
+    const auditoria = await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { tokenHash: digest(consumido) } });
+    expect(auditoria).toMatchObject({ vinculoId, aceitoEm: expect.any(Date) });
+  });
+
+  it('distingue consulta e atendimento no modo de consulta e permite encerrar após perder a habilitação', async () => {
+    const personal = await conta('consulta-personal', 'personal');
+    const aluno = await conta('consulta-aluno');
+    const segundoAluno = await conta('consulta-outro-aluno');
+    const conviteAluno = await convite(personal.token, aluno.email);
+    const conviteSegundoAluno = await convite(personal.token, segundoAluno.email);
+    const { body: primeiro } = await operar('aceitar', aluno.token, conviteAluno).expect(200);
+    const { body: segundo } = await operar('aceitar', segundoAluno.token, conviteSegundoAluno).expect(200);
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { validadeCip: new Date('2020-01-01') } });
+
+    const policy = app.get(VinculoAcompanhamentoPolicy);
+    const exigir = (vinculoId: string, operacao: 'consulta' | 'atendimento') =>
+      prisma.$transaction((tx) => policy.exigirAcompanhamentoDoPersonal(tx, personal.id, vinculoId, operacao));
+    await expect(exigir(primeiro.vinculoId, 'consulta')).resolves.toMatchObject({ alunoId: aluno.id });
+    await expect(exigir(primeiro.vinculoId, 'atendimento')).rejects.toMatchObject({ status: 403 });
+    await encerrar(personal.token, 'personal', primeiro.vinculoId).expect(200).expect(({ body }) => {
+      expect(body).toMatchObject({ estado: 'encerrado', encerradoPor: 'personal' });
+    });
+    await http().delete(`${pilotoRoute}/equipe/${personal.id}`).auth(operadora.token, { type: 'bearer' }).expect(200);
+    await expect(exigir(segundo.vinculoId, 'consulta')).rejects.toMatchObject({ status: 403 });
+    await vinculos(personal.token, 'personal').expect(200);
+    await encerrar(personal.token, 'personal', segundo.vinculoId).expect(200);
   });
 });

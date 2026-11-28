@@ -10,6 +10,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { SyncModule } from './sync/sync.module';
 import { TreinosModule } from './treinos/treinos.module';
 import { UsersModule } from './users/users.module';
+import { VinculoAcompanhamentoModule } from './vinculos-acompanhamento/vinculo-acompanhamento.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { UsersModule } from './users/users.module';
     ExercisesModule,
     TreinosModule,
     SyncModule,
+    VinculoAcompanhamentoModule,
   ],
 })
 export class AppModule {}

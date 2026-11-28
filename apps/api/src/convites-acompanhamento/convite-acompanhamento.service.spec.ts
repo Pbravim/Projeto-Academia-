@@ -17,18 +17,19 @@ const convite = {
 
 function fixture() {
   const conviteAcompanhamento = {
-    create: jest.fn().mockResolvedValue(convite),
     findUnique: jest.fn().mockResolvedValue(convite),
     findUniqueOrThrow: jest.fn().mockResolvedValue(convite),
     update: jest.fn().mockResolvedValue(convite),
   };
+  const $queryRaw = jest.fn().mockResolvedValue([{ anterior: false }]);
   const tx = {
-    $queryRaw: jest.fn().mockResolvedValueOnce([{ id: convite.id }]).mockResolvedValueOnce([conta]),
+    $queryRaw: jest.fn().mockResolvedValueOnce([{ id: convite.id }]).mockResolvedValueOnce([conta])
+      .mockResolvedValue([{ anterior: false }]),
     $executeRaw: jest.fn().mockResolvedValue(1),
     conviteAcompanhamento,
     vinculoAcompanhamento: { findFirstOrThrow: jest.fn().mockResolvedValue({ id: 'vinculo' }) },
   };
-  const prisma = { conviteAcompanhamento, $transaction: (callback: (client: typeof tx) => unknown) => callback(tx) };
+  const prisma = { $queryRaw, conviteAcompanhamento, $transaction: (callback: (client: typeof tx) => unknown) => callback(tx) };
   const profissionais = {
     consultar: jest.fn().mockResolvedValue({ pedido: { acessoProfissional: 'ATENDIMENTO', nome: 'Personal' } }),
   };
@@ -43,29 +44,32 @@ function fixture() {
     piloto as unknown as PilotoProfissionalService,
     mailer as unknown as ConviteAcompanhamentoMailer,
   );
-  return { service, tx, conviteAcompanhamento, profissionais, piloto, mailer };
+  return { service, tx, $queryRaw, conviteAcompanhamento, profissionais, piloto, mailer };
 }
 
 describe('ConviteAcompanhamentoService', () => {
   it('emite credencial e expiração, persiste só o hash e reflete falha de entrega', async () => {
-    const { service, tx, conviteAcompanhamento, mailer, piloto } = fixture();
+    const { service, tx, mailer, piloto } = fixture();
     mailer.send.mockResolvedValueOnce(false);
     expect(await service.enviar('personal', conta.email)).toEqual({ estado: 'falha-entrega' });
     expect(await service.enviar('personal', conta.email)).toEqual({ estado: 'enviado' });
     expect(piloto.exigirAtendimento).toHaveBeenCalledWith('personal', tx);
     const [[email, credencial]] = mailer.send.mock.calls;
-    const { data } = conviteAcompanhamento.create.mock.calls[0][0];
+    const [sql, , personal, registrado, hash, horas] = tx.$executeRaw.mock.calls[0];
     expect(email).toBe(conta.email);
-    expect(data.tokenHash).toBe(createHash('sha256').update(credencial).digest('hex'));
-    expect(data.expiraEm.getTime() - data.criadoEm.getTime()).toBe(72 * 3_600_000);
-    expect(JSON.stringify(data)).not.toContain(credencial);
+    expect(personal).toBe('personal');
+    expect(registrado).toBe(conta.email);
+    expect(hash).toBe(createHash('sha256').update(credencial).digest('hex'));
+    expect(horas).toBe(72);
+    expect(sql.join('')).toContain("interval '1 hour'");
+    expect(JSON.stringify(tx.$executeRaw.mock.calls)).not.toContain(credencial);
   });
 
   it('recusa emissão sem atendimento liberado antes de persistir ou enviar', async () => {
-    const { service, conviteAcompanhamento, mailer, piloto } = fixture();
+    const { service, tx, mailer, piloto } = fixture();
     piloto.exigirAtendimento.mockRejectedValueOnce(new ForbiddenException());
     await expect(service.enviar('personal', conta.email)).rejects.toBeInstanceOf(ForbiddenException);
-    expect(conviteAcompanhamento.create).not.toHaveBeenCalled();
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
     expect(mailer.send).not.toHaveBeenCalled();
   });
 
@@ -108,7 +112,7 @@ describe('ConviteAcompanhamentoService', () => {
     const { service, tx, conviteAcompanhamento, piloto } = fixture();
     expect(await service.aceitar(conta.id, token)).toEqual({ estado: 'aceito', vinculoId: 'vinculo' });
     expect(piloto.podeAtender).toHaveBeenCalledWith('personal', tx);
-    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
     expect(conviteAcompanhamento.update).toHaveBeenCalledWith({
       where: { id: convite.id }, data: { aceitoEm: expect.any(Date), vinculoId: 'vinculo' },
     });
@@ -119,6 +123,28 @@ describe('ConviteAcompanhamentoService', () => {
     piloto.podeAtender.mockResolvedValueOnce(false);
     expect(await service.aceitar(conta.id, token)).toEqual({ estado: 'personal-indisponivel' });
     expect(tx.$executeRaw).not.toHaveBeenCalled();
+    expect(conviteAcompanhamento.update).not.toHaveBeenCalled();
+  });
+
+  it('mantém o identificador de um aceite anterior quando o vínculo foi encerrado', async () => {
+    const { service, tx, conviteAcompanhamento } = fixture();
+    const registro = { ...convite, vinculo: { id: 'original', alunoId: conta.id, encerradoEm: new Date() } };
+    conviteAcompanhamento.findUnique.mockResolvedValueOnce(registro);
+    conviteAcompanhamento.findUniqueOrThrow.mockResolvedValueOnce(registro);
+    const esperado = { estado: 'vinculo-encerrado', vinculoId: 'original' };
+    await expect(service.consultar(conta, token)).resolves.toEqual(esperado);
+    await expect(service.aceitar(conta.id, token)).resolves.toEqual(esperado);
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+    expect(conviteAcompanhamento.update).not.toHaveBeenCalled();
+  });
+
+  it('rejeita convite pendente emitido antes do último encerramento', async () => {
+    const { service, tx, $queryRaw, conviteAcompanhamento } = fixture();
+    $queryRaw.mockResolvedValueOnce([{ anterior: true }]);
+    tx.$queryRaw.mockResolvedValue([{ anterior: true }]);
+    await expect(service.consultar(conta, token)).resolves.toEqual({ estado: 'invalido' });
+    await expect(service.aceitar(conta.id, token)).resolves.toEqual({ estado: 'invalido' });
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
     expect(conviteAcompanhamento.update).not.toHaveBeenCalled();
   });
 });
