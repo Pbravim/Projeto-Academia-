@@ -142,11 +142,76 @@ model VinculoAcompanhamento {
   nomePersonalAoEncerrar String? @map("nome_personal_ao_encerrar")
   nomeAlunoAoEncerrar String? @map("nome_aluno_ao_encerrar")
   convites    ConviteAcompanhamento[]
+  prescricoes Prescricao[]
 
   @@unique([id, personalId])
   @@index([personalId])
   @@index([alunoId])
   @@map("vinculos_acompanhamento")
+}
+
+model Prescricao {
+  id        String @id
+  vinculoId String @map("vinculo_id")
+  vinculo   VinculoAcompanhamento @relation(fields: [vinculoId], references: [id], onDelete: Cascade)
+  nomeAutor String @map("nome_autor")
+  versoes   VersaoPrescricao[]
+
+  @@index([vinculoId])
+  @@map("prescricoes")
+}
+
+model VersaoPrescricao {
+  prescricaoId String @map("prescricao_id")
+  prescricao   Prescricao @relation(fields: [prescricaoId], references: [id], onDelete: Cascade)
+  numero       Int
+  nome         String @db.VarChar(120)
+  publicadaEm  DateTime @default(now()) @map("publicada_em") @db.Timestamptz
+  exercicios   ExercicioPrescrito[]
+  sessoes      SessaoPrescrita[]
+
+  @@id([prescricaoId, numero])
+  @@map("versoes_prescricao")
+}
+
+model ExercicioPrescrito {
+  prescricaoId String @map("prescricao_id")
+  versao       Int
+  ficha        VersaoPrescricao @relation(fields: [prescricaoId, versao], references: [prescricaoId, numero], onDelete: Cascade)
+  exercicioId  String @map("exercicio_id")
+  ordem        Int
+  nome         String
+  tipo         String
+
+  @@id([prescricaoId, versao, exercicioId])
+  @@unique([prescricaoId, versao, ordem])
+  @@map("exercicios_prescritos")
+}
+
+model SessaoPrescrita {
+  id           String @id
+  prescricaoId String @map("prescricao_id")
+  versao       Int
+  ficha        VersaoPrescricao @relation(fields: [prescricaoId, versao], references: [prescricaoId, numero], onDelete: Cascade)
+  iniciadaEm   DateTime @default(now()) @map("iniciada_em") @db.Timestamptz
+  concluidaEm  DateTime? @map("concluida_em") @db.Timestamptz
+  registros    RegistroSessaoPrescrita[]
+
+  @@index([prescricaoId, iniciadaEm])
+  @@map("sessoes_prescritas")
+}
+
+model RegistroSessaoPrescrita {
+  sessaoId     String @map("sessao_id")
+  sessao       SessaoPrescrita @relation(fields: [sessaoId], references: [id], onDelete: Cascade)
+  exercicioId  String @map("exercicio_id")
+  ordem        Int
+  repeticoes   Int?
+  cargaKg      Float? @map("carga_kg")
+  duracaoSegundos Int? @map("duracao_segundos")
+
+  @@id([sessaoId, exercicioId, ordem])
+  @@map("registros_sessao_prescrita")
 }
 
 model RefreshToken {

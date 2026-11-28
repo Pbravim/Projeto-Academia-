@@ -1,9 +1,11 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ConviteAcompanhamentoApi } from '../../../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
+import type { PrescricoesApi } from '../../../infrastructure/prescricoes/PrescricoesApi';
 import { type CadastroProfissionalClient, CadastroProfissionalSection } from '../../cadastro-profissional/CadastroProfissionalSection';
 import { EnviarConviteNoPiloto } from '../../convites-acompanhamento/EnviarConviteForm';
 import { type EmailVerificationActions, EmailVerificationSection } from '../../email-verification/EmailVerificationSection';
+import { PublicarPrescricao } from '../../prescricoes/PublicarPrescricao';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 import { VinculosAcompanhamentoSection, type VinculosClient } from '../../vinculos-acompanhamento/VinculosAcompanhamentoSection';
@@ -16,6 +18,7 @@ export interface ContaPerfilDependencies extends BackupSyncDependencies {
   emailVerification: EmailVerificationActions;
   convites?: ConviteAcompanhamentoApi;
   vinculos?: VinculosClient;
+  prescricoes?: PrescricoesApi;
 }
 
 export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies }) {
@@ -59,7 +62,10 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
           key={accountEmail ?? ''}
           client={backup.cadastroProfissional}
           email={authenticated ? accountEmail : null}
-          atendimentoContent={backup.convites ? <EnviarConviteNoPiloto api={backup.convites} /> : null}
+          atendimentoContent={<>
+            {backup.convites ? <EnviarConviteNoPiloto api={backup.convites} /> : null}
+            {backup.prescricoes ? <PublicarPrescricao api={backup.prescricoes} /> : null}
+          </>}
         />
       ) : null}
     </View>

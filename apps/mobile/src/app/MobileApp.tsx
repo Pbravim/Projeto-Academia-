@@ -12,6 +12,7 @@ import { DashboardFeature } from '../ui/dashboard/DashboardFeature';
 import { ExerciseCatalogFeature } from '../ui/exercises/ExerciseCatalogFeature';
 import { PERFIL_FOTO_KEY,PERFIL_NOME_KEY } from '../ui/perfil/hooks/usePerfilController';
 import { PerfilFeature } from '../ui/perfil/PerfilFeature';
+import { PrescricoesRecebidas } from '../ui/prescricoes/PrescricoesRecebidas';
 import { SessaoFeature } from '../ui/sessao/SessaoFeature';
 import { LocaleProvider, useT } from '../ui/shared/i18n';
 import { TabActivityContext } from '../ui/shared/tabActivity';
@@ -184,6 +185,9 @@ function AppContent() {
               plano: mobileDependencies.treinos.plano,
             }}
             onGoToSessao={() => handleTabPress('sessao')}
+            fichasRecebidas={mobileDependencies.backup.prescricoes ? (
+              <PrescricoesRecebidas api={mobileDependencies.backup.prescricoes} conta={mobileDependencies.backup.session} />
+            ) : null}
           />
         ))}
         {tabPage('exercicios', (

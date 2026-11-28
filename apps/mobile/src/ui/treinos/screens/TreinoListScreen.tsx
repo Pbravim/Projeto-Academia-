@@ -22,6 +22,7 @@ import { buildTreinoListViewModel } from '../presenters/buildTreinoListViewModel
 interface TreinoListScreenProps extends TreinoListControllerState {
   plano: PlanoControllerState;
   onImportar: () => void;
+  fichasRecebidas?: React.ReactNode;
 }
 
 export function TreinoListScreen({
@@ -41,6 +42,7 @@ export function TreinoListScreen({
   onSelectTreino,
   plano,
   onImportar,
+  fichasRecebidas,
 }: TreinoListScreenProps) {
   const canSubmit = draft.name.trim().length > 0 && !isSubmitting;
   const c = useTheme();
@@ -56,6 +58,7 @@ export function TreinoListScreen({
   return (
     <>
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      {fichasRecebidas}
       <PlanoSemanalCard
         plano={plano.plano}
         treinos={treinos}

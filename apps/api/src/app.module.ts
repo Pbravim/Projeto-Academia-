@@ -6,6 +6,7 @@ import { ConviteAcompanhamentoModule } from './convites-acompanhamento/convite-a
 import { EmailVerificationModule } from './email-verification/email-verification.module';
 import { ExercisesModule } from './exercises/exercises.module';
 import { PilotoProfissionalModule } from './piloto-profissional/piloto-profissional.module';
+import { PrescricoesModule } from './prescricoes/prescricoes.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SyncModule } from './sync/sync.module';
 import { TreinosModule } from './treinos/treinos.module';
@@ -20,6 +21,7 @@ import { VinculoAcompanhamentoModule } from './vinculos-acompanhamento/vinculo-a
     ConviteAcompanhamentoModule,
     EmailVerificationModule,
     PilotoProfissionalModule,
+    PrescricoesModule,
     UsersModule,
     ExercisesModule,
     TreinosModule,

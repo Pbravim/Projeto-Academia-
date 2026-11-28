@@ -1,0 +1,118 @@
+import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiForbiddenResponse, ApiNotFoundResponse,
+  ApiOkResponse, ApiParam, ApiTags, ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+
+import {
+  BuscaCatalogoDto, ConcluirSessaoPrescritaDto, erroPrescricaoSchema, ExercicioDePrescricaoDto,
+  IniciarSessaoPrescritaDto, PrescricaoRecebidaDto, PublicarPrescricaoDto, SessaoPrescritaRecebidaDto,
+  VinculoPublicavelDto,
+} from './prescricoes.dto';
+import { PrescricoesService } from './prescricoes.service';
+import { SessoesPrescritasService } from './sessoes-prescritas.service';
+
+const erro = { schema: erroPrescricaoSchema };
+const idPrescricao = { name: 'id', schema: { type: 'string', format: 'uuid' } };
+const uuid = new ParseUUIDPipe();
+
+@ApiTags('prescricoes')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse(erro)
+@UseGuards(JwtAuthGuard)
+@Controller('prescricoes')
+export class PrescricoesController {
+  constructor(private readonly prescricoes: PrescricoesService, private readonly sessoes: SessoesPrescritasService) {}
+
+  @Get('catalogo')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: [ExercicioDePrescricaoDto] })
+  @ApiBadRequestResponse(erro)
+  catalogo(@Query() query: BuscaCatalogoDto) {
+    return this.prescricoes.catalogo(query.busca);
+  }
+
+  @Get('vinculos-publicaveis')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: [VinculoPublicavelDto] })
+  vinculos(@CurrentUser() conta: { id: string }) {
+    return this.prescricoes.vinculosPublicaveis(conta.id);
+  }
+
+  @Get('vinculos/:id')
+  @Header('Cache-Control', 'no-store')
+  @ApiParam(idPrescricao)
+  @ApiOkResponse({ type: [PrescricaoRecebidaDto] })
+  @ApiBadRequestResponse(erro)
+  @ApiForbiddenResponse(erro)
+  @ApiNotFoundResponse(erro)
+  doVinculo(@CurrentUser() conta: { id: string }, @Param('id', uuid) id: string) {
+    return this.prescricoes.doVinculo(conta.id, id);
+  }
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: [PrescricaoRecebidaDto] })
+  recebidas(@CurrentUser() conta: { id: string }) {
+    return this.prescricoes.recebidas(conta.id);
+  }
+
+  @Post()
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: PrescricaoRecebidaDto })
+  @ApiBadRequestResponse(erro)
+  @ApiForbiddenResponse(erro)
+  @ApiNotFoundResponse(erro)
+  @ApiConflictResponse(erro)
+  publicar(@CurrentUser() conta: { id: string }, @Body() dados: PublicarPrescricaoDto) {
+    return this.prescricoes.publicar(conta.id, dados);
+  }
+
+  @Get(':id')
+  @Header('Cache-Control', 'no-store')
+  @ApiParam(idPrescricao)
+  @ApiOkResponse({ type: PrescricaoRecebidaDto })
+  @ApiBadRequestResponse(erro)
+  @ApiNotFoundResponse(erro)
+  consultar(@CurrentUser() conta: { id: string }, @Param('id', uuid) id: string) {
+    return this.prescricoes.consultar(conta.id, id);
+  }
+
+  @Get(':id/sessoes')
+  @Header('Cache-Control', 'no-store')
+  @ApiParam(idPrescricao)
+  @ApiOkResponse({ type: [SessaoPrescritaRecebidaDto] })
+  @ApiBadRequestResponse(erro)
+  @ApiNotFoundResponse(erro)
+  historico(@CurrentUser() conta: { id: string }, @Param('id', uuid) id: string) {
+    return this.sessoes.listar(conta.id, id);
+  }
+
+  @Post(':id/sessoes')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiParam(idPrescricao)
+  @ApiOkResponse({ type: SessaoPrescritaRecebidaDto })
+  @ApiBadRequestResponse(erro)
+  @ApiNotFoundResponse(erro)
+  @ApiConflictResponse(erro)
+  iniciar(@CurrentUser() conta: { id: string }, @Param('id', uuid) id: string, @Body() dados: IniciarSessaoPrescritaDto) {
+    return this.sessoes.iniciar(conta.id, id, dados.id);
+  }
+
+  @Post('sessoes/:id/concluir')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiParam(idPrescricao)
+  @ApiOkResponse({ type: SessaoPrescritaRecebidaDto })
+  @ApiBadRequestResponse(erro)
+  @ApiNotFoundResponse(erro)
+  @ApiConflictResponse(erro)
+  concluir(@CurrentUser() conta: { id: string }, @Param('id', uuid) id: string, @Body() dados: ConcluirSessaoPrescritaDto) {
+    return this.sessoes.concluir(conta.id, id, dados.registros);
+  }
+}

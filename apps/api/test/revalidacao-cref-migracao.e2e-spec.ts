@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import { CadastroProfissionalService } from '../src/cadastro-profissional/cadastro-profissional.service';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -10,6 +10,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 const migracao = '20261127120000_revalidacao_cref';
 const migracaoConvites = '20261125120000_convites_acompanhamento';
 const prismaDir = join(__dirname, '../prisma');
+const migracoesDir = join(prismaDir, 'migrations');
 const camposVinculo = { id: true, personalId: true, alunoId: true, iniciadoEm: true, encerradoEm: true } as const;
 
 describe('Migração da revalidação do CREF', () => {
@@ -35,7 +36,8 @@ describe('Migração da revalidação do CREF', () => {
         recursive: true,
         filter: (origem) => {
           const nome = basename(origem);
-          return !/^\d{14}_/.test(nome) || (nome < migracao && nome !== migracaoConvites);
+          if (dirname(origem) !== migracoesDir || nome === 'migration_lock.toml') return true;
+          return nome < migracao && nome !== migracaoConvites;
         },
       });
       aplicarMigracoes();
