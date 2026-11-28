@@ -1,0 +1,277 @@
+import { randomUUID } from 'node:crypto';
+import { setTimeout } from 'node:timers/promises';
+
+import type { PublicarPrescricao, RegistroExercicioPrescrito } from '@academia/contracts';
+import type { INestApplication } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { Test } from '@nestjs/testing';
+import * as request from 'supertest';
+
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { buildValidationPipe } from '../src/validation';
+
+process.env.JWT_ACCESS_SECRET = 'prescricoes-e2e-' + 'x'.repeat(32);
+process.env.DATABASE_URL ||= 'postgresql://academia:academia@localhost:5433/academia_db';
+
+const rota = '/api/v1/prescricoes';
+const prefixo = `prescricao-${randomUUID()}`;
+interface Conta { id: string; token: string }
+
+describe('Prescrições conectadas (PostgreSQL)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let personal: Conta;
+  let aluno: Conta;
+  let outroPersonal: Conta;
+  let outroAluno: Conta;
+  let cadastroSemPiloto: Conta;
+  let vinculo: string;
+  let outroVinculo: string;
+  let vinculoSemPiloto: string;
+
+  const supino = `${prefixo}-supino`;
+  const corrida = `${prefixo}-corrida`;
+  const apoio = `${prefixo}-apoio`;
+  const personalizado = `${prefixo}-custom`;
+  const removido = `${prefixo}-removido`;
+  const dados = (overrides?: Partial<PublicarPrescricao>): PublicarPrescricao => ({
+    id: randomUUID(), vinculoId: vinculo, nome: 'Ficha A', exercicioIds: [supino, corrida, apoio], ...overrides,
+  });
+  const get = (conta: Conta, path: string) => request(app.getHttpServer()).get(`${rota}${path}`).auth(conta.token, { type: 'bearer' });
+  const post = (conta: Conta, path: string, body: object) =>
+    request(app.getHttpServer()).post(`${rota}${path}`).auth(conta.token, { type: 'bearer' }).send(body);
+
+  async function criarConta(nome: string, profissional = false, piloto = profissional) {
+    const conta = await prisma.user.create({
+      data: {
+        email: `${prefixo}-${randomUUID()}@example.test`, password: randomUUID(), name: nome,
+        cadastroProfissional: profissional ? { create: {
+          nome: `${nome} CREF`, estado: 'APROVADO', numeroRegistro: '123G', conselhoRegional: 'CREF',
+          aprovadoEm: new Date(), revisadoEm: new Date(), revisorId: 'revisor-e2e', validadeCip: new Date('2099-12-31'),
+        } } : undefined,
+        liberacoesPilotoProfissional: piloto ? { create: { concedidoEm: new Date(), concedidoPor: 'operador-e2e' } } : undefined,
+      },
+    });
+    const token = app.get(JwtService).sign({ sub: conta.id, email: conta.email }, { secret: process.env.JWT_ACCESS_SECRET });
+    return { id: conta.id, token };
+  }
+
+  async function criarVinculo(titular: Conta, destinatario: Conta) {
+    const linha = await prisma.vinculoAcompanhamento.create({
+      data: { personalId: titular.id, alunoId: destinatario.id, iniciadoEm: new Date() },
+    });
+    return linha.id;
+  }
+
+  beforeAll(async () => {
+    const modulo = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = modulo.createNestApplication();
+    app.useGlobalPipes(buildValidationPipe());
+    app.setGlobalPrefix('api/v1');
+    await app.init();
+    prisma = app.get(PrismaService);
+    personal = await criarConta('Personal', true);
+    aluno = await criarConta('Aluno');
+    outroPersonal = await criarConta('Outro personal', true);
+    outroAluno = await criarConta('Outro aluno');
+    cadastroSemPiloto = await criarConta('Personal sem piloto', true, false);
+    vinculo = await criarVinculo(personal, aluno);
+    outroVinculo = await criarVinculo(outroPersonal, aluno);
+    vinculoSemPiloto = await criarVinculo(cadastroSemPiloto, aluno);
+    const global = {
+      category: 'Teste', groupMuscle: 'Teste', createdAt: '2026-01-01', updatedAt: '2026-01-01', isCustom: false,
+    };
+    await prisma.exercise.createMany({ data: [
+      { ...global, id: supino, name: `${prefixo} Supino`, normalizedName: `${prefixo} supino` },
+      { ...global, id: corrida, name: `${prefixo} Corrida`, normalizedName: `${prefixo} corrida`, trackingType: 'cardio' },
+      { ...global, id: apoio, name: `${prefixo} Apoio`, normalizedName: `${prefixo} apoio`, trackingType: 'reps_only' },
+      { ...global, id: personalizado, name: `${prefixo} Custom`, normalizedName: `${prefixo} custom`, isCustom: true, userId: personal.id },
+      { ...global, id: removido, name: `${prefixo} Removido`, normalizedName: `${prefixo} removido`, deletedAt: '2026-01-02' },
+    ] });
+  });
+
+  afterAll(async () => {
+    await prisma?.exercise.deleteMany({ where: { id: { startsWith: prefixo } } });
+    await prisma?.user.deleteMany({ where: { email: { startsWith: prefixo } } });
+    await app?.close();
+  });
+
+  it('documenta os contratos de publicação e registro e exige autenticação', async () => {
+    const { paths, components } = SwaggerModule.createDocument(app, new DocumentBuilder().addBearerAuth().build());
+    expect(paths[rota].post).toMatchObject({
+      security: [{ bearer: [] }],
+      requestBody: { content: { 'application/json': { schema: { $ref: '#/components/schemas/PublicarPrescricaoDto' } } } },
+      responses: { '200': { content: { 'application/json': { schema: { $ref: '#/components/schemas/PrescricaoRecebidaDto' } } } } },
+    });
+    expect(paths[`${rota}/sessoes/{id}/concluir`].post?.responses?.['400']).toMatchObject({
+      content: { 'application/json': { schema: { required: ['statusCode', 'message'] } } },
+    });
+    expect(components?.schemas?.ConcluirSessaoPrescritaDto).toMatchObject({
+      properties: { registros: { items: { $ref: '#/components/schemas/RegistroExercicioPrescritoDto' } } },
+    });
+    await request(app.getHttpServer()).get(rota).expect(401);
+  });
+
+  it('valida o catálogo global, a habilitação e o vínculo, e publica uma vez sob repetição concorrente', async () => {
+    const { body: catalogo } = await get(personal, `/catalogo?busca=${prefixo}`).expect(200);
+    expect(catalogo.map((x: { id: string }) => x.id)).toEqual([apoio, corrida, supino]);
+    expect((await get(personal, '/vinculos-publicaveis').expect(200)).body).toEqual([
+      expect.objectContaining({ id: vinculo, aluno: { id: aluno.id, nome: 'Aluno' } }),
+    ]);
+    await get(cadastroSemPiloto, '/vinculos-publicaveis').expect(200, []);
+    await post(cadastroSemPiloto, '', dados({ vinculoId: vinculoSemPiloto })).expect(403);
+    await post(outroPersonal, '', dados()).expect(404);
+    for (const exercicioId of [personalizado, removido, 'inexistente']) {
+      const invalida = dados({ exercicioIds: [supino, exercicioId] });
+      await post(personal, '', invalida).expect(400);
+      expect(await prisma.prescricao.findUnique({ where: { id: invalida.id } })).toBeNull();
+    }
+    await post(personal, '', dados({ exercicioIds: [supino, supino] })).expect(400);
+    await post(personal, '', { ...dados(), alunoId: outroAluno.id }).expect(400);
+
+    const publicar = dados({ id: '019b40b5-47bd-7946-952d-019a69bb7ea4', nome: '  Ficha A  ' });
+    const [primeira, segunda] = await Promise.all([post(personal, '', publicar).expect(200), post(personal, '', publicar).expect(200)]);
+    expect(segunda.body).toEqual(primeira.body);
+    expect(primeira.body).toMatchObject({
+      id: publicar.id, nome: 'Ficha A', vinculoId: vinculo, versao: 1,
+      autor: { id: personal.id, nome: 'Personal CREF' },
+      aluno: { id: aluno.id, nome: 'Aluno' },
+      exercicios: [{ id: supino, tipo: 'reps_load' }, { id: corrida, tipo: 'cardio' }, { id: apoio, tipo: 'reps_only' }],
+    });
+    await post(personal, '', { ...publicar, nome: 'Outra ficha' }).expect(409);
+    await get(aluno, '').expect(200).expect(({ body }) => expect(body).toContainEqual(primeira.body));
+    await get(personal, `/vinculos/${vinculo}`).expect(200).expect(({ body }) => expect(body).toContainEqual(primeira.body));
+    await get(outroPersonal, `/vinculos/${vinculo}`).expect(404);
+    await get(outroPersonal, `/vinculos/${outroVinculo}`).expect(200, []);
+  });
+
+  it('preserva a versão iniciada, valida o registro pelas séries e isola os dados de outro vínculo', async () => {
+    const publicar = dados();
+    const { body: ficha } = await post(personal, '', publicar).expect(200);
+    const path = `/${ficha.id}/sessoes`;
+    const id = randomUUID();
+    const conc = `/sessoes/${id}/concluir`;
+    const registros: RegistroExercicioPrescrito[] = [
+      { exercicioId: supino, repeticoes: 12, cargaKg: 8.5 },
+      { exercicioId: supino, repeticoes: 10, cargaKg: 10 },
+      { exercicioId: corrida, duracaoSegundos: 60 },
+      { exercicioId: apoio, repeticoes: 20 },
+    ];
+
+    await get(personal, `/${ficha.id}`).expect(200, ficha);
+    await post(personal, path, { id }).expect(404);
+    for (const conta of [outroPersonal, outroAluno]) {
+      await get(conta, `/${ficha.id}`).expect(404);
+      await get(conta, path).expect(404);
+      await post(conta, path, { id }).expect(404);
+    }
+
+    const inicios = await Promise.all([post(aluno, path, { id }).expect(200), post(aluno, path, { id }).expect(200)]);
+    expect(inicios[1].body).toEqual(inicios[0].body);
+    expect(inicios[0].body).toMatchObject({ id, ficha, concluidaEm: null, registros: [] });
+    await post(aluno, path, { id: randomUUID() }).expect(409);
+
+    await prisma.versaoPrescricao.create({ data: {
+      prescricaoId: ficha.id, numero: 2, nome: 'Segunda versão',
+      exercicios: { create: { exercicioId: apoio, nome: 'Novo apoio', ordem: 0, tipo: 'reps_only' } },
+    } });
+    await prisma.exercise.update({ where: { id: supino }, data: { name: 'Nome atual do catálogo' } });
+    await get(aluno, `/${ficha.id}`).expect(200).expect(({ body }) => expect(body.versao).toBe(2));
+    await get(aluno, path).expect(200, [inicios[0].body]);
+    for (const conta of [personal, outroPersonal, outroAluno]) await post(conta, conc, { registros }).expect(404);
+    for (const invalido of [
+      { exercicioId: removido, repeticoes: 5 }, { exercicioId: corrida, repeticoes: 4 },
+      { exercicioId: apoio, repeticoes: 4, cargaKg: 1 }, { exercicioId: supino, repeticoes: null },
+    ]) await post(aluno, conc, { registros: [invalido] }).expect(400);
+    await post(aluno, conc, { registros: [null] }).expect(400);
+    const conclusoes = await Promise.all([post(aluno, conc, { registros }).expect(200), post(aluno, conc, { registros }).expect(200)]);
+    expect(conclusoes[1].body).toEqual(conclusoes[0].body);
+    expect(conclusoes[0].body).toMatchObject({ ficha, concluidaEm: expect.any(String), registros: expect.arrayContaining(registros) });
+    expect(conclusoes[0].body.registros).toHaveLength(4);
+    await post(aluno, conc, { registros: [{ exercicioId: apoio, repeticoes: 5 }] }).expect(409);
+    await get(personal, path).expect(200, [conclusoes[0].body]);
+    await get(outroPersonal, path).expect(404);
+    await post(aluno, path, { id }).expect(200, conclusoes[0].body);
+    await post(aluno, path, { id: randomUUID() }).expect(200)
+      .expect(({ body }) => expect(body.ficha).toMatchObject({ versao: 2, exercicios: [{ id: apoio, nome: 'Novo apoio' }] }));
+  });
+
+  it('mantém consulta no piloto durante revalidação e preserva o acesso do aluno após encerramento', async () => {
+    const habilitado = await criarConta('Titular', true);
+    const idVinculo = await criarVinculo(habilitado, aluno);
+    const publicar = dados({ vinculoId: idVinculo });
+    const { body: ficha } = await post(habilitado, '', publicar).expect(200);
+    await prisma.cadastroProfissional.update({ where: { userId: habilitado.id }, data: { validadeCip: new Date('2000-01-01') } });
+    await post(habilitado, '', dados({ vinculoId: idVinculo })).expect(403);
+    await get(habilitado, `/${ficha.id}`).expect(200, ficha);
+    await prisma.liberacaoPilotoProfissional.updateMany({
+      where: { userId: habilitado.id }, data: { revogadoEm: new Date(), revogadoPor: 'operador-e2e' },
+    });
+    await get(habilitado, `/${ficha.id}`).expect(404);
+    await prisma.liberacaoPilotoProfissional.create({
+      data: { userId: habilitado.id, concedidoEm: new Date(), concedidoPor: 'operador-e2e' },
+    });
+    await prisma.cadastroProfissional.update({ where: { userId: habilitado.id }, data: { validadeCip: new Date('2099-12-31') } });
+    await prisma.vinculoAcompanhamento.update({ where: { id: idVinculo }, data: { encerradoEm: new Date() } });
+    await criarVinculo(habilitado, aluno);
+    await post(habilitado, '', dados({ vinculoId: idVinculo })).expect(404);
+    await get(habilitado, `/${ficha.id}`).expect(404);
+    await get(habilitado, `/${ficha.id}/sessoes`).expect(404);
+    await get(aluno, `/${ficha.id}`).expect(200, ficha);
+    const id = randomUUID();
+    await post(aluno, `/${ficha.id}/sessoes`, { id }).expect(200);
+    await post(aluno, `/sessoes/${id}/concluir`, { registros: [{ exercicioId: supino, repeticoes: 3 }] }).expect(200);
+  });
+
+  it('aguarda a atualização concorrente de encerramento e reavalia se o vínculo está ativo', async () => {
+    const idVinculo = await criarVinculo(personal, outroAluno);
+    const publicar = dados({ vinculoId: idVinculo });
+    let resposta!: Promise<request.Response>;
+    await prisma.$transaction(async (tx) => {
+      await tx.vinculoAcompanhamento.update({ where: { id: idVinculo }, data: { encerradoEm: new Date() } });
+      resposta = post(personal, '', publicar).then((res) => res);
+      let bloqueada = false;
+      for (let i = 0; i < 80 && !bloqueada; i++) {
+        const [estado] = await prisma.$queryRaw<{ ativa: boolean }[]>`
+          SELECT EXISTS(
+            SELECT 1 FROM pg_stat_activity
+            WHERE wait_event_type = 'Lock' AND query LIKE '%vinculos_acompanhamento%FOR SHARE%'
+          ) AS ativa`;
+        bloqueada = estado.ativa;
+        if (!bloqueada) await setTimeout(25);
+      }
+      expect(bloqueada).toBe(true);
+    });
+    expect((await resposta).status).toBe(404);
+    expect(await prisma.prescricao.findUnique({ where: { id: publicar.id } })).toBeNull();
+  });
+
+  it('mantém o treino próprio e a sessão própria no fluxo por conta', async () => {
+    const treinoId = randomUUID();
+    const sessaoId = randomUUID();
+    const timestamp = new Date().toISOString();
+    const changes = {
+      exercises: [], treinoExercicios: [], sessaoExercicios: [],
+      seriesRegistradas: [], serieSegmentos: [], registrosPeso: [], userSettings: [],
+      treinos: [{
+        id: treinoId, name: 'Treino próprio', objetivo: null, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
+      }],
+      sessaoTreinos: [{
+        id: sessaoId, treinoId, treinoNomeSnapshot: 'Treino próprio', dataHoraInicio: timestamp, dataHoraFim: timestamp,
+        status: 'finalizada', arquivado: false, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
+      }],
+    };
+    const sync = (conta: Conta) => request(app.getHttpServer()).post('/api/v1/sync').auth(conta.token, { type: 'bearer' });
+    await sync(aluno).send({ since: null, changes }).expect(201);
+    const pull = { since: null, changes: { ...changes, treinos: [], sessaoTreinos: [] } };
+    const { body: alunoSync } = await sync(aluno).send(pull).expect(201);
+    const { body: personalSync } = await sync(personal).send(pull).expect(201);
+    expect(alunoSync.serverChanges.treinos).toEqual([expect.objectContaining({ id: treinoId })]);
+    expect(alunoSync.serverChanges.sessaoTreinos).toEqual([expect.objectContaining({ id: sessaoId, treinoId })]);
+    expect(personalSync.serverChanges.treinos).toEqual([]);
+    expect(personalSync.serverChanges.sessaoTreinos).toEqual([]);
+    await get(aluno, `/${treinoId}/sessoes`).expect(404);
+  });
+});

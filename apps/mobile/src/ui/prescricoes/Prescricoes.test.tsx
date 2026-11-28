@@ -1,0 +1,236 @@
+import type { PrescricaoRecebida, SessaoPrescritaRecebida } from '@academia/contracts';
+import { createElement, type ReactElement, type ReactNode } from 'react';
+import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { PrescricoesApi } from '../../infrastructure/prescricoes/PrescricoesApi';
+
+import { PrescricoesRecebidas } from './PrescricoesRecebidas';
+import { PublicarPrescricao } from './PublicarPrescricao';
+
+const host = vi.hoisted(() => (nome: string) => (props: Record<string, unknown>) =>
+  createElement(nome, props, props.children as ReactNode));
+vi.mock('react-native', () => ({
+  ActivityIndicator: host('ActivityIndicator'),
+  Modal: host('Modal'),
+  Pressable: host('Pressable'),
+  ScrollView: host('ScrollView'),
+  StyleSheet: { create: (style: unknown) => style },
+  Text: host('Text'),
+  TextInput: host('TextInput'),
+  View: host('View'),
+}));
+vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: host('SafeAreaView') }));
+vi.mock('../shared/i18n', () => ({ useLocale: () => 'pt-BR' }));
+vi.mock('../shared/theme', () => ({ useTheme: () => ({}) }));
+
+const inicio = '2026-11-28T15:00:00.000Z';
+const aluno = { id: 'aluno', nome: 'Rafa' };
+const ficha: PrescricaoRecebida = {
+  id: 'ficha-1', vinculoId: 'vinculo-1', autor: { id: 'personal', nome: 'Marina' }, aluno,
+  nome: 'Treino A', versao: 1, publicadaEm: inicio,
+  exercicios: [{ id: 'supino', nome: 'Supino', tipo: 'reps_load' }],
+};
+const fichaDoInicio: PrescricaoRecebida = {
+  ...ficha, versao: 2, nome: 'Treino A atualizado',
+  exercicios: [
+    { id: 'agachar', nome: 'Agachamento', tipo: 'reps_load' },
+    { id: 'prancha', nome: 'Prancha', tipo: 'hold' },
+    { id: 'flexao', nome: 'Flexão', tipo: 'reps_only' },
+  ],
+};
+const sessao: SessaoPrescritaRecebida = {
+  id: 'sessao-1', ficha: fichaDoInicio, iniciadaEm: inicio, concluidaEm: null, registros: [],
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+type Req = (path: string, body: unknown) => Response;
+function rede(responder: Req) {
+  const fetchFn = vi.fn<typeof fetch>(async (url, options) => {
+    const path = new URL(String(url));
+    expect(new Headers(options?.headers).get('Authorization')).toBe('Bearer conta-teste');
+    const body = options?.body ? JSON.parse(String(options.body)) : undefined;
+    return responder(`${path.pathname.replace('/api/v1/prescricoes', '')}${path.search}`, body);
+  });
+  return { api: new PrescricoesApi('https://example.test/api/v1', async () => 'conta-teste', fetchFn), fetchFn };
+}
+
+let ui: ReactTestRenderer;
+async function montar(element: ReactElement) {
+  await act(async () => { ui = TestRenderer.create(element); });
+}
+async function tocar(label: string | RegExp, ultimo = false) {
+  const botoes = ui.root.findAll((node) => String(node.type) === 'Pressable');
+  const relevantes = botoes.filter((node) => node.findAll((child) => String(child.type) === 'Text').some(({ props }) =>
+    typeof label === 'string' ? props.children === label : label.test(String(props.children))));
+  const botao = ultimo ? relevantes.at(-1) : relevantes[0];
+  expect(botao?.props.disabled).not.toBe(true);
+  await act(async () => { botao?.props.onPress(); });
+  expect(botao).toBeDefined();
+}
+async function digitar(label: string, valor: string) {
+  const input = ui.root.find((node) => String(node.type) === 'TextInput' && node.props.accessibilityLabel === label);
+  await act(async () => { input.props.onChangeText(valor); });
+}
+function textoVisivel(texto: string) {
+  return ui.root.findAll((node) => String(node.type) === 'Text').some(({ props }) =>
+    (Array.isArray(props.children) ? props.children.join('') : props.children) === texto);
+}
+function montarConta() {
+  let email: string | null = 'aluno@example.test';
+  let listener: (() => void) | undefined;
+  const conta = {
+    get email() { return email; },
+    subscribe: (notify: () => void) => { listener = notify; return () => { listener = undefined; }; },
+  };
+  return { conta, trocar: (novo: string | null) => { email = novo; listener?.(); } };
+}
+
+afterEach(async () => { await act(async () => { ui?.unmount(); }); });
+
+describe('Fichas conectadas no app', () => {
+  it('seleciona um aluno e exercícios e repete a publicação com a mesma identidade após falha', async () => {
+    const publicacoes: unknown[] = [];
+    const { api } = rede((path, body) => {
+      if (path === '/vinculos-publicaveis') return json([{ id: ficha.vinculoId, aluno, emailAluno: 'rafa@example.test' }]);
+      if (path === '/vinculos/vinculo-1') return json(publicacoes.length >= 2 ? [ficha] : []);
+      if (path.startsWith('/catalogo?')) return json([
+        ...ficha.exercicios, { id: 'remada', nome: 'Remada', tipo: 'reps_load' },
+      ]);
+      if (path === '' && body) {
+        publicacoes.push(body);
+        return publicacoes.length === 1 ? json({}, 503) : json(ficha);
+      }
+      throw new Error(path);
+    });
+    await montar(<PublicarPrescricao api={api} />);
+    await tocar('Publicar ficha');
+    await tocar('Rafa · rafa@example.test');
+    await digitar('Nome da ficha', 'Treino A');
+    await digitar('Nome do exercício', 'su pino');
+    await tocar('Buscar no catálogo');
+    await tocar('Adicionar · Remada');
+    await tocar('Adicionar · Supino');
+    await tocar('Remover · Remada');
+    await tocar('Publicar ficha', true);
+    expect(textoVisivel('Não foi possível publicar a ficha. Confira a conexão e se o vínculo continua ativo.')).toBe(true);
+    await tocar('Publicar ficha', true);
+    expect(publicacoes).toEqual([
+      { id: expect.stringMatching(/^[\da-f-]{36}$/), nome: 'Treino A', vinculoId: ficha.vinculoId, exercicioIds: ['supino'] },
+      publicacoes[0],
+    ]);
+    expect(textoVisivel('Ficha publicada para o aluno.')).toBe(true);
+    expect(textoVisivel('Personal · Marina')).toBe(true);
+  });
+
+  it('abre a ficha, registra a partir da versão devolvida ao iniciar e consulta o histórico', async () => {
+    const gravacoes: unknown[] = [];
+    let salva: SessaoPrescritaRecebida | undefined;
+    const { api } = rede((path, body) => {
+      if (path === '') return json([ficha]);
+      if (path === '/ficha-1') return json(ficha);
+      if (path === '/ficha-1/sessoes' && body) return json(sessao);
+      if (path === '/ficha-1/sessoes') return json(salva ? [salva] : []);
+      if (path === '/sessoes/sessao-1/concluir') {
+        gravacoes.push(body);
+        if (gravacoes.length === 1) return json({}, 503);
+        salva = { ...sessao, concluidaEm: inicio, ...(body as Pick<SessaoPrescritaRecebida, 'registros'>) };
+        return json(salva);
+      }
+      throw new Error(path);
+    });
+    const { conta } = montarConta();
+    await montar(<PrescricoesRecebidas api={api} conta={conta} />);
+    await tocar('Fichas recebidas');
+    await tocar('Treino A · Marina');
+    expect(textoVisivel('Versão 1')).toBe(true);
+    await tocar('Iniciar sessão');
+    expect(textoVisivel('Versão 2')).toBe(true);
+    expect(textoVisivel('Supino')).toBe(false);
+    await tocar('Registrar sessão');
+    expect(textoVisivel('Confira os valores preenchidos e registre pelo menos uma série.')).toBe(true);
+    await digitar('Agachamento · 1 · Repetições', '8');
+    await digitar('Agachamento · 1 · Carga (kg, opcional)', '10,5');
+    await digitar('Prancha · 1 · Duração (s)', '90000');
+    await tocar('Registrar sessão');
+    expect(gravacoes).toHaveLength(0);
+    await digitar('Prancha · 1 · Duração (s)', '35');
+    await tocar('Adicionar série');
+    await digitar('Agachamento · 2 · Repetições', '5');
+    await digitar('Flexão · 1 · Repetições', '11');
+    await tocar('Registrar sessão');
+    expect(textoVisivel('Não foi possível registrar a sessão. Confira a conexão e tente novamente.')).toBe(true);
+    await tocar('Registrar sessão');
+    expect(gravacoes[0]).toEqual({ registros: [
+      { exercicioId: 'agachar', repeticoes: 8, cargaKg: 10.5 },
+      { exercicioId: 'agachar', repeticoes: 5 },
+      { exercicioId: 'prancha', duracaoSegundos: 35 },
+      { exercicioId: 'flexao', repeticoes: 11 },
+    ] });
+    expect(gravacoes[1]).toEqual(gravacoes[0]);
+    expect(textoVisivel('Sessão registrada.')).toBe(true);
+    await tocar('Voltar para ficha');
+    expect(textoVisivel('Histórico desta ficha')).toBe(true);
+    await tocar(/ · Versão 2$/);
+    expect(textoVisivel('35 s')).toBe(true);
+  });
+
+  it('retoma uma sessão que já estava em andamento e esvazia a interface ao trocar de conta', async () => {
+    const { api } = rede((path) => {
+      if (path === '') return json([ficha]);
+      if (path === '/ficha-1') return json(ficha);
+      if (path === '/ficha-1/sessoes') return json([sessao]);
+      throw new Error(path);
+    });
+    const { conta, trocar } = montarConta();
+    await montar(<PrescricoesRecebidas api={api} conta={conta} />);
+    await tocar('Fichas recebidas');
+    await tocar('Treino A · Marina');
+    await tocar('Retomar sessão');
+    expect(textoVisivel('Sessão em andamento')).toBe(true);
+    await act(async () => trocar(null));
+    expect(textoVisivel('Sessão em andamento')).toBe(false);
+    expect(textoVisivel('Fichas recebidas')).toBe(false);
+    await act(async () => trocar('outra@example.test'));
+    expect(textoVisivel('Fichas recebidas')).toBe(true);
+    expect(textoVisivel('Treino A atualizado')).toBe(false);
+  });
+
+  it('permite repetir uma consulta indisponível sem expor os dados da tentativa anterior', async () => {
+    let falhar = true;
+    const { api } = rede(() => {
+      if (falhar) {
+        falhar = false;
+        return json({}, 401);
+      }
+      return json([]);
+    });
+    await montar(<PrescricoesRecebidas api={api} conta={montarConta().conta} />);
+    await tocar('Fichas recebidas');
+    expect(textoVisivel('Não foi possível consultar agora. Confira a conexão e tente novamente.')).toBe(true);
+    await tocar('Tentar novamente');
+    expect(textoVisivel('Você ainda não recebeu fichas.')).toBe(true);
+  });
+
+  it('repete o início com a mesma identidade e consulta a sessão iniciada por outro dispositivo', async () => {
+    const inicios: unknown[] = [];
+    const { api } = rede((path, body) => {
+      if (path === '') return json([ficha]);
+      if (path === '/ficha-1') return json(ficha);
+      if (path === '/ficha-1/sessoes' && body) {
+        inicios.push(body);
+        return json({}, inicios.length === 1 ? 503 : 409);
+      }
+      if (path === '/ficha-1/sessoes') return json(inicios.length === 2 ? [sessao] : []);
+      throw new Error(path);
+    });
+    await montar(<PrescricoesRecebidas api={api} conta={montarConta().conta} />);
+    await tocar('Fichas recebidas');
+    await tocar('Treino A · Marina');
+    await tocar('Iniciar sessão');
+    expect(textoVisivel('Não foi possível consultar agora. Confira a conexão e tente novamente.')).toBe(true);
+    await tocar('Iniciar sessão');
+    expect(inicios).toEqual([{ id: expect.stringMatching(/^[\da-f-]{36}$/) }, inicios[0]]);
+    await tocar('Retomar sessão');
+    expect(textoVisivel('Versão 2')).toBe(true);
+  });
+});

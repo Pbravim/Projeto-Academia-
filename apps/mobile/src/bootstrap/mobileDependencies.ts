@@ -105,6 +105,7 @@ import { SQLiteHistoricoRepository } from '../infrastructure/historico/SQLiteHis
 import { ConsoleAppLogger } from '../infrastructure/logging/AppLogger';
 import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegistroPesoRepository';
 import { SQLitePlanoSemanalRepository } from '../infrastructure/plano/SQLitePlanoSemanalRepository';
+import { PrescricoesApi } from '../infrastructure/prescricoes/PrescricoesApi';
 import { SQLiteSerieRegistradaRepository } from '../infrastructure/sessoes/SQLiteSerieRegistradaRepository';
 import { SQLiteSerieSegmentoRepository } from '../infrastructure/sessoes/SQLiteSerieSegmentoRepository';
 import { SQLiteSessaoExercicioRepository } from '../infrastructure/sessoes/SQLiteSessaoExercicioRepository';
@@ -291,6 +292,7 @@ export const mobileDependencies = {
     cadastroProfissional: new CadastroProfissionalApi(API_BASE_URL, authSession),
     emailVerification: new EmailVerificationApiClient(API_BASE_URL, () => authSession.getAccessToken()),
     convites: new ConviteAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
+    prescricoes: new PrescricoesApi(API_BASE_URL, () => authSession.getAccessToken()),
     syncNow: () => backupSync.syncNow(),
     getLastResult: () => backupSync.getLastResult(),
     restore: () => authSession.restore(),

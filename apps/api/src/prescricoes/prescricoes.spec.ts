@@ -1,0 +1,187 @@
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+
+import type { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
+import type { PrismaService } from '../prisma/prisma.service';
+import { buildValidationPipe } from '../validation';
+
+import type { Ficha, Sessao } from './prescricao-leitura';
+import { PrescricoesController } from './prescricoes.controller';
+import { ConcluirSessaoPrescritaDto, PublicarPrescricaoDto } from './prescricoes.dto';
+import { PrescricoesService } from './prescricoes.service';
+import { SessoesPrescritasService } from './sessoes-prescritas.service';
+
+const publicadaEm = new Date('2026-01-01T05:00:00.000Z');
+const ficha: Ficha = {
+  numero: 1,
+  prescricaoId: 'prescricao',
+  nome: 'Ficha',
+  publicadaEm,
+  exercicios: [
+    { prescricaoId: 'prescricao', versao: 1, exercicioId: 'agachar', nome: 'Agachamento', ordem: 0, tipo: 'reps_load' },
+    { prescricaoId: 'prescricao', versao: 1, exercicioId: 'prancha', nome: 'Prancha', ordem: 1, tipo: 'hold' },
+  ],
+  prescricao: {
+    id: 'prescricao',
+    vinculoId: 'vinculo',
+    vinculo: {
+      id: 'vinculo', personalId: 'personal', alunoId: 'aluno', iniciadoEm: publicadaEm, encerradoEm: null,
+      aluno: { id: 'aluno', name: 'Aluno', email: 'aluno@example.test' },
+      personal: { id: 'personal', name: null, email: 'personal@example.test', cadastroProfissional: { nome: 'Personal' } },
+    },
+  },
+};
+const emAndamento: Sessao = {
+  id: 'sessao', prescricaoId: 'prescricao', versao: 1, ficha, iniciadaEm: publicadaEm, concluidaEm: null, registros: [],
+};
+const registros = [
+  { exercicioId: 'agachar', repeticoes: 8, cargaKg: 12.5 },
+  { exercicioId: 'prancha', duracaoSegundos: 30 },
+];
+const concluida: Sessao = {
+  ...emAndamento, concluidaEm: new Date('2026-01-01T06:00:00Z'),
+  registros: [
+    { ...registros[0], sessaoId: 'sessao', ordem: 0, repeticoes: 8, cargaKg: 12.5, duracaoSegundos: null },
+    { ...registros[1], sessaoId: 'sessao', ordem: 1, repeticoes: null, cargaKg: null, duracaoSegundos: 30 },
+  ],
+};
+const titular = { id: 'personal' };
+const destinatario = { id: 'aluno' };
+const publicacao = { id: ficha.prescricaoId, vinculoId: 'vinculo', nome: ficha.nome, exercicioIds: ['agachar', 'prancha'] };
+
+function montar() {
+  const catalogo = [
+    { id: 'prancha', name: 'Prancha', trackingType: 'hold' },
+    { id: 'agachar', name: 'Agachamento', trackingType: null },
+  ];
+  const tx = {
+    $queryRaw: jest.fn().mockResolvedValue([{ id: 'vinculo' }]),
+    exercise: { findMany: jest.fn().mockResolvedValue(catalogo) },
+    vinculoAcompanhamento: {
+      findFirst: jest.fn().mockResolvedValue({ id: 'vinculo' }),
+      findMany: jest.fn().mockResolvedValue([{ id: 'vinculo', aluno: ficha.prescricao.vinculo.aluno }]),
+    },
+    prescricao: {
+      findFirst: jest.fn().mockResolvedValue({ versoes: [{ sessoes: [emAndamento] }] }),
+      createMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findMany: jest.fn().mockResolvedValue([{ versoes: [ficha] }]),
+    },
+    versaoPrescricao: {
+      create: jest.fn().mockResolvedValue(ficha),
+      findFirst: jest.fn().mockResolvedValue(ficha),
+      findFirstOrThrow: jest.fn().mockResolvedValue({ numero: 1 }),
+    },
+    sessaoPrescrita: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      createMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findUniqueOrThrow: jest.fn().mockResolvedValue(emAndamento),
+      update: jest.fn().mockResolvedValue(concluida),
+    },
+  };
+  const prisma = { ...tx, $transaction: (callback: (client: typeof tx) => unknown) => callback(tx) } as unknown as PrismaService;
+  const piloto = {
+    podeAtender: jest.fn().mockResolvedValue(true),
+    exigirAtendimento: jest.fn().mockResolvedValue(undefined),
+    exigirAcesso: jest.fn().mockResolvedValue(undefined),
+    consultar: jest.fn().mockResolvedValue({ acessoLiberado: false }),
+  };
+  const prescricoes = new PrescricoesService(prisma, piloto as unknown as PilotoProfissionalService);
+  const api = new PrescricoesController(prescricoes, new SessoesPrescritasService(prisma, prescricoes));
+  return { api, tx, piloto };
+}
+
+describe('Prescrições', () => {
+  it('busca no catálogo global e preserva a ordem da ficha publicada', async () => {
+    const { api, tx, piloto } = montar();
+    expect(await api.catalogo({ busca: '  agachamento  ' })).toEqual([
+      { id: 'prancha', nome: 'Prancha', tipo: 'hold' }, { id: 'agachar', nome: 'Agachamento', tipo: 'reps_load' },
+    ]);
+    expect(tx.exercise.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { isCustom: false, userId: null, deletedAt: null, name: { contains: 'agachamento', mode: 'insensitive' } },
+    }));
+    expect(await api.publicar(titular, publicacao)).toMatchObject({
+      autor: { nome: 'Personal' }, aluno: { nome: 'Aluno' }, exercicios: [{ id: 'agachar' }, { id: 'prancha' }],
+    });
+    expect(piloto.exigirAtendimento).toHaveBeenCalledWith(titular.id, tx);
+    expect(tx.versaoPrescricao.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ exercicios: { create: [
+        { exercicioId: 'agachar', ordem: 0, nome: 'Agachamento', tipo: 'reps_load' },
+        { exercicioId: 'prancha', ordem: 1, nome: 'Prancha', tipo: 'hold' },
+      ] } }),
+    }));
+  });
+
+  it('aceita repetição da publicação e rejeita mudança, catálogo não autorizado ou vínculo ausente', async () => {
+    const { api, tx } = montar();
+    tx.prescricao.createMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 0 });
+    await expect(api.publicar(titular, publicacao)).resolves.toMatchObject({ id: publicacao.id });
+    await expect(api.publicar(titular, { ...publicacao, exercicioIds: ['prancha', 'agachar'] })).rejects.toBeInstanceOf(ConflictException);
+    await expect(api.publicar(titular, { ...publicacao, exercicioIds: ['outro'] })).rejects.toBeInstanceOf(BadRequestException);
+    tx.$queryRaw.mockResolvedValueOnce([]);
+    await expect(api.publicar(titular, publicacao)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('distingue a consulta de dados recebidos da consulta profissional', async () => {
+    const { api, tx, piloto } = montar();
+    expect(await api.vinculos(titular)).toEqual([{ id: 'vinculo', aluno: { id: 'aluno', nome: 'Aluno' }, emailAluno: 'aluno@example.test' }]);
+    piloto.podeAtender.mockResolvedValueOnce(false);
+    expect(await api.vinculos(titular)).toEqual([]);
+    expect(await api.recebidas(destinatario)).toEqual([expect.objectContaining({ id: ficha.prescricaoId })]);
+    expect(tx.prescricao.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { vinculo: { alunoId: 'aluno' } } }));
+    expect(await api.doVinculo(titular, 'vinculo')).toHaveLength(1);
+    expect(piloto.exigirAcesso).toHaveBeenCalledWith('personal');
+    tx.vinculoAcompanhamento.findFirst.mockResolvedValueOnce(null);
+    await expect(api.doVinculo(titular, 'vinculo')).rejects.toBeInstanceOf(NotFoundException);
+    piloto.consultar.mockResolvedValueOnce({ acessoLiberado: true });
+    expect(await api.consultar(titular, ficha.prescricaoId)).toMatchObject({ versao: 1 });
+    expect(tx.versaoPrescricao.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { prescricaoId: 'prescricao', prescricao: { vinculo: { OR: [{ alunoId: 'personal' }, { personalId: 'personal', encerradoEm: null }] } } },
+    }));
+    tx.versaoPrescricao.findFirst.mockResolvedValueOnce(null);
+    await expect(api.consultar(titular, ficha.prescricaoId)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('inicia por identidade, devolve o snapshot e impede sessões duplicadas', async () => {
+    const { api, tx } = montar();
+    const iniciar = (id = 'sessao') => api.iniciar(destinatario, ficha.prescricaoId, { id });
+    await expect(iniciar()).resolves.toMatchObject({ id: 'sessao', ficha: { versao: 1 }, concluidaEm: null });
+    expect(tx.sessaoPrescrita.createMany).toHaveBeenCalledWith({ data: { id: 'sessao', prescricaoId: 'prescricao', versao: 1 }, skipDuplicates: true });
+    tx.sessaoPrescrita.findFirst.mockResolvedValueOnce(emAndamento).mockResolvedValueOnce(emAndamento);
+    await expect(iniciar()).resolves.toMatchObject({ id: 'sessao' });
+    await expect(iniciar('outro')).rejects.toBeInstanceOf(ConflictException);
+    tx.sessaoPrescrita.createMany.mockResolvedValueOnce({ count: 0 });
+    await expect(iniciar()).rejects.toBeInstanceOf(ConflictException);
+    tx.$queryRaw.mockResolvedValueOnce([]);
+    await expect(iniciar()).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('registra os valores uma vez e verifica o conteúdo de uma repetição', async () => {
+    const { api, tx } = montar();
+    const concluir = () => api.concluir(destinatario, 'sessao', { registros });
+    await expect(concluir()).resolves.toMatchObject({ id: 'sessao', concluidaEm: concluida.concluidaEm?.toISOString(), registros });
+    tx.sessaoPrescrita.findUniqueOrThrow.mockResolvedValueOnce(concluida);
+    await expect(concluir()).resolves.toMatchObject({ registros });
+    expect(tx.sessaoPrescrita.update).toHaveBeenCalledTimes(1);
+    tx.sessaoPrescrita.findUniqueOrThrow.mockResolvedValueOnce(concluida);
+    await expect(api.concluir(destinatario, 'sessao', { registros: [...registros].reverse() })).rejects.toBeInstanceOf(ConflictException);
+    await expect(api.concluir(destinatario, 'sessao', {
+      registros: [{ exercicioId: 'prancha', repeticoes: 30 }],
+    })).rejects.toBeInstanceOf(BadRequestException);
+    tx.$queryRaw.mockResolvedValueOnce([]);
+    await expect(concluir()).rejects.toBeInstanceOf(NotFoundException);
+    tx.prescricao.findFirst.mockResolvedValueOnce({ versoes: [{ sessoes: [emAndamento, concluida] }] });
+    await expect(api.historico(destinatario, ficha.prescricaoId)).resolves.toHaveLength(2);
+    tx.prescricao.findFirst.mockResolvedValueOnce(null);
+    await expect(api.historico(destinatario, ficha.prescricaoId)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('valida o contrato HTTP dos campos obrigatórios e opcionais', async () => {
+    const pipe = buildValidationPipe();
+    const body = { type: 'body' as const };
+    const id = '019b40b5-47bd-7946-952d-019a69bb7ea4';
+    await expect(pipe.transform({ ...publicacao, nome: '  Ficha  ', id, vinculoId: id }, { ...body, metatype: PublicarPrescricaoDto }))
+      .resolves.toMatchObject({ nome: 'Ficha' });
+    await expect(pipe.transform({ registros }, { ...body, metatype: ConcluirSessaoPrescritaDto })).resolves.toMatchObject({ registros });
+    await expect(pipe.transform({ registros: [{ exercicioId: 'agachar', repeticoes: null }] },
+      { ...body, metatype: ConcluirSessaoPrescritaDto })).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
