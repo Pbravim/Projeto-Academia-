@@ -10,6 +10,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 const migracao = '20261127120000_revalidacao_cref';
 const migracaoConvites = '20261125120000_convites_acompanhamento';
 const prismaDir = join(__dirname, '../prisma');
+const camposVinculo = { id: true, personalId: true, alunoId: true, iniciadoEm: true, encerradoEm: true } as const;
 
 describe('Migração da revalidação do CREF', () => {
   it('preserva aprovação e auditoria antigas e coloca a carteira sem validade na fila', async () => {
@@ -31,7 +32,11 @@ describe('Migração da revalidação do CREF', () => {
 
     try {
       cpSync(prismaDir, pasta, {
-        recursive: true, filter: (origem) => ![migracao, migracaoConvites].includes(basename(origem)),
+        recursive: true,
+        filter: (origem) => {
+          const nome = basename(origem);
+          return !/^\d{14}_/.test(nome) || (nome < migracao && nome !== migracaoConvites);
+        },
       });
       aplicarMigracoes();
       const email = 'cref-legado@example.test';
@@ -55,7 +60,10 @@ describe('Migração da revalidação do CREF', () => {
       });
       cpSync(join(prismaDir, 'migrations', migracaoConvites), join(pasta, 'migrations', migracaoConvites), { recursive: true });
       aplicarMigracoes();
-      const vinculo = await prisma.vinculoAcompanhamento.create({ data: { personalId: titular, alunoId: aluno, iniciadoEm: aprovadoEm } });
+      const vinculo = await prisma.vinculoAcompanhamento.create({
+        data: { personalId: titular, alunoId: aluno, iniciadoEm: aprovadoEm },
+        select: camposVinculo,
+      });
       const convite = await prisma.conviteAcompanhamento.create({ data: {
         personalId: titular, email: emailAluno, tokenHash: randomUUID(), criadoEm: aprovadoEm,
         expiraEm: new Date(aprovadoEm.getTime() + 72 * 3_600_000), aceitoEm: aprovadoEm, vinculoId: vinculo.id,
@@ -70,8 +78,9 @@ describe('Migração da revalidação do CREF', () => {
       expect(await prisma.user.findUnique({ where: { id: titular } })).toMatchObject({ email, emailVerifiedAt: aprovadoEm });
       expect(await prisma.cipCadastroProfissional.findUnique({ where: { cadastroId: cadastro } })).toMatchObject({ conteudo: cip });
       expect(await prisma.liberacaoPilotoProfissional.findUnique({ where: { id: liberacao.id } })).toEqual(liberacao);
-      expect(await prisma.conviteAcompanhamento.findUnique({ where: { id: convite.id }, include: { vinculo: true } }))
-        .toEqual({ ...convite, vinculo });
+      expect(await prisma.conviteAcompanhamento.findUnique({
+        where: { id: convite.id }, include: { vinculo: { select: camposVinculo } },
+      })).toEqual({ ...convite, vinculo });
       expect(await prisma.revisaoCadastroProfissional.findMany()).toEqual([
         expect.objectContaining({ rodada: 1, resultado: 'APROVADO', revisadoEm: aprovadoEm, revisorId: revisor, validadeCip: null }),
       ]);
