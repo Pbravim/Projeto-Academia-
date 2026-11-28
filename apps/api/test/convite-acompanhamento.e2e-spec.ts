@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { setTimeout as esperar } from 'node:timers/promises';
 import { runInNewContext } from 'node:vm';
 
 import type { INestApplication } from '@nestjs/common';
@@ -29,6 +30,13 @@ const address = (label: string) => `${prefix}-${label}@example.test`;
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 const dados = { nome: 'Personal de teste', numeroRegistro: '1234-G/SP', conselhoRegional: 'CREF4/SP' };
 const cip = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBNsAAAAASUVORK5CYII=', 'base64');
+
+function sinal<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((resolver, rejeitar) => { resolve = resolver; reject = rejeitar; });
+  return { promise, resolve, reject };
+}
 
 describe('Convites de acompanhamento (PostgreSQL)', () => {
   let app: INestApplication;
@@ -312,9 +320,9 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
     const personal = await conta('encerrar-personal', 'personal');
     const outroPersonal = await conta('encerrar-outro-personal', 'personal');
     const aluno = await conta('encerrar-aluno');
-    const projeto = await convite(personal.token, aluno.email);
+    const convitePrincipal = await convite(personal.token, aluno.email);
     const outroConvite = await convite(outroPersonal.token, aluno.email);
-    const { body: { vinculoId } } = await operar('aceitar', aluno.token, projeto).expect(200);
+    const { body: { vinculoId } } = await operar('aceitar', aluno.token, convitePrincipal).expect(200);
     const { body: { vinculoId: outroId } } = await operar('aceitar', aluno.token, outroConvite).expect(200);
     const { paths, components } = SwaggerModule.createDocument(app, new DocumentBuilder().addBearerAuth().build());
     const encerrarPath = `${vinculosRoute}/{papel}/{id}/encerrar`;
@@ -405,7 +413,7 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
   it('distingue consulta e atendimento no modo de consulta e permite encerrar após perder a habilitação', async () => {
     const personal = await conta('consulta-personal', 'personal');
     const aluno = await conta('consulta-aluno');
-    const segundoAluno = await conta('consulta-outro-aluno');
+    const segundoAluno = await conta('consulta-aluno-2');
     const conviteAluno = await convite(personal.token, aluno.email);
     const conviteSegundoAluno = await convite(personal.token, segundoAluno.email);
     const { body: primeiro } = await operar('aceitar', aluno.token, conviteAluno).expect(200);
@@ -424,5 +432,47 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
     await expect(exigir(segundo.vinculoId, 'consulta')).rejects.toMatchObject({ status: 403 });
     await vinculos(personal.token, 'personal').expect(200);
     await encerrar(personal.token, 'personal', segundo.vinculoId).expect(200);
+  });
+
+  it('faz o encerramento esperar pela operação profissional que passou pelo gate transacional', async () => {
+    const personal = await conta('lock-personal', 'personal');
+    const aluno = await conta('lock-aluno');
+    const token = await convite(personal.token, aluno.email);
+    const { body: { vinculoId } } = await operar('aceitar', aluno.token, token).expect(200);
+    const policy = app.get(VinculoAcompanhamentoPolicy);
+    const bloqueado = sinal<number>();
+    const liberarGate = sinal<void>();
+    const atendimento = prisma.$transaction(async (tx) => {
+      const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      await policy.exigirAcompanhamentoDoPersonal(tx, personal.id, vinculoId, 'atendimento');
+      bloqueado.resolve(pid);
+      await liberarGate.promise;
+      return tx.vinculoAcompanhamento.findUniqueOrThrow({ where: { id: vinculoId } });
+    }, { isolationLevel: 'ReadCommitted', timeout: 12_000 });
+    void atendimento.catch(bloqueado.reject);
+
+    const pid = await bloqueado.promise;
+    const fechamento = encerrar(aluno.token, 'aluno', vinculoId).then((result) => result);
+    try {
+      let aguardando = false;
+      const limite = Date.now() + 4_000;
+      while (!aguardando && Date.now() < limite) {
+        [{ aguardando }] = await prisma.$queryRaw<{ aguardando: boolean }[]>`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))
+          ) AS aguardando`;
+        if (!aguardando) await esperar(20);
+      }
+      expect(aguardando).toBe(true);
+    } finally {
+      liberarGate.resolve();
+      const [registroLido, response] = await Promise.all([atendimento, fechamento]);
+      expect(registroLido.encerradoEm).toBeNull();
+      expect(response.status).toBe(200);
+      expect(response.body.estado).toBe('encerrado');
+    }
+    await expect(prisma.$transaction((tx) =>
+      policy.exigirAcompanhamentoDoPersonal(tx, personal.id, vinculoId, 'atendimento'),
+    )).rejects.toMatchObject({ status: 404 });
   });
 });

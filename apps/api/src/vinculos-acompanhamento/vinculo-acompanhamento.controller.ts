@@ -8,7 +8,9 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { VinculoAcompanhamentoService } from './vinculo-acompanhamento.service';
 
 const papeis = { aluno: 'aluno', personal: 'personal' } as const;
-type Conta = { id: string };
+interface Conta {
+  id: string;
+}
 
 class RegistroVinculoDto implements RegistroVinculoAcompanhamento {
   @ApiProperty({ format: 'uuid' }) id!: string;
