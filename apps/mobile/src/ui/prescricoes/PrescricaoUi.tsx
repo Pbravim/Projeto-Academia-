@@ -1,7 +1,6 @@
 import type { PrescricaoRecebida } from '@academia/contracts';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
@@ -20,14 +19,14 @@ export function PrescricaoModal({ titulo, onClose, children }: {
 }) {
   const { texto, estilos } = usePrescricaoUi();
   return (
-    <Modal animationType="none" onRequestClose={onClose}>
-      <SafeAreaView style={estilos.tela}>
+    <Modal animationType="none" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View style={estilos.tela}>
         <ScrollView contentContainerStyle={estilos.conteudo} keyboardShouldPersistTaps="handled">
           <Text accessibilityRole="header" style={estilos.titulo}>{titulo}</Text>
           <SecondaryButton label={texto.fechar} onPress={onClose} />
           {children}
         </ScrollView>
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 }

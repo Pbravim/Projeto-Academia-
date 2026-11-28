@@ -20,7 +20,6 @@ vi.mock('react-native', () => ({
   TextInput: host('TextInput'),
   View: host('View'),
 }));
-vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: host('SafeAreaView') }));
 vi.mock('../shared/i18n', () => ({ useLocale: () => 'pt-BR' }));
 vi.mock('../shared/theme', () => ({ useTheme: () => ({}) }));
 
