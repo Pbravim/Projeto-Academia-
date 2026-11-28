@@ -25,6 +25,7 @@ const cadastroRoute = '/api/v1/cadastro-profissional';
 const pilotoRoute = '/api/v1/piloto-profissional';
 const emailRoute = '/api/v1/account/email-verification';
 const vinculosRoute = '/api/v1/vinculos-acompanhamento';
+const prescricoesRoute = '/api/v1/prescricoes';
 const prefix = `convite-${randomUUID()}`;
 const address = (label: string) => `${prefix}-${label}@example.test`;
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -432,6 +433,94 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
     await expect(exigir(segundo.vinculoId, 'consulta')).rejects.toMatchObject({ status: 403 });
     await vinculos(personal.token, 'personal').expect(200);
     await encerrar(personal.token, 'personal', segundo.vinculoId).expect(200);
+  });
+
+  it('preserva ficha e sessão do aluno sem restaurar acesso profissional ao aceitar outro convite', async () => {
+    const personal = await conta('ficha-personal', 'personal');
+    const outro = await conta('ficha-outro-personal', 'personal');
+    const aluno = await conta('ficha-aluno');
+    const usado = await convite(personal.token, aluno.email);
+    const antigo = await convite(personal.token, aluno.email);
+    const segundo = await convite(outro.token, aluno.email);
+    const { body: { vinculoId } } = await operar('aceitar', aluno.token, usado).expect(200);
+    const { body: { vinculoId: outroId } } = await operar('aceitar', aluno.token, segundo).expect(200);
+    const exercicioId = randomUUID();
+    const timestamp = new Date().toISOString();
+    await prisma.exercise.create({ data: {
+      id: exercicioId, name: 'Exercício sintético', normalizedName: `exercicio-${exercicioId}`,
+      category: 'Teste', groupMuscle: 'Teste', isCustom: false, createdAt: timestamp, updatedAt: timestamp,
+    } });
+    const caminho = (sufixo: string) => `${prescricoesRoute}${sufixo}`;
+    const get = (token: string, sufixo: string) => http().get(caminho(sufixo)).auth(token, { type: 'bearer' });
+    const post = (token: string, sufixo: string, body: object) =>
+      http().post(caminho(sufixo)).auth(token, { type: 'bearer' }).send(body);
+    const publicar = (token: string, id = vinculoId) =>
+      post(token, '', { id: randomUUID(), vinculoId: id, nome: 'Ficha sintética', exercicioIds: [exercicioId] });
+
+    try {
+      const { body: ficha } = await publicar(personal.token).expect(200);
+      const fichaPath = `/${ficha.id}`;
+      const sessoes = `${fichaPath}/sessoes`;
+      const sessaoId = randomUUID();
+      const registros = [{ exercicioId, repeticoes: 10, cargaKg: 5 }];
+      await get(aluno.token, fichaPath).expect(200, ficha);
+      await post(aluno.token, sessoes, { id: sessaoId }).expect(200);
+      const { body: sessao } = await post(aluno.token, `/sessoes/${sessaoId}/concluir`, { registros }).expect(200);
+      expect(sessao).toMatchObject({ id: sessaoId, ficha, registros });
+      expect(ficha).toMatchObject({ vinculoId, versao: 1, autor: { id: personal.id, nome: personal.name } });
+      await get(personal.token, sessoes).expect(200, [sessao]);
+      await get(outro.token, `/vinculos/${vinculoId}`).expect(404);
+      await get(outro.token, fichaPath).expect(404);
+      await get(outro.token, sessoes).expect(404);
+
+      await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { validadeCip: new Date('2000-01-01') } });
+      await get(personal.token, '/vinculos-publicaveis').expect(200, []);
+      await publicar(personal.token).expect(403);
+      await get(personal.token, fichaPath).expect(200, ficha);
+      await get(personal.token, sessoes).expect(200, [sessao]);
+      await http().delete(`${pilotoRoute}/equipe/${personal.id}`).auth(operadora.token, { type: 'bearer' }).expect(200);
+      await get(personal.token, `/vinculos/${vinculoId}`).expect(403);
+      await get(personal.token, fichaPath).expect(404);
+      await get(personal.token, sessoes).expect(404);
+      await get(aluno.token, sessoes).expect(200, [sessao]);
+      await prisma.cadastroProfissional.update({
+        where: { userId: personal.id }, data: { nome: 'Nome profissional atualizado', validadeCip: new Date('2099-12-31') },
+      });
+      await liberar(personal.id).expect(200);
+      await get(personal.token, sessoes).expect(200, [sessao]);
+
+      const emAndamento = randomUUID();
+      await post(aluno.token, sessoes, { id: emAndamento }).expect(200);
+      const { body: encerrado } = await encerrar(aluno.token, 'aluno', vinculoId).expect(200);
+      await vinculos(personal.token, 'personal').expect(200, [{
+        ...encerrado, papel: 'personal', nome: aluno.name,
+      }]);
+      await publicar(personal.token).expect(404);
+      await get(personal.token, '/vinculos-publicaveis').expect(200, []);
+      await get(personal.token, `/vinculos/${vinculoId}`).expect(404);
+      await get(personal.token, fichaPath).expect(404);
+      await get(personal.token, sessoes).expect(404);
+      await get(aluno.token, '').expect(200, [ficha]);
+      const { body: concluida } = await post(aluno.token, `/sessoes/${emAndamento}/concluir`, { registros }).expect(200);
+      expect(concluida).toMatchObject({ id: emAndamento, ficha, registros });
+      await get(aluno.token, sessoes).expect(200, [concluida, sessao]);
+      await publicar(outro.token, outroId).expect(200);
+      await get(outro.token, sessoes).expect(404);
+
+      await operar('aceitar', aluno.token, antigo).expect(200, { estado: 'invalido' });
+      await operar('aceitar', aluno.token, usado).expect(200, { estado: 'vinculo-encerrado', vinculoId });
+      const novo = await convite(personal.token, aluno.email);
+      const { body: retomado } = await operar('aceitar', aluno.token, novo).expect(200);
+      expect(retomado).toEqual({ estado: 'aceito', vinculoId: expect.any(String) });
+      expect(retomado.vinculoId).not.toBe(vinculoId);
+      await get(personal.token, `/vinculos/${retomado.vinculoId}`).expect(200, []);
+      await get(personal.token, fichaPath).expect(404);
+      await get(personal.token, sessoes).expect(404);
+      await publicar(personal.token, retomado.vinculoId).expect(200);
+      await get(aluno.token, sessoes).expect(200, [concluida, sessao]);
+    } finally {
+      await prisma.exercise.delete({ where: { id: exercicioId } });
+    }
   });
 
   it('faz o encerramento esperar pela operação profissional que passou pelo gate transacional', async () => {

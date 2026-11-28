@@ -248,6 +248,46 @@ describe('Prescrições conectadas (PostgreSQL)', () => {
     expect(await prisma.prescricao.findUnique({ where: { id: publicar.id } })).toBeNull();
   });
 
+  it('conclui a publicação que reservou o vínculo antes de efetivar o encerramento pelo aluno', async () => {
+    const participante = await criarConta('Aluno da publicação concorrente');
+    const idVinculo = await criarVinculo(personal, participante);
+    const publicar = dados({ vinculoId: idVinculo });
+    const desfazerReserva = new Error('Desfazer a reserva sintética da chave da prescrição');
+    const bloqueadoPor = async (bloqueador: number, consulta: string) => {
+      const limite = Date.now() + 2_000;
+      while (Date.now() < limite) {
+        const [bloqueado] = await prisma.$queryRaw<{ pid: number }[]>`
+          SELECT pid FROM pg_stat_activity
+          WHERE ${bloqueador}::int = ANY(pg_blocking_pids(pid)) AND query LIKE ${consulta}`;
+        if (bloqueado) return bloqueado.pid;
+        await setTimeout(20);
+      }
+      throw new Error(`Nenhuma transação bloqueada para ${consulta}`);
+    };
+    let publicacao: Promise<request.Response> | undefined;
+    let encerramento: Promise<request.Response> | undefined;
+    try {
+      await expect(prisma.$transaction(async (tx) => {
+        const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+        // A chave ainda sem commit bloqueia a inserção da API depois que o gate já reservou o vínculo.
+        await tx.prescricao.create({ data: { id: publicar.id, vinculoId: idVinculo, nomeAutor: 'Reserva sintética' } });
+        publicacao = post(personal, '', publicar).then((res) => res);
+        const publicador = await bloqueadoPor(pid, '%INSERT%prescricoes%');
+        encerramento = request(app.getHttpServer()).post(`/api/v1/vinculos-acompanhamento/aluno/${idVinculo}/encerrar`)
+          .auth(participante.token, { type: 'bearer' }).then((res) => res);
+        await bloqueadoPor(publicador, '%vinculos_acompanhamento%FOR NO KEY UPDATE%');
+        throw desfazerReserva;
+      }, { timeout: 12_000 })).rejects.toBe(desfazerReserva);
+    } finally {
+      await Promise.allSettled([publicacao, encerramento]);
+    }
+    expect(await publicacao).toMatchObject({ status: 200, body: { id: publicar.id, vinculoId: idVinculo } });
+    expect(await encerramento).toMatchObject({ status: 200, body: { estado: 'encerrado', encerradoPor: 'aluno' } });
+    await get(personal, `/${publicar.id}`).expect(404);
+    await get(participante, `/${publicar.id}`).expect(200);
+    await post(personal, '', publicar).expect(404);
+  });
+
   it('mantém o treino próprio e a sessão própria no fluxo por conta', async () => {
     const treinoId = randomUUID();
     const sessaoId = randomUUID();

@@ -8,8 +8,9 @@ Em um PostgreSQL sem catálogo global, aplique as migrações e execute `node sc
 
 ## Integração
 
-- O módulo `PrescricoesModule` usa `PilotoProfissionalService` para habilitação de publicação e acesso profissional ao piloto. A publicação bloqueia a linha do vínculo ativo com `FOR SHARE` na mesma transação que grava a ficha. O encerramento da #81 disputa esse bloqueio ao atualizar `encerrado_em`. O registro administrativo do encerramento pertence ao módulo de vínculos.
-- A leitura do personal exige acesso ao piloto e vínculo próprio ativo. O aluno conserva suas fichas e sessões após o encerramento e pode iniciar e concluir sessões com a última versão recebida. A consulta administrativa do personal após encerramento fica com a #81.
+- A publicação e as consultas profissionais de fichas e sessões passam pela política de vínculo na mesma transação do recurso. A política adquire os locks do cadastro e da liberação do piloto antes do `FOR SHARE` no vínculo ativo. O aceite e o encerramento serializam as operações do mesmo par. O encerramento usa o lock do par antes do lock de atualização da linha do vínculo.
+- O CREF vencido preserva a consulta ao vínculo ativo enquanto o piloto estiver liberado. Tanto a revogação do piloto quanto o encerramento revogam as consultas profissionais de fichas e sessões. O registro administrativo continua disponível no Perfil. Um novo vínculo recebe um novo identificador e autoriza apenas os recursos ligados a ele.
+- O aluno conserva suas fichas e sessões após o encerramento e pode iniciar e concluir sessões com a última versão recebida. O nome do autor é registrado com a publicação. Para fichas já existentes, a migração registra o nome que a API exibia no momento da atualização.
 - Cada sessão referencia a versão imutável da ficha. Uma futura atualização da #84 deve bloquear a mesma linha em `prescricoes` ao acrescentar uma versão. O início seleciona a versão corrente e devolve esse snapshot. O registro valida os exercícios contra a versão da sessão. Repetir a publicação, o início ou o registro com a mesma identidade e conteúdo retorna o resultado salvo.
 - O histórico conectado é consultado em **Fichas recebidas**. As sessões próprias continuam no fluxo local de treinos. A #83 cobre a persistência offline e a reconexão, e a #90 cobre a visão de evolução para o personal.
 
