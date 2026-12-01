@@ -26,6 +26,7 @@ import { ListRegistrosPesoUseCase } from '../application/peso/use-cases/ListRegi
 import { RegistrarPesoUseCase } from '../application/peso/use-cases/RegistrarPesoUseCase';
 import { GetPlanoSemanalUseCase } from '../application/plano/use-cases/GetPlanoSemanalUseCase';
 import { SetDiaPlanoUseCase } from '../application/plano/use-cases/SetDiaPlanoUseCase';
+import { ModelosPrescricao } from '../application/prescricoes/ModelosPrescricao';
 import { AddExercicioASessaoUseCase } from '../application/sessoes/use-cases/AddExercicioASessaoUseCase';
 import { AdicionarExerciciosAoTreinoUseCase } from '../application/sessoes/use-cases/AdicionarExerciciosAoTreinoUseCase';
 import { CancelarSessaoUseCase } from '../application/sessoes/use-cases/CancelarSessaoUseCase';
@@ -333,6 +334,7 @@ export const mobileDependencies = {
     convites: new ConviteAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     vinculos: new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     prescricoes: new PrescricoesApi(API_BASE_URL, () => authSession.getAccessToken()),
+    modelosPrescricao: new ModelosPrescricao(listTreinos, new ListTreinoExerciciosUseCase(treinoExercicioRepository), exerciseRepository),
     prescricoesRecebidas,
     iniciarSyncPrescricoes,
     syncNow: () => backupSync.syncNow(),

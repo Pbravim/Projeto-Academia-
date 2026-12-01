@@ -90,6 +90,33 @@ function montarConta() {
 afterEach(async () => { await act(async () => { ui?.unmount(); }); });
 
 describe('Fichas conectadas no app', () => {
+  it('copia uma ficha própria e publica recomendações ajustadas sem escrever no modelo', async () => {
+    const origem = [{ ...ficha.exercicios[0], recomendacao: { series: 3, repeticoes: 8, cargaKg: 10 } }];
+    const { api } = rede((path, body) => {
+      if (path === '/vinculos-publicaveis') return json([{ id: ficha.vinculoId, aluno, emailAluno: 'rafa@example.test' }]);
+      if (path === '/vinculos/vinculo-1') return json([]);
+      if (path === '' && body) {
+        expect(body).toMatchObject({ nome: 'Modelo de força', exercicioIds: ['supino'], recomendacoes: [
+          { exercicioId: 'supino', series: 3, repeticoes: 8, cargaKg: 12.5 },
+        ] });
+        return json(ficha);
+      }
+      throw new Error(path);
+    });
+    await montar(<PublicarPrescricao api={api} modelos={{
+      listar: async () => [{ id: 'modelo', nome: 'Modelo de força' }], carregar: async () => origem,
+    }} />);
+    await tocar('Publicar ficha');
+    await tocar('Rafa · rafa@example.test');
+    await tocar('Usar ficha própria como modelo');
+    await tocar('Modelo de força');
+    await tocar('Ajustar recomendações · Supino');
+    await digitar('Supino · Carga (kg, opcional)', '12,5');
+    await tocar('Publicar ficha', true);
+    expect(textoVisivel('Ficha publicada para o aluno.')).toBe(true);
+    expect(origem[0].recomendacao.cargaKg).toBe(10);
+  });
+
   it('publica uma versão a partir da ficha existente e pede confirmação antes de retirar', async () => {
     let publicada = ficha;
     const { api, fetchFn } = rede((path, body) => {

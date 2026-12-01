@@ -8,14 +8,16 @@ import { ContentCard } from '../shared/components/ContentCard';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 
+import { EscolherModeloPrescricao, type Modelos } from './EscolherModeloPrescricao';
 import {
   CampoPrescricao, CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, ResumoFicha, usePrescricaoUi,
 } from './PrescricaoUi';
+import { EditarRecomendacoes, lerRecomendacoes, preencherRecomendacoes } from './RecomendacoesPrescricao';
 import { useConsultaPrescricao } from './useConsultaPrescricao';
 
 type Api = Pick<PrescricoesApi, 'vinculosPublicaveis' | 'doVinculo' | 'catalogo' | 'publicar' | 'atualizar' | 'retirar'>;
 
-export function PublicarPrescricao({ api }: { api: Api }) {
+export function PublicarPrescricao({ api, modelos }: { api: Api; modelos?: Modelos }) {
   const { texto } = usePrescricaoUi();
   const [aberto, setAberto] = useState(false);
   return (
@@ -23,14 +25,14 @@ export function PublicarPrescricao({ api }: { api: Api }) {
       <SecondaryButton label={texto.publicar} onPress={() => setAberto(true)} />
       {aberto ? (
         <PrescricaoModal titulo={texto.publicar} onClose={() => setAberto(false)}>
-          <EscolherVinculo api={api} />
+          <EscolherVinculo api={api} modelos={modelos} />
         </PrescricaoModal>
       ) : null}
     </>
   );
 }
 
-function EscolherVinculo({ api }: { api: Api }) {
+function EscolherVinculo({ api, modelos }: { api: Api; modelos?: Modelos }) {
   const { texto, estilos } = usePrescricaoUi();
   const consultar = useCallback(() => api.vinculosPublicaveis(), [api]);
   const { resultado, recarregar } = useConsultaPrescricao(consultar);
@@ -41,7 +43,7 @@ function EscolherVinculo({ api }: { api: Api }) {
     return (
       <>
         <SecondaryButton label={texto.voltar} onPress={() => setVinculo(undefined)} />
-        <FormularioPrescricao api={api} vinculo={vinculo} />
+        <FormularioPrescricao api={api} modelos={modelos} vinculo={vinculo} />
       </>
     );
   }
@@ -58,7 +60,7 @@ function EscolherVinculo({ api }: { api: Api }) {
   );
 }
 
-function FormularioPrescricao({ api, vinculo }: { api: Api; vinculo: VinculoPublicavel }) {
+function FormularioPrescricao({ api, modelos, vinculo }: { api: Api; modelos?: Modelos; vinculo: VinculoPublicavel }) {
   const { texto, estilos } = usePrescricaoUi();
   const [edicao, setEdicao] = useState<PrescricaoRecebida>();
   const [revision, setRevision] = useState(0);
@@ -73,7 +75,7 @@ function FormularioPrescricao({ api, vinculo }: { api: Api; vinculo: VinculoPubl
   return (
     <>
       {edicao ? <SecondaryButton label={texto.cancelarEdicao} onPress={() => setEdicao(undefined)} /> : null}
-      <EditorPrescricao key={edicao?.id ?? 'nova'} api={api} vinculo={vinculo} edicao={edicao} aoPublicar={aoPublicar} />
+      <EditorPrescricao key={edicao?.id ?? 'nova'} api={api} modelos={modelos} vinculo={vinculo} edicao={edicao} aoPublicar={aoPublicar} />
       {!edicao && atualizada ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.novaVersaoPublicada}</Text> : null}
       {!edicao ? <FichasPublicadas key={revision} api={api} vinculoId={vinculo.id} editar={(ficha) => {
         setAtualizada(false);
@@ -83,16 +85,20 @@ function FormularioPrescricao({ api, vinculo }: { api: Api; vinculo: VinculoPubl
   );
 }
 
-function EditorPrescricao({ api, vinculo, edicao, aoPublicar }: {
-  api: Api; vinculo: VinculoPublicavel; edicao?: PrescricaoRecebida; aoPublicar: () => void;
+function EditorPrescricao({ api, modelos, vinculo, edicao, aoPublicar }: {
+  api: Api; modelos?: Modelos; vinculo: VinculoPublicavel; edicao?: PrescricaoRecebida; aoPublicar: () => void;
 }) {
   const { texto, estilos } = usePrescricaoUi();
-  const [nome, setNome] = useState(edicao?.nome ?? '');
-  const [selecionados, setSelecionados] = useState<ExercicioDePrescricao[]>(edicao?.exercicios ?? []);
+  const inicial = edicao ?? { nome: '', exercicios: [] };
+  const [nome, setNome] = useState(inicial.nome);
+  const [selecionados, setSelecionados] = useState<ExercicioDePrescricao[]>(inicial.exercicios);
+  const [parametros, setParametros] = useState(() => preencherRecomendacoes(inicial.exercicios));
+  const [escolhendoModelo, setEscolhendoModelo] = useState(false);
   const [estado, setEstado] = useState<'enviando' | 'erro' | 'publicada'>();
   const tentativa = useRef<ReturnType<typeof generateId> | undefined>(undefined);
   const emEnvio = useRef(false);
   const enviando = estado === 'enviando';
+  const recomendacoes = lerRecomendacoes(selecionados, parametros);
 
   const editar = () => {
     tentativa.current = undefined;
@@ -100,16 +106,18 @@ function EditorPrescricao({ api, vinculo, edicao, aoPublicar }: {
   };
 
   const publicar = async () => {
-    if (emEnvio.current) return;
+    if (emEnvio.current || !recomendacoes) return;
     emEnvio.current = true;
     setEstado('enviando');
     tentativa.current ??= generateId();
     try {
-      const conteudo = { nome: nome.trim(), exercicioIds: selecionados.map(({ id }) => id) };
+      const conteudo = { nome: nome.trim(), exercicioIds: selecionados.map(({ id }) => id),
+        ...(recomendacoes.length ? { recomendacoes } : {}) };
       if (edicao) await api.atualizar(edicao.id, { ...conteudo, versaoBase: edicao.versao });
       else await api.publicar({ ...conteudo, id: tentativa.current, vinculoId: vinculo.id });
       setNome('');
       setSelecionados([]);
+      setParametros({});
       tentativa.current = undefined;
       setEstado('publicada');
       aoPublicar();
@@ -120,15 +128,39 @@ function EditorPrescricao({ api, vinculo, edicao, aoPublicar }: {
     }
   };
 
+  if (modelos && escolhendoModelo) {
+    return <EscolherModeloPrescricao modelos={modelos} cancelar={() => setEscolhendoModelo(false)}
+      aplicar={(nomeModelo, exercicios) => {
+        editar();
+        setNome(nomeModelo);
+        setSelecionados(exercicios);
+        setParametros(preencherRecomendacoes(exercicios));
+        setEscolhendoModelo(false);
+      }} />;
+  }
+
   return (
     <>
       <Text style={estilos.titulo}>{texto.aluno} · {vinculo.aluno.nome}</Text>
+      {modelos && !edicao ? <SecondaryButton label={texto.usarModelo} disabled={enviando}
+        onPress={() => setEscolhendoModelo(true)} /> : null}
       <CampoPrescricao label={texto.nomeFicha} value={nome} maxLength={120} editable={!enviando}
         onChangeText={(valor) => { editar(); setNome(valor); }} />
       <Text accessibilityRole="header" style={estilos.titulo}>{texto.selecionados}</Text>
-      {selecionados.map(({ id, nome: exercicio }) => (
-        <SecondaryButton key={id} disabled={enviando} label={`${texto.remover} · ${exercicio}`}
-          onPress={() => { editar(); setSelecionados((itens) => itens.filter((item) => item.id !== id)); }} />
+      {selecionados.map((exercicio) => (
+        <View key={exercicio.id} style={estilos.grupo}>
+          <EditarRecomendacoes exercicio={exercicio} valores={parametros[exercicio.id]} bloqueado={enviando}
+            alterar={(campo, valor) => {
+              editar();
+              setParametros((atual) => ({ ...atual, [exercicio.id]: { ...atual[exercicio.id], [campo]: valor } }));
+            }} />
+          <SecondaryButton disabled={enviando} label={`${texto.remover} · ${exercicio.nome}`}
+            onPress={() => {
+              editar();
+              setSelecionados((itens) => itens.filter((item) => item.id !== exercicio.id));
+              setParametros((atual) => ({ ...atual, [exercicio.id]: {} }));
+            }} />
+        </View>
       ))}
       <CatalogoPrescricao
         api={api}
@@ -140,9 +172,10 @@ function EditorPrescricao({ api, vinculo, edicao, aoPublicar }: {
         }}
       />
       <PrimaryButton label={enviando ? texto.publicando : edicao ? texto.publicarVersao : texto.publicar}
-        disabled={enviando || !nome.trim() || selecionados.length === 0}
+        disabled={enviando || !nome.trim() || selecionados.length === 0 || recomendacoes === null}
         onPress={() => { void publicar(); }} />
       {estado === 'erro' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroPublicar}</Text> : null}
+      {recomendacoes === null ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroRecomendacoes}</Text> : null}
       {estado === 'publicada' ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.publicada}</Text> : null}
     </>
   );

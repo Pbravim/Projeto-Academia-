@@ -1,4 +1,4 @@
-import type { PrescricaoRecebida, RegistroExercicioPrescrito, SessaoPrescritaRecebida } from '@academia/contracts';
+import type { ParametrosPrescricao, PrescricaoRecebida, RegistroExercicioPrescrito, SessaoPrescritaRecebida } from '@academia/contracts';
 import type { Prisma } from '@prisma/client';
 
 import { tipoPrescrito } from './prescricao-catalogo';
@@ -37,6 +37,7 @@ export function fichaRecebida(ficha: Ficha, incluirEstado = true): PrescricaoRec
     ...(incluirEstado && retiradaEm ? { retiradaEm: retiradaEm.toISOString() } : {}),
     exercicios: ficha.exercicios.map((exercicio) => ({
       id: exercicio.exercicioId, nome: exercicio.nome, tipo: tipoPrescrito(exercicio.tipo),
+      ...(exercicio.recomendacao ? { recomendacao: exercicio.recomendacao as ParametrosPrescricao } : {}),
     })),
   };
 }

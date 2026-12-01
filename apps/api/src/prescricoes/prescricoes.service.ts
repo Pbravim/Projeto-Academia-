@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import type { AtualizarPrescricao, PublicarPrescricao } from '@academia/contracts';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
@@ -7,8 +9,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
 import { bloquearFichaDoAluno, bloquearFichaDoVinculo } from './prescricao-bloqueios';
-import { exercicioDoCatalogo, filtroCatalogoGlobal, selecaoCatalogo } from './prescricao-catalogo';
+import { exercicioDoCatalogo, filtroCatalogoGlobal, selecaoCatalogo, tipoPrescrito } from './prescricao-catalogo';
 import { alunoDaPrescricao, comFicha, type Ficha, fichaRecebida, identidadeAluno } from './prescricao-leitura';
+import { type ConteudoFicha, recomendacaoCompativel, recomendacoesPorExercicio } from './prescricao-recomendacoes';
 
 @Injectable()
 export class PrescricoesService {
@@ -146,6 +149,7 @@ export class PrescricoesService {
   }
 
   private async publicarVersao(tx: Prisma.TransactionClient, prescricaoId: string, numero: number, dados: ConteudoFicha): Promise<Ficha> {
+    const recomendacoes = recomendacoesPorExercicio(dados);
     const catalogo = await tx.exercise.findMany({
       where: { ...filtroCatalogoGlobal, id: { in: dados.exercicioIds } }, select: selecaoCatalogo,
     });
@@ -153,7 +157,8 @@ export class PrescricoesService {
     const exercicios = dados.exercicioIds.map((id, ordem) => {
       const exercicio = porId.get(id);
       if (!exercicio) throw new BadRequestException('Selecione exercícios disponíveis no catálogo global.');
-      return { exercicioId: id, ordem, nome: exercicio.nome, tipo: exercicio.tipo };
+      const recomendacao = recomendacaoCompativel(exercicio.tipo, recomendacoes.get(id));
+      return { exercicioId: id, ordem, nome: exercicio.nome, tipo: exercicio.tipo, ...(recomendacao ? { recomendacao } : {}) };
     });
     return tx.versaoPrescricao.create({
       data: { prescricaoId, numero, nome: dados.nome, exercicios: { create: exercicios } },
@@ -172,11 +177,12 @@ export class PrescricoesService {
   }
 }
 
-type ConteudoFicha = Pick<PublicarPrescricao, 'nome' | 'exercicioIds'>;
-
 function mesmoConteudo(ficha: Ficha, dados: ConteudoFicha) {
+  const recomendacoes = recomendacoesPorExercicio(dados);
   return ficha.nome === dados.nome && ficha.exercicios.length === dados.exercicioIds.length &&
-    ficha.exercicios.every((exercicio, ordem) => exercicio.exercicioId === dados.exercicioIds[ordem]);
+    ficha.exercicios.every((exercicio, ordem) => exercicio.exercicioId === dados.exercicioIds[ordem] &&
+      isDeepStrictEqual(exercicio.recomendacao ?? undefined,
+        recomendacaoCompativel(tipoPrescrito(exercicio.tipo), recomendacoes.get(exercicio.exercicioId))));
 }
 
 async function versaoAtual(tx: Prisma.TransactionClient, prescricaoId: string) {

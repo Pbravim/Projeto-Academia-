@@ -69,7 +69,18 @@ export function ResumoFicha({ ficha }: { ficha: PrescricaoRecebida }) {
       <Text style={estilos.texto}>{texto.autor} · {ficha.autor.nome}</Text>
       <Text style={estilos.texto}>{texto.aluno} · {ficha.aluno.nome}</Text>
       <Text style={estilos.texto}>{texto.versao} {ficha.versao}</Text>
-      {ficha.exercicios.map(({ id, nome }) => <Text key={id} style={estilos.texto}>{nome}</Text>)}
+      {ficha.exercicios.map(({ id, nome, recomendacao }) => (
+        <View key={id} style={estilos.grupo}>
+          <Text style={estilos.texto}>{nome}</Text>
+          {recomendacao ? <Text style={estilos.texto}>{[
+            recomendacao.series === undefined ? '' : `${texto.series} · ${recomendacao.series}`,
+            recomendacao.repeticoes === undefined ? '' : `${texto.repeticoes} · ${recomendacao.repeticoes}`,
+            recomendacao.cargaKg === undefined ? '' : `${recomendacao.cargaKg} kg`,
+            recomendacao.duracaoSegundos === undefined ? '' : `${texto.duracao} · ${recomendacao.duracaoSegundos}`,
+            recomendacao.descansoSegundos === undefined ? '' : `${texto.descanso} · ${recomendacao.descansoSegundos}`,
+          ].filter(Boolean).join(' · ')}</Text> : null}
+        </View>
+      ))}
     </View>
   );
 }

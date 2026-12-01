@@ -185,6 +185,7 @@ model ExercicioPrescrito {
   ordem        Int
   nome         String
   tipo         String
+  recomendacao Json?
 
   @@id([prescricaoId, versao, exercicioId])
   @@unique([prescricaoId, versao, ordem])

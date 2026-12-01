@@ -1,5 +1,6 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import type { ModelosPrescricao } from '../../../application/prescricoes/ModelosPrescricao';
 import type { ConviteAcompanhamentoApi } from '../../../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
 import type { PrescricoesApi } from '../../../infrastructure/prescricoes/PrescricoesApi';
 import { type CadastroProfissionalClient, CadastroProfissionalSection } from '../../cadastro-profissional/CadastroProfissionalSection';
@@ -19,6 +20,7 @@ export interface ContaPerfilDependencies extends BackupSyncDependencies {
   convites?: ConviteAcompanhamentoApi;
   vinculos?: VinculosClient;
   prescricoes?: PrescricoesApi;
+  modelosPrescricao?: ModelosPrescricao;
 }
 
 export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies }) {
@@ -64,7 +66,7 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
           email={authenticated ? accountEmail : null}
           atendimentoContent={<>
             {backup.convites ? <EnviarConviteNoPiloto api={backup.convites} /> : null}
-            {backup.prescricoes ? <PublicarPrescricao api={backup.prescricoes} /> : null}
+            {backup.prescricoes ? <PublicarPrescricao api={backup.prescricoes} modelos={backup.modelosPrescricao} /> : null}
           </>}
         />
       ) : null}

@@ -18,8 +18,8 @@ const ficha: Ficha = {
   nome: 'Ficha',
   publicadaEm,
   exercicios: [
-    { prescricaoId: 'prescricao', versao: 1, exercicioId: 'agachar', nome: 'Agachamento', ordem: 0, tipo: 'reps_load' },
-    { prescricaoId: 'prescricao', versao: 1, exercicioId: 'prancha', nome: 'Prancha', ordem: 1, tipo: 'hold' },
+    { prescricaoId: 'prescricao', versao: 1, exercicioId: 'agachar', nome: 'Agachamento', ordem: 0, tipo: 'reps_load', recomendacao: null },
+    { prescricaoId: 'prescricao', versao: 1, exercicioId: 'prancha', nome: 'Prancha', ordem: 1, tipo: 'hold', recomendacao: null },
   ],
   prescricao: {
     id: 'prescricao',

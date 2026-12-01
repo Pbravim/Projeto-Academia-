@@ -4,8 +4,10 @@ import type {
   ExercicioDePrescricao,
   IdentidadePrescricao,
   IniciarSessaoPrescrita,
+  ParametrosPrescricao,
   PrescricaoRecebida,
   PublicarPrescricao,
+  RecomendacaoPrescrita,
   RegistroExercicioPrescrito,
   SessaoPrescritaRecebida,
   SincronizarSessaoPrescrita,
@@ -40,9 +42,55 @@ export class VinculoPublicavelDto implements VinculoPublicavel {
   emailAluno!: string;
 }
 
+export class ParametrosPrescricaoDto implements ParametrosPrescricao {
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 9999 })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(9999)
+  series?: number;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 9999 })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(9999)
+  repeticoes?: number;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 9999 })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsNumber()
+  @Min(0)
+  @Max(9999)
+  cargaKg?: number;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 86400 })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(86400)
+  duracaoSegundos?: number;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 0, maximum: 86400 })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(86400)
+  descansoSegundos?: number;
+}
+
+export class RecomendacaoPrescritaDto extends ParametrosPrescricaoDto implements RecomendacaoPrescrita {
+  @ApiProperty({ minLength: 1, maxLength: 120 })
+  @Length(1, 120)
+  exercicioId!: string;
+}
+
 export class ExercicioDePrescricaoDto extends IdentidadePrescricaoDto implements ExercicioDePrescricao {
   @ApiProperty({ enum: tiposPrescritos })
   tipo!: TipoExercicioPrescrito;
+
+  @ApiPropertyOptional({ type: ParametrosPrescricaoDto })
+  recomendacao?: ParametrosPrescricaoDto;
 }
 
 export class PublicarPrescricaoDto implements PublicarPrescricao {
@@ -67,6 +115,14 @@ export class PublicarPrescricaoDto implements PublicarPrescricao {
   @Length(1, 120, { each: true })
   @ArrayUnique()
   exercicioIds!: string[];
+
+  @ApiPropertyOptional({ type: [RecomendacaoPrescritaDto], maxItems: 50 })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(50)
+  @Type(() => RecomendacaoPrescritaDto)
+  @ValidateNested({ each: true })
+  recomendacoes?: RecomendacaoPrescritaDto[];
 }
 
 export class PrescricaoRecebidaDto implements PrescricaoRecebida {

@@ -65,6 +65,13 @@ const pt = {
   fichasAtivas: 'Ver fichas disponíveis',
   nenhumaFichaAtiva: 'Nenhuma ficha disponível para iniciar.',
   erroAlterarFicha: 'Não foi possível alterar a ficha. Confira a conexão e atualize a lista.',
+  usarModelo: 'Usar ficha própria como modelo',
+  escolherModelo: 'Escolha a ficha de origem',
+  nenhumModelo: 'Nenhuma ficha própria disponível.',
+  modeloIncompativel: 'Escolha uma ficha com até 50 exercícios do catálogo global.',
+  ajustarRecomendacoes: 'Ajustar recomendações',
+  descanso: 'Descanso (s)',
+  erroRecomendacoes: 'Confira os valores das recomendações.',
 };
 
 export const prescricaoText: Record<AppLocale, typeof pt> = {
@@ -134,5 +141,12 @@ export const prescricaoText: Record<AppLocale, typeof pt> = {
     fichasAtivas: 'View available workouts',
     nenhumaFichaAtiva: 'No workouts available to start.',
     erroAlterarFicha: 'Could not change the workout. Check your connection and refresh the list.',
+    usarModelo: 'Use my workout as a template',
+    escolherModelo: 'Choose the source workout',
+    nenhumModelo: 'No personal workouts available.',
+    modeloIncompativel: 'Choose a workout with up to 50 exercises from the global catalog.',
+    ajustarRecomendacoes: 'Adjust recommendations',
+    descanso: 'Rest (s)',
+    erroRecomendacoes: 'Check the recommendation values.',
   },
 };

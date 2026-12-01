@@ -11,8 +11,21 @@ export interface VinculoPublicavel {
 
 export type TipoExercicioPrescrito = 'reps_load' | 'reps_only' | 'cardio' | 'hold';
 
+export interface ParametrosPrescricao {
+  series?: number;
+  repeticoes?: number;
+  cargaKg?: number;
+  duracaoSegundos?: number;
+  descansoSegundos?: number;
+}
+
+export interface RecomendacaoPrescrita extends ParametrosPrescricao {
+  exercicioId: string;
+}
+
 export interface ExercicioDePrescricao extends IdentidadePrescricao {
   tipo: TipoExercicioPrescrito;
+  recomendacao?: ParametrosPrescricao;
 }
 
 export interface PublicarPrescricao {
@@ -20,12 +33,14 @@ export interface PublicarPrescricao {
   vinculoId: string;
   nome: string;
   exercicioIds: string[];
+  recomendacoes?: RecomendacaoPrescrita[];
 }
 
 export interface AtualizarPrescricao {
   versaoBase: number;
   nome: string;
   exercicioIds: string[];
+  recomendacoes?: RecomendacaoPrescrita[];
 }
 
 export interface ArquivarPrescricao {

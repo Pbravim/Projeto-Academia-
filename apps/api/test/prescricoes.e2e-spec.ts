@@ -281,6 +281,35 @@ describe('Prescrições conectadas (PostgreSQL)', () => {
     await get(aluno, `${path}/sessoes`).expect(200).expect(({ body }) => expect(body).toHaveLength(2));
   });
 
+  it('individualiza recomendações do mesmo modelo e preserva a prescrição do outro aluno', async () => {
+    const autor = await criarConta('Personal dos modelos', true);
+    const vinculoA = await criarVinculo(autor, aluno);
+    const vinculoB = await criarVinculo(autor, outroAluno);
+    const exercicioIds = [supino, corrida];
+    const modelo = [{ exercicioId: supino, series: 3, repeticoes: 8, cargaKg: 10, descansoSegundos: 60 },
+      { exercicioId: corrida, duracaoSegundos: 300 }];
+    const fichaA = { ...dados({ vinculoId: vinculoA, exercicioIds }), recomendacoes: modelo };
+    const fichaB = { ...dados({ vinculoId: vinculoB, exercicioIds }), recomendacoes: [
+      { ...modelo[0], cargaKg: 15 }, modelo[1],
+    ] };
+    const invalida = { ...fichaA, recomendacoes: [{ exercicioId: corrida, repeticoes: 8 }] };
+    await post(autor, '', invalida).expect(400);
+    await post(autor, '', { ...fichaA, recomendacoes: [{ exercicioId: apoio, series: 3 }] }).expect(400);
+    const original = await post(autor, '', fichaA).expect(200);
+    await post(autor, '', fichaA).expect(200, original.body);
+    const outra = await post(autor, '', fichaB).expect(200);
+    expect(original.body.exercicios[0].recomendacao.cargaKg).toBe(10);
+    expect(outra.body.exercicios[0].recomendacao.cargaKg).toBe(15);
+    const atualizacao = {
+      versaoBase: 1, nome: fichaA.nome, exercicioIds,
+      recomendacoes: [{ ...modelo[0], cargaKg: 12 }, modelo[1]],
+    };
+    const revisada = await post(autor, `/${fichaA.id}/versoes`, atualizacao).expect(200);
+    await post(autor, `/${fichaA.id}/versoes`, atualizacao).expect(200, revisada.body);
+    expect(revisada.body.exercicios[0].recomendacao.cargaKg).toBe(12);
+    await get(outroAluno, `/${fichaB.id}`).expect(200, outra.body);
+  });
+
   it('mantém consulta no piloto durante revalidação e preserva o acesso do aluno após encerramento', async () => {
     const habilitado = await criarConta('Titular', true);
     const idVinculo = await criarVinculo(habilitado, aluno);
