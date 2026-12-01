@@ -1,0 +1,85 @@
+import type { PrescricaoRecebida, SessaoPrescritaRecebida } from '@academia/contracts';
+
+import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
+
+type Estado = 'sincronizada' | 'pendente' | 'erro';
+interface LinhaSessao {
+  sessao: string;
+  estado: Estado;
+}
+
+export type SessaoPrescritaLocal = SessaoPrescritaRecebida & { sincronizacao?: Exclude<Estado, 'sincronizada'> };
+
+function lerSessao({ sessao, estado }: LinhaSessao): SessaoPrescritaLocal {
+  const dados = JSON.parse(sessao) as SessaoPrescritaRecebida;
+  return estado === 'sincronizada' ? dados : { ...dados, sincronizacao: estado };
+}
+
+export class SQLitePrescricoesLocais {
+  constructor(private readonly db: SQLiteDatabaseClient) {}
+
+  async salvarFicha(contaId: string, ficha: PrescricaoRecebida) {
+    await this.db.run(`INSERT INTO fichas_recebidas_locais (conta_id, id, versao, ficha) VALUES (?, ?, ?, ?)
+      ON CONFLICT (conta_id, id) DO UPDATE SET ficha = excluded.ficha, versao = excluded.versao
+      WHERE excluded.versao >= versao`, [contaId, ficha.id, ficha.versao, JSON.stringify(ficha)]);
+  }
+
+  async recebidas(contaId: string): Promise<PrescricaoRecebida[]> {
+    const linhas = await this.db.getAll<{ ficha: string }>(
+      'SELECT ficha FROM fichas_recebidas_locais WHERE conta_id = ?', [contaId]);
+    return linhas.map(({ ficha }) => JSON.parse(ficha) as PrescricaoRecebida);
+  }
+
+  async ficha(contaId: string, id: string): Promise<PrescricaoRecebida | null> {
+    const linha = await this.db.getFirst<{ ficha: string }>(
+      'SELECT ficha FROM fichas_recebidas_locais WHERE conta_id = ? AND id = ?', [contaId, id]);
+    return linha ? JSON.parse(linha.ficha) as PrescricaoRecebida : null;
+  }
+
+  async sessao(contaId: string, id: string) {
+    const linha = await this.db.getFirst<LinhaSessao>(
+      'SELECT sessao, estado FROM sessoes_prescritas_locais WHERE conta_id = ? AND id = ?', [contaId, id]);
+    return linha ? lerSessao(linha) : null;
+  }
+
+  async historico(contaId: string, id: string) {
+    const linhas = await this.db.getAll<LinhaSessao>(`SELECT sessao, estado FROM sessoes_prescritas_locais
+      WHERE conta_id = ? AND prescricao_id = ? ORDER BY iniciada_em DESC, id`, [contaId, id]);
+    return linhas.map(lerSessao);
+  }
+
+  async pendentes(contaId: string) {
+    return this.db.getAll<LinhaSessao>(`SELECT sessao, estado FROM sessoes_prescritas_locais
+      WHERE conta_id = ? AND estado = 'pendente' ORDER BY concluida_em IS NULL, iniciada_em, id`, [contaId]);
+  }
+
+  async iniciar(contaId: string, sessao: SessaoPrescritaRecebida) {
+    return this.db.runWithChanges(`INSERT OR IGNORE INTO sessoes_prescritas_locais
+      (conta_id, id, prescricao_id, iniciada_em, concluida_em, estado, sessao)
+      SELECT ?, ?, ?, ?, NULL, 'pendente', ? WHERE NOT EXISTS (SELECT 1 FROM sessoes_prescritas_locais
+        WHERE conta_id = ? AND prescricao_id = ? AND concluida_em IS NULL)`,
+    [contaId, sessao.id, sessao.ficha.id, sessao.iniciadaEm, JSON.stringify(sessao), contaId, sessao.ficha.id]);
+  }
+
+  async concluir(contaId: string, sessao: SessaoPrescritaRecebida) {
+    await this.db.run(`UPDATE sessoes_prescritas_locais SET sessao = ?, concluida_em = ?, estado = 'pendente'
+      WHERE conta_id = ? AND id = ? AND concluida_em IS NULL`,
+    [JSON.stringify(sessao), sessao.concluidaEm, contaId, sessao.id]);
+  }
+
+  async guardarHistorico(contaId: string, sessao: SessaoPrescritaRecebida) {
+    await this.db.run(`INSERT INTO sessoes_prescritas_locais
+      (conta_id, id, prescricao_id, iniciada_em, concluida_em, estado, sessao) VALUES (?, ?, ?, ?, ?, 'sincronizada', ?)
+      ON CONFLICT (conta_id, id) DO UPDATE SET sessao = excluded.sessao, concluida_em = excluded.concluida_em
+      WHERE estado = 'sincronizada' AND (concluida_em IS NULL OR excluded.concluida_em IS NOT NULL)`,
+    [contaId, sessao.id, sessao.ficha.id, sessao.iniciadaEm, sessao.concluidaEm, JSON.stringify(sessao)]);
+  }
+
+  async confirmar(contaId: string, anterior: LinhaSessao, sessao: SessaoPrescritaRecebida, estado: Estado) {
+    const alteradas = await this.db.runWithChanges(`UPDATE sessoes_prescritas_locais
+      SET sessao = ?, concluida_em = ?, estado = ? WHERE conta_id = ? AND id = ? AND estado = ? AND sessao = ?`,
+    [JSON.stringify(sessao), sessao.concluidaEm, estado, contaId, sessao.id, anterior.estado, anterior.sessao]);
+    if (alteradas) return lerSessao({ sessao: JSON.stringify(sessao), estado });
+    return null;
+  }
+}

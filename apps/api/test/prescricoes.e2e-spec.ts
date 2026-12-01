@@ -198,6 +198,41 @@ describe('Prescrições conectadas (PostgreSQL)', () => {
       .expect(({ body }) => expect(body.ficha).toMatchObject({ versao: 2, exercicios: [{ id: apoio, nome: 'Novo apoio' }] }));
   });
 
+  it('sincroniza uma sessão offline na versão usada e deduplica reenvios simultâneos', async () => {
+    const publicar = dados();
+    const { body: ficha } = await post(personal, '', publicar).expect(200);
+    await prisma.versaoPrescricao.create({ data: {
+      prescricaoId: publicar.id, numero: 2, nome: 'Versão nova',
+      exercicios: { create: { exercicioId: apoio, nome: 'Apoio', ordem: 0, tipo: 'reps_only' } },
+    } });
+    const caminho = `/${publicar.id}/sessoes`;
+    const sincronizar = `${caminho}/sincronizar`;
+    const dadosLocais = {
+      id: randomUUID(), versao: 1, iniciadaEm: '2026-11-28T15:00:00.000Z', concluidaEm: '2026-11-28T15:30:00.000Z',
+      registros: [{ exercicioId: supino, repeticoes: 8 }],
+    };
+    await post(outroAluno, sincronizar, dadosLocais).expect(404);
+    await post(aluno, sincronizar, { ...dadosLocais, versao: 99 }).expect(404);
+    await post(aluno, sincronizar, { ...dadosLocais, registros: [{ exercicioId: corrida, repeticoes: 8 }] }).expect(400);
+    expect(await prisma.sessaoPrescrita.findUnique({ where: { id: dadosLocais.id } })).toBeNull();
+
+    const ativa = randomUUID();
+    await post(aluno, caminho, { id: ativa, versao: 2 }).expect(200);
+    const enviar = () => post(aluno, sincronizar, dadosLocais).expect(200);
+    const [primeira, repetida] = await Promise.all([enviar(), enviar()]);
+    expect(primeira.body).toMatchObject({
+      id: dadosLocais.id, ficha, registros: dadosLocais.registros,
+      iniciadaEm: dadosLocais.iniciadaEm, concluidaEm: dadosLocais.concluidaEm,
+    });
+    expect(repetida.body).toEqual(primeira.body);
+    await post(aluno, sincronizar, { ...dadosLocais, concluidaEm: '2026-11-28T16:00:00.000Z' }).expect(409);
+    await get(aluno, caminho).expect(200).expect(({ body }) => {
+      expect(body).toHaveLength(2);
+      expect(body).toContainEqual(primeira.body);
+      expect(body).toContainEqual(expect.objectContaining({ id: ativa, concluidaEm: null }));
+    });
+  });
+
   it('mantém consulta no piloto durante revalidação e preserva o acesso do aluno após encerramento', async () => {
     const habilitado = await criarConta('Titular', true);
     const idVinculo = await criarVinculo(habilitado, aluno);

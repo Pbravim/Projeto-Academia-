@@ -7,13 +7,14 @@ import type {
   PublicarPrescricao,
   RegistroExercicioPrescrito,
   SessaoPrescritaRecebida,
+  SincronizarSessaoPrescrita,
   TipoExercicioPrescrito,
   VinculoPublicavel,
 } from '@academia/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsInt, IsNumber, IsString,
+  ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsInt, IsISO8601, IsNumber, IsString,
   IsUUID, Length, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 
@@ -97,6 +98,18 @@ export class IniciarSessaoPrescritaDto implements IniciarSessaoPrescrita {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   id!: string;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 2147483647 })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  versao?: number;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsISO8601({ strict: true })
+  iniciadaEm?: string;
 }
 
 export class RegistroExercicioPrescritoDto implements RegistroExercicioPrescrito {
@@ -134,6 +147,26 @@ export class ConcluirSessaoPrescritaDto implements ConcluirSessaoPrescrita {
   @Type(() => RegistroExercicioPrescritoDto)
   @ValidateNested({ each: true })
   registros!: RegistroExercicioPrescritoDto[];
+}
+
+export class SincronizarSessaoPrescritaDto extends ConcluirSessaoPrescritaDto implements SincronizarSessaoPrescrita {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  id!: string;
+
+  @ApiProperty({ type: 'integer', minimum: 1, maximum: 2147483647 })
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  versao!: number;
+
+  @ApiProperty({ format: 'date-time' })
+  @IsISO8601({ strict: true })
+  iniciadaEm!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  @IsISO8601({ strict: true })
+  concluidaEm!: string;
 }
 
 export class SessaoPrescritaRecebidaDto implements SessaoPrescritaRecebida {

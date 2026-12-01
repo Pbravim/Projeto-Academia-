@@ -10,7 +10,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
   BuscaCatalogoDto, ConcluirSessaoPrescritaDto, erroPrescricaoSchema, ExercicioDePrescricaoDto,
   IniciarSessaoPrescritaDto, PrescricaoRecebidaDto, PublicarPrescricaoDto, SessaoPrescritaRecebidaDto,
-  VinculoPublicavelDto,
+  SincronizarSessaoPrescritaDto, VinculoPublicavelDto,
 } from './prescricoes.dto';
 import { PrescricoesService } from './prescricoes.service';
 import { SessoesPrescritasService } from './sessoes-prescritas.service';
@@ -101,7 +101,19 @@ export class PrescricoesController {
   @ApiNotFoundResponse(erro)
   @ApiConflictResponse(erro)
   iniciar(@CurrentUser() conta: { id: string }, @Param('id', uuid) id: string, @Body() dados: IniciarSessaoPrescritaDto) {
-    return this.sessoes.iniciar(conta.id, id, dados.id);
+    return this.sessoes.iniciar(conta.id, id, dados);
+  }
+
+  @Post(':id/sessoes/sincronizar')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiParam(idPrescricao)
+  @ApiOkResponse({ type: SessaoPrescritaRecebidaDto })
+  @ApiBadRequestResponse(erro)
+  @ApiNotFoundResponse(erro)
+  @ApiConflictResponse(erro)
+  sincronizar(@CurrentUser() conta: { id: string }, @Param('id', uuid) id: string, @Body() dados: SincronizarSessaoPrescritaDto) {
+    return this.sessoes.sincronizar(conta.id, id, dados);
   }
 
   @Post('sessoes/:id/concluir')

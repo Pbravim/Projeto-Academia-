@@ -67,6 +67,7 @@ function AppContent() {
   const styles = useMemo(() => makeStyles(c), [c]);
 
   useEffect(() => registerGlobalErrorHandler(mobileDependencies.logger), []);
+  useEffect(() => mobileDependencies.backup.iniciarSyncPrescricoes?.(), []);
 
   // Adiado: no boot compete com o primeiro render + seeding pela conexão SQLite.
   useEffect(() => {
@@ -185,8 +186,8 @@ function AppContent() {
               plano: mobileDependencies.treinos.plano,
             }}
             onGoToSessao={() => handleTabPress('sessao')}
-            fichasRecebidas={mobileDependencies.backup.prescricoes ? (
-              <PrescricoesRecebidas api={mobileDependencies.backup.prescricoes} conta={mobileDependencies.backup.session} />
+            fichasRecebidas={mobileDependencies.backup.prescricoesRecebidas ? (
+              <PrescricoesRecebidas api={mobileDependencies.backup.prescricoesRecebidas} conta={mobileDependencies.backup.session} />
             ) : null}
           />
         ))}

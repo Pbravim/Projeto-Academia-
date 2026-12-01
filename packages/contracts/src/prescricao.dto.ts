@@ -35,6 +35,8 @@ export interface PrescricaoRecebida {
 
 export interface IniciarSessaoPrescrita {
   id: string;
+  versao?: number;
+  iniciadaEm?: string;
 }
 
 export interface RegistroExercicioPrescrito {
@@ -46,6 +48,13 @@ export interface RegistroExercicioPrescrito {
 
 export interface ConcluirSessaoPrescrita {
   registros: RegistroExercicioPrescrito[];
+}
+
+export interface SincronizarSessaoPrescrita extends ConcluirSessaoPrescrita {
+  id: string;
+  versao: number;
+  iniciadaEm: string;
+  concluidaEm: string;
 }
 
 export interface SessaoPrescritaRecebida {

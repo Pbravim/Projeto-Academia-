@@ -184,6 +184,28 @@ describe('Prescrições', () => {
     await expect(api.historico(destinatario, ficha.prescricaoId)).rejects.toBeInstanceOf(NotFoundException);
   });
 
+  it('sincroniza com a versão e os horários locais e devolve o resultado de um reenvio', async () => {
+    const { api, tx } = montar();
+    const dados = {
+      id: 'sessao', versao: 1, iniciadaEm: publicadaEm.toISOString(),
+      concluidaEm: '2026-01-01T06:00:00.000Z', registros,
+    };
+    tx.$queryRaw.mockResolvedValueOnce([{ id: ficha.prescricaoId }]).mockResolvedValueOnce([]);
+    const enviar = (alteracoes: Partial<typeof dados> = {}) => api.sincronizar(destinatario, ficha.prescricaoId, { ...dados, ...alteracoes });
+    const salvo = await enviar();
+    expect(salvo).toMatchObject({ ficha: { versao: 1 }, iniciadaEm: dados.iniciadaEm, concluidaEm: dados.concluidaEm });
+    expect(tx.versaoPrescricao.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { prescricaoId: ficha.prescricaoId, numero: 1 } }));
+    expect(tx.sessaoPrescrita.createMany).toHaveBeenCalledWith({
+      data: { id: dados.id, prescricaoId: ficha.prescricaoId, versao: 1, iniciadaEm: publicadaEm }, skipDuplicates: true,
+    });
+    tx.sessaoPrescrita.findUniqueOrThrow.mockResolvedValue(concluida);
+    await expect(enviar()).resolves.toEqual(salvo);
+    await expect(enviar({ versao: 2 })).rejects.toBeInstanceOf(ConflictException);
+    await expect(enviar({ concluidaEm: '2026-01-01T04:00:00.000Z' })).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.sessaoPrescrita.createMany).toHaveBeenCalledTimes(1);
+    expect(tx.sessaoPrescrita.update).toHaveBeenCalledTimes(1);
+  });
+
   it('valida o contrato HTTP dos campos obrigatórios e opcionais', async () => {
     const pipe = buildValidationPipe();
     const body = { type: 'body' as const };

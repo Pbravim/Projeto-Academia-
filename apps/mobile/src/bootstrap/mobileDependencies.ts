@@ -1,6 +1,6 @@
 import { AppState } from 'react-native';
 
-import { AuthSession } from '../application/auth/AuthSession';
+import { AuthSession, NotAuthenticatedError } from '../application/auth/AuthSession';
 import { ArquivarSessaoUseCase } from '../application/dashboard/use-cases/ArquivarSessaoUseCase';
 import { DeletarSessaoUseCase } from '../application/dashboard/use-cases/DeletarSessaoUseCase';
 import { DesarquivarSessaoUseCase } from '../application/dashboard/use-cases/DesarquivarSessaoUseCase';
@@ -106,6 +106,8 @@ import { ConsoleAppLogger } from '../infrastructure/logging/AppLogger';
 import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegistroPesoRepository';
 import { SQLitePlanoSemanalRepository } from '../infrastructure/plano/SQLitePlanoSemanalRepository';
 import { PrescricoesApi } from '../infrastructure/prescricoes/PrescricoesApi';
+import { PrescricoesOffline } from '../infrastructure/prescricoes/PrescricoesOffline';
+import { SQLitePrescricoesLocais } from '../infrastructure/prescricoes/SQLitePrescricoesLocais';
 import { SQLiteSerieRegistradaRepository } from '../infrastructure/sessoes/SQLiteSerieRegistradaRepository';
 import { SQLiteSerieSegmentoRepository } from '../infrastructure/sessoes/SQLiteSerieSegmentoRepository';
 import { SQLiteSessaoExercicioRepository } from '../infrastructure/sessoes/SQLiteSessaoExercicioRepository';
@@ -251,6 +253,33 @@ const syncEngine = new SyncEngine(
   },
 );
 const backupSync = new BackupSyncService(authSession, syncEngine);
+const prescricoesRecebidas = new PrescricoesOffline(
+  new SQLitePrescricoesLocais(databaseClient),
+  () => authSession.accountId,
+  (contaId) => new PrescricoesApi(API_BASE_URL, async () => {
+    if (authSession.accountId !== contaId) throw new NotAuthenticatedError();
+    const token = await authSession.getAccessToken();
+    if (authSession.accountId !== contaId) throw new NotAuthenticatedError();
+    return token;
+  }),
+  Date.now,
+  (erro) => logger.error('prescricoes.sincronizacao_failed', erro instanceof Error ? erro : new Error(String(erro))),
+);
+
+function iniciarSyncPrescricoes() {
+  const sincronizar = () => {
+    if (AppState.currentState === 'active') void prescricoesRecebidas.sincronizar();
+  };
+  sincronizar();
+  const cancelarConta = authSession.subscribe(sincronizar);
+  const appState = AppState.addEventListener('change', sincronizar);
+  const timer = setInterval(sincronizar, 15_000);
+  return () => {
+    cancelarConta();
+    appState.remove();
+    clearInterval(timer);
+  };
+}
 // Rehydrate any saved session at startup (fire-and-forget; UI also awaits via restore()).
 void authSession.restore().catch((e) =>
   logger.error('AuthSession.restore failed', e instanceof Error ? e : new Error(String(e))),
@@ -295,6 +324,8 @@ export const mobileDependencies = {
     convites: new ConviteAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     vinculos: new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     prescricoes: new PrescricoesApi(API_BASE_URL, () => authSession.getAccessToken()),
+    prescricoesRecebidas,
+    iniciarSyncPrescricoes,
     syncNow: () => backupSync.syncNow(),
     getLastResult: () => backupSync.getLastResult(),
     restore: () => authSession.restore(),

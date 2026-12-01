@@ -1,0 +1,158 @@
+import type { PrescricaoRecebida, RegistroExercicioPrescrito, SessaoPrescritaRecebida } from '@academia/contracts';
+
+import { NotAuthenticatedError } from '../../application/auth/AuthSession';
+import { AuthApiError } from '../auth/AuthApiClient';
+
+import { type PrescricoesApi, PrescricoesApiError } from './PrescricoesApi';
+import type { SessaoPrescritaLocal, SQLitePrescricoesLocais } from './SQLitePrescricoesLocais';
+
+type Api = Pick<PrescricoesApi, 'recebidas' | 'consultar' | 'historico' | 'iniciar' | 'sincronizar'>;
+type Ouvinte = (sessao: SessaoPrescritaLocal) => void;
+
+export class PrescricoesOffline {
+  private emCurso: Promise<void> | undefined;
+  private readonly ouvintes = new Set<Ouvinte>();
+
+  constructor(
+    private readonly locais: SQLitePrescricoesLocais,
+    private readonly contaAtual: () => string | null,
+    private readonly apiDaConta: (contaId: string) => Api,
+    private readonly agora: () => number = Date.now,
+    private readonly registrarErro: (erro: unknown) => void = () => {},
+  ) {}
+
+  async recebidas() {
+    const contaId = this.conta();
+    const fichas = await consultarRede(() => this.apiDaConta(contaId).recebidas());
+    if (fichas) {
+      for (const ficha of fichas) await this.guardarFicha(contaId, ficha);
+      return fichas;
+    }
+    const salvas = await this.locais.recebidas(contaId);
+    if (salvas.length) return salvas;
+    throw new PrescricoesApiError(503);
+  }
+
+  async consultar(id: string) {
+    const contaId = this.conta();
+    const ficha = await consultarRede(() => this.apiDaConta(contaId).consultar(id));
+    if (ficha) await this.guardarFicha(contaId, ficha);
+    return this.fichaLocal(contaId, id);
+  }
+
+  async historico(id: string) {
+    const contaId = this.conta();
+    const sessoes = await consultarRede(() => this.apiDaConta(contaId).historico(id));
+    for (const sessao of sessoes ?? []) {
+      this.conferirAluno(contaId, sessao.ficha);
+      await this.locais.guardarHistorico(contaId, sessao);
+    }
+    return this.locais.historico(contaId, id);
+  }
+
+  async iniciar(prescricaoId: string, id: string): Promise<SessaoPrescritaLocal> {
+    const contaId = this.conta();
+    const ficha = await this.fichaLocal(contaId, prescricaoId);
+    await this.locais.iniciar(contaId, {
+      id, ficha, iniciadaEm: new Date(this.agora()).toISOString(), concluidaEm: null, registros: [],
+    });
+    const sessao = await this.locais.sessao(contaId, id);
+    if (!sessao || sessao.ficha.id !== prescricaoId) throw new PrescricoesApiError(409);
+    void this.sincronizar();
+    return sessao;
+  }
+
+  async concluir(id: string, registros: RegistroExercicioPrescrito[]): Promise<SessaoPrescritaLocal> {
+    const contaId = this.conta();
+    const sessao = await this.locais.sessao(contaId, id);
+    if (!sessao) throw new PrescricoesApiError(404);
+    const { ficha, iniciadaEm } = sessao;
+    const concluidaEm = new Date(Math.max(this.agora(), Date.parse(iniciadaEm))).toISOString();
+    await this.locais.concluir(contaId, { id, ficha, iniciadaEm, concluidaEm, registros });
+    const salva = await this.locais.sessao(contaId, id);
+    if (!salva?.concluidaEm) throw new PrescricoesApiError(409);
+    void this.sincronizar();
+    return salva;
+  }
+
+  acompanharSincronizacao(ouvinte: Ouvinte) {
+    this.ouvintes.add(ouvinte);
+    return () => { this.ouvintes.delete(ouvinte); };
+  }
+
+  sincronizar(): Promise<void> {
+    if (this.emCurso) return this.emCurso;
+    const contaId = this.contaAtual();
+    if (!contaId) return Promise.resolve();
+    this.emCurso = this.enviarPendentes(contaId)
+      .catch(this.registrarErro)
+      .finally(() => { this.emCurso = undefined; });
+    return this.emCurso;
+  }
+
+  private async enviarPendentes(contaId: string) {
+    const api = this.apiDaConta(contaId);
+    for (const linha of await this.locais.pendentes(contaId)) {
+      if (this.contaAtual() !== contaId) return;
+      const sessao = JSON.parse(linha.sessao) as SessaoPrescritaRecebida;
+      const { id, ficha, iniciadaEm, concluidaEm, registros } = sessao;
+      const inicio = { versao: ficha.versao, iniciadaEm };
+      let confirmada: SessaoPrescritaRecebida;
+      try {
+        confirmada = concluidaEm
+          ? await api.sincronizar(ficha.id, { id, ...inicio, concluidaEm, registros })
+          : await api.iniciar(ficha.id, id, inicio);
+      } catch (erro) {
+        if (this.contaAtual() !== contaId || redeIndisponivel(erro) || erro instanceof NotAuthenticatedError) return;
+        if (erro instanceof PrescricoesApiError && erro.status === 409 && !concluidaEm) continue;
+        this.notificar(contaId, await this.locais.confirmar(contaId, linha, sessao, 'erro'));
+        continue;
+      }
+      this.conferirAluno(contaId, confirmada.ficha);
+      this.notificar(contaId, await this.locais.confirmar(contaId, linha, confirmada, 'sincronizada'));
+    }
+  }
+
+  private notificar(contaId: string, sessao: SessaoPrescritaLocal | null) {
+    if (sessao && this.contaAtual() === contaId) {
+      for (const ouvinte of this.ouvintes) ouvinte(sessao);
+    }
+  }
+
+  private conta() {
+    const contaId = this.contaAtual();
+    if (!contaId) throw new NotAuthenticatedError();
+    return contaId;
+  }
+
+  private conferirAluno(contaId: string, ficha: PrescricaoRecebida) {
+    if (ficha.aluno.id !== contaId) throw new NotAuthenticatedError();
+  }
+
+  private async guardarFicha(contaId: string, ficha: PrescricaoRecebida) {
+    this.conferirAluno(contaId, ficha);
+    await this.locais.salvarFicha(contaId, ficha);
+  }
+
+  private async fichaLocal(contaId: string, id: string) {
+    const ficha = await this.locais.ficha(contaId, id);
+    if (!ficha) throw new PrescricoesApiError(404);
+    return ficha;
+  }
+}
+
+async function consultarRede<T>(consultar: () => Promise<T>) {
+  try {
+    return await consultar();
+  } catch (erro) {
+    if (!redeIndisponivel(erro)) throw erro;
+    return null;
+  }
+}
+
+function redeIndisponivel(erro: unknown) {
+  if (erro instanceof PrescricoesApiError || erro instanceof AuthApiError) {
+    return erro.status >= 500 || erro.status === 408 || erro.status === 429;
+  }
+  return erro instanceof TypeError || (erro instanceof Error && erro.name === 'AbortError');
+}

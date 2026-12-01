@@ -1,5 +1,6 @@
-import type { RegistroExercicioPrescrito } from '@academia/contracts';
+import type { IniciarSessaoPrescrita, RegistroExercicioPrescrito, SincronizarSessaoPrescrita } from '@academia/contracts';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -45,28 +46,36 @@ export class SessoesPrescritasService {
     });
   }
 
-  async iniciar(alunoId: string, prescricaoId: string, id: string) {
+  async iniciar(alunoId: string, prescricaoId: string, { id, versao, iniciadaEm }: IniciarSessaoPrescrita) {
     return this.prisma.$transaction(async (tx) => {
-      // Serializa inícios e permite que uma futura publicação bloqueie a mesma ficha.
-      const [ficha] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT p.id FROM prescricoes p JOIN vinculos_acompanhamento v ON p.vinculo_id = v.id
-        WHERE p.id = ${prescricaoId} AND v.aluno_id = ${alunoId} FOR NO KEY UPDATE OF p`;
-      if (!ficha) throw new NotFoundException('Prescrição não encontrada.');
+      await bloquearFichaDoAluno(tx, alunoId, prescricaoId);
       const sessao = await tx.sessaoPrescrita.findFirst({
         where: { prescricaoId, OR: [{ id }, { concluidaEm: null }] },
         orderBy: [{ concluidaEm: { sort: 'desc', nulls: 'last' } }, { iniciadaEm: 'desc' }],
         include: comSessao,
       });
-      if (sessao?.id === id) return sessaoRecebida(sessao);
+      if (sessao?.id === id) {
+        conferirInicio(sessao, versao, iniciadaEm);
+        return sessaoRecebida(sessao);
+      }
       if (sessao) throw new ConflictException('Já existe uma sessão em andamento para esta ficha.');
-      const versao = await tx.versaoPrescricao.findFirstOrThrow({
-        where: { prescricaoId }, orderBy: { numero: 'desc' }, select: { numero: true },
-      });
-      const criada = await tx.sessaoPrescrita.createMany({
-        data: { id, prescricaoId, versao: versao.numero }, skipDuplicates: true,
-      });
-      if (!criada.count) throw new ConflictException('Use um novo identificador para iniciar a sessão.');
-      return sessaoRecebida(await tx.sessaoPrescrita.findUniqueOrThrow({ where: { id }, include: comSessao }));
+      return sessaoRecebida(await criarSessao(tx, prescricaoId, { id, versao, iniciadaEm }));
+    }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  async sincronizar(alunoId: string, prescricaoId: string, dados: SincronizarSessaoPrescrita) {
+    const { id, versao, iniciadaEm, registros } = dados;
+    const fim = new Date(dados.concluidaEm);
+    if (fim < new Date(iniciadaEm)) throw new BadRequestException('A conclusão precede o início da sessão.');
+    return this.prisma.$transaction(async (tx) => {
+      await bloquearFichaDoAluno(tx, alunoId, prescricaoId);
+      const [existente] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM sessoes_prescritas WHERE id = ${id} AND prescricao_id = ${prescricaoId} FOR NO KEY UPDATE`;
+      const sessao = existente
+        ? await tx.sessaoPrescrita.findUniqueOrThrow({ where: { id }, include: comSessao })
+        : await criarSessao(tx, prescricaoId, dados);
+      conferirInicio(sessao, versao, iniciadaEm);
+      return concluirSessao(tx, sessao, registros, fim);
     }, { isolationLevel: 'ReadCommitted' });
   }
 
@@ -78,18 +87,51 @@ export class SessoesPrescritasService {
         WHERE s.id = ${id} AND v.aluno_id = ${alunoId} FOR NO KEY UPDATE OF s`;
       if (!linha) throw new NotFoundException('Sessão não encontrada.');
       const sessao = await tx.sessaoPrescrita.findUniqueOrThrow({ where: { id }, include: comSessao });
-      const dados = normalizarRegistros(sessao, registros);
-      if (sessao.concluidaEm) {
-        if (!mesmosRegistros(sessao, dados)) throw new ConflictException('A sessão já foi registrada.');
-        return sessaoRecebida(sessao);
-      }
-      return sessaoRecebida(await tx.sessaoPrescrita.update({
-        where: { id },
-        data: { concluidaEm: new Date(), registros: { create: dados } },
-        include: comSessao,
-      }));
+      return concluirSessao(tx, sessao, registros);
     }, { isolationLevel: 'ReadCommitted' });
   }
+}
+
+async function bloquearFichaDoAluno(tx: Prisma.TransactionClient, alunoId: string, prescricaoId: string) {
+  const [ficha] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT p.id FROM prescricoes p JOIN vinculos_acompanhamento v ON p.vinculo_id = v.id
+    WHERE p.id = ${prescricaoId} AND v.aluno_id = ${alunoId} FOR NO KEY UPDATE OF p`;
+  if (!ficha) throw new NotFoundException('Prescrição não encontrada.');
+}
+
+async function criarSessao(tx: Prisma.TransactionClient, prescricaoId: string, dados: IniciarSessaoPrescrita) {
+  const versao = await tx.versaoPrescricao.findFirst({
+    where: { prescricaoId, numero: dados.versao }, orderBy: { numero: 'desc' }, select: { numero: true },
+  });
+  if (!versao) throw new NotFoundException('Versão da prescrição não encontrada.');
+  const criada = await tx.sessaoPrescrita.createMany({
+    data: { id: dados.id, prescricaoId, versao: versao.numero, iniciadaEm: dados.iniciadaEm ? new Date(dados.iniciadaEm) : undefined },
+    skipDuplicates: true,
+  });
+  if (!criada.count) throw new ConflictException('Use um novo identificador para iniciar a sessão.');
+  return tx.sessaoPrescrita.findUniqueOrThrow({ where: { id: dados.id }, include: comSessao });
+}
+
+function conferirInicio(sessao: Sessao, versao?: number, iniciadaEm?: string) {
+  if ((versao !== undefined && versao !== sessao.versao) ||
+      (iniciadaEm !== undefined && Date.parse(iniciadaEm) !== sessao.iniciadaEm.getTime())) {
+    throw new ConflictException('O início informado difere da sessão registrada.');
+  }
+}
+
+async function concluirSessao(tx: Prisma.TransactionClient, sessao: Sessao, registros: RegistroExercicioPrescrito[], fim?: Date) {
+  const dados = normalizarRegistros(sessao, registros);
+  if (sessao.concluidaEm) {
+    if (!mesmosRegistros(sessao, dados) || (fim && fim.getTime() !== sessao.concluidaEm.getTime())) {
+      throw new ConflictException('A sessão já foi registrada.');
+    }
+    return sessaoRecebida(sessao);
+  }
+  return sessaoRecebida(await tx.sessaoPrescrita.update({
+    where: { id: sessao.id },
+    data: { concluidaEm: fim ?? new Date(), registros: { create: dados } },
+    include: comSessao,
+  }));
 }
 
 function mesmosRegistros(sessao: Sessao, dados: ReturnType<typeof normalizarRegistros>): boolean {

@@ -1,6 +1,6 @@
 import type {
-  ExercicioDePrescricao, PrescricaoRecebida, PublicarPrescricao, RegistroExercicioPrescrito,
-  SessaoPrescritaRecebida, VinculoPublicavel,
+  ExercicioDePrescricao, IniciarSessaoPrescrita, PrescricaoRecebida, PublicarPrescricao, RegistroExercicioPrescrito,
+  SessaoPrescritaRecebida, SincronizarSessaoPrescrita, VinculoPublicavel,
 } from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
@@ -22,21 +22,43 @@ export class PrescricoesApi {
   publicar(dados: PublicarPrescricao) { return this.request<PrescricaoRecebida>('', dados); }
   consultar(id: string) { return this.request<PrescricaoRecebida>(`/${encodeURIComponent(id)}`); }
   historico(id: string) { return this.request<SessaoPrescritaRecebida[]>(`/${encodeURIComponent(id)}/sessoes`); }
-  iniciar(prescricaoId: string, id: string) {
-    return this.request<SessaoPrescritaRecebida>(`/${encodeURIComponent(prescricaoId)}/sessoes`, { id });
+  iniciar(prescricaoId: string, id: string, inicio?: Omit<IniciarSessaoPrescrita, 'id'>) {
+    return this.request<SessaoPrescritaRecebida>(`/${encodeURIComponent(prescricaoId)}/sessoes`, { id, ...inicio });
   }
 
   concluir(id: string, registros: RegistroExercicioPrescrito[]) {
     return this.request<SessaoPrescritaRecebida>(`/sessoes/${encodeURIComponent(id)}/concluir`, { registros });
   }
 
+  sincronizar(prescricaoId: string, dados: SincronizarSessaoPrescrita) {
+    return this.request<SessaoPrescritaRecebida>(`/${encodeURIComponent(prescricaoId)}/sessoes/sincronizar`, dados);
+  }
+
   private async request<T>(path: string, dados?: object): Promise<T> {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limite = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new PrescricoesApiError(408));
+      }, 8_000);
+    });
+    try {
+      return await Promise.race([this.enviar<T>(path, dados, controller.signal), limite]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async enviar<T>(path: string, dados: object | undefined, signal: AbortSignal): Promise<T> {
     const authorization = `Bearer ${await this.getAccessToken()}`;
+    if (signal.aborted) throw new PrescricoesApiError(408);
     const response = await this.fetchFn(`${this.baseUrl}/prescricoes${path}`, dados ? {
       method: 'POST',
       headers: { Authorization: authorization, 'Content-Type': 'application/json' },
       body: JSON.stringify(dados),
-    } : { headers: { Authorization: authorization } });
+      signal,
+    } : { headers: { Authorization: authorization }, signal });
     if (response.status === 401) throw new NotAuthenticatedError();
     if (!response.ok) throw new PrescricoesApiError(response.status);
     return await response.json() as T;

@@ -4,6 +4,9 @@ import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PrescricoesApi } from '../../infrastructure/prescricoes/PrescricoesApi';
+import { PrescricoesOffline } from '../../infrastructure/prescricoes/PrescricoesOffline';
+import { SQLitePrescricoesLocais } from '../../infrastructure/prescricoes/SQLitePrescricoesLocais';
+import { createTestDatabase } from '../../test/db-setup';
 
 import { PrescricoesRecebidas } from './PrescricoesRecebidas';
 import { PublicarPrescricao } from './PublicarPrescricao';
@@ -87,6 +90,32 @@ function montarConta() {
 afterEach(async () => { await act(async () => { ui?.unmount(); }); });
 
 describe('Fichas conectadas no app', () => {
+  it('registra no aparelho sem internet e atualiza a confirmação após sincronizar', async () => {
+    let conectada = true;
+    const { api } = rede((path, body) => {
+      if (!conectada) return json({}, 503);
+      if (path === '') return json([ficha]);
+      if (path === '/ficha-1/sessoes/sincronizar') return json({ ...(body as object), ficha });
+      throw new Error(path);
+    });
+    const locais = new SQLitePrescricoesLocais(createTestDatabase());
+    const offline = new PrescricoesOffline(locais, () => aluno.id, () => api, () => Date.parse(inicio));
+    const { conta } = montarConta();
+    await montar(<PrescricoesRecebidas api={offline} conta={conta} />);
+    await tocar('Fichas recebidas');
+    conectada = false;
+    await tocar('Treino A · Marina');
+    await tocar('Iniciar sessão');
+    await digitar('Supino · 1 · Repetições', '8');
+    await tocar('Registrar sessão');
+    expect(textoVisivel('Sessão salva no aparelho. A sincronização será retomada quando houver conexão.')).toBe(true);
+    await act(async () => { await offline.sincronizar(); });
+
+    conectada = true;
+    await act(async () => { await offline.sincronizar(); });
+    expect(textoVisivel('Sessão registrada.')).toBe(true);
+  });
+
   it('seleciona um aluno e exercícios e repete a publicação com a mesma identidade após falha', async () => {
     const publicacoes: unknown[] = [];
     const { api } = rede((path, body) => {

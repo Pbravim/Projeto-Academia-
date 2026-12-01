@@ -9,13 +9,12 @@ export class NotAuthenticatedError extends Error {
 }
 
 /** Reads the `exp` claim (seconds since epoch) from a JWT without verifying it. */
-function readJwtExpMs(jwt: string): number | null {
+function readJwtClaims(jwt: string): { exp?: number; sub?: string } | null {
   const parts = jwt.split('.');
   if (parts.length < 2) return null;
   try {
     const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const payload = JSON.parse(atob(base64)) as { exp?: number };
-    return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
+    return JSON.parse(atob(base64)) as { exp?: number; sub?: string };
   } catch {
     return null;
   }
@@ -68,6 +67,11 @@ export class AuthSession {
     return this.tokens?.email ?? null;
   }
 
+  get accountId(): string | null {
+    const sub = this.tokens && readJwtClaims(this.tokens.accessToken)?.sub;
+    return typeof sub === 'string' && sub.length ? sub : null;
+  }
+
   async register(email: string, password: string, name?: string): Promise<void> {
     const tokens = await this.client.register({ email, password, name });
     await this.persist(email, tokens);
@@ -97,8 +101,8 @@ export class AuthSession {
     const current = this.tokens;
     if (!current) throw new NotAuthenticatedError();
 
-    const expMs = readJwtExpMs(current.accessToken);
-    const stillValid = expMs === null || this.now() < expMs - this.refreshSkewMs;
+    const exp = readJwtClaims(current.accessToken)?.exp;
+    const stillValid = typeof exp !== 'number' || this.now() < exp * 1000 - this.refreshSkewMs;
     if (stillValid) return current.accessToken;
 
     if (this.refreshing?.refreshToken === current.refreshToken) return this.refreshing.result;

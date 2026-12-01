@@ -673,6 +673,26 @@ export const migrations: string[] = [
    CREATE INDEX IF NOT EXISTS idx_sessao_treinos_treino_id ON sessao_treinos (treino_id);
    CREATE INDEX IF NOT EXISTS idx_sessao_treinos_status_data ON sessao_treinos (status, arquivado, data_hora_inicio);
    CREATE INDEX IF NOT EXISTS idx_sessao_treinos_dirty ON sessao_treinos (dirty) WHERE dirty = 1;`,
+
+  `CREATE TABLE fichas_recebidas_locais (
+     conta_id TEXT NOT NULL,
+     id TEXT NOT NULL,
+     versao INTEGER NOT NULL,
+     ficha TEXT NOT NULL,
+     PRIMARY KEY (conta_id, id)
+   );
+   CREATE TABLE sessoes_prescritas_locais (
+     conta_id TEXT NOT NULL,
+     id TEXT NOT NULL,
+     prescricao_id TEXT NOT NULL,
+     iniciada_em TEXT NOT NULL,
+     concluida_em TEXT,
+     estado TEXT NOT NULL CHECK (estado IN ('sincronizada', 'pendente', 'erro')),
+     sessao TEXT NOT NULL,
+     PRIMARY KEY (conta_id, id)
+   );
+   CREATE INDEX idx_sessao_prescrita_local_ficha ON sessoes_prescritas_locais (conta_id, prescricao_id, iniciada_em);
+   CREATE INDEX idx_sessao_prescrita_local_pendente ON sessoes_prescritas_locais (conta_id) WHERE estado = 'pendente';`,
 ];
 
 /**
