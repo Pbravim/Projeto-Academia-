@@ -1,7 +1,7 @@
 import type { PublicarPrescricao, TipoExercicioPrescrito } from '@academia/contracts';
 import { BadRequestException } from '@nestjs/common';
 
-export type ConteudoFicha = Pick<PublicarPrescricao, 'nome' | 'exercicioIds' | 'recomendacoes'>;
+export type ConteudoFicha = Pick<PublicarPrescricao, 'nome' | 'exercicioIds' | 'recomendacoes' | 'detalhesExercicios'>;
 
 export function recomendacoesPorExercicio({ exercicioIds, recomendacoes }: ConteudoFicha) {
   const permitidos = new Set(exercicioIds);

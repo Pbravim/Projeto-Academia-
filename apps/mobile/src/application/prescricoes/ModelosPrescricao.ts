@@ -20,8 +20,9 @@ export class ModelosPrescricao {
     const itens = await this.itens.execute(id);
     const exercicios = await Promise.all(itens.map(async (item) => {
       const fonte = (await this.exercicios.findById(item.exercicioId))?.toPrimitives();
-      if (!fonte || fonte.isCustom) throw new ModeloIncompativelError();
-      return { id: fonte.id, nome: fonte.name, tipo: fonte.trackingType, recomendacao: copiarParametros(item, fonte.trackingType) };
+      if (!fonte) throw new ModeloIncompativelError();
+      return { id: fonte.id, nome: fonte.name, tipo: fonte.trackingType, recomendacao: copiarParametros(item, fonte.trackingType),
+        ...(fonte.isCustom ? { proprio: true } : {}) };
     }));
     if (!exercicios.length || exercicios.length > 50) throw new ModeloIncompativelError();
     return exercicios;

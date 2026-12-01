@@ -34,10 +34,14 @@ describe('Modelos de prescrição', () => {
     expect(item.cargaPadrao).toBe(10);
   });
 
-  it('recusa modelos que contêm exercícios fora do catálogo disponível', async () => {
+  it('identifica exercícios próprios e recusa exercícios que faltam no catálogo do aparelho', async () => {
     const modelos = new ModelosPrescricao({ execute: async () => [] }, { execute: async () => [item] }, {
       findById: async () => exercicio('supino', 'reps_load', true),
     });
-    await expect(modelos.carregar('modelo')).rejects.toBeInstanceOf(ModeloIncompativelError);
+    await expect(modelos.carregar('modelo')).resolves.toEqual([expect.objectContaining({ id: 'supino', proprio: true })]);
+    const incompleto = new ModelosPrescricao({ execute: async () => [] }, { execute: async () => [item] }, {
+      findById: async () => null,
+    });
+    await expect(incompleto.carregar('modelo')).rejects.toBeInstanceOf(ModeloIncompativelError);
   });
 });

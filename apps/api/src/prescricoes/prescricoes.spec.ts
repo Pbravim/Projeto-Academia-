@@ -18,8 +18,10 @@ const ficha: Ficha = {
   nome: 'Ficha',
   publicadaEm,
   exercicios: [
-    { prescricaoId: 'prescricao', versao: 1, exercicioId: 'agachar', nome: 'Agachamento', ordem: 0, tipo: 'reps_load', recomendacao: null },
-    { prescricaoId: 'prescricao', versao: 1, exercicioId: 'prancha', nome: 'Prancha', ordem: 1, tipo: 'hold', recomendacao: null },
+    { prescricaoId: 'prescricao', versao: 1, exercicioId: 'agachar', nome: 'Agachamento', ordem: 0, tipo: 'reps_load',
+      recomendacao: null, proprio: false, instrucoes: null, midiaUrl: null, midiaId: null },
+    { prescricaoId: 'prescricao', versao: 1, exercicioId: 'prancha', nome: 'Prancha', ordem: 1, tipo: 'hold',
+      recomendacao: null, proprio: false, instrucoes: null, midiaUrl: null, midiaId: null },
   ],
   prescricao: {
     id: 'prescricao',
@@ -96,11 +98,12 @@ function montar() {
 describe('Prescrições', () => {
   it('busca no catálogo global e preserva a ordem da ficha publicada', async () => {
     const { api, tx, piloto } = montar();
-    expect(await api.catalogo({ busca: '  agachamento  ' })).toEqual([
+    expect(await api.catalogo({ busca: '  agachamento  ' }, titular)).toEqual([
       { id: 'prancha', nome: 'Prancha', tipo: 'hold' }, { id: 'agachar', nome: 'Agachamento', tipo: 'reps_load' },
     ]);
     expect(tx.exercise.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { isCustom: false, userId: null, deletedAt: null, name: { contains: 'agachamento', mode: 'insensitive' } },
+      where: { deletedAt: null, OR: [{ isCustom: false, userId: null }, { isCustom: true, userId: titular.id }],
+        name: { contains: 'agachamento', mode: 'insensitive' } },
     }));
     expect(await api.publicar(titular, publicacao)).toMatchObject({
       autor: { nome: 'Personal' }, aluno: { nome: 'Aluno' }, exercicios: [{ id: 'agachar' }, { id: 'prancha' }],

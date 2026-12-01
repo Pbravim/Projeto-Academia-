@@ -38,6 +38,9 @@ export function fichaRecebida(ficha: Ficha, incluirEstado = true): PrescricaoRec
     exercicios: ficha.exercicios.map((exercicio) => ({
       id: exercicio.exercicioId, nome: exercicio.nome, tipo: tipoPrescrito(exercicio.tipo),
       ...(exercicio.recomendacao ? { recomendacao: exercicio.recomendacao as ParametrosPrescricao } : {}),
+      ...(exercicio.proprio ? { proprio: true } : {}),
+      ...(exercicio.instrucoes ? { instrucoes: exercicio.instrucoes } : {}),
+      ...(exercicio.midiaId || exercicio.midiaUrl ? { temMidia: true } : {}),
     })),
   };
 }

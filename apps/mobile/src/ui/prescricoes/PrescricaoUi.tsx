@@ -1,4 +1,4 @@
-import type { PrescricaoRecebida } from '@academia/contracts';
+import type { ExercicioDePrescricao, PrescricaoRecebida } from '@academia/contracts';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 
@@ -61,7 +61,7 @@ export function FalhaPrescricao({ repetir }: { repetir: () => void }) {
   );
 }
 
-export function ResumoFicha({ ficha }: { ficha: PrescricaoRecebida }) {
+export function ResumoFicha({ ficha, abrirMidia }: { ficha: PrescricaoRecebida; abrirMidia?: (item: ExercicioDePrescricao) => void }) {
   const { texto, estilos } = usePrescricaoUi();
   return (
     <View style={estilos.grupo}>
@@ -69,20 +69,28 @@ export function ResumoFicha({ ficha }: { ficha: PrescricaoRecebida }) {
       <Text style={estilos.texto}>{texto.autor} · {ficha.autor.nome}</Text>
       <Text style={estilos.texto}>{texto.aluno} · {ficha.aluno.nome}</Text>
       <Text style={estilos.texto}>{texto.versao} {ficha.versao}</Text>
-      {ficha.exercicios.map(({ id, nome, recomendacao }) => (
-        <View key={id} style={estilos.grupo}>
-          <Text style={estilos.texto}>{nome}</Text>
-          {recomendacao ? <Text style={estilos.texto}>{[
-            recomendacao.series === undefined ? '' : `${texto.series} · ${recomendacao.series}`,
-            recomendacao.repeticoes === undefined ? '' : `${texto.repeticoes} · ${recomendacao.repeticoes}`,
-            recomendacao.cargaKg === undefined ? '' : `${recomendacao.cargaKg} kg`,
-            recomendacao.duracaoSegundos === undefined ? '' : `${texto.duracao} · ${recomendacao.duracaoSegundos}`,
-            recomendacao.descansoSegundos === undefined ? '' : `${texto.descanso} · ${recomendacao.descansoSegundos}`,
-          ].filter(Boolean).join(' · ')}</Text> : null}
+      {ficha.exercicios.map((item) => (
+        <View key={item.id} style={estilos.grupo}>
+          <Text style={estilos.texto}>{item.nome}{item.proprio ? ` · ${texto.exercicioProprio}` : ''}</Text>
+          {item.instrucoes ? <Text style={estilos.texto}>{item.instrucoes}</Text> : null}
+          {item.temMidia && abrirMidia ? <SecondaryButton label={`${texto.abrirMidia} · ${item.nome}`}
+            onPress={() => abrirMidia(item)} /> : null}
+          <ResumoRecomendacao recomendacao={item.recomendacao} />
         </View>
       ))}
     </View>
   );
+}
+
+function ResumoRecomendacao({ recomendacao }: { recomendacao?: ExercicioDePrescricao['recomendacao'] }) {
+  const { texto, estilos } = usePrescricaoUi();
+  return recomendacao ? <Text style={estilos.texto}>{[
+    recomendacao.series === undefined ? '' : `${texto.series} · ${recomendacao.series}`,
+    recomendacao.repeticoes === undefined ? '' : `${texto.repeticoes} · ${recomendacao.repeticoes}`,
+    recomendacao.cargaKg === undefined ? '' : `${recomendacao.cargaKg} kg`,
+    recomendacao.duracaoSegundos === undefined ? '' : `${texto.duracao} · ${recomendacao.duracaoSegundos}`,
+    recomendacao.descansoSegundos === undefined ? '' : `${texto.descanso} · ${recomendacao.descansoSegundos}`,
+  ].filter(Boolean).join(' · ')}</Text> : null;
 }
 
 function makeStyles(c: ReturnType<typeof useTheme>) {

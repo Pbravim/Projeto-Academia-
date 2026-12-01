@@ -107,6 +107,7 @@ import { SQLiteHistoricoRepository } from '../infrastructure/historico/SQLiteHis
 import { ConsoleAppLogger } from '../infrastructure/logging/AppLogger';
 import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegistroPesoRepository';
 import { SQLitePlanoSemanalRepository } from '../infrastructure/plano/SQLitePlanoSemanalRepository';
+import { localizarMidiaPropria } from '../infrastructure/prescricoes/midiaPrescritaLocal';
 import { PrescricoesApi } from '../infrastructure/prescricoes/PrescricoesApi';
 import { PrescricoesOffline } from '../infrastructure/prescricoes/PrescricoesOffline';
 import { SQLitePrescricoesLocais } from '../infrastructure/prescricoes/SQLitePrescricoesLocais';
@@ -333,7 +334,10 @@ export const mobileDependencies = {
     emailVerification: new EmailVerificationApiClient(API_BASE_URL, () => authSession.getAccessToken()),
     convites: new ConviteAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     vinculos: new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
-    prescricoes: new PrescricoesApi(API_BASE_URL, () => authSession.getAccessToken()),
+    prescricoes: new PrescricoesApi(API_BASE_URL, () => authSession.getAccessToken(), undefined, async (exercicioId) => {
+      const exercicio = (await exerciseRepository.findById(exercicioId))?.toPrimitives();
+      return exercicio?.isCustom ? localizarMidiaPropria(exercicio.mediaLocal) : undefined;
+    }),
     modelosPrescricao: new ModelosPrescricao(listTreinos, new ListTreinoExerciciosUseCase(treinoExercicioRepository), exerciseRepository),
     prescricoesRecebidas,
     iniciarSyncPrescricoes,

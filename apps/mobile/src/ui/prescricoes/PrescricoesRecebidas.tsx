@@ -13,12 +13,13 @@ import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { formatFullDate, formatTime } from '../shared/i18n/formatters';
 
-import { CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, ResumoFicha, usePrescricaoUi } from './PrescricaoUi';
+import { FichaComMidia } from './FichaComMidia';
+import { CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, usePrescricaoUi } from './PrescricaoUi';
 import { RegistrarSessaoPrescrita } from './RegistrarSessaoPrescrita';
 import { useConsultaPrescricao } from './useConsultaPrescricao';
 
 type Api = Pick<PrescricoesOffline, 'recebidas' | 'consultar' | 'historico' | 'iniciar' | 'concluir'> &
-  Partial<Pick<PrescricoesOffline, 'acompanharSincronizacao' | 'arquivar' | 'avisos' | 'acompanharAvisos' | 'lerAviso'>>;
+  Partial<Pick<PrescricoesOffline, 'acompanharSincronizacao' | 'arquivar' | 'avisos' | 'acompanharAvisos' | 'lerAviso' | 'midia'>>;
 type Conta = Pick<AuthSession, 'email' | 'subscribe'> & Partial<Pick<AuthSession, 'accountId'>>;
 
 export function PrescricoesRecebidas({ api, conta }: { api: Api; conta: Conta }) {
@@ -153,7 +154,7 @@ function SessoesDaFicha({ api, ficha, historico, recarregar }: {
     return (
       <>
         <SecondaryButton label={texto.voltarParaFicha} onPress={() => { setAberta(undefined); setEstado(undefined); }} />
-        {aberta.concluidaEm ? <SessaoRegistrada sessao={aberta} confirmacao={estado === 'registrada'} /> : (
+        {aberta.concluidaEm ? <SessaoRegistrada api={api} sessao={aberta} confirmacao={estado === 'registrada'} /> : (
           <RegistrarSessaoPrescrita api={api} sessao={aberta} onConcluida={(sessao) => {
             atualizar(sessao);
             setEstado('registrada');
@@ -166,7 +167,7 @@ function SessoesDaFicha({ api, ficha, historico, recarregar }: {
   return (
     <>
       <ContentCard>
-        <ResumoFicha ficha={fichaAtual} />
+        <FichaComMidia ficha={fichaAtual} api={api} />
         <EstadoFicha api={api} ficha={fichaAtual} alterar={setFichaAtual} />
       </ContentCard>
       {emAndamento ? <PrimaryButton label={texto.retomar} onPress={() => setAberta(emAndamento)} /> :
@@ -227,7 +228,7 @@ function HistoricoPrescricao({ sessoes, onAbrir }: {
   );
 }
 
-function SessaoRegistrada({ sessao, confirmacao }: { sessao: SessaoPrescritaLocal; confirmacao: boolean }) {
+function SessaoRegistrada({ api, sessao, confirmacao }: { api: Api; sessao: SessaoPrescritaLocal; confirmacao: boolean }) {
   const { texto, estilos } = usePrescricaoUi();
   return (
     <ContentCard>
@@ -236,7 +237,7 @@ function SessaoRegistrada({ sessao, confirmacao }: { sessao: SessaoPrescritaLoca
           {sessao.sincronizacao === 'erro' ? texto.erroSync : sessao.sincronizacao ? texto.pendente : texto.registrada}
         </Text>
       ) : null}
-      <ResumoFicha ficha={sessao.ficha} />
+      <FichaComMidia ficha={sessao.ficha} api={api} />
       {sessao.ficha.exercicios.map(({ id, nome }) => {
         const series = sessao.registros.filter(({ exercicioId }) => exercicioId === id);
         if (!series.length) return null;

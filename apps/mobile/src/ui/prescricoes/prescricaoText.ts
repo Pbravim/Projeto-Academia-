@@ -68,10 +68,15 @@ const pt = {
   usarModelo: 'Usar ficha própria como modelo',
   escolherModelo: 'Escolha a ficha de origem',
   nenhumModelo: 'Nenhuma ficha própria disponível.',
-  modeloIncompativel: 'Escolha uma ficha com até 50 exercícios do catálogo global.',
+  modeloIncompativel: 'Escolha uma ficha com até 50 exercícios disponíveis.',
   ajustarRecomendacoes: 'Ajustar recomendações',
   descanso: 'Descanso (s)',
   erroRecomendacoes: 'Confira os valores das recomendações.',
+  exercicioProprio: 'Exercício próprio',
+  instrucoesExercicio: 'Instruções de execução',
+  abrirMidia: 'Abrir mídia',
+  erroMidia: 'Use JPEG, PNG, GIF, WebP, MP4 ou MOV de até 20 MiB na mídia do exercício.',
+  sincronizarExerciciosProprios: 'Exercícios próprios aparecem após sincronizar no Perfil.',
 };
 
 export const prescricaoText: Record<AppLocale, typeof pt> = {
@@ -144,9 +149,14 @@ export const prescricaoText: Record<AppLocale, typeof pt> = {
     usarModelo: 'Use my workout as a template',
     escolherModelo: 'Choose the source workout',
     nenhumModelo: 'No personal workouts available.',
-    modeloIncompativel: 'Choose a workout with up to 50 exercises from the global catalog.',
+    modeloIncompativel: 'Choose a workout with up to 50 available exercises.',
     ajustarRecomendacoes: 'Adjust recommendations',
     descanso: 'Rest (s)',
     erroRecomendacoes: 'Check the recommendation values.',
+    exercicioProprio: 'Custom exercise',
+    instrucoesExercicio: 'Exercise instructions',
+    abrirMidia: 'Open media',
+    erroMidia: 'Use a JPEG, PNG, GIF, WebP, MP4, or MOV file of up to 20 MiB for the exercise media.',
+    sincronizarExerciciosProprios: 'Custom exercises appear after syncing from Profile.',
   },
 };

@@ -31,8 +31,8 @@ export class PrescricoesController {
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: [ExercicioDePrescricaoDto] })
   @ApiBadRequestResponse(erro)
-  catalogo(@Query() query: BuscaCatalogoDto) {
-    return this.prescricoes.catalogo(query.busca);
+  catalogo(@Query() query: BuscaCatalogoDto, @CurrentUser() conta: { id: string }) {
+    return this.prescricoes.catalogo(conta.id, query.busca);
   }
 
   @Get('vinculos-publicaveis')

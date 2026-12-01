@@ -7,7 +7,7 @@ import { type PrescricoesApi, PrescricoesApiError } from './PrescricoesApi';
 import type { SessaoPrescritaLocal, SQLitePrescricoesLocais } from './SQLitePrescricoesLocais';
 
 type Api = Pick<PrescricoesApi, 'recebidas' | 'consultar' | 'historico' | 'iniciar' | 'sincronizar'>;
-type ApiDaConta = Api & Partial<Pick<PrescricoesApi, 'arquivar'>>;
+type ApiDaConta = Api & Partial<Pick<PrescricoesApi, 'arquivar' | 'midia'>>;
 type Ouvinte = (sessao: SessaoPrescritaLocal) => void;
 type OuvinteAvisos = (fichas: PrescricaoRecebida[]) => void;
 
@@ -84,6 +84,15 @@ export class PrescricoesOffline {
     if (!api.arquivar) throw new PrescricoesApiError(503);
     await this.guardarFicha(contaId, await api.arquivar(id, arquivada));
     return this.fichaLocal(contaId, id);
+  }
+
+  async midia(id: string, versao: number, exercicioId: string) {
+    const contaId = this.conta();
+    const api = this.apiDaConta(contaId);
+    if (!api.midia) throw new PrescricoesApiError(503);
+    const resultado = await api.midia(id, versao, exercicioId);
+    if (this.contaAtual() !== contaId) throw new NotAuthenticatedError();
+    return resultado;
   }
 
   async iniciar(prescricaoId: string, id: string): Promise<SessaoPrescritaLocal> {

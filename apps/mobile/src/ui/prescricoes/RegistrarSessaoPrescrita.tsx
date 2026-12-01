@@ -8,7 +8,8 @@ import { ContentCard } from '../shared/components/ContentCard';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 
-import { CampoPrescricao, ResumoFicha, usePrescricaoUi } from './PrescricaoUi';
+import { FichaComMidia } from './FichaComMidia';
+import { CampoPrescricao, usePrescricaoUi } from './PrescricaoUi';
 
 interface SerieInput {
   id: string;
@@ -19,7 +20,7 @@ type Rascunho = Record<string, SerieInput[]>;
 const novaSerie = (): SerieInput => ({ id: generateId(), medida: '', carga: '' });
 
 export function RegistrarSessaoPrescrita({ api, sessao, onConcluida }: {
-  api: Pick<PrescricoesApi, 'concluir'>;
+  api: Pick<PrescricoesApi, 'concluir'> & Partial<Pick<PrescricoesApi, 'midia'>>;
   sessao: SessaoPrescritaRecebida;
   onConcluida: (sessao: SessaoPrescritaRecebida) => void;
 }) {
@@ -53,7 +54,7 @@ export function RegistrarSessaoPrescrita({ api, sessao, onConcluida }: {
   return (
     <>
       <Text accessibilityRole="header" style={estilos.titulo}>{texto.emAndamento}</Text>
-      <ResumoFicha ficha={sessao.ficha} />
+      <FichaComMidia ficha={sessao.ficha} api={api} />
       {sessao.ficha.exercicios.map((item) => (
         <SeriesDoExercicio key={item.id} item={item} series={rascunho[item.id]} bloqueado={salvando}
           podeAdicionar={quantidade < 300}

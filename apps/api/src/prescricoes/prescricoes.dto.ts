@@ -1,6 +1,7 @@
 import type {
   ArquivarPrescricao, AtualizarPrescricao,
   ConcluirSessaoPrescrita,
+  DetalhesExercicioPrescrito,
   ExercicioDePrescricao,
   IdentidadePrescricao,
   IniciarSessaoPrescrita,
@@ -91,6 +92,33 @@ export class ExercicioDePrescricaoDto extends IdentidadePrescricaoDto implements
 
   @ApiPropertyOptional({ type: ParametrosPrescricaoDto })
   recomendacao?: ParametrosPrescricaoDto;
+
+  @ApiPropertyOptional({ type: Boolean })
+  proprio?: boolean;
+
+  @ApiPropertyOptional({ maxLength: 2000 })
+  instrucoes?: string;
+
+  @ApiPropertyOptional({ type: Boolean })
+  temMidia?: boolean;
+}
+
+export class DetalhesExercicioPrescritoDto implements DetalhesExercicioPrescrito {
+  @ApiProperty({ minLength: 1, maxLength: 120 })
+  @Length(1, 120)
+  exercicioId!: string;
+
+  @ApiPropertyOptional({ maxLength: 2000 })
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsString()
+  @Length(1, 2000)
+  instrucoes?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsUUID()
+  midiaId?: string;
 }
 
 export class PublicarPrescricaoDto implements PublicarPrescricao {
@@ -123,6 +151,14 @@ export class PublicarPrescricaoDto implements PublicarPrescricao {
   @Type(() => RecomendacaoPrescritaDto)
   @ValidateNested({ each: true })
   recomendacoes?: RecomendacaoPrescritaDto[];
+
+  @ApiPropertyOptional({ type: [DetalhesExercicioPrescritoDto], maxItems: 50 })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(50)
+  @Type(() => DetalhesExercicioPrescritoDto)
+  @ValidateNested({ each: true })
+  detalhesExercicios?: DetalhesExercicioPrescritoDto[];
 }
 
 export class PrescricaoRecebidaDto implements PrescricaoRecebida {

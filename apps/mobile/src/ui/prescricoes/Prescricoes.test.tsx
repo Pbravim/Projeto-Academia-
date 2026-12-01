@@ -25,6 +25,8 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('../shared/i18n', () => ({ useLocale: () => 'pt-BR' }));
 vi.mock('../shared/theme', () => ({ useTheme: () => ({}) }));
+vi.mock('expo-file-system', () => ({ File: class {}, Paths: { cache: '/cache' } }));
+vi.mock('../exercises/components/ExerciseMediaViewer', () => ({ ExerciseMediaViewer: host('ExerciseMediaViewer') }));
 
 const inicio = '2026-11-28T15:00:00.000Z';
 const aluno = { id: 'aluno', nome: 'Rafa' };
@@ -44,7 +46,7 @@ const fichaDoInicio: PrescricaoRecebida = {
 const sessao: SessaoPrescritaRecebida = {
   id: 'sessao-1', ficha: fichaDoInicio, iniciadaEm: inicio, concluidaEm: null, registros: [],
 };
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 type Req = (path: string, body: unknown) => Response;
 function rede(responder: Req) {
   const fetchFn = vi.fn<typeof fetch>(async (url, options) => {
@@ -90,6 +92,27 @@ function montarConta() {
 afterEach(async () => { await act(async () => { ui?.unmount(); }); });
 
 describe('Fichas conectadas no app', () => {
+  it('exibe instruções e solicita a mídia da versão somente quando o aluno abre o exercício', async () => {
+    const atual = { ...ficha, exercicios: [{ ...ficha.exercicios[0], proprio: true, instrucoes: 'Apoie as costas.', temMidia: true }] };
+    const caminhoMidia = '/ficha-1/versoes/1/exercicios/supino/midia';
+    const { api, fetchFn } = rede((path) => {
+      if (path === '') return json([atual]);
+      if (path === '/ficha-1') return json(atual);
+      if (path === '/ficha-1/sessoes') return json([]);
+      if (path === caminhoMidia) return json({ url: 'https://example.test/supino.mp4' });
+      throw new Error(path);
+    });
+    const { conta } = montarConta();
+    await montar(<PrescricoesRecebidas api={api} conta={conta} />);
+    await tocar('Fichas recebidas');
+    await tocar('Treino A · Marina');
+    expect(textoVisivel('Apoie as costas.')).toBe(true);
+    expect(fetchFn.mock.calls.some(([url]) => String(url).endsWith(caminhoMidia))).toBe(false);
+    await tocar('Abrir mídia · Supino');
+    const viewer = ui.root.find((node) => String(node.type) === 'ExerciseMediaViewer');
+    expect(viewer.props.mediaOnline).toBe('https://example.test/supino.mp4');
+  });
+
   it('copia uma ficha própria e publica recomendações ajustadas sem escrever no modelo', async () => {
     const origem = [{ ...ficha.exercicios[0], recomendacao: { series: 3, repeticoes: 8, cargaKg: 10 } }];
     const { api } = rede((path, body) => {

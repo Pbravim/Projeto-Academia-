@@ -1,15 +1,19 @@
 import type {
-  AtualizarPrescricao, ExercicioDePrescricao, IniciarSessaoPrescrita, PrescricaoRecebida, PublicarPrescricao, RegistroExercicioPrescrito,
+  AtualizarPrescricao, DetalhesExercicioPrescrito, ExercicioDePrescricao, IniciarSessaoPrescrita, PrescricaoRecebida, PublicarPrescricao, RegistroExercicioPrescrito,
   SessaoPrescritaRecebida, SincronizarSessaoPrescrita, VinculoPublicavel,
 } from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
+
+interface AnexoMidia { uri: string; name: string; type: string }
+export type MidiaRecebida = { url: string } | { tipo: string; bytes: Uint8Array };
 
 export class PrescricoesApi {
   constructor(
     private readonly baseUrl: string,
     private readonly getAccessToken: () => Promise<string>,
     private readonly fetchFn: typeof fetch = fetch,
+    private readonly localizarMidia?: (id: string) => Promise<AnexoMidia | undefined>,
   ) {}
 
   recebidas() { return this.request<PrescricaoRecebida[]>(''); }
@@ -19,10 +23,10 @@ export class PrescricoesApi {
     return this.request<ExercicioDePrescricao[]>(`/catalogo?busca=${encodeURIComponent(busca)}`);
   }
 
-  publicar(dados: PublicarPrescricao) { return this.request<PrescricaoRecebida>('', dados); }
+  async publicar(dados: PublicarPrescricao) { return this.request<PrescricaoRecebida>('', await this.comMidias(dados)); }
   consultar(id: string) { return this.request<PrescricaoRecebida>(`/${encodeURIComponent(id)}`); }
-  atualizar(id: string, dados: AtualizarPrescricao) {
-    return this.request<PrescricaoRecebida>(`/${encodeURIComponent(id)}/versoes`, dados);
+  async atualizar(id: string, dados: AtualizarPrescricao) {
+    return this.request<PrescricaoRecebida>(`/${encodeURIComponent(id)}/versoes`, await this.comMidias(dados));
   }
   retirar(id: string) { return this.request<PrescricaoRecebida>(`/${encodeURIComponent(id)}/retirar`, {}); }
   arquivar(id: string, arquivada: boolean) {
@@ -41,34 +45,67 @@ export class PrescricoesApi {
     return this.request<SessaoPrescritaRecebida>(`/${encodeURIComponent(prescricaoId)}/sessoes/sincronizar`, dados);
   }
 
-  private async request<T>(path: string, dados?: object): Promise<T> {
+  midia(id: string, versao: number, exercicioId: string): Promise<MidiaRecebida> {
+    return this.comPrazo<MidiaRecebida>(`/${encodeURIComponent(id)}/versoes/${versao}/exercicios/${encodeURIComponent(exercicioId)}/midia`,
+      {}, async (resposta) => {
+        const tipo = resposta.headers.get('Content-Type')?.split(';')[0] ?? '';
+        if (tipo === 'application/json') return await resposta.json() as { url: string };
+        return { tipo, bytes: new Uint8Array(await resposta.arrayBuffer()) };
+      }, 60_000);
+  }
+
+  private async comMidias<T extends { exercicioIds: string[]; detalhesExercicios?: DetalhesExercicioPrescrito[] }>(dados: T): Promise<T> {
+    if (!this.localizarMidia) return dados;
+    const detalhes = new Map(dados.detalhesExercicios?.map((item) => [item.exercicioId, item]));
+    for (const exercicioId of dados.exercicioIds) {
+      const anexo = await this.localizarMidia(exercicioId);
+      if (!anexo) continue;
+      const body = new FormData();
+      body.append('midia', anexo as unknown as Blob);
+      const { id } = await this.comPrazo(`/catalogo/${encodeURIComponent(exercicioId)}/midia`, { method: 'POST', body },
+        async (resposta) => await resposta.json() as { id: string }, 60_000).catch((erro: unknown) => {
+          if (erro instanceof PrescricoesApiError && (erro.status === 400 || erro.status === 413)) {
+            throw new FormatoMidiaPrescritaError();
+          }
+          throw erro;
+        });
+      detalhes.set(exercicioId, { ...detalhes.get(exercicioId), exercicioId, midiaId: id });
+    }
+    return detalhes.size ? { ...dados, detalhesExercicios: [...detalhes.values()] } : dados;
+  }
+
+  private request<T>(path: string, dados?: object) {
+    const opcoes: RequestInit = dados ? {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados),
+    } : {};
+    return this.comPrazo(path, opcoes, async (resposta) => await resposta.json() as T);
+  }
+
+  private async comPrazo<T>(path: string, opcoes: RequestInit, ler: (resposta: Response) => Promise<T>, ms = 8_000): Promise<T> {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limite = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         controller.abort();
         reject(new PrescricoesApiError(408));
-      }, 8_000);
+      }, ms);
     });
     try {
-      return await Promise.race([this.enviar<T>(path, dados, controller.signal), limite]);
+      return await Promise.race([this.enviar(path, opcoes, controller.signal).then(ler), limite]);
     } finally {
       clearTimeout(timer);
     }
   }
 
-  private async enviar<T>(path: string, dados: object | undefined, signal: AbortSignal): Promise<T> {
+  private async enviar(path: string, opcoes: RequestInit, signal: AbortSignal) {
     const authorization = `Bearer ${await this.getAccessToken()}`;
     if (signal.aborted) throw new PrescricoesApiError(408);
-    const response = await this.fetchFn(`${this.baseUrl}/prescricoes${path}`, dados ? {
-      method: 'POST',
-      headers: { Authorization: authorization, 'Content-Type': 'application/json' },
-      body: JSON.stringify(dados),
-      signal,
-    } : { headers: { Authorization: authorization }, signal });
+    const response = await this.fetchFn(`${this.baseUrl}/prescricoes${path}`, {
+      ...opcoes, headers: { ...opcoes.headers, Authorization: authorization }, signal,
+    });
     if (response.status === 401) throw new NotAuthenticatedError();
     if (!response.ok) throw new PrescricoesApiError(response.status);
-    return await response.json() as T;
+    return response;
   }
 }
 
@@ -77,3 +114,5 @@ export class PrescricoesApiError extends Error {
     super('Prescrição indisponível');
   }
 }
+
+export class FormatoMidiaPrescritaError extends Error {}

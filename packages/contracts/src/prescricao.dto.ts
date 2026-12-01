@@ -26,6 +26,15 @@ export interface RecomendacaoPrescrita extends ParametrosPrescricao {
 export interface ExercicioDePrescricao extends IdentidadePrescricao {
   tipo: TipoExercicioPrescrito;
   recomendacao?: ParametrosPrescricao;
+  proprio?: boolean;
+  instrucoes?: string;
+  temMidia?: boolean;
+}
+
+export interface DetalhesExercicioPrescrito {
+  exercicioId: string;
+  instrucoes?: string;
+  midiaId?: string;
 }
 
 export interface PublicarPrescricao {
@@ -34,6 +43,7 @@ export interface PublicarPrescricao {
   nome: string;
   exercicioIds: string[];
   recomendacoes?: RecomendacaoPrescrita[];
+  detalhesExercicios?: DetalhesExercicioPrescrito[];
 }
 
 export interface AtualizarPrescricao {
@@ -41,6 +51,7 @@ export interface AtualizarPrescricao {
   nome: string;
   exercicioIds: string[];
   recomendacoes?: RecomendacaoPrescrita[];
+  detalhesExercicios?: DetalhesExercicioPrescrito[];
 }
 
 export interface ArquivarPrescricao {

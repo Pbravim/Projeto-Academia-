@@ -29,6 +29,7 @@ model User {
   convitesEnviados ConviteAcompanhamento[]
   vinculosComoPersonal VinculoAcompanhamento[] @relation("PersonalDoVinculo")
   vinculosComoAluno VinculoAcompanhamento[] @relation("AlunoDoVinculo")
+  midiasPrescritas MidiaExercicioPrescrito[]
 
   @@map("users")
 }
@@ -186,10 +187,29 @@ model ExercicioPrescrito {
   nome         String
   tipo         String
   recomendacao Json?
+  proprio      Boolean @default(false)
+  instrucoes   String? @db.VarChar(2000)
+  midiaUrl     String? @map("midia_url")
+  midiaId      String? @map("midia_id")
+  midia        MidiaExercicioPrescrito? @relation(fields: [midiaId], references: [id], onDelete: SetNull)
 
   @@id([prescricaoId, versao, exercicioId])
   @@unique([prescricaoId, versao, ordem])
   @@map("exercicios_prescritos")
+}
+
+model MidiaExercicioPrescrito {
+  id          String @id @default(uuid())
+  personalId  String @map("personal_id")
+  personal    User   @relation(fields: [personalId], references: [id], onDelete: Cascade)
+  exercicioId String @map("exercicio_id")
+  hash        String
+  tipo        String
+  conteudo    Bytes
+  exercicios  ExercicioPrescrito[]
+
+  @@unique([personalId, exercicioId, hash])
+  @@map("midias_exercicio_prescrito")
 }
 
 model SessaoPrescrita {

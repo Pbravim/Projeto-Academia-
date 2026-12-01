@@ -116,14 +116,14 @@ describe('Prescrições conectadas (PostgreSQL)', () => {
 
   it('valida o catálogo global, a habilitação e o vínculo, e publica uma vez sob repetição concorrente', async () => {
     const { body: catalogo } = await get(personal, `/catalogo?busca=${prefixo}`).expect(200);
-    expect(catalogo.map((x: { id: string }) => x.id)).toEqual([apoio, corrida, supino]);
+    expect(catalogo.map((x: { id: string }) => x.id)).toEqual([apoio, corrida, personalizado, supino]);
     expect((await get(personal, '/vinculos-publicaveis').expect(200)).body).toEqual([
       expect.objectContaining({ id: vinculo, aluno: { id: aluno.id, nome: 'Aluno' } }),
     ]);
     await get(cadastroSemPiloto, '/vinculos-publicaveis').expect(200, []);
     await post(cadastroSemPiloto, '', dados({ vinculoId: vinculoSemPiloto })).expect(403);
     await post(outroPersonal, '', dados()).expect(404);
-    for (const exercicioId of [personalizado, removido, 'inexistente']) {
+    for (const exercicioId of [removido, 'inexistente']) {
       const invalida = dados({ exercicioIds: [supino, exercicioId] });
       await post(personal, '', invalida).expect(400);
       expect(await prisma.prescricao.findUnique({ where: { id: invalida.id } })).toBeNull();
@@ -308,6 +308,58 @@ describe('Prescrições conectadas (PostgreSQL)', () => {
     await post(autor, `/${fichaA.id}/versoes`, atualizacao).expect(200, revisada.body);
     expect(revisada.body.exercicios[0].recomendacao.cargaKg).toBe(12);
     await get(outroAluno, `/${fichaB.id}`).expect(200, outra.body);
+  });
+
+  it('preserva instruções e mídia da versão após o vínculo, com acesso restrito ao seu aluno', async () => {
+    const autor = await criarConta('Autor da mídia', true);
+    const idVinculo = await criarVinculo(autor, aluno);
+    const proprio = `${prefixo}-midia-propria`;
+    const externo = `${prefixo}-midia-externa`;
+    const base = {
+      userId: autor.id, isCustom: true, category: 'Teste', groupMuscle: 'Teste', createdAt: '2026-01-01', updatedAt: '2026-01-01',
+    };
+    await prisma.exercise.createMany({ data: [
+      { ...base, id: proprio, name: 'Remada particular', normalizedName: proprio },
+      { ...base, id: externo, name: 'Flexão particular', normalizedName: externo, mediaOnline: 'https://example.test/video.mp4' },
+    ] });
+    await get(autor, '/catalogo?busca=Remada').expect(200).expect(({ body }) => {
+      expect(body).toContainEqual(expect.objectContaining({ id: proprio, proprio: true }));
+    });
+    await get(outroPersonal, '/catalogo?busca=Remada').expect(200).expect(({ body }) => {
+      expect(body).not.toContainEqual(expect.objectContaining({ id: proprio }));
+    });
+    await post(personal, '', dados({ exercicioIds: [proprio] })).expect(400);
+
+    const imagem = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=', 'base64');
+    const enviar = (conta: Conta, arquivo: Buffer = imagem) => request(app.getHttpServer())
+      .post(`${rota}/catalogo/${proprio}/midia`).auth(conta.token, { type: 'bearer' })
+      .attach('midia', arquivo, { filename: 'demonstracao.png', contentType: 'image/png' });
+    await enviar(outroPersonal).expect(404);
+    await enviar(autor, Buffer.from('<html>arquivo inválido</html>')).expect(400);
+    const { body: midia } = await enviar(autor).expect(200);
+    await enviar(autor).expect(200, midia);
+    const publicar = {
+      ...dados({ vinculoId: idVinculo, exercicioIds: [proprio, externo] }),
+      detalhesExercicios: [{ exercicioId: proprio, instrucoes: 'Apoie as costas.', midiaId: midia.id }],
+    };
+    await post(autor, '', { ...publicar, exercicioIds: [externo], detalhesExercicios: [
+      { exercicioId: externo, midiaId: midia.id },
+    ] }).expect(400);
+    const { body: ficha } = await post(autor, '', publicar).expect(200);
+    expect(ficha.exercicios).toMatchObject([{ proprio: true, instrucoes: 'Apoie as costas.', temMidia: true }, { proprio: true, temMidia: true }]);
+    expect(ficha.exercicios[0]).not.toHaveProperty('midiaId');
+    const caminho = `/${ficha.id}/versoes/1/exercicios`;
+    await get(outroAluno, `${caminho}/${proprio}/midia`).expect(404);
+    await get(outroPersonal, `${caminho}/${externo}/midia`).expect(404);
+    await get(aluno, `${caminho}/${proprio}/midia`).expect(200).expect('Content-Type', /image\/png/)
+      .expect('Cache-Control', 'private, no-store').expect(({ body }) => expect(body).toEqual(imagem));
+    await prisma.exercise.update({ where: { id: externo }, data: { deletedAt: '2026-12-01', mediaOnline: null } });
+    await request(app.getHttpServer()).post(`/api/v1/vinculos-acompanhamento/personal/${idVinculo}/encerrar`)
+      .auth(autor.token, { type: 'bearer' }).expect(200);
+    await get(autor, `${caminho}/${proprio}/midia`).expect(404);
+    await get(aluno, `/${ficha.id}`).expect(200, ficha);
+    await get(aluno, `${caminho}/${proprio}/midia`).expect(200).expect(({ body }) => expect(body).toEqual(imagem));
+    await get(aluno, `${caminho}/${externo}/midia`).expect(200, { url: 'https://example.test/video.mp4' });
   });
 
   it('mantém consulta no piloto durante revalidação e preserva o acesso do aluno após encerramento', async () => {

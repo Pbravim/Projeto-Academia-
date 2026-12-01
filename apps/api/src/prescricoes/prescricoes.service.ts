@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import type { AtualizarPrescricao, PublicarPrescricao } from '@academia/contracts';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
 import { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
@@ -9,7 +9,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
 import { bloquearFichaDoAluno, bloquearFichaDoVinculo } from './prescricao-bloqueios';
-import { exercicioDoCatalogo, filtroCatalogoGlobal, selecaoCatalogo, tipoPrescrito } from './prescricao-catalogo';
+import { exercicioDoCatalogo, filtroCatalogoPrescricao, selecaoCatalogo, tipoPrescrito } from './prescricao-catalogo';
+import { detalhesPorExercicio, exerciciosDaVersao } from './prescricao-exercicios';
 import { alunoDaPrescricao, comFicha, type Ficha, fichaRecebida, identidadeAluno } from './prescricao-leitura';
 import { type ConteudoFicha, recomendacaoCompativel, recomendacoesPorExercicio } from './prescricao-recomendacoes';
 
@@ -21,9 +22,9 @@ export class PrescricoesService {
     private readonly vinculos: VinculoAcompanhamentoPolicy,
   ) {}
 
-  async catalogo(busca: string) {
+  async catalogo(personalId: string, busca: string) {
     const exercicios = await this.prisma.exercise.findMany({
-      where: { ...filtroCatalogoGlobal, name: { contains: busca.trim(), mode: 'insensitive' } },
+      where: { ...filtroCatalogoPrescricao(personalId), name: { contains: busca.trim(), mode: 'insensitive' } },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: selecaoCatalogo,
       take: 30,
@@ -87,7 +88,7 @@ export class PrescricoesService {
         data: { id: dados.id, vinculoId: dados.vinculoId, nomeAutor: nome }, skipDuplicates: true,
       });
       const ficha = criada.count === 1
-        ? await this.publicarVersao(tx, dados.id, 1, dados)
+        ? await this.publicarVersao(tx, personalId, dados.id, 1, dados)
         : await this.repetirPublicacao(tx, dados);
       return fichaRecebida(ficha);
     }, { isolationLevel: 'ReadCommitted' });
@@ -104,7 +105,7 @@ export class PrescricoesService {
         throw new ConflictException('A ficha mudou. Atualize a lista antes de publicar outra versão.');
       }
       if (ficha.retiradaEm) throw new ConflictException('A ficha foi retirada.');
-      return fichaRecebida(await this.publicarVersao(tx, id, atual.numero + 1, dados));
+      return fichaRecebida(await this.publicarVersao(tx, personalId, id, atual.numero + 1, dados, atual));
     });
   }
 
@@ -148,18 +149,9 @@ export class PrescricoesService {
       .sort((a, b) => b.publicadaEm.localeCompare(a.publicadaEm) || a.id.localeCompare(b.id));
   }
 
-  private async publicarVersao(tx: Prisma.TransactionClient, prescricaoId: string, numero: number, dados: ConteudoFicha): Promise<Ficha> {
-    const recomendacoes = recomendacoesPorExercicio(dados);
-    const catalogo = await tx.exercise.findMany({
-      where: { ...filtroCatalogoGlobal, id: { in: dados.exercicioIds } }, select: selecaoCatalogo,
-    });
-    const porId = new Map(catalogo.map((exercicio) => [exercicio.id, exercicioDoCatalogo(exercicio)]));
-    const exercicios = dados.exercicioIds.map((id, ordem) => {
-      const exercicio = porId.get(id);
-      if (!exercicio) throw new BadRequestException('Selecione exercícios disponíveis no catálogo global.');
-      const recomendacao = recomendacaoCompativel(exercicio.tipo, recomendacoes.get(id));
-      return { exercicioId: id, ordem, nome: exercicio.nome, tipo: exercicio.tipo, ...(recomendacao ? { recomendacao } : {}) };
-    });
+  private async publicarVersao(tx: Prisma.TransactionClient, personalId: string, prescricaoId: string, numero: number,
+    dados: ConteudoFicha, anterior?: Ficha): Promise<Ficha> {
+    const exercicios = await exerciciosDaVersao(tx, personalId, dados, anterior);
     return tx.versaoPrescricao.create({
       data: { prescricaoId, numero, nome: dados.nome, exercicios: { create: exercicios } },
       include: comFicha,
@@ -179,10 +171,16 @@ export class PrescricoesService {
 
 function mesmoConteudo(ficha: Ficha, dados: ConteudoFicha) {
   const recomendacoes = recomendacoesPorExercicio(dados);
+  const detalhes = detalhesPorExercicio(dados);
   return ficha.nome === dados.nome && ficha.exercicios.length === dados.exercicioIds.length &&
-    ficha.exercicios.every((exercicio, ordem) => exercicio.exercicioId === dados.exercicioIds[ordem] &&
-      isDeepStrictEqual(exercicio.recomendacao ?? undefined,
-        recomendacaoCompativel(tipoPrescrito(exercicio.tipo), recomendacoes.get(exercicio.exercicioId))));
+    ficha.exercicios.every((exercicio, ordem) => {
+      const detalhe = detalhes.get(exercicio.exercicioId);
+      return exercicio.exercicioId === dados.exercicioIds[ordem] &&
+        (exercicio.instrucoes ?? undefined) === detalhe?.instrucoes &&
+        (!detalhe?.midiaId || exercicio.midiaId === detalhe.midiaId) &&
+        isDeepStrictEqual(exercicio.recomendacao ?? undefined,
+          recomendacaoCompativel(tipoPrescrito(exercicio.tipo), recomendacoes.get(exercicio.exercicioId)));
+    });
 }
 
 async function versaoAtual(tx: Prisma.TransactionClient, prescricaoId: string) {

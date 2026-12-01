@@ -2,7 +2,7 @@ import type { ExercicioDePrescricao, PrescricaoRecebida, VinculoPublicavel } fro
 import { useCallback, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
-import type { PrescricoesApi } from '../../infrastructure/prescricoes/PrescricoesApi';
+import { FormatoMidiaPrescritaError, type PrescricoesApi } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { generateId } from '../../shared/utils/generateId';
 import { ContentCard } from '../shared/components/ContentCard';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
@@ -93,8 +93,11 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, aoPublicar }: {
   const [nome, setNome] = useState(inicial.nome);
   const [selecionados, setSelecionados] = useState<ExercicioDePrescricao[]>(inicial.exercicios);
   const [parametros, setParametros] = useState(() => preencherRecomendacoes(inicial.exercicios));
+  const [instrucoes, setInstrucoes] = useState(() => Object.fromEntries(
+    inicial.exercicios.map(({ id, instrucoes: valor }) => [id, valor ?? '']),
+  ));
   const [escolhendoModelo, setEscolhendoModelo] = useState(false);
-  const [estado, setEstado] = useState<'enviando' | 'erro' | 'publicada'>();
+  const [estado, setEstado] = useState<'enviando' | 'erro' | 'erroMidia' | 'publicada'>();
   const tentativa = useRef<ReturnType<typeof generateId> | undefined>(undefined);
   const emEnvio = useRef(false);
   const enviando = estado === 'enviando';
@@ -112,17 +115,18 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, aoPublicar }: {
     tentativa.current ??= generateId();
     try {
       const conteudo = { nome: nome.trim(), exercicioIds: selecionados.map(({ id }) => id),
-        ...(recomendacoes.length ? { recomendacoes } : {}) };
+        ...(recomendacoes.length ? { recomendacoes } : {}), ...detalhesComInstrucoes(selecionados, instrucoes) };
       if (edicao) await api.atualizar(edicao.id, { ...conteudo, versaoBase: edicao.versao });
       else await api.publicar({ ...conteudo, id: tentativa.current, vinculoId: vinculo.id });
       setNome('');
       setSelecionados([]);
       setParametros({});
+      setInstrucoes({});
       tentativa.current = undefined;
       setEstado('publicada');
       aoPublicar();
-    } catch {
-      setEstado('erro');
+    } catch (erro) {
+      setEstado(erro instanceof FormatoMidiaPrescritaError ? 'erroMidia' : 'erro');
     } finally {
       emEnvio.current = false;
     }
@@ -135,6 +139,7 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, aoPublicar }: {
         setNome(nomeModelo);
         setSelecionados(exercicios);
         setParametros(preencherRecomendacoes(exercicios));
+        setInstrucoes({});
         setEscolhendoModelo(false);
       }} />;
   }
@@ -154,11 +159,16 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, aoPublicar }: {
               editar();
               setParametros((atual) => ({ ...atual, [exercicio.id]: { ...atual[exercicio.id], [campo]: valor } }));
             }} />
+          {exercicio.proprio ? <CampoPrescricao label={texto.instrucoesExercicio}
+            accessibilityLabel={`${exercicio.nome} · ${texto.instrucoesExercicio}`}
+            value={instrucoes[exercicio.id] ?? ''} editable={!enviando} maxLength={2000} multiline
+            onChangeText={(valor) => { editar(); setInstrucoes((atual) => ({ ...atual, [exercicio.id]: valor })); }} /> : null}
           <SecondaryButton disabled={enviando} label={`${texto.remover} · ${exercicio.nome}`}
             onPress={() => {
               editar();
               setSelecionados((itens) => itens.filter((item) => item.id !== exercicio.id));
               setParametros((atual) => ({ ...atual, [exercicio.id]: {} }));
+              setInstrucoes((atual) => ({ ...atual, [exercicio.id]: '' }));
             }} />
         </View>
       ))}
@@ -175,10 +185,19 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, aoPublicar }: {
         disabled={enviando || !nome.trim() || selecionados.length === 0 || recomendacoes === null}
         onPress={() => { void publicar(); }} />
       {estado === 'erro' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroPublicar}</Text> : null}
+      {estado === 'erroMidia' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroMidia}</Text> : null}
       {recomendacoes === null ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroRecomendacoes}</Text> : null}
       {estado === 'publicada' ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.publicada}</Text> : null}
     </>
   );
+}
+
+function detalhesComInstrucoes(exercicios: ExercicioDePrescricao[], instrucoes: Record<string, string>) {
+  const detalhesExercicios = exercicios.flatMap(({ id }) => {
+    const valor = instrucoes[id]?.trim();
+    return valor ? [{ exercicioId: id, instrucoes: valor }] : [];
+  });
+  return detalhesExercicios.length ? { detalhesExercicios } : {};
 }
 
 function CatalogoPrescricao({ api, selecionados, desabilitado, selecionar }: {
@@ -192,6 +211,7 @@ function CatalogoPrescricao({ api, selecionados, desabilitado, selecionar }: {
       <CampoPrescricao label={texto.nomeExercicio} value={termo} maxLength={120} onChangeText={setTermo}
         onSubmitEditing={() => setBusca(termo.trim())} returnKeyType="search" />
       <SecondaryButton label={texto.buscar} onPress={() => setBusca(termo.trim())} />
+      <Text style={estilos.texto}>{texto.sincronizarExerciciosProprios}</Text>
       {busca !== undefined ? (
         <ResultadosCatalogo key={busca} {...{ api, busca, selecionados, desabilitado, selecionar }} />
       ) : null}
@@ -213,7 +233,7 @@ function ResultadosCatalogo({ api, busca, selecionados, desabilitado, selecionar
   return (
     <View style={estilos.grupo}>
       {resultado.dados.map((item) => (
-        <SecondaryButton key={item.id} label={`${texto.adicionar} · ${item.nome}`}
+        <SecondaryButton key={item.id} label={`${texto.adicionar} · ${item.nome}${item.proprio ? ` · ${texto.exercicioProprio}` : ''}`}
           disabled={desabilitado || selecionados.some(({ id }) => id === item.id)} onPress={() => selecionar(item)} />
       ))}
     </View>

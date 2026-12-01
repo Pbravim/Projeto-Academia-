@@ -1,8 +1,10 @@
 # Prescrições recebidas e registro de sessões
 
-O personal habilitado abre **Perfil → Configurações → Cadastro profissional → Publicar ficha**, escolhe um aluno de um vínculo ativo, informa o nome e seleciona exercícios do catálogo global. A tela mostra as fichas já publicadas no vínculo.
+O personal habilitado abre **Perfil → Configurações → Cadastro profissional → Publicar ficha**, escolhe um aluno de um vínculo ativo, informa o nome e seleciona exercícios do catálogo global ou exercícios próprios sincronizados pelo Perfil. A tela mostra as fichas já publicadas no vínculo.
 
 **Usar ficha própria como modelo** copia os exercícios e as recomendações de séries, repetições, carga, duração e descanso compatíveis com o tipo de exercício. O personal pode ajustar esses valores para o aluno antes de publicar. As recomendações ficam na versão da prescrição. Alterar a ficha própria ou publicar uma nova versão para um aluno preserva as outras prescrições.
+
+O personal pode escrever instruções para exercícios próprios. A publicação inclui imagens JPEG, PNG, GIF e WebP ou vídeos MP4 e MOV de até 20 MiB selecionados no aparelho, ou usa a URL já cadastrada. As instruções ficam na versão recebida e podem ser consultadas offline. **Abrir mídia** consulta a versão com conexão e exige acesso à ficha. Após o fim do vínculo, o aluno continua com acesso à mídia da versão recebida.
 
 Com a conta do aluno conectada, abra **Treinos → Fichas recebidas** para carregar as fichas no aparelho. As fichas já carregadas ficam disponíveis para a mesma conta sem internet. Selecione a ficha e inicie uma sessão. Registre repetições e, quando aplicável, a carga, ou a duração em segundos. Ao tocar em **Registrar sessão**, o app salva a sessão no aparelho e indica quando ela aguarda sincronização. A sincronização é retomada com o app aberto após a reconexão. O histórico mostra a versão e os exercícios usados em cada sessão.
 
