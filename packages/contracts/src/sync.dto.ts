@@ -33,6 +33,10 @@ export interface TreinoSyncRow extends SyncRow {
   name: string;
   objetivo: string | null;
   createdAt: string;
+  arquivado?: boolean;
+  arquivamentoVersao?: number;
+  arquivamentoOrigem?: string;
+  arquivamentoNumero?: number;
 }
 
 export interface TreinoExercicioSyncRow extends SyncRow {

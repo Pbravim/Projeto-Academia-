@@ -261,6 +261,10 @@ model Treino {
   id              String    @id
   name            String
   objetivo        String?
+  arquivado       Boolean   @default(false)
+  arquivamentoVersao Int   @default(0) @map("arquivamento_versao")
+  arquivamentoOrigem String? @map("arquivamento_origem")
+  arquivamentoNumero Int? @map("arquivamento_numero")
   createdAt       String    @map("created_at")
   updatedAt       String    @map("updated_at")
   deletedAt       String?   @map("deleted_at")

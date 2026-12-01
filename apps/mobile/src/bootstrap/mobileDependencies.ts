@@ -58,6 +58,7 @@ import { ListTreinoExerciciosUseCase } from '../application/treinos/use-cases/Li
 import { ListTreinosUseCase } from '../application/treinos/use-cases/ListTreinosUseCase';
 import { RemoveExercicioDoTreinoUseCase } from '../application/treinos/use-cases/RemoveExercicioDoTreinoUseCase';
 import { ReordenarExerciciosUseCase } from '../application/treinos/use-cases/ReordenarExerciciosUseCase';
+import { SetTreinoArquivadoUseCase } from '../application/treinos/use-cases/SetTreinoArquivadoUseCase';
 import { UpdateTreinoUseCase } from '../application/treinos/use-cases/UpdateTreinoUseCase';
 import { API_BASE_URL } from '../config/apiConfig';
 import type { SessaoExercicioPrimitives } from '../domain/sessoes/entities/SessaoExercicio';
@@ -249,10 +250,12 @@ const syncEngine = new SyncEngine(
         for (const table of SYNC_DIRTY_TABLES) {
           await databaseClient.run(`UPDATE ${table} SET dirty = 0 WHERE dirty = 1`);
         }
+        await databaseClient.run('UPDATE treinos SET arquivado_dirty = 0 WHERE arquivado_dirty = 1');
       }),
   },
 );
 const backupSync = new BackupSyncService(authSession, syncEngine);
+const onTreinosSincronizados = (listener: () => void) => syncEngine.subscribeTreinos(listener);
 const prescricoesRecebidas = new PrescricoesOffline(
   new SQLitePrescricoesLocais(databaseClient),
   () => authSession.accountId,
@@ -372,6 +375,8 @@ export const mobileDependencies = {
         now: () => new Date(),
       }),
       listTreinos,
+      setTreinoArquivado: new SetTreinoArquivadoUseCase(treinoRepository),
+      onTreinosSincronizados,
       deleteTreino: new DeleteTreinoUseCase({
         treinoRepository,
         treinoExercicioRepository,
@@ -470,6 +475,7 @@ export const mobileDependencies = {
       }),
       listTreinos,
       listTreinoExercicios: new ListTreinoExerciciosUseCase(treinoExercicioRepository),
+      onTreinosSincronizados,
       logger,
     },
     ativa: {
@@ -593,7 +599,10 @@ export const mobileDependencies = {
     resetHistorico: new ResetHistoricoUseCase({ database: databaseClient }),
     exportarHistorico: new ExportarHistoricoUseCase({ historicoExportRepository }),
     exportarBanco: new ExportarBancoUseCase({ databaseClient }),
-    importarBanco: new ImportarBancoUseCase({ databaseClient }),
+    importarBanco: new ImportarBancoUseCase({
+      databaseClient,
+      reidentificarArquivamentoImportado: () => treinoRepository.reidentificarArquivamentoImportado(),
+    }),
     arquivarSessao: new ArquivarSessaoUseCase({ dashboardRepository }),
     desarquivarSessao: new DesarquivarSessaoUseCase({ dashboardRepository }),
     deletarSessao: new DeletarSessaoUseCase({ dashboardRepository }),

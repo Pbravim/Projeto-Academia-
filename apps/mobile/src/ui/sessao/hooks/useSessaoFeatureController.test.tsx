@@ -48,6 +48,7 @@ function makeDeps(overrides?: Partial<SessaoFeatureControllerDependencies>): Ses
     listTreinoExercicios: {
       execute: vi.fn().mockImplementation(async (id: string) => (id === 't1' ? [{ id: 'e1' }] : [])),
     } as never,
+    onTreinosSincronizados: () => vi.fn(),
     logger: { info: vi.fn(), error: vi.fn() } as never,
     ...overrides,
   };
@@ -59,6 +60,40 @@ async function flush() {
 }
 
 describe('useSessaoFeatureController', () => {
+  it.each([null, sessaoAtivaFake])('recarrega opções após sync sem trocar a etapa da sessão %j', async (sessao) => {
+    let notificar: (() => void) | undefined;
+    const deps = makeDeps({
+      getSessaoAtiva: { execute: vi.fn().mockResolvedValue(sessao) } as never,
+      listTreinos: { execute: vi.fn().mockResolvedValueOnce([treinoA, treinoB])
+        .mockResolvedValue([{ ...treinoA, arquivado: true }, treinoB]) } as never,
+      sugerirTreino: { execute: vi.fn().mockResolvedValueOnce({ treino: treinoA, fonte: 'plano', ultimaSessao: null })
+        .mockResolvedValue(null) } as never,
+      onTreinosSincronizados: (listener) => {
+        notificar = listener;
+        return vi.fn();
+      },
+    });
+    const { result } = await renderHook(() => useSessaoFeatureController(deps));
+    await flush();
+    expect(result.current.treinos).toEqual([treinoA, treinoB]);
+    expect(result.current.sugestao?.treino.id).toBe(treinoA.id);
+
+    await act(async () => { notificar?.(); });
+    expect(result.current.treinos).toEqual([treinoB]);
+    expect(result.current.sugestao).toBeNull();
+    expect(result.current.view).toBe(sessao ? 'ativa' : 'inicio');
+  });
+
+  it('exclui fichas arquivadas da seleção de nova sessão', async () => {
+    const deps = makeDeps({
+      listTreinos: { execute: vi.fn().mockResolvedValue([{ ...treinoA, arquivado: true }, treinoB]) } as never,
+    });
+    const { result } = await renderHook(() => useSessaoFeatureController(deps));
+    await flush();
+    expect(result.current.treinos).toEqual([treinoB]);
+    expect(deps.listTreinoExercicios.execute).not.toHaveBeenCalledWith(treinoA.id);
+  });
+
   it('transitions to inicio after load when no sessao ativa', async () => {
     const deps = makeDeps();
     const { result } = await renderHook(() => useSessaoFeatureController(deps));

@@ -4,5 +4,6 @@ export interface TreinoRepository {
   save(treino: Treino): Promise<void>;
   list(): Promise<Treino[]>;
   findById(id: string): Promise<Treino | null>;
+  setArquivado(id: string, arquivado: boolean): Promise<boolean>;
   delete(id: string): Promise<void>;
 }

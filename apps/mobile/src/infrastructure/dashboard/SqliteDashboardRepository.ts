@@ -347,7 +347,8 @@ export class SqliteDashboardRepository implements DashboardRepository {
          FROM sessao_treinos WHERE status = 'finalizada' AND deleted_at IS NULL
          GROUP BY treino_id
        ) s ON t.id = s.treino_id
-       WHERE t.deleted_at IS NULL AND EXISTS (SELECT 1 FROM treino_exercicios te WHERE te.treino_id = t.id AND te.deleted_at IS NULL)
+       WHERE t.deleted_at IS NULL AND t.arquivado = 0
+         AND EXISTS (SELECT 1 FROM treino_exercicios te WHERE te.treino_id = t.id AND te.deleted_at IS NULL)
        ORDER BY
          CASE WHEN s.ultima_sessao IS NULL THEN 0 ELSE 1 END ASC,
          s.ultima_sessao ASC,
@@ -368,7 +369,7 @@ export class SqliteDashboardRepository implements DashboardRepository {
          FROM sessao_treinos WHERE status = 'finalizada' AND deleted_at IS NULL
          GROUP BY treino_id
        ) s ON t.id = s.treino_id
-       WHERE t.id = ? AND t.deleted_at IS NULL
+       WHERE t.id = ? AND t.deleted_at IS NULL AND t.arquivado = 0
          AND EXISTS (SELECT 1 FROM treino_exercicios te WHERE te.treino_id = t.id AND te.deleted_at IS NULL)`,
       [treinoId]
     );

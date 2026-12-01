@@ -1,0 +1,1 @@
+ALTER TABLE "treinos" ADD COLUMN "arquivado" BOOLEAN NOT NULL DEFAULT false;

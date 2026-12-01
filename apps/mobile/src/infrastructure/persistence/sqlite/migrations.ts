@@ -674,6 +674,14 @@ export const migrations: string[] = [
    CREATE INDEX IF NOT EXISTS idx_sessao_treinos_status_data ON sessao_treinos (status, arquivado, data_hora_inicio);
    CREATE INDEX IF NOT EXISTS idx_sessao_treinos_dirty ON sessao_treinos (dirty) WHERE dirty = 1;`,
 
+  `ALTER TABLE treinos ADD COLUMN arquivado INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE treinos ADD COLUMN arquivado_dirty INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE treinos ADD COLUMN arquivamento_versao INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE treinos ADD COLUMN arquivamento_origem TEXT;
+   ALTER TABLE treinos ADD COLUMN arquivamento_numero INTEGER NOT NULL DEFAULT 0;
+   -- O cliente anterior pode ter avançado o cursor sem ler o estado de arquivamento.
+   DELETE FROM settings WHERE key = '@sync/cursor';`,
+
   `CREATE TABLE fichas_recebidas_locais (
      conta_id TEXT NOT NULL,
      id TEXT NOT NULL,

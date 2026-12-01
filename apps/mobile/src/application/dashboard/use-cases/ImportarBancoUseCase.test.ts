@@ -2,6 +2,9 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SQLiteTreinoRepository } from '../../../infrastructure/treinos/SQLiteTreinoRepository';
+import { createTestDatabase } from '../../../test/db-setup';
+
 import { ImportarBancoUseCase } from './ImportarBancoUseCase';
 
 vi.mock('expo-file-system', () => {
@@ -62,14 +65,14 @@ const makeDbBytes = (userVersion: number, marker = 1) => {
   return bytes;
 };
 
-const makeUseCase = () => {
+const makeUseCase = (reidentificarArquivamentoImportado = vi.fn().mockResolvedValue(undefined)) => {
   const databaseClient = {
     checkpointWal: vi.fn().mockResolvedValue(undefined),
     close: vi.fn().mockResolvedValue(undefined),
     databaseFileName: 'academia.db',
     supportedSchemaVersion: SUPPORTED_VERSION,
   };
-  return new ImportarBancoUseCase({ databaseClient: databaseClient as never });
+  return new ImportarBancoUseCase({ databaseClient, reidentificarArquivamentoImportado });
 };
 
 const pickFile = (bytes: Uint8Array | null) => {
@@ -130,6 +133,37 @@ describe('ImportarBancoUseCase', () => {
     expect(backupPath).toBeDefined();
     expect(backupPath!.startsWith('DOC/')).toBe(true);
     expect(paths.some((p) => p.startsWith('CACHE/'))).toBe(false);
+  });
+
+  it('reidentifica comandos de arquivamento copiados sem perder a ação pendente', async () => {
+    const db = createTestDatabase();
+    const repo = new SQLiteTreinoRepository(db);
+    const treino = {
+      id: 'treino-1', name: 'Ficha própria', objetivo: null,
+      createdAt: '2026-11-20T00:00:00.000Z', updatedAt: '2026-11-20T00:00:00.000Z', deletedAt: null,
+    };
+    await repo.applyServerRows([{ ...treino, arquivado: true, arquivamentoVersao: 1 }]);
+    await repo.setArquivado(treino.id, false);
+    await repo.setArquivado(treino.id, true);
+    const [pedidoOriginal] = await repo.getDirty();
+    pickFile(makeDbBytes(SUPPORTED_VERSION));
+
+    await expect(makeUseCase(vi.fn(() => repo.reidentificarArquivamentoImportado())).execute()).resolves.toEqual({ status: 'imported' });
+
+    const [pedidoImportado] = await repo.getDirty();
+    expect(pedidoImportado).toMatchObject({ arquivado: true, arquivamentoVersao: 1, arquivamentoNumero: 1 });
+    expect(pedidoImportado.arquivamentoOrigem).toEqual(expect.any(String));
+    expect(pedidoImportado.arquivamentoOrigem).not.toBe(pedidoOriginal.arquivamentoOrigem);
+  });
+
+  it('restores the previous database when initializing the imported database fails', async () => {
+    const previous = makeDbBytes(SUPPORTED_VERSION, 7);
+    FakeFile.store.set(DEST, previous);
+    pickFile(makeDbBytes(10, 9));
+    const reidentificar = vi.fn().mockRejectedValue(new Error('initialization failed'));
+
+    await expect(makeUseCase(reidentificar).execute()).rejects.toThrow('initialization failed');
+    expect(FakeFile.store.get(DEST)).toBe(previous);
   });
 
   it('restores the previous database when the final copy fails', async () => {

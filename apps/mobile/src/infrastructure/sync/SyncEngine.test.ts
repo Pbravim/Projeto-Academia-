@@ -70,6 +70,23 @@ describe('SyncEngine', () => {
     exerciseAlternativeRepo = makeRepo();
   });
 
+  it('notifica os observadores depois de aplicar fichas e permite remover a assinatura', async () => {
+    const treino = { id: 'treino-1', arquivado: true };
+    apiClient.sync.mockResolvedValue({ serverChanges: { ...emptyChanges(), treinos: [treino] }, newCursor: 'T1' });
+    const engine = makeEngine();
+    const notificar = vi.fn();
+    const cancelar = engine.subscribeTreinos(notificar);
+
+    await engine.run();
+    expect(treinoRepo.applyServerRows).toHaveBeenCalledWith([treino], []);
+    expect(notificar).toHaveBeenCalledOnce();
+    expect(notificar.mock.invocationCallOrder[0]).toBeGreaterThan(storage.setItem.mock.invocationCallOrder[0]);
+
+    cancelar();
+    await engine.run();
+    expect(notificar).toHaveBeenCalledOnce();
+  });
+
   it('pusha os vínculos de alternativa dirty e aplica os do servidor após exercises', async () => {
     const link = { exercicioId: 'ex-a', alternativaId: 'ex-b', updatedAt: 'T1', deletedAt: null };
     exerciseAlternativeRepo = makeRepo([link]);
@@ -157,6 +174,7 @@ describe('SyncEngine', () => {
     });
     expect(treinoRepo.applyServerRows).toHaveBeenCalledWith(
       serverResponse.serverChanges.treinos,
+      [expect.objectContaining({ id: 'local-1' })],
     );
     expect(storage.setItem).toHaveBeenCalledWith(
       '@sync/cursor',

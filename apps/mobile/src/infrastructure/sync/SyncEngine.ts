@@ -29,6 +29,10 @@ interface SyncableRepo<T> {
   applyServerRows(rows: T[]): Promise<void>;
 }
 
+interface TreinoSyncRepo extends SyncableRepo<TreinoSyncRow> {
+  applyServerRows(rows: TreinoSyncRow[], enviados?: TreinoSyncRow[]): Promise<void>;
+}
+
 interface TransactionRunner {
   withTransaction<T>(fn: () => Promise<T>): Promise<T>;
 }
@@ -48,11 +52,13 @@ function isTransient(err: unknown): boolean {
 }
 
 export class SyncEngine {
+  private readonly treinoListeners = new Set<() => void>();
+
   constructor(
     private readonly client: SyncClient,
     private readonly storage: StorageAdapter,
     private readonly exerciseRepo: SyncableRepo<ExerciseSyncRow>,
-    private readonly treinoRepo: SyncableRepo<TreinoSyncRow>,
+    private readonly treinoRepo: TreinoSyncRepo,
     private readonly treinoExercicioRepo: SyncableRepo<TreinoExercicioSyncRow>,
     private readonly sessaoTreinoRepo: SyncableRepo<SessaoTreinoSyncRow>,
     private readonly sessaoExercicioRepo: SyncableRepo<SessaoExercicioSyncRow>,
@@ -73,6 +79,11 @@ export class SyncEngine {
       onSwitch: () => Promise<void>;
     },
   ) {}
+
+  subscribeTreinos(listener: () => void): () => void {
+    this.treinoListeners.add(listener);
+    return () => { this.treinoListeners.delete(listener); };
+  }
 
   private async syncWithRetry(request: SyncRequest): Promise<SyncResponse> {
     for (let attempt = 0; ; attempt++) {
@@ -158,7 +169,9 @@ export class SyncEngine {
       await applyIfAny(serverChanges.exercises, this.exerciseRepo);
       // Depois de exercises (FK para exercises com ON DELETE CASCADE):
       await applyIfAny(serverChanges.exerciseAlternatives ?? [], this.exerciseAlternativeRepo);
-      await applyIfAny(serverChanges.treinos, this.treinoRepo);
+      if (serverChanges.treinos.length > 0) {
+        await this.treinoRepo.applyServerRows(serverChanges.treinos, treinos);
+      }
       await applyIfAny(serverChanges.treinoExercicios, this.treinoExercicioRepo);
       await applyIfAny(serverChanges.sessaoTreinos, this.sessaoTreinoRepo);
       await applyIfAny(serverChanges.sessaoExercicios, this.sessaoExercicioRepo);
@@ -176,5 +189,8 @@ export class SyncEngine {
 
     await this.storage.setItem(SYNC_CURSOR_KEY, newCursor);
     if (account) await this.storage.setItem(SYNC_ACCOUNT_KEY, account);
+    if (serverChanges.treinos.length > 0 || serverChanges.treinoExercicios.length > 0) {
+      this.treinoListeners.forEach((listener) => listener());
+    }
   }
 }
