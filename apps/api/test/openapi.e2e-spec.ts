@@ -66,6 +66,9 @@ describe('OpenAPI (e2e)', () => {
       '/api/v1/prescricoes',
       '/api/v1/prescricoes/catalogo',
       '/api/v1/prescricoes/catalogo/{exercicioId}/midia',
+      '/api/v1/prescricoes/propostas-plano',
+      '/api/v1/prescricoes/propostas-plano/recebidas',
+      '/api/v1/prescricoes/propostas-plano/{id}/aplicar',
       '/api/v1/prescricoes/sessoes/{id}/concluir',
       '/api/v1/prescricoes/vinculos-publicaveis',
       '/api/v1/prescricoes/vinculos/{id}',
@@ -95,7 +98,10 @@ describe('OpenAPI (e2e)', () => {
       'ConsultaPilotoProfissionalDto',
       'CredencialConviteAcompanhamentoDto',
       'DetalhesExercicioPrescritoDto',
+      'DiaPlanoConectadoDto',
+      'DiaPropostoDto',
       'EnviarConviteAcompanhamentoDto',
+      'EnviarPropostaPlanoSemanalDto',
       'ExercicioDePrescricaoDto',
       'FilaRevalidacaoCrefDto',
       'IdentidadePrescricaoDto',
@@ -104,6 +110,7 @@ describe('OpenAPI (e2e)', () => {
       'ParametrosPrescricaoDto',
       'PedidoCadastroProfissionalDto',
       'PrescricaoRecebidaDto',
+      'PropostaPlanoSemanalRecebidaDto',
       'PublicarPrescricaoDto',
       'ReapresentarCadastroProfissionalDto',
       'RecomendacaoPrescritaDto',
@@ -112,6 +119,7 @@ describe('OpenAPI (e2e)', () => {
       'RegistroExercicioPrescritoDto',
       'RegistroVinculoDto',
       'RevisarCadastroProfissionalDto',
+      'SelecionarDiaPropostaDto',
       'SessaoPrescritaRecebidaDto',
       'SincronizarSessaoPrescritaDto',
       'SolicitarCadastroProfissionalDto',
@@ -135,6 +143,42 @@ describe('OpenAPI (e2e)', () => {
       } } },
     });
     expect(doc.paths['/api/v1/cadastro-profissional'].delete).toMatchObject({ security: [{ bearer: [] }] });
+  });
+
+  it('documenta os dados e erros do envio, da consulta e da aplicação por dia', () => {
+    const base = '/api/v1/prescricoes/propostas-plano';
+    const json = (schema: object) => ({ content: { 'application/json': { schema } } });
+    const dto = (nome: string) => ({ $ref: `#/components/schemas/${nome}` });
+    const proposta = dto('PropostaPlanoSemanalRecebidaDto');
+    const erro = json({ required: ['statusCode', 'message'], properties: {
+      statusCode: { type: 'integer' },
+      message: { oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] },
+    } });
+    const autenticada = { security: [{ bearer: [] }] };
+
+    expect(doc.paths[base].post).toMatchObject({
+      ...autenticada,
+      requestBody: json(dto('EnviarPropostaPlanoSemanalDto')),
+      responses: { '200': json(proposta), '400': erro, '401': erro, '403': erro, '404': erro, '409': erro },
+    });
+    expect(doc.paths[`${base}/recebidas`].get).toMatchObject({
+      ...autenticada,
+      responses: { '200': json({ type: 'array', items: proposta }), '401': erro },
+    });
+    expect(doc.paths[`${base}/{id}/aplicar`].post).toMatchObject({
+      ...autenticada,
+      parameters: expect.arrayContaining([{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }]),
+      requestBody: json(dto('SelecionarDiaPropostaDto')),
+      responses: { '200': json(dto('DiaPlanoConectadoDto')), '400': erro, '401': erro, '404': erro, '409': erro },
+    });
+    expect(doc.components?.schemas?.EnviarPropostaPlanoSemanalDto).toMatchObject({
+      properties: { dias: { type: 'array', minItems: 7, maxItems: 7, items: dto('DiaPropostoDto') } },
+    });
+    expect(doc.components?.schemas?.DiaPlanoConectadoDto).toMatchObject({ properties: {
+      dia: { enum: ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'] },
+      prescricaoId: { type: 'string', format: 'uuid', nullable: true },
+      nome: { type: 'string', nullable: true },
+    } });
   });
 
   it('documenta todos os estados do cadastro na consulta administrativa do piloto', () => {

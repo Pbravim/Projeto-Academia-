@@ -25,6 +25,7 @@ interface TreinoListScreenProps extends TreinoListControllerState {
   plano: PlanoControllerState;
   onImportar: () => void;
   fichasRecebidas?: React.ReactNode;
+  onAbrirFichaPlanejada?: (id: string) => void;
 }
 
 export function TreinoListScreen({
@@ -48,6 +49,7 @@ export function TreinoListScreen({
   plano,
   onImportar,
   fichasRecebidas,
+  onAbrirFichaPlanejada,
 }: TreinoListScreenProps) {
   const canSubmit = draft.name.trim().length > 0 && !isSubmitting;
   const c = useTheme();
@@ -80,9 +82,11 @@ export function TreinoListScreen({
       {fichasRecebidas}
       <PlanoSemanalCard
         plano={plano.plano}
+        diasConectados={plano.diasConectados}
         treinos={treinos}
         isLoading={plano.isLoading}
         onSelectDia={plano.onSelectDia}
+        onAbrirFichaPlanejada={onAbrirFichaPlanejada}
       />
       {plano.errorMessage ? (
         <Text style={styles.errorMessage}>{plano.errorMessage}</Text>
@@ -283,6 +287,7 @@ export function TreinoListScreen({
       treinos={ativos}
       treinosVazios={treinosVazios}
       treinoAtualId={plano.diaSelecionado ? plano.plano[plano.diaSelecionado] : null}
+      diasConectados={plano.diasConectados}
       onSelect={plano.onSetTreino}
       onClose={plano.onClosePicker}
     />

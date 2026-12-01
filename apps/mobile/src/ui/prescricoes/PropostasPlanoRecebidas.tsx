@@ -1,0 +1,64 @@
+import type { DiaDaSemana } from '@academia/contracts';
+import { useCallback, useRef, useState } from 'react';
+import { Text } from 'react-native';
+
+import type { PropostasPlano } from '../../application/plano/PropostasPlano';
+import { PrescricoesApiError } from '../../infrastructure/prescricoes/PrescricoesApi';
+import { ContentCard } from '../shared/components/ContentCard';
+import { SecondaryButton } from '../shared/components/SecondaryButton';
+import { useT } from '../shared/i18n';
+
+import { CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, usePrescricaoUi } from './PrescricaoUi';
+import { useConsultaPrescricao } from './useConsultaPrescricao';
+
+export type AcoesPropostasPlano = Pick<PropostasPlano, 'recebidas' | 'aplicar'>;
+
+export function PropostasPlanoRecebidas({ api }: { api: AcoesPropostasPlano }) {
+  const { texto } = usePrescricaoUi();
+  const [aberto, setAberto] = useState(false);
+  return <>
+    <SecondaryButton label={texto.propostasPlano} onPress={() => setAberto(true)} />
+    {aberto ? <PrescricaoModal titulo={texto.propostasPlano} onClose={() => setAberto(false)}>
+      <ListaPropostas api={api} />
+    </PrescricaoModal> : null}
+  </>;
+}
+
+function ListaPropostas({ api }: { api: AcoesPropostasPlano }) {
+  const { texto, estilos } = usePrescricaoUi();
+  const t = useT();
+  const consultar = useCallback(() => api.recebidas(), [api]);
+  const { resultado, recarregar } = useConsultaPrescricao(consultar);
+  const emEnvio = useRef(false);
+  const [estado, setEstado] = useState<'enviando' | 'aplicado' | 'erro' | 'indisponivel'>();
+  const aplicar = async (id: string, dia: DiaDaSemana) => {
+    if (emEnvio.current) return;
+    emEnvio.current = true;
+    setEstado('enviando');
+    try {
+      await api.aplicar(id, dia);
+      setEstado('aplicado');
+    } catch (erro) {
+      setEstado(erro instanceof PrescricoesApiError && erro.status === 409 ? 'indisponivel' : 'erro');
+    } finally {
+      emEnvio.current = false;
+    }
+  };
+  if (resultado.estado === 'carregando') return <CarregandoPrescricao />;
+  if (resultado.estado === 'erro') return <FalhaPrescricao repetir={recarregar} />;
+  if (!resultado.dados.length) return <Text style={estilos.texto}>{texto.nenhumaPropostaPlano}</Text>;
+  return <>
+    {estado === 'enviando' ? <CarregandoPrescricao /> : null}
+    {estado === 'aplicado' ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.diaAplicado}</Text> : null}
+    {estado === 'erro' || estado === 'indisponivel' ? <>
+      <Text accessibilityRole="alert" style={estilos.erro}>{estado === 'indisponivel' ? texto.diaPropostoIndisponivel : texto.erroAplicarDia}</Text>
+      <SecondaryButton label={texto.tentar} onPress={() => { setEstado(undefined); recarregar(); }} />
+    </> : null}
+    {resultado.dados.map((proposta) => <ContentCard key={proposta.id}>
+      <Text accessibilityRole="header" style={estilos.titulo}>{proposta.nomePersonal}</Text>
+      {proposta.dias.map(({ dia, nome }) => <SecondaryButton key={dia} disabled={estado === 'enviando'}
+        label={`${texto.aplicarDia} · ${t(`treinos.plano.dia.${dia}`)} · ${nome ?? texto.diaDescanso}`}
+        onPress={() => { void aplicar(proposta.id, dia); }} />)}
+    </ContentCard>)}
+  </>;
+}

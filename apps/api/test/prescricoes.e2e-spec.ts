@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 
-import type { PublicarPrescricao, RegistroExercicioPrescrito } from '@academia/contracts';
+import type { DiaDaSemana, EnviarPropostaPlanoSemanal, PublicarPrescricao, RegistroExercicioPrescrito } from '@academia/contracts';
 import type { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -96,6 +96,63 @@ describe('Prescrições conectadas (PostgreSQL)', () => {
     await prisma?.exercise.deleteMany({ where: { id: { startsWith: prefixo } } });
     await prisma?.user.deleteMany({ where: { email: { startsWith: prefixo } } });
     await app?.close();
+  });
+
+  it('aceita o dia escolhido entre dois personais e valida o vínculo, a ficha e a versão da proposta', async () => {
+    const path = '/propostas-plano';
+    const dias: DiaDaSemana[] = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];
+    const [titular, segundoPersonal, estudante] = await Promise.all([
+      criarConta('Titular', true), criarConta('Segundo personal', true), criarConta('Estudante'),
+    ]);
+    const [vinculoTitular, vinculoSecundario] = await Promise.all([criarVinculo(titular, estudante), criarVinculo(segundoPersonal, estudante)]);
+    const ficha = dados({ vinculoId: vinculoTitular, nome: 'Força' });
+    const outraFicha = dados({ vinculoId: vinculoSecundario, nome: 'Mobilidade' });
+    await post(titular, '', ficha).expect(200);
+    await post(segundoPersonal, '', outraFicha).expect(200);
+    const proposta = (prescricao: PublicarPrescricao): EnviarPropostaPlanoSemanal => ({
+      id: randomUUID(), vinculoId: prescricao.vinculoId,
+      dias: dias.map((dia) => ({ dia, prescricaoId: dia === 'seg' ? prescricao.id : null })),
+    });
+    const primeira = proposta(ficha);
+    const segunda = proposta(outraFicha);
+    const aplicar = (id: string) => `${path}/${id}/aplicar`;
+    await request(app.getHttpServer()).post(`${rota}${path}`).send(primeira).expect(401);
+    await request(app.getHttpServer()).get(`${rota}${path}/recebidas`).expect(401);
+    await request(app.getHttpServer()).post(`${rota}${aplicar(primeira.id)}`).send({ dia: 'seg' }).expect(401);
+    await post(estudante, path, primeira).expect(403);
+    await post(cadastroSemPiloto, path, { ...primeira, vinculoId: vinculoSemPiloto }).expect(403);
+    await post(segundoPersonal, path, primeira).expect(404);
+    await post(titular, path, { ...segunda, vinculoId: vinculoTitular }).expect(400);
+    await post(titular, path, { ...primeira, dias: primeira.dias.map(() => primeira.dias[0]) }).expect(400);
+    await post(titular, path, { ...primeira, dias: [null, ...primeira.dias.slice(1)] }).expect(400);
+    await post(titular, path, { ...primeira, dias: [{ dia: 'seg' }, ...primeira.dias.slice(1)] }).expect(400);
+    const envios = await Promise.all([post(titular, path, primeira).expect(200), post(titular, path, primeira).expect(200)]);
+    expect(envios[1].body).toEqual(envios[0].body);
+    await post(titular, path, { ...primeira, dias: dias.map((dia) => ({ dia, prescricaoId: null })) }).expect(409);
+    await post(segundoPersonal, path, segunda).expect(200);
+    await get(estudante, `${path}/recebidas`).expect(200).expect(({ body }) => expect(body).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: primeira.id, nomePersonal: 'Titular CREF' }),
+      expect.objectContaining({ id: segunda.id, nomePersonal: 'Segundo personal CREF' }),
+    ])));
+    await get(outroAluno, `${path}/recebidas`).expect(200, []);
+    await post(outroAluno, aplicar(primeira.id), { dia: 'seg' }).expect(404);
+    await post(titular, aplicar(primeira.id), { dia: 'seg' }).expect(404);
+    await post(estudante, aplicar(primeira.id), { dia: 'domingo' }).expect(400);
+    await post(estudante, aplicar(primeira.id), { dia: 'seg' }).expect(200, { dia: 'seg', prescricaoId: ficha.id, nome: 'Força' });
+    await post(estudante, aplicar(segunda.id), { dia: 'seg' }).expect(200, { dia: 'seg', prescricaoId: outraFicha.id, nome: 'Mobilidade' });
+    await post(estudante, aplicar(segunda.id), { dia: 'ter' }).expect(200, { dia: 'ter', prescricaoId: null, nome: null });
+
+    await prisma.prescricao.update({ where: { id: outraFicha.id }, data: { arquivada: true } });
+    await post(estudante, aplicar(segunda.id), { dia: 'seg' }).expect(409);
+    await post(segundoPersonal, path, proposta(outraFicha)).expect(400);
+    const nova = proposta(ficha);
+    await post(titular, path, nova).expect(200);
+    await post(estudante, aplicar(primeira.id), { dia: 'seg' }).expect(409);
+    await request(app.getHttpServer()).post(`/api/v1/vinculos-acompanhamento/aluno/${vinculoTitular}/encerrar`)
+      .auth(estudante.token, { type: 'bearer' }).expect(200);
+    await post(titular, path, proposta(ficha)).expect(404);
+    await post(estudante, aplicar(nova.id), { dia: 'ter' }).expect(404);
+    await get(estudante, `${path}/recebidas`).expect(200).expect(({ body }) => expect(body).toMatchObject([{ id: segunda.id }]));
   });
 
   it('documenta os contratos de publicação e registro e exige autenticação', async () => {

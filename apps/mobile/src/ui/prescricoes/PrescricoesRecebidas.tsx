@@ -15,6 +15,7 @@ import { formatFullDate, formatTime } from '../shared/i18n/formatters';
 
 import { FichaComMidia } from './FichaComMidia';
 import { CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, usePrescricaoUi } from './PrescricaoUi';
+import { type AcoesPropostasPlano, PropostasPlanoRecebidas } from './PropostasPlanoRecebidas';
 import { RegistrarSessaoPrescrita } from './RegistrarSessaoPrescrita';
 import { useConsultaPrescricao } from './useConsultaPrescricao';
 
@@ -22,17 +23,34 @@ type Api = Pick<PrescricoesOffline, 'recebidas' | 'consultar' | 'historico' | 'i
   Partial<Pick<PrescricoesOffline, 'acompanharSincronizacao' | 'arquivar' | 'avisos' | 'acompanharAvisos' | 'lerAviso' | 'midia'>>;
 type Conta = Pick<AuthSession, 'email' | 'subscribe'> & Partial<Pick<AuthSession, 'accountId'>>;
 
-export function PrescricoesRecebidas({ api, conta }: { api: Api; conta: Conta }) {
-  const subscribe = useCallback((listener: () => void) => conta.subscribe(listener), [conta]);
-  const contaId = useSyncExternalStore(subscribe, () => 'accountId' in conta ? conta.accountId : conta.email);
-  return contaId ? <EntradaRecebidas key={contaId} api={api} /> : null;
+interface Props {
+  api: Api;
+  conta: Conta;
+  propostas?: AcoesPropostasPlano;
+  abertura?: { contaId: string; fichaId: string };
+  consumirAbertura?: () => void;
 }
 
-function EntradaRecebidas({ api }: { api: Api }) {
+export function PrescricoesRecebidas({ api, conta, propostas, abertura, consumirAbertura }: Props) {
+  const subscribe = useCallback((listener: () => void) => conta.subscribe(listener), [conta]);
+  const contaId = useSyncExternalStore(subscribe, () => 'accountId' in conta ? conta.accountId : conta.email);
+  return contaId ? <EntradaRecebidas key={contaId} api={api} propostas={propostas} consumirAbertura={consumirAbertura}
+    fichaSolicitada={abertura?.contaId === contaId ? abertura.fichaId : undefined} /> : null;
+}
+
+function EntradaRecebidas({ api, propostas, fichaSolicitada, consumirAbertura }: {
+  api: Api; propostas?: AcoesPropostasPlano; fichaSolicitada?: string; consumirAbertura?: () => void;
+}) {
   const { texto } = usePrescricaoUi();
   const [aberto, setAberto] = useState(false);
   const [fichaInicial, setFichaInicial] = useState<string>();
   const [avisos, setAvisos] = useState<PrescricaoRecebida[]>([]);
+  useEffect(() => {
+    if (!fichaSolicitada) return;
+    setFichaInicial(fichaSolicitada);
+    setAberto(true);
+    consumirAbertura?.();
+  }, [fichaSolicitada, consumirAbertura]);
   useEffect(() => {
     let montada = true;
     const atualizar = (fichas: PrescricaoRecebida[]) => { if (montada) setAvisos(fichas); };
@@ -44,6 +62,7 @@ function EntradaRecebidas({ api }: { api: Api }) {
   return (
     <>
       <SecondaryButton label={texto.recebidas} onPress={() => abrir()} />
+      {propostas ? <PropostasPlanoRecebidas api={propostas} /> : null}
       {avisos.map((ficha) => <SecondaryButton key={ficha.id}
         label={`${ficha.retiradaEm ? texto.fichaRetirada : texto.fichaAtualizada} · ${ficha.nome}`}
         onPress={() => abrir(ficha.id)} />)}

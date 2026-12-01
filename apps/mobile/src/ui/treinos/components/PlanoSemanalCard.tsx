@@ -3,23 +3,27 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import type { DiaSemana } from '../../../domain/plano/entities/DiaSemana';
 import { DIAS_SEMANA, diaSemanaHoje } from '../../../domain/plano/entities/DiaSemana';
-import type { PlanoSemanal } from '../../../domain/plano/repositories/PlanoSemanalRepository';
+import type { DiasConectados, PlanoSemanal } from '../../../domain/plano/repositories/PlanoSemanalRepository';
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
+import { SecondaryButton } from '../../shared/components/SecondaryButton';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 
 interface Props {
   plano: PlanoSemanal;
+  diasConectados?: DiasConectados;
   treinos: TreinoPrimitives[];
   isLoading: boolean;
   onSelectDia: (dia: DiaSemana) => void;
+  onAbrirFichaPlanejada?: (id: string) => void;
 }
 
-export function PlanoSemanalCard({ plano, treinos, isLoading, onSelectDia }: Props) {
+export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, onSelectDia, onAbrirFichaPlanejada }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
   const hoje = diaSemanaHoje();
+  const fichaHoje = diasConectados?.[hoje]?.prescricaoId;
   const treinoMap = useMemo(() => new Map(treinos.map((tr) => [tr.id, tr])), [treinos]);
 
   return (
@@ -31,12 +35,17 @@ export function PlanoSemanalCard({ plano, treinos, isLoading, onSelectDia }: Pro
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {DIAS_SEMANA.map((dia) => {
           const treinoId = plano[dia];
-          const treino = treinoId ? treinoMap.get(treinoId) : null;
+          const conectado = diasConectados?.[dia];
+          const nomeTreinoLocal = treinoId ? treinoMap.get(treinoId)?.name : undefined;
+          const nomeTreino = conectado ? conectado.nome : nomeTreinoLocal;
+          const rotuloDia = t(`treinos.plano.dia.${dia}`);
           const isHoje = dia === hoje;
 
           return (
             <Pressable
               key={dia}
+              accessibilityRole="button"
+              accessibilityLabel={`${rotuloDia} · ${nomeTreino || t('treinos.plano.descanso')}`}
               onPress={() => onSelectDia(dia)}
               style={({ pressed }) => [
                 styles.cell,
@@ -45,24 +54,26 @@ export function PlanoSemanalCard({ plano, treinos, isLoading, onSelectDia }: Pro
               ]}
             >
               <Text style={[styles.dayLabel, isHoje ? styles.dayLabelHoje : null]}>
-                {t(`treinos.plano.dia.${dia}`)}
+                {rotuloDia}
               </Text>
-              <View style={[styles.badge, treino ? styles.badgeFilled : styles.badgeEmpty]}>
+              <View style={[styles.badge, nomeTreino ? styles.badgeFilled : styles.badgeEmpty]}>
                 <Text
-                  style={[styles.badgeText, treino ? styles.badgeTextFilled : styles.badgeTextEmpty]}
+                  style={[styles.badgeText, nomeTreino ? styles.badgeTextFilled : styles.badgeTextEmpty]}
                   numberOfLines={1}
                 >
-                  {treino ? treino.name.substring(0, 3).toUpperCase() : '—'}
+                  {nomeTreino ? nomeTreino.substring(0, 3).toUpperCase() : '—'}
                 </Text>
               </View>
-              <Text style={[styles.treinoName, !treino ? styles.treinoNameEmpty : null]} numberOfLines={1}>
-                {treino ? treino.name : t('treinos.plano.descansoAbrev')}
+              <Text style={[styles.treinoName, !nomeTreino ? styles.treinoNameEmpty : null]} numberOfLines={1}>
+                {nomeTreino || t('treinos.plano.descansoAbrev')}
               </Text>
             </Pressable>
           );
         })}
       </ScrollView>
       )}
+      {fichaHoje && onAbrirFichaPlanejada ? <SecondaryButton label={t('treinos.plano.abrirFichaHoje')}
+        onPress={() => onAbrirFichaPlanejada(fichaHoje)} /> : null}
     </View>
   );
 }

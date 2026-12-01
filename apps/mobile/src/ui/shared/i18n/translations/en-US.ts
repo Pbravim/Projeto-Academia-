@@ -523,6 +523,7 @@ export const enUS = {
       title: 'Weekly Plan',
       descanso: 'Rest',
       descansoAbrev: 'Rest',
+      abrirFichaHoje: 'Open today’s prescribed workout',
       adicioneExerciciosPrimeiro: 'Add exercises first',
       dia: { seg: 'MON', ter: 'TUE', qua: 'WED', qui: 'THU', sex: 'FRI', sab: 'SAT', dom: 'SUN' },
       errors: {

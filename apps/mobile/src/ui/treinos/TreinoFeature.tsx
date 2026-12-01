@@ -26,9 +26,10 @@ interface Props {
   dependencies: TreinoFeatureDependencies;
   onGoToSessao: () => void;
   fichasRecebidas?: ReactNode;
+  onAbrirFichaPlanejada?: (id: string) => void;
 }
 
-export function TreinoFeature({ dependencies, onGoToSessao, fichasRecebidas }: Props) {
+export function TreinoFeature({ dependencies, onGoToSessao, fichasRecebidas, onAbrirFichaPlanejada }: Props) {
   const [selectedTreino, setSelectedTreino] = useState<TreinoPrimitives | null>(null);
   const [importando, setImportando] = useState(false);
 
@@ -95,7 +96,8 @@ export function TreinoFeature({ dependencies, onGoToSessao, fichasRecebidas }: P
     );
   }
 
-  return <TreinoListScreen {...listController} plano={planoController} fichasRecebidas={fichasRecebidas} onImportar={() => setImportando(true)} />;
+  return <TreinoListScreen {...listController} plano={planoController} fichasRecebidas={fichasRecebidas}
+    onAbrirFichaPlanejada={onAbrirFichaPlanejada} onImportar={() => setImportando(true)} />;
 }
 
 interface ImportarTreinoViewProps {

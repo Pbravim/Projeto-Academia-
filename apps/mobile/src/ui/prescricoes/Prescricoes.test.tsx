@@ -3,10 +3,17 @@ import { createElement, type ReactElement, type ReactNode } from 'react';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { PropostasPlano } from '../../application/plano/PropostasPlano';
+import { GetPlanoSemanalUseCase } from '../../application/plano/use-cases/GetPlanoSemanalUseCase';
+import { SetDiaPlanoUseCase } from '../../application/plano/use-cases/SetDiaPlanoUseCase';
+import { DIAS_SEMANA, diaSemanaHoje } from '../../domain/plano/entities/DiaSemana';
+import { SQLitePlanoSemanalRepository } from '../../infrastructure/plano/SQLitePlanoSemanalRepository';
 import { PrescricoesApi } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { PrescricoesOffline } from '../../infrastructure/prescricoes/PrescricoesOffline';
 import { SQLitePrescricoesLocais } from '../../infrastructure/prescricoes/SQLitePrescricoesLocais';
 import { createTestDatabase } from '../../test/db-setup';
+import { PlanoSemanalCard } from '../treinos/components/PlanoSemanalCard';
+import { type PlanoControllerDependencies, usePlanoController } from '../treinos/hooks/usePlanoController';
 
 import { PrescricoesRecebidas } from './PrescricoesRecebidas';
 import { PublicarPrescricao } from './PublicarPrescricao';
@@ -23,7 +30,7 @@ vi.mock('react-native', () => ({
   TextInput: host('TextInput'),
   View: host('View'),
 }));
-vi.mock('../shared/i18n', () => ({ useLocale: () => 'pt-BR' }));
+vi.mock('../shared/i18n', () => ({ useLocale: () => 'pt-BR', useT: () => (key: string) => key }));
 vi.mock('../shared/theme', () => ({ useTheme: () => ({}) }));
 vi.mock('expo-file-system', () => ({ File: class {}, Paths: { cache: '/cache' } }));
 vi.mock('../exercises/components/ExerciseMediaViewer', () => ({ ExerciseMediaViewer: host('ExerciseMediaViewer') }));
@@ -89,9 +96,98 @@ function montarConta() {
   return { conta, trocar: (novo: string | null) => { email = novo; listener?.(); } };
 }
 
+function PlanoNaTela({ deps, abrirFicha }: { deps: PlanoControllerDependencies; abrirFicha: (id: string) => void }) {
+  const { plano, diasConectados, isLoading, onSelectDia } = usePlanoController(deps);
+  return <PlanoSemanalCard plano={plano} diasConectados={diasConectados} treinos={[]} isLoading={isLoading}
+    onSelectDia={onSelectDia} onAbrirFichaPlanejada={abrirFicha} />;
+}
+
 afterEach(async () => { await act(async () => { ui?.unmount(); }); });
 
 describe('Fichas conectadas no app', () => {
+  it('envia ao aluno sete dias a partir das fichas do vínculo', async () => {
+    const { api } = rede((path, body) => {
+      if (path === '/vinculos-publicaveis') return json([{ id: ficha.vinculoId, aluno, emailAluno: 'rafa@example.test' }]);
+      if (path === '/vinculos/vinculo-1') return json([ficha]);
+      if (path === '/propostas-plano') {
+        expect(body).toEqual({ id: expect.any(String), vinculoId: ficha.vinculoId, dias: DIAS_SEMANA.map((dia) => ({
+          dia, prescricaoId: dia === 'seg' ? ficha.id : null,
+        })) });
+        return json({ id: 'proposta' });
+      }
+      throw new Error(path);
+    });
+    await montar(<PublicarPrescricao api={api} />);
+    await tocar('Publicar ficha');
+    await tocar('Rafa · rafa@example.test');
+    await tocar('Propor plano semanal');
+    await tocar('treinos.plano.dia.seg · Descanso');
+    await tocar('Treino A');
+    await tocar('Enviar proposta semanal');
+    expect(textoVisivel('Proposta enviada ao aluno.')).toBe(true);
+  });
+
+  it('aplica a escolha entre personais no SQLite e preserva os demais dias', async () => {
+    const { conta } = montarConta();
+    const hoje = diaSemanaHoje();
+    const outroDia = hoje === 'ter' ? 'qua' : 'ter';
+    const recebidas = [ficha, { ...ficha, id: 'ficha-2', nome: 'Treino B', autor: { id: 'outro', nome: 'João' } }]
+      .map((item, i) => ({ id: `proposta-${i}`, vinculoId: item.vinculoId, nomePersonal: item.autor.nome, enviadaEm: inicio,
+        dias: [hoje, ...DIAS_SEMANA.filter((dia) => dia !== hoje)]
+          .map((dia) => ({ dia, nome: dia === hoje ? item.nome : null, prescricaoId: dia === hoje ? item.id : null })),
+      }));
+    let desatualizada = false;
+    const { api, fetchFn } = rede((path, body) => {
+      if (path === '/propostas-plano/recebidas') return json(recebidas);
+      if (path === '/propostas-plano/proposta-0/aplicar') {
+        expect(body).toEqual({ dia: hoje });
+        return desatualizada ? json({ statusCode: 409 }, 409) : json(recebidas[0].dias[0]);
+      }
+      if (path === '/propostas-plano/proposta-1/aplicar') {
+        expect(body).toEqual({ dia: hoje });
+        return json(recebidas[1].dias[0]);
+      }
+      throw new Error(path);
+    });
+    const db = createTestDatabase();
+    const contaAtual = () => conta.email;
+    const plano = new SQLitePlanoSemanalRepository(db, contaAtual);
+    const propostas = new PropostasPlano(contaAtual, () => api, plano);
+    const planoDeps = {
+      getPlanoSemanal: new GetPlanoSemanalUseCase(plano),
+      setDiaPlano: new SetDiaPlanoUseCase(plano),
+      getDiasConectados: () => plano.getDiasConectados(),
+      acompanharDiasConectados: (ouvinte: () => void) => plano.acompanharAplicacoes(ouvinte),
+    };
+    const abrirFicha = vi.fn();
+    const descanso = { dia: outroDia, prescricaoId: null, nome: null } as const;
+    await plano.aplicarDia(conta.email!, descanso);
+    await montar(<>
+      <PrescricoesRecebidas api={api} conta={conta} propostas={propostas} />
+      <PlanoNaTela deps={planoDeps} abrirFicha={abrirFicha} />
+    </>);
+    await tocar('Propostas de plano semanal');
+    expect(textoVisivel('Marina')).toBe(true);
+    expect(textoVisivel('João')).toBe(true);
+    await tocar(`Aplicar · treinos.plano.dia.${hoje} · Treino A`);
+    expect(await plano.getDiasConectados()).toEqual({ [hoje]: recebidas[0].dias[0], [outroDia]: descanso });
+    expect(textoVisivel('Treino A')).toBe(true);
+    await tocar(`Aplicar · treinos.plano.dia.${hoje} · Treino B`);
+    expect(textoVisivel('Dia aplicado ao plano semanal.')).toBe(true);
+    expect(await plano.getDiasConectados()).toEqual({ [hoje]: recebidas[1].dias[0], [outroDia]: descanso });
+    expect(textoVisivel('Treino A')).toBe(false);
+    expect(textoVisivel('Treino B')).toBe(true);
+
+    desatualizada = true;
+    await tocar(`Aplicar · treinos.plano.dia.${hoje} · Treino A`);
+    expect(textoVisivel('A ficha está indisponível ou o personal enviou outra proposta. Atualize a lista.')).toBe(true);
+    expect(await plano.getDiasConectados()).toEqual({ [hoje]: recebidas[1].dias[0], [outroDia]: descanso });
+    await tocar('Fechar');
+    await tocar('treinos.plano.abrirFichaHoje');
+    expect(abrirFicha).toHaveBeenCalledExactlyOnceWith('ficha-2');
+    expect(fetchFn).toHaveBeenCalledTimes(4);
+  });
+
   it('exibe instruções e solicita a mídia da versão somente quando o aluno abre o exercício', async () => {
     const atual = { ...ficha, exercicios: [{ ...ficha.exercicios[0], proprio: true, instrucoes: 'Apoie as costas.', temMidia: true }] };
     const caminhoMidia = '/ficha-1/versoes/1/exercicios/supino/midia';

@@ -524,6 +524,7 @@ export const ptBR = {
       title: 'Plano da Semana',
       descanso: 'Descanso',
       descansoAbrev: 'Desc.',
+      abrirFichaHoje: 'Abrir ficha prescrita de hoje',
       adicioneExerciciosPrimeiro: 'Adicione exercícios primeiro',
       dia: { seg: 'SEG', ter: 'TER', qua: 'QUA', qui: 'QUI', sex: 'SEX', sab: 'SÁB', dom: 'DOM' },
       errors: {

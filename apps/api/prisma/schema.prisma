@@ -144,11 +144,24 @@ model VinculoAcompanhamento {
   nomeAlunoAoEncerrar String? @map("nome_aluno_ao_encerrar")
   convites    ConviteAcompanhamento[]
   prescricoes Prescricao[]
+  propostasPlano PropostaPlanoSemanal[]
 
   @@unique([id, personalId])
   @@index([personalId])
   @@index([alunoId])
   @@map("vinculos_acompanhamento")
+}
+
+model PropostaPlanoSemanal {
+  id           String @id
+  vinculoId    String @map("vinculo_id")
+  vinculo      VinculoAcompanhamento @relation(fields: [vinculoId], references: [id], onDelete: Cascade)
+  nomePersonal String @map("nome_personal")
+  enviadaEm    DateTime @default(now()) @map("enviada_em") @db.Timestamptz
+  dias         Json
+
+  @@index([vinculoId, enviadaEm])
+  @@map("propostas_plano_semanal")
 }
 
 model Prescricao {

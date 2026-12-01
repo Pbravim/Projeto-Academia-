@@ -12,10 +12,11 @@ import { EscolherModeloPrescricao, type Modelos } from './EscolherModeloPrescric
 import {
   CampoPrescricao, CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, ResumoFicha, usePrescricaoUi,
 } from './PrescricaoUi';
+import { ProporPlanoSemanal } from './ProporPlanoSemanal';
 import { EditarRecomendacoes, lerRecomendacoes, preencherRecomendacoes } from './RecomendacoesPrescricao';
 import { useConsultaPrescricao } from './useConsultaPrescricao';
 
-type Api = Pick<PrescricoesApi, 'vinculosPublicaveis' | 'doVinculo' | 'catalogo' | 'publicar' | 'atualizar' | 'retirar'>;
+type Api = Pick<PrescricoesApi, 'vinculosPublicaveis' | 'doVinculo' | 'catalogo' | 'publicar' | 'atualizar' | 'retirar' | 'enviarProposta'>;
 
 export function PublicarPrescricao({ api, modelos }: { api: Api; modelos?: Modelos }) {
   const { texto } = usePrescricaoUi();
@@ -249,6 +250,8 @@ function FichasPublicadas({ api, vinculoId, editar }: { api: Api; vinculoId: str
       <Text accessibilityRole="header" style={estilos.titulo}>{texto.publicadas}</Text>
       {resultado.estado === 'carregando' ? <CarregandoPrescricao /> : null}
       {resultado.estado === 'erro' ? <FalhaPrescricao repetir={recarregar} /> : null}
+      {resultado.estado === 'pronto' ? <ProporPlanoSemanal vinculoId={vinculoId} fichas={resultado.dados}
+        enviar={(dados) => api.enviarProposta(dados)} /> : null}
       {resultado.estado === 'pronto' && !resultado.dados.length ? <Text style={estilos.texto}>{texto.nenhumaPublicada}</Text> : null}
       {resultado.estado === 'pronto' ? resultado.dados.map((ficha) => (
         <FichaPublicada key={ficha.id} api={api} ficha={ficha} editar={() => editar(ficha)} recarregar={recarregar} />

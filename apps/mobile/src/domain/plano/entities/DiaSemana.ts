@@ -1,4 +1,6 @@
-export type DiaSemana = 'seg' | 'ter' | 'qua' | 'qui' | 'sex' | 'sab' | 'dom';
+import type { DiaDaSemana } from '@academia/contracts';
+
+export type DiaSemana = DiaDaSemana;
 
 export const DIAS_SEMANA: DiaSemana[] = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];
 

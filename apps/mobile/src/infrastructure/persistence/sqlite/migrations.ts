@@ -677,6 +677,14 @@ export const migrations: string[] = [
    CREATE INDEX IF NOT EXISTS idx_sessao_treinos_dirty ON sessao_treinos (dirty) WHERE dirty = 1;`,
 
   ...migracoesFichas,
+
+  `CREATE TABLE dias_plano_conectado (
+    conta_id TEXT NOT NULL,
+    dia_semana TEXT NOT NULL CHECK (dia_semana IN ('seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom')),
+    prescricao_id TEXT,
+    nome TEXT,
+    PRIMARY KEY (conta_id, dia_semana)
+  );`,
 ];
 
 /**

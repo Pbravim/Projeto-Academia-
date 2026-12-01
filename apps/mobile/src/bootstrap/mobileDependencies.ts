@@ -24,6 +24,7 @@ import { GetUltimasExecucoesValidasUseCase } from '../application/historico/use-
 import { DeleteRegistroPesoUseCase } from '../application/peso/use-cases/DeleteRegistroPesoUseCase';
 import { ListRegistrosPesoUseCase } from '../application/peso/use-cases/ListRegistrosPesoUseCase';
 import { RegistrarPesoUseCase } from '../application/peso/use-cases/RegistrarPesoUseCase';
+import { PropostasPlano } from '../application/plano/PropostasPlano';
 import { GetPlanoSemanalUseCase } from '../application/plano/use-cases/GetPlanoSemanalUseCase';
 import { SetDiaPlanoUseCase } from '../application/plano/use-cases/SetDiaPlanoUseCase';
 import { ModelosPrescricao } from '../application/prescricoes/ModelosPrescricao';
@@ -258,15 +259,17 @@ const syncEngine = new SyncEngine(
 );
 const backupSync = new BackupSyncService(authSession, syncEngine);
 const onTreinosSincronizados = (listener: () => void) => syncEngine.subscribeTreinos(listener);
+const contaAtual = () => authSession.accountId;
+const prescricoesDaConta = (contaId: string) => new PrescricoesApi(API_BASE_URL, async () => {
+  if (contaAtual() !== contaId) throw new NotAuthenticatedError();
+  const token = await authSession.getAccessToken();
+  if (contaAtual() !== contaId) throw new NotAuthenticatedError();
+  return token;
+});
 const prescricoesRecebidas = new PrescricoesOffline(
   new SQLitePrescricoesLocais(databaseClient),
-  () => authSession.accountId,
-  (contaId) => new PrescricoesApi(API_BASE_URL, async () => {
-    if (authSession.accountId !== contaId) throw new NotAuthenticatedError();
-    const token = await authSession.getAccessToken();
-    if (authSession.accountId !== contaId) throw new NotAuthenticatedError();
-    return token;
-  }),
+  contaAtual,
+  prescricoesDaConta,
   Date.now,
   (erro) => logger.error('prescricoes.sincronizacao_failed', erro instanceof Error ? erro : new Error(String(erro))),
 );
@@ -322,7 +325,20 @@ const baixarTodasMidias = new BaixarTodasMidiasUseCase({
   baixarMidia: baixarMidiaExercicio,
 });
 const listTreinos = new ListTreinosUseCase(treinoRepository);
-const planoSemanalRepository = new SQLitePlanoSemanalRepository(databaseClient);
+const planoSemanalRepository = new SQLitePlanoSemanalRepository(databaseClient, contaAtual);
+const propostasPlano = new PropostasPlano(contaAtual, prescricoesDaConta, planoSemanalRepository);
+
+function acompanharDiasConectados(ouvinte: () => void) {
+  const cancelarAplicacoes = planoSemanalRepository.acompanharAplicacoes(ouvinte);
+  let contaId = contaAtual();
+  const cancelarConta = authSession.subscribe(() => {
+    const atual = contaAtual();
+    if (atual === contaId) return;
+    contaId = atual;
+    ouvinte();
+  });
+  return () => { cancelarAplicacoes(); cancelarConta(); };
+}
 
 export const mobileDependencies = {
   logger,
@@ -340,6 +356,7 @@ export const mobileDependencies = {
     }),
     modelosPrescricao: new ModelosPrescricao(listTreinos, new ListTreinoExerciciosUseCase(treinoExercicioRepository), exerciseRepository),
     prescricoesRecebidas,
+    propostasPlano,
     iniciarSyncPrescricoes,
     syncNow: () => backupSync.syncNow(),
     getLastResult: () => backupSync.getLastResult(),
@@ -379,6 +396,8 @@ export const mobileDependencies = {
     plano: {
       getPlanoSemanal: new GetPlanoSemanalUseCase(planoSemanalRepository),
       setDiaPlano: new SetDiaPlanoUseCase(planoSemanalRepository),
+      getDiasConectados: () => planoSemanalRepository.getDiasConectados(),
+      acompanharDiasConectados,
     },
     list: {
       createTreino: new CreateTreinoUseCase({

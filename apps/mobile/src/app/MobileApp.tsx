@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Storage } from 'expo-sqlite/kv-store';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -60,6 +60,8 @@ function AppContent() {
   const [activeModule, setActiveModule] = useState<ActiveModule>('sessao');
   const [displayName, setDisplayName] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [fichaPlanejada, setFichaPlanejada] = useState<{ contaId: string; fichaId: string }>();
+  const consumirFichaPlanejada = useCallback(() => setFichaPlanejada(undefined), []);
   const lastTabRef = useRef<TabModule>('sessao');
   const insets = useSafeAreaInsets();
   const c = useTheme();
@@ -186,8 +188,13 @@ function AppContent() {
               plano: mobileDependencies.treinos.plano,
             }}
             onGoToSessao={() => handleTabPress('sessao')}
+            onAbrirFichaPlanejada={(fichaId) => {
+              const contaId = mobileDependencies.backup.session.accountId;
+              if (contaId) setFichaPlanejada({ contaId, fichaId });
+            }}
             fichasRecebidas={mobileDependencies.backup.prescricoesRecebidas ? (
-              <PrescricoesRecebidas api={mobileDependencies.backup.prescricoesRecebidas} conta={mobileDependencies.backup.session} />
+              <PrescricoesRecebidas api={mobileDependencies.backup.prescricoesRecebidas} conta={mobileDependencies.backup.session}
+                propostas={mobileDependencies.backup.propostasPlano} abertura={fichaPlanejada} consumirAbertura={consumirFichaPlanejada} />
             ) : null}
           />
         ))}
