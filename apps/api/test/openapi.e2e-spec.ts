@@ -69,8 +69,11 @@ describe('OpenAPI (e2e)', () => {
       '/api/v1/prescricoes/vinculos-publicaveis',
       '/api/v1/prescricoes/vinculos/{id}',
       '/api/v1/prescricoes/{id}',
+      '/api/v1/prescricoes/{id}/arquivamento',
+      '/api/v1/prescricoes/{id}/retirar',
       '/api/v1/prescricoes/{id}/sessoes',
       '/api/v1/prescricoes/{id}/sessoes/sincronizar',
+      '/api/v1/prescricoes/{id}/versoes',
       '/api/v1/sync',
       '/api/v1/treinos',
       '/api/v1/treinos/{id}',
@@ -81,6 +84,8 @@ describe('OpenAPI (e2e)', () => {
 
   it('expõe os schemas dos DTOs', () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
+      'ArquivarPrescricaoDto',
+      'AtualizarPrescricaoDto',
       'ConcluirSessaoPrescritaDto',
       'ConfirmEmailVerificationDto',
       'ConsultaCadastroProfissionalDto',

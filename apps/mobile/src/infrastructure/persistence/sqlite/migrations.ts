@@ -1,3 +1,5 @@
+import { migracoesFichas } from './migracoesFichas';
+
 // Each entry is one migration step. The index+1 equals the PRAGMA user_version stored in the DB
 // after that step runs. Never edit a past migration — add a new one at the end instead.
 export const migrations: string[] = [
@@ -674,33 +676,7 @@ export const migrations: string[] = [
    CREATE INDEX IF NOT EXISTS idx_sessao_treinos_status_data ON sessao_treinos (status, arquivado, data_hora_inicio);
    CREATE INDEX IF NOT EXISTS idx_sessao_treinos_dirty ON sessao_treinos (dirty) WHERE dirty = 1;`,
 
-  `ALTER TABLE treinos ADD COLUMN arquivado INTEGER NOT NULL DEFAULT 0;
-   ALTER TABLE treinos ADD COLUMN arquivado_dirty INTEGER NOT NULL DEFAULT 0;
-   ALTER TABLE treinos ADD COLUMN arquivamento_versao INTEGER NOT NULL DEFAULT 0;
-   ALTER TABLE treinos ADD COLUMN arquivamento_origem TEXT;
-   ALTER TABLE treinos ADD COLUMN arquivamento_numero INTEGER NOT NULL DEFAULT 0;
-   -- O cliente anterior pode ter avançado o cursor sem ler o estado de arquivamento.
-   DELETE FROM settings WHERE key = '@sync/cursor';`,
-
-  `CREATE TABLE fichas_recebidas_locais (
-     conta_id TEXT NOT NULL,
-     id TEXT NOT NULL,
-     versao INTEGER NOT NULL,
-     ficha TEXT NOT NULL,
-     PRIMARY KEY (conta_id, id)
-   );
-   CREATE TABLE sessoes_prescritas_locais (
-     conta_id TEXT NOT NULL,
-     id TEXT NOT NULL,
-     prescricao_id TEXT NOT NULL,
-     iniciada_em TEXT NOT NULL,
-     concluida_em TEXT,
-     estado TEXT NOT NULL CHECK (estado IN ('sincronizada', 'pendente', 'erro')),
-     sessao TEXT NOT NULL,
-     PRIMARY KEY (conta_id, id)
-   );
-   CREATE INDEX idx_sessao_prescrita_local_ficha ON sessoes_prescritas_locais (conta_id, prescricao_id, iniciada_em);
-   CREATE INDEX idx_sessao_prescrita_local_pendente ON sessoes_prescritas_locais (conta_id) WHERE estado = 'pendente';`,
+  ...migracoesFichas,
 ];
 
 /**

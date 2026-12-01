@@ -90,6 +90,35 @@ function montarConta() {
 afterEach(async () => { await act(async () => { ui?.unmount(); }); });
 
 describe('Fichas conectadas no app', () => {
+  it('publica uma versão a partir da ficha existente e pede confirmação antes de retirar', async () => {
+    let publicada = ficha;
+    const { api, fetchFn } = rede((path, body) => {
+      if (path === '/vinculos-publicaveis') return json([{ id: ficha.vinculoId, aluno, emailAluno: 'rafa@example.test' }]);
+      if (path === '/vinculos/vinculo-1') return json([publicada]);
+      if (path === '/ficha-1/versoes') {
+        expect(body).toEqual({ versaoBase: 1, nome: 'Treino revisado', exercicioIds: ['supino'] });
+        publicada = { ...ficha, nome: 'Treino revisado', versao: 2 };
+        return json(publicada);
+      }
+      if (path === '/ficha-1/retirar') {
+        publicada = { ...publicada, retiradaEm: inicio };
+        return json(publicada);
+      }
+      throw new Error(path);
+    });
+    await montar(<PublicarPrescricao api={api} />);
+    await tocar('Publicar ficha');
+    await tocar('Rafa · rafa@example.test');
+    await tocar('Editar ficha publicada');
+    await digitar('Nome da ficha', 'Treino revisado');
+    await tocar('Publicar nova versão');
+    expect(textoVisivel('Nova versão publicada para o aluno.')).toBe(true);
+    await tocar('Retirar ficha');
+    expect(fetchFn.mock.calls.some(([url]) => String(url).endsWith('/retirar'))).toBe(false);
+    await tocar('Retirar ficha');
+    expect(textoVisivel('Ficha retirada')).toBe(true);
+  });
+
   it('registra no aparelho sem internet e atualiza a confirmação após sincronizar', async () => {
     let conectada = true;
     const { api } = rede((path, body) => {

@@ -22,6 +22,16 @@ export interface PublicarPrescricao {
   exercicioIds: string[];
 }
 
+export interface AtualizarPrescricao {
+  versaoBase: number;
+  nome: string;
+  exercicioIds: string[];
+}
+
+export interface ArquivarPrescricao {
+  arquivada: boolean;
+}
+
 export interface PrescricaoRecebida {
   id: string;
   vinculoId: string;
@@ -31,6 +41,9 @@ export interface PrescricaoRecebida {
   versao: number;
   publicadaEm: string;
   exercicios: ExercicioDePrescricao[];
+  arquivada?: boolean;
+  estadoRev?: number;
+  retiradaEm?: string;
 }
 
 export interface IniciarSessaoPrescrita {

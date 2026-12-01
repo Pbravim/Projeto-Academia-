@@ -233,6 +233,54 @@ describe('Prescrições conectadas (PostgreSQL)', () => {
     });
   });
 
+  it('publica novas versões sem alterar sessões abertas nem restaurar o arquivamento do aluno', async () => {
+    const publicacao = dados();
+    await post(personal, '', publicacao).expect(200);
+    const path = `/${publicacao.id}`;
+    const id = randomUUID();
+    await post(aluno, `${path}/sessoes`, { id }).expect(200);
+    await post(aluno, `${path}/arquivamento`, { arquivada: true }).expect(200);
+    const nova = { versaoBase: 1, nome: 'Ficha revisada', exercicioIds: [apoio] };
+    await post(outroPersonal, `${path}/versoes`, nova).expect(404);
+    await post(aluno, `${path}/versoes`, nova).expect(404);
+    const publicar = () => post(personal, `${path}/versoes`, nova).expect(200);
+    const [publicada, repetida] = await Promise.all([publicar(), publicar()]);
+    expect(repetida.body).toEqual(publicada.body);
+    await post(personal, `${path}/versoes`, { ...nova, nome: 'Edição desatualizada' }).expect(409);
+    await get(aluno, path).expect(200).expect(({ body }) => {
+      expect(body).toMatchObject({ versao: 2, arquivada: true, exercicios: [{ id: apoio }] });
+    });
+    await post(aluno, `/sessoes/${id}/concluir`, { registros: [{ exercicioId: supino, repeticoes: 8 }] }).expect(200)
+      .expect(({ body }) => expect(body.ficha.versao).toBe(1));
+    await post(aluno, `${path}/sessoes`, { id: randomUUID() }).expect(409);
+    await post(aluno, `${path}/arquivamento`, { arquivada: false }).expect(200);
+    await post(aluno, `${path}/sessoes`, { id: randomUUID() }).expect(200)
+      .expect(({ body }) => expect(body.ficha.versao).toBe(2));
+  });
+
+  it('retira a ficha, protege novos inícios e mantém a conclusão de sessões em andamento ou offline', async () => {
+    const publicacao = dados();
+    await post(personal, '', publicacao).expect(200);
+    const path = `/${publicacao.id}`;
+    const id = randomUUID();
+    await post(aluno, `${path}/sessoes`, { id }).expect(200);
+    await post(outroPersonal, `${path}/retirar`, {}).expect(404);
+    const { body: retirada } = await post(personal, `${path}/retirar`, {}).expect(200);
+    expect(retirada.retiradaEm).toEqual(expect.any(String));
+    await post(personal, `${path}/retirar`, {}).expect(200, retirada);
+    await get(aluno, path).expect(200, retirada);
+    await post(aluno, `${path}/arquivamento`, { arquivada: false }).expect(409);
+    const versao = { versaoBase: 1, nome: 'Ficha revisada', exercicioIds: [apoio] };
+    await post(personal, `${path}/versoes`, versao).expect(409);
+    const registros = [{ exercicioId: supino, repeticoes: 8 }];
+    await post(aluno, `/sessoes/${id}/concluir`, { registros }).expect(200);
+    await post(aluno, `${path}/sessoes`, { id: randomUUID() }).expect(409);
+    await post(aluno, `${path}/sessoes/sincronizar`, {
+      id: randomUUID(), versao: 1, iniciadaEm: '2026-11-28T15:00:00.000Z', concluidaEm: '2026-11-28T15:30:00.000Z', registros,
+    }).expect(200);
+    await get(aluno, `${path}/sessoes`).expect(200).expect(({ body }) => expect(body).toHaveLength(2));
+  });
+
   it('mantém consulta no piloto durante revalidação e preserva o acesso do aluno após encerramento', async () => {
     const habilitado = await criarConta('Titular', true);
     const idVinculo = await criarVinculo(habilitado, aluno);

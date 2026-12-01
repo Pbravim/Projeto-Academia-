@@ -18,7 +18,7 @@ import { RegistrarSessaoPrescrita } from './RegistrarSessaoPrescrita';
 import { useConsultaPrescricao } from './useConsultaPrescricao';
 
 type Api = Pick<PrescricoesOffline, 'recebidas' | 'consultar' | 'historico' | 'iniciar' | 'concluir'> &
-  Partial<Pick<PrescricoesOffline, 'acompanharSincronizacao'>>;
+  Partial<Pick<PrescricoesOffline, 'acompanharSincronizacao' | 'arquivar' | 'avisos' | 'acompanharAvisos' | 'lerAviso'>>;
 type Conta = Pick<AuthSession, 'email' | 'subscribe'> & Partial<Pick<AuthSession, 'accountId'>>;
 
 export function PrescricoesRecebidas({ api, conta }: { api: Api; conta: Conta }) {
@@ -30,27 +30,41 @@ export function PrescricoesRecebidas({ api, conta }: { api: Api; conta: Conta })
 function EntradaRecebidas({ api }: { api: Api }) {
   const { texto } = usePrescricaoUi();
   const [aberto, setAberto] = useState(false);
+  const [fichaInicial, setFichaInicial] = useState<string>();
+  const [avisos, setAvisos] = useState<PrescricaoRecebida[]>([]);
+  useEffect(() => {
+    let montada = true;
+    const atualizar = (fichas: PrescricaoRecebida[]) => { if (montada) setAvisos(fichas); };
+    const cancelar = api.acompanharAvisos?.(atualizar);
+    void api.avisos?.().then(atualizar, () => atualizar([]));
+    return () => { montada = false; cancelar?.(); };
+  }, [api]);
+  const abrir = (id?: string) => { setFichaInicial(id); setAberto(true); };
   return (
     <>
-      <SecondaryButton label={texto.recebidas} onPress={() => setAberto(true)} />
+      <SecondaryButton label={texto.recebidas} onPress={() => abrir()} />
+      {avisos.map((ficha) => <SecondaryButton key={ficha.id}
+        label={`${ficha.retiradaEm ? texto.fichaRetirada : texto.fichaAtualizada} · ${ficha.nome}`}
+        onPress={() => abrir(ficha.id)} />)}
       {aberto ? (
         <PrescricaoModal titulo={texto.recebidas} onClose={() => setAberto(false)}>
-          <ListaRecebidas api={api} />
+          <ListaRecebidas api={api} fichaInicial={fichaInicial} />
         </PrescricaoModal>
       ) : null}
     </>
   );
 }
 
-function ListaRecebidas({ api }: { api: Api }) {
+function ListaRecebidas({ api, fichaInicial }: { api: Api; fichaInicial?: string }) {
   const { texto, estilos } = usePrescricaoUi();
   const consultar = useCallback(() => api.recebidas(), [api]);
   const { resultado, recarregar } = useConsultaPrescricao(consultar);
-  const [fichaId, setFichaId] = useState<string>();
+  const [fichaId, setFichaId] = useState(fichaInicial);
+  const [mostrarArquivadas, setMostrarArquivadas] = useState(false);
   if (fichaId) {
     return (
       <>
-        <SecondaryButton label={texto.voltarParaFichas} onPress={() => setFichaId(undefined)} />
+        <SecondaryButton label={texto.voltarParaFichas} onPress={() => { setFichaId(undefined); recarregar(); }} />
         <DetalheRecebida api={api} id={fichaId} />
       </>
     );
@@ -58,9 +72,21 @@ function ListaRecebidas({ api }: { api: Api }) {
   if (resultado.estado === 'carregando') return <CarregandoPrescricao />;
   if (resultado.estado === 'erro') return <FalhaPrescricao repetir={recarregar} />;
   if (!resultado.dados.length) return <Text style={estilos.texto}>{texto.nenhumaFicha}</Text>;
-  return resultado.dados.map((ficha) => (
-    <SecondaryButton key={ficha.id} label={`${ficha.nome} · ${ficha.autor.nome}`} onPress={() => setFichaId(ficha.id)} />
-  ));
+  const inativas = resultado.dados.filter((ficha) => ficha.arquivada || ficha.retiradaEm);
+  const lista = mostrarArquivadas ? inativas : resultado.dados.filter((ficha) => !ficha.arquivada && !ficha.retiradaEm);
+  return (
+    <>
+      {inativas.length ? <SecondaryButton label={mostrarArquivadas ? texto.fichasAtivas : texto.fichasInativas}
+        onPress={() => setMostrarArquivadas(!mostrarArquivadas)} /> : null}
+      {!lista.length ? <Text style={estilos.texto}>{texto.nenhumaFichaAtiva}</Text> : null}
+      {lista.map((ficha) => {
+        const aviso = ficha.retiradaEm ? texto.fichaRetirada : ficha.arquivada ? texto.fichaArquivada :
+          ficha.versao > 1 ? texto.fichaAtualizada : '';
+        const label = [ficha.nome, ficha.autor.nome, aviso].filter(Boolean).join(' · ');
+        return <SecondaryButton key={ficha.id} label={label} onPress={() => setFichaId(ficha.id)} />;
+      })}
+    </>
+  );
 }
 
 function DetalheRecebida({ api, id }: { api: Api; id: string }) {
@@ -81,6 +107,7 @@ function SessoesDaFicha({ api, ficha, historico, recarregar }: {
   const [sessoes, setSessoes] = useState(historico);
   const [aberta, setAberta] = useState<SessaoPrescritaLocal>();
   const [estado, setEstado] = useState<'iniciando' | 'erro' | 'registrada'>();
+  const [fichaAtual, setFichaAtual] = useState(ficha);
   const requestId = useRef<string | undefined>(undefined);
   const iniciando = useRef(false);
   const ativas = sessoes.filter(({ concluidaEm }) => !concluidaEm);
@@ -91,6 +118,14 @@ function SessoesDaFicha({ api, ficha, historico, recarregar }: {
     setSessoes((itens) => itens.map((item) => item.id === sessao.id ? sessao : item));
     setAberta((atual) => atual?.id === sessao.id ? sessao : atual);
   }), [api, ficha.id]);
+  useEffect(() => api.acompanharAvisos?.((avisos) => {
+    const atualizada = avisos.find((aviso) => aviso.id === ficha.id);
+    if (atualizada) setFichaAtual(atualizada);
+  }), [api, ficha.id]);
+  const mostrandoFicha = !aberta;
+  useEffect(() => {
+    if (mostrandoFicha) void api.lerAviso?.(fichaAtual).catch(() => {});
+  }, [api, fichaAtual, mostrandoFicha]);
 
   const atualizar = (sessao: SessaoPrescritaLocal) => {
     setSessoes((itens) => [sessao, ...itens.filter(({ id }) => id !== sessao.id)]);
@@ -130,13 +165,43 @@ function SessoesDaFicha({ api, ficha, historico, recarregar }: {
 
   return (
     <>
-      <ContentCard><ResumoFicha ficha={ficha} /></ContentCard>
-      {emAndamento ? <PrimaryButton label={texto.retomar} onPress={() => setAberta(emAndamento)} /> : (
+      <ContentCard>
+        <ResumoFicha ficha={fichaAtual} />
+        <EstadoFicha api={api} ficha={fichaAtual} alterar={setFichaAtual} />
+      </ContentCard>
+      {emAndamento ? <PrimaryButton label={texto.retomar} onPress={() => setAberta(emAndamento)} /> :
+        fichaAtual.arquivada || fichaAtual.retiradaEm ? null : (
         <PrimaryButton label={estado === 'iniciando' ? texto.iniciando : texto.iniciar} disabled={estado === 'iniciando'}
           onPress={() => { void iniciar(); }} />
       )}
       {estado === 'erro' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erro}</Text> : null}
       <HistoricoPrescricao sessoes={sessoes} onAbrir={setAberta} />
+    </>
+  );
+}
+
+function EstadoFicha({ api, ficha, alterar }: { api: Api; ficha: PrescricaoRecebida; alterar: (ficha: PrescricaoRecebida) => void }) {
+  const { texto, estilos } = usePrescricaoUi();
+  const [estado, setEstado] = useState<'salvando' | 'erro'>();
+  const arquivar = api.arquivar;
+  const alternar = async () => {
+    if (!arquivar) return;
+    setEstado('salvando');
+    try {
+      alterar(await arquivar.call(api, ficha.id, !ficha.arquivada));
+      setEstado(undefined);
+    } catch {
+      setEstado('erro');
+    }
+  };
+  if (ficha.retiradaEm) return <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.avisoRetirada}</Text>;
+  return (
+    <>
+      {ficha.versao > 1 ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.avisoAtualizacao}</Text> : null}
+      {ficha.arquivada ? <Text style={estilos.texto}>{texto.fichaArquivada}</Text> : null}
+      {arquivar ? <SecondaryButton label={ficha.arquivada ? texto.restaurarFicha : texto.arquivarFicha}
+        disabled={estado === 'salvando'} onPress={() => { void alternar(); }} /> : null}
+      {estado === 'erro' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroAlterarFicha}</Text> : null}
     </>
   );
 }

@@ -1,4 +1,5 @@
 import type {
+  ArquivarPrescricao, AtualizarPrescricao,
   ConcluirSessaoPrescrita,
   ExercicioDePrescricao,
   IdentidadePrescricao,
@@ -11,10 +12,10 @@ import type {
   TipoExercicioPrescrito,
   VinculoPublicavel,
 } from '@academia/contracts';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsInt, IsISO8601, IsNumber, IsString,
+  ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsInt, IsISO8601, IsNumber, IsString,
   IsUUID, Length, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 
@@ -92,6 +93,29 @@ export class PrescricaoRecebidaDto implements PrescricaoRecebida {
 
   @ApiProperty({ type: [ExercicioDePrescricaoDto] })
   exercicios!: ExercicioDePrescricaoDto[];
+
+  @ApiPropertyOptional({ type: Boolean })
+  arquivada?: boolean;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 0 })
+  estadoRev?: number;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  retiradaEm?: string;
+}
+
+export class AtualizarPrescricaoDto extends OmitType(PublicarPrescricaoDto, ['id', 'vinculoId'] as const) implements AtualizarPrescricao {
+  @ApiProperty({ type: 'integer', minimum: 1, maximum: 2147483646 })
+  @IsInt()
+  @Min(1)
+  @Max(2147483646)
+  versaoBase!: number;
+}
+
+export class ArquivarPrescricaoDto implements ArquivarPrescricao {
+  @ApiProperty({ type: Boolean })
+  @IsBoolean()
+  arquivada!: boolean;
 }
 
 export class IniciarSessaoPrescritaDto implements IniciarSessaoPrescrita {

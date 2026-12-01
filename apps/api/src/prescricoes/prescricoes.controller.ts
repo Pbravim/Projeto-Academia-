@@ -8,7 +8,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 import {
-  BuscaCatalogoDto, ConcluirSessaoPrescritaDto, erroPrescricaoSchema, ExercicioDePrescricaoDto,
+  ArquivarPrescricaoDto, AtualizarPrescricaoDto, BuscaCatalogoDto, ConcluirSessaoPrescritaDto, erroPrescricaoSchema, ExercicioDePrescricaoDto,
   IniciarSessaoPrescritaDto, PrescricaoRecebidaDto, PublicarPrescricaoDto, SessaoPrescritaRecebidaDto,
   SincronizarSessaoPrescritaDto, VinculoPublicavelDto,
 } from './prescricoes.dto';
@@ -80,6 +80,42 @@ export class PrescricoesController {
   @ApiNotFoundResponse(erro)
   consultar(@CurrentUser() conta: { id: string }, @Param('id', uuid) id: string) {
     return this.prescricoes.consultar(conta.id, id);
+  }
+
+  @Post(':id/versoes')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiParam(idPrescricao)
+  @ApiOkResponse({ type: PrescricaoRecebidaDto })
+  @ApiBadRequestResponse(erro)
+  @ApiForbiddenResponse(erro)
+  @ApiNotFoundResponse(erro)
+  @ApiConflictResponse(erro)
+  atualizar(@CurrentUser() conta: { id: string }, @Param('id', uuid) id: string, @Body() dados: AtualizarPrescricaoDto) {
+    return this.prescricoes.atualizar(conta.id, id, dados);
+  }
+
+  @Post(':id/retirar')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiParam(idPrescricao)
+  @ApiOkResponse({ type: PrescricaoRecebidaDto })
+  @ApiForbiddenResponse(erro)
+  @ApiNotFoundResponse(erro)
+  retirar(@CurrentUser() conta: { id: string }, @Param('id', uuid) id: string) {
+    return this.prescricoes.retirar(conta.id, id);
+  }
+
+  @Post(':id/arquivamento')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiParam(idPrescricao)
+  @ApiOkResponse({ type: PrescricaoRecebidaDto })
+  @ApiBadRequestResponse(erro)
+  @ApiNotFoundResponse(erro)
+  @ApiConflictResponse(erro)
+  arquivar(@CurrentUser() conta: { id: string }, @Param('id', uuid) id: string, @Body() dados: ArquivarPrescricaoDto) {
+    return this.prescricoes.arquivar(conta.id, id, dados.arquivada);
   }
 
   @Get(':id/sessoes')

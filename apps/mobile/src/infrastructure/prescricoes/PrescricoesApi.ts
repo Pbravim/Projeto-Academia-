@@ -1,5 +1,5 @@
 import type {
-  ExercicioDePrescricao, IniciarSessaoPrescrita, PrescricaoRecebida, PublicarPrescricao, RegistroExercicioPrescrito,
+  AtualizarPrescricao, ExercicioDePrescricao, IniciarSessaoPrescrita, PrescricaoRecebida, PublicarPrescricao, RegistroExercicioPrescrito,
   SessaoPrescritaRecebida, SincronizarSessaoPrescrita, VinculoPublicavel,
 } from '@academia/contracts';
 
@@ -21,6 +21,13 @@ export class PrescricoesApi {
 
   publicar(dados: PublicarPrescricao) { return this.request<PrescricaoRecebida>('', dados); }
   consultar(id: string) { return this.request<PrescricaoRecebida>(`/${encodeURIComponent(id)}`); }
+  atualizar(id: string, dados: AtualizarPrescricao) {
+    return this.request<PrescricaoRecebida>(`/${encodeURIComponent(id)}/versoes`, dados);
+  }
+  retirar(id: string) { return this.request<PrescricaoRecebida>(`/${encodeURIComponent(id)}/retirar`, {}); }
+  arquivar(id: string, arquivada: boolean) {
+    return this.request<PrescricaoRecebida>(`/${encodeURIComponent(id)}/arquivamento`, { arquivada });
+  }
   historico(id: string) { return this.request<SessaoPrescritaRecebida[]>(`/${encodeURIComponent(id)}/sessoes`); }
   iniciar(prescricaoId: string, id: string, inicio?: Omit<IniciarSessaoPrescrita, 'id'>) {
     return this.request<SessaoPrescritaRecebida>(`/${encodeURIComponent(prescricaoId)}/sessoes`, { id, ...inicio });

@@ -16,6 +16,44 @@ const ficha: PrescricaoRecebida = {
 const registros = [{ exercicioId: 'supino', repeticoes: 8, cargaKg: 10 }];
 
 describe('Prescrições offline', () => {
+  it('avisa da versão arquivada e aplica a retirada ao reconectar sem reabrir a ficha por uma resposta antiga', async () => {
+    const locais = new SQLitePrescricoesLocais(createTestDatabase());
+    let remota = ficha;
+    let conectada = true;
+    const carregar = <T,>(valor: T) => conectada ? Promise.resolve(valor) : Promise.reject(new TypeError('Sem rede'));
+    const offline = new PrescricoesOffline(locais, () => 'aluno', () => ({
+      recebidas: () => carregar([remota]), consultar: () => carregar(remota), historico: () => carregar([]),
+      iniciar: vi.fn(), sincronizar: vi.fn(),
+      arquivar: async (_id, arquivada) => {
+        remota = { ...remota, arquivada, estadoRev: (remota.estadoRev ?? 0) + 1 };
+        return remota;
+      },
+    }), () => Date.parse(inicio));
+    await offline.recebidas();
+    await offline.arquivar(ficha.id, true);
+    const arquivada = { ...remota, versao: 2 };
+    remota = arquivada;
+    const avisos = vi.fn();
+    offline.acompanharAvisos(avisos);
+    await offline.verificarAvisos();
+    expect(avisos).toHaveBeenLastCalledWith([arquivada]);
+    await expect(offline.iniciar(ficha.id, 'arquivada')).rejects.toMatchObject({ status: 409 });
+    await offline.lerAviso(arquivada);
+    await expect(offline.avisos()).resolves.toEqual([]);
+
+    await offline.arquivar(ficha.id, false);
+    const retirada = { ...remota, retiradaEm: fim, estadoRev: (remota.estadoRev ?? 0) + 1 };
+    remota = retirada;
+    await offline.verificarAvisos();
+    expect(avisos).toHaveBeenLastCalledWith([retirada]);
+    remota = arquivada;
+    await offline.verificarAvisos();
+    conectada = false;
+    await expect(offline.consultar(ficha.id)).resolves.toEqual(retirada);
+    await expect(offline.iniciar(ficha.id, 'retirada')).rejects.toMatchObject({ status: 409 });
+    await expect(offline.historico(ficha.id)).resolves.toEqual([]);
+  });
+
   it('reabre a ficha da conta offline e reenvia a mesma sessão e versão após perder a resposta', async () => {
     const db = createTestDatabase();
     let conta = 'aluno';

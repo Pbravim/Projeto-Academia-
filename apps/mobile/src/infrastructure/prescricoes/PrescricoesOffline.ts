@@ -7,16 +7,19 @@ import { type PrescricoesApi, PrescricoesApiError } from './PrescricoesApi';
 import type { SessaoPrescritaLocal, SQLitePrescricoesLocais } from './SQLitePrescricoesLocais';
 
 type Api = Pick<PrescricoesApi, 'recebidas' | 'consultar' | 'historico' | 'iniciar' | 'sincronizar'>;
+type ApiDaConta = Api & Partial<Pick<PrescricoesApi, 'arquivar'>>;
 type Ouvinte = (sessao: SessaoPrescritaLocal) => void;
+type OuvinteAvisos = (fichas: PrescricaoRecebida[]) => void;
 
 export class PrescricoesOffline {
   private emCurso: Promise<void> | undefined;
   private readonly ouvintes = new Set<Ouvinte>();
+  private readonly ouvintesAvisos = new Set<OuvinteAvisos>();
 
   constructor(
     private readonly locais: SQLitePrescricoesLocais,
     private readonly contaAtual: () => string | null,
-    private readonly apiDaConta: (contaId: string) => Api,
+    private readonly apiDaConta: (contaId: string) => ApiDaConta,
     private readonly agora: () => number = Date.now,
     private readonly registrarErro: (erro: unknown) => void = () => {},
   ) {}
@@ -26,7 +29,8 @@ export class PrescricoesOffline {
     const fichas = await consultarRede(() => this.apiDaConta(contaId).recebidas());
     if (fichas) {
       for (const ficha of fichas) await this.guardarFicha(contaId, ficha);
-      return fichas;
+      await this.publicarAvisos(contaId);
+      return this.locais.recebidas(contaId);
     }
     const salvas = await this.locais.recebidas(contaId);
     if (salvas.length) return salvas;
@@ -50,9 +54,43 @@ export class PrescricoesOffline {
     return this.locais.historico(contaId, id);
   }
 
+  async verificarAvisos() {
+    const contaId = this.contaAtual();
+    if (!contaId) return;
+    try {
+      if (!(await this.locais.recebidas(contaId)).length || this.contaAtual() !== contaId) return;
+      await this.recebidas();
+    } catch (erro) {
+      if (!redeIndisponivel(erro) && !(erro instanceof NotAuthenticatedError)) this.registrarErro(erro);
+    }
+  }
+
+  async avisos() { return this.locais.avisos(this.conta()); }
+
+  acompanharAvisos(ouvinte: OuvinteAvisos) {
+    this.ouvintesAvisos.add(ouvinte);
+    return () => { this.ouvintesAvisos.delete(ouvinte); };
+  }
+
+  async lerAviso(ficha: PrescricaoRecebida) {
+    const contaId = this.conta();
+    this.conferirAluno(contaId, ficha);
+    if (await this.locais.lerAviso(contaId, ficha)) await this.publicarAvisos(contaId);
+  }
+
+  async arquivar(id: string, arquivada: boolean) {
+    const contaId = this.conta();
+    const api = this.apiDaConta(contaId);
+    if (!api.arquivar) throw new PrescricoesApiError(503);
+    await this.guardarFicha(contaId, await api.arquivar(id, arquivada));
+    return this.fichaLocal(contaId, id);
+  }
+
   async iniciar(prescricaoId: string, id: string): Promise<SessaoPrescritaLocal> {
     const contaId = this.conta();
-    const ficha = await this.fichaLocal(contaId, prescricaoId);
+    const ficha = await this.consultar(prescricaoId);
+    this.conferirAluno(contaId, ficha);
+    if (ficha.arquivada || ficha.retiradaEm) throw new PrescricoesApiError(409);
     await this.locais.iniciar(contaId, {
       id, ficha, iniciadaEm: new Date(this.agora()).toISOString(), concluidaEm: null, registros: [],
     });
@@ -116,6 +154,14 @@ export class PrescricoesOffline {
   private notificar(contaId: string, sessao: SessaoPrescritaLocal | null) {
     if (sessao && this.contaAtual() === contaId) {
       for (const ouvinte of this.ouvintes) ouvinte(sessao);
+    }
+  }
+
+  private async publicarAvisos(contaId: string) {
+    if (!this.ouvintesAvisos.size) return;
+    const avisos = await this.locais.avisos(contaId);
+    if (this.contaAtual() === contaId) {
+      for (const ouvinte of this.ouvintesAvisos) ouvinte(avisos);
     }
   }
 

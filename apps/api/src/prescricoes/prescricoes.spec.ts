@@ -25,6 +25,7 @@ const ficha: Ficha = {
     id: 'prescricao',
     vinculoId: 'vinculo',
     nomeAutor: 'Personal',
+    arquivada: false, estadoRev: 0, retiradaEm: null,
     vinculo: {
       id: 'vinculo', personalId: 'personal', alunoId: 'aluno', iniciadoEm: publicadaEm, encerradoEm: null,
       encerradoPorId: null, nomeAlunoAoEncerrar: null, nomePersonalAoEncerrar: null,

@@ -19,21 +19,38 @@ export class SQLitePrescricoesLocais {
   constructor(private readonly db: SQLiteDatabaseClient) {}
 
   async salvarFicha(contaId: string, ficha: PrescricaoRecebida) {
-    await this.db.run(`INSERT INTO fichas_recebidas_locais (conta_id, id, versao, ficha) VALUES (?, ?, ?, ?)
-      ON CONFLICT (conta_id, id) DO UPDATE SET ficha = excluded.ficha, versao = excluded.versao
-      WHERE excluded.versao >= versao`, [contaId, ficha.id, ficha.versao, JSON.stringify(ficha)]);
+    await this.db.run(`INSERT INTO fichas_recebidas_locais (conta_id, id, versao, estado_rev, retirada, ficha) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (conta_id, id) DO UPDATE SET ficha = excluded.ficha, versao = excluded.versao,
+        estado_rev = excluded.estado_rev, retirada = excluded.retirada
+      WHERE excluded.versao >= versao AND excluded.estado_rev >= estado_rev`,
+    [contaId, ficha.id, ficha.versao, ficha.estadoRev ?? 0, Number(Boolean(ficha.retiradaEm)), JSON.stringify(ficha)]);
   }
 
   async recebidas(contaId: string): Promise<PrescricaoRecebida[]> {
     const linhas = await this.db.getAll<{ ficha: string }>(
       'SELECT ficha FROM fichas_recebidas_locais WHERE conta_id = ?', [contaId]);
-    return linhas.map(({ ficha }) => JSON.parse(ficha) as PrescricaoRecebida);
+    return linhas.map(({ ficha }) => JSON.parse(ficha) as PrescricaoRecebida)
+      .sort((a, b) => b.publicadaEm.localeCompare(a.publicadaEm) || a.id.localeCompare(b.id));
   }
 
   async ficha(contaId: string, id: string): Promise<PrescricaoRecebida | null> {
     const linha = await this.db.getFirst<{ ficha: string }>(
       'SELECT ficha FROM fichas_recebidas_locais WHERE conta_id = ? AND id = ?', [contaId, id]);
     return linha ? JSON.parse(linha.ficha) as PrescricaoRecebida : null;
+  }
+
+  async avisos(contaId: string): Promise<PrescricaoRecebida[]> {
+    const linhas = await this.db.getAll<{ ficha: string }>(`SELECT ficha FROM fichas_recebidas_locais
+      WHERE conta_id = ? AND (versao > versao_lida OR retirada > retirada_lida)`, [contaId]);
+    return linhas.map(({ ficha }) => JSON.parse(ficha) as PrescricaoRecebida);
+  }
+
+  async lerAviso(contaId: string, ficha: PrescricaoRecebida) {
+    const alteradas = await this.db.runWithChanges(`UPDATE fichas_recebidas_locais SET
+      versao_lida = MAX(versao_lida, ?), retirada_lida = MAX(retirada_lida, ?)
+      WHERE conta_id = ? AND id = ? AND (versao_lida < ? OR retirada_lida < ?)`,
+    [ficha.versao, Number(Boolean(ficha.retiradaEm)), contaId, ficha.id, ficha.versao, Number(Boolean(ficha.retiradaEm))]);
+    return alteradas > 0;
   }
 
   async sessao(contaId: string, id: string) {
@@ -56,9 +73,12 @@ export class SQLitePrescricoesLocais {
   async iniciar(contaId: string, sessao: SessaoPrescritaRecebida) {
     return this.db.runWithChanges(`INSERT OR IGNORE INTO sessoes_prescritas_locais
       (conta_id, id, prescricao_id, iniciada_em, concluida_em, estado, sessao)
-      SELECT ?, ?, ?, ?, NULL, 'pendente', ? WHERE NOT EXISTS (SELECT 1 FROM sessoes_prescritas_locais
+      SELECT ?, ?, ?, ?, NULL, 'pendente', ? WHERE EXISTS (SELECT 1 FROM fichas_recebidas_locais
+        WHERE conta_id = ? AND id = ? AND versao = ? AND estado_rev = ?)
+      AND NOT EXISTS (SELECT 1 FROM sessoes_prescritas_locais
         WHERE conta_id = ? AND prescricao_id = ? AND concluida_em IS NULL)`,
-    [contaId, sessao.id, sessao.ficha.id, sessao.iniciadaEm, JSON.stringify(sessao), contaId, sessao.ficha.id]);
+    [contaId, sessao.id, sessao.ficha.id, sessao.iniciadaEm, JSON.stringify(sessao),
+      contaId, sessao.ficha.id, sessao.ficha.versao, sessao.ficha.estadoRev ?? 0, contaId, sessao.ficha.id]);
   }
 
   async concluir(contaId: string, sessao: SessaoPrescritaRecebida) {

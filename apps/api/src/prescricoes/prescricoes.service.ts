@@ -1,4 +1,4 @@
-import type { PublicarPrescricao } from '@academia/contracts';
+import type { AtualizarPrescricao, PublicarPrescricao } from '@academia/contracts';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
@@ -6,6 +6,7 @@ import { PilotoProfissionalService } from '../piloto-profissional/piloto-profiss
 import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
+import { bloquearFichaDoAluno, bloquearFichaDoVinculo } from './prescricao-bloqueios';
 import { exercicioDoCatalogo, filtroCatalogoGlobal, selecaoCatalogo } from './prescricao-catalogo';
 import { alunoDaPrescricao, comFicha, type Ficha, fichaRecebida, identidadeAluno } from './prescricao-leitura';
 
@@ -51,15 +52,7 @@ export class PrescricoesService {
   }
 
   async consultar(contaId: string, id: string) {
-    return this.comLeitura(contaId, id, async (tx) => {
-      const ficha = await tx.versaoPrescricao.findFirst({
-        where: { prescricaoId: id },
-        orderBy: { numero: 'desc' },
-        include: comFicha,
-      });
-      if (!ficha) throw new NotFoundException('Prescrição não encontrada.');
-      return fichaRecebida(ficha);
-    });
+    return this.comLeitura(contaId, id, async (tx) => fichaRecebida(await versaoAtual(tx, id)));
   }
 
   comLeitura<T>(contaId: string, id: string, ler: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
@@ -91,9 +84,55 @@ export class PrescricoesService {
         data: { id: dados.id, vinculoId: dados.vinculoId, nomeAutor: nome }, skipDuplicates: true,
       });
       const ficha = criada.count === 1
-        ? await this.publicarPrimeiraVersao(tx, dados)
+        ? await this.publicarVersao(tx, dados.id, 1, dados)
         : await this.repetirPublicacao(tx, dados);
       return fichaRecebida(ficha);
+    }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  async atualizar(personalId: string, id: string, dados: AtualizarPrescricao) {
+    return this.comFichaDoPersonal(personalId, id, async (tx, ficha) => {
+      const atual = await versaoAtual(tx, id);
+      if (atual.numero !== dados.versaoBase) {
+        const repetida = await tx.versaoPrescricao.findUnique({
+          where: { prescricaoId_numero: { prescricaoId: id, numero: dados.versaoBase + 1 } }, include: comFicha,
+        });
+        if (repetida && mesmoConteudo(repetida, dados)) return fichaRecebida(repetida);
+        throw new ConflictException('A ficha mudou. Atualize a lista antes de publicar outra versão.');
+      }
+      if (ficha.retiradaEm) throw new ConflictException('A ficha foi retirada.');
+      return fichaRecebida(await this.publicarVersao(tx, id, atual.numero + 1, dados));
+    });
+  }
+
+  async retirar(personalId: string, id: string) {
+    return this.comFichaDoPersonal(personalId, id, async (tx, ficha) => {
+      if (!ficha.retiradaEm) {
+        await tx.prescricao.update({ where: { id }, data: { retiradaEm: new Date(), estadoRev: { increment: 1 } } });
+      }
+      return fichaRecebida(await versaoAtual(tx, id));
+    });
+  }
+
+  async arquivar(alunoId: string, id: string, arquivada: boolean) {
+    return this.prisma.$transaction(async (tx) => {
+      const ficha = await bloquearFichaDoAluno(tx, alunoId, id);
+      if (ficha.retiradaEm && !arquivada) throw new ConflictException('A ficha foi retirada.');
+      if (ficha.arquivada !== arquivada) {
+        await tx.prescricao.update({ where: { id }, data: { arquivada, estadoRev: { increment: 1 } } });
+      }
+      return fichaRecebida(await versaoAtual(tx, id));
+    }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  private comFichaDoPersonal<T>(personalId: string, id: string, operar: (
+    tx: Prisma.TransactionClient, ficha: Awaited<ReturnType<typeof bloquearFichaDoVinculo>>,
+  ) => Promise<T>) {
+    return this.prisma.$transaction(async (tx) => {
+      const prescricao = await tx.prescricao.findUnique({ where: { id, vinculo: { personalId } }, select: { vinculoId: true } });
+      if (!prescricao) throw new NotFoundException('Prescrição não encontrada.');
+      await this.vinculos.exigirAcompanhamentoDoPersonal(tx, personalId, prescricao.vinculoId, 'atendimento');
+      return operar(tx, await bloquearFichaDoVinculo(tx, id, prescricao.vinculoId));
     }, { isolationLevel: 'ReadCommitted' });
   }
 
@@ -102,11 +141,11 @@ export class PrescricoesService {
       where: { vinculo },
       select: { versoes: { orderBy: { numero: 'desc' }, take: 1, include: comFicha } },
     });
-    return prescricoes.flatMap(({ versoes }) => versoes.map(fichaRecebida))
+    return prescricoes.flatMap(({ versoes }) => versoes.map((ficha) => fichaRecebida(ficha)))
       .sort((a, b) => b.publicadaEm.localeCompare(a.publicadaEm) || a.id.localeCompare(b.id));
   }
 
-  private async publicarPrimeiraVersao(tx: Prisma.TransactionClient, dados: PublicarPrescricao): Promise<Ficha> {
+  private async publicarVersao(tx: Prisma.TransactionClient, prescricaoId: string, numero: number, dados: ConteudoFicha): Promise<Ficha> {
     const catalogo = await tx.exercise.findMany({
       where: { ...filtroCatalogoGlobal, id: { in: dados.exercicioIds } }, select: selecaoCatalogo,
     });
@@ -117,7 +156,7 @@ export class PrescricoesService {
       return { exercicioId: id, ordem, nome: exercicio.nome, tipo: exercicio.tipo };
     });
     return tx.versaoPrescricao.create({
-      data: { prescricaoId: dados.id, numero: 1, nome: dados.nome, exercicios: { create: exercicios } },
+      data: { prescricaoId, numero, nome: dados.nome, exercicios: { create: exercicios } },
       include: comFicha,
     });
   }
@@ -126,11 +165,22 @@ export class PrescricoesService {
     const ficha = await tx.versaoPrescricao.findFirst({
       where: { prescricaoId: dados.id, numero: 1, prescricao: { vinculoId: dados.vinculoId } }, include: comFicha,
     });
-    if (!ficha || ficha.nome !== dados.nome ||
-      ficha.exercicios.length !== dados.exercicioIds.length ||
-      ficha.exercicios.some((exercicio, ordem) => exercicio.exercicioId !== dados.exercicioIds[ordem])) {
+    if (!ficha || !mesmoConteudo(ficha, dados)) {
       throw new ConflictException('Use um novo identificador para publicar outra ficha.');
     }
     return ficha;
   }
+}
+
+type ConteudoFicha = Pick<PublicarPrescricao, 'nome' | 'exercicioIds'>;
+
+function mesmoConteudo(ficha: Ficha, dados: ConteudoFicha) {
+  return ficha.nome === dados.nome && ficha.exercicios.length === dados.exercicioIds.length &&
+    ficha.exercicios.every((exercicio, ordem) => exercicio.exercicioId === dados.exercicioIds[ordem]);
+}
+
+async function versaoAtual(tx: Prisma.TransactionClient, prescricaoId: string) {
+  const ficha = await tx.versaoPrescricao.findFirst({ where: { prescricaoId }, orderBy: { numero: 'desc' }, include: comFicha });
+  if (!ficha) throw new NotFoundException('Prescrição não encontrada.');
+  return ficha;
 }

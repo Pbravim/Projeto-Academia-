@@ -4,6 +4,7 @@ import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service';
 
+import { bloquearFichaDoAluno } from './prescricao-bloqueios';
 import { comSessao, type Sessao, sessaoRecebida } from './prescricao-leitura';
 import { PrescricoesService } from './prescricoes.service';
 
@@ -48,7 +49,7 @@ export class SessoesPrescritasService {
 
   async iniciar(alunoId: string, prescricaoId: string, { id, versao, iniciadaEm }: IniciarSessaoPrescrita) {
     return this.prisma.$transaction(async (tx) => {
-      await bloquearFichaDoAluno(tx, alunoId, prescricaoId);
+      const ficha = await bloquearFichaDoAluno(tx, alunoId, prescricaoId);
       const sessao = await tx.sessaoPrescrita.findFirst({
         where: { prescricaoId, OR: [{ id }, { concluidaEm: null }] },
         orderBy: [{ concluidaEm: { sort: 'desc', nulls: 'last' } }, { iniciadaEm: 'desc' }],
@@ -59,6 +60,7 @@ export class SessoesPrescritasService {
         return sessaoRecebida(sessao);
       }
       if (sessao) throw new ConflictException('Já existe uma sessão em andamento para esta ficha.');
+      if (ficha.arquivada || ficha.retiradaEm) throw new ConflictException('A ficha está indisponível para novas sessões.');
       return sessaoRecebida(await criarSessao(tx, prescricaoId, { id, versao, iniciadaEm }));
     }, { isolationLevel: 'ReadCommitted' });
   }
@@ -90,13 +92,6 @@ export class SessoesPrescritasService {
       return concluirSessao(tx, sessao, registros);
     }, { isolationLevel: 'ReadCommitted' });
   }
-}
-
-async function bloquearFichaDoAluno(tx: Prisma.TransactionClient, alunoId: string, prescricaoId: string) {
-  const [ficha] = await tx.$queryRaw<{ id: string }[]>`
-    SELECT p.id FROM prescricoes p JOIN vinculos_acompanhamento v ON p.vinculo_id = v.id
-    WHERE p.id = ${prescricaoId} AND v.aluno_id = ${alunoId} FOR NO KEY UPDATE OF p`;
-  if (!ficha) throw new NotFoundException('Prescrição não encontrada.');
 }
 
 async function criarSessao(tx: Prisma.TransactionClient, prescricaoId: string, dados: IniciarSessaoPrescrita) {

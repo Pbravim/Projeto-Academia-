@@ -155,6 +155,9 @@ model Prescricao {
   vinculoId String @map("vinculo_id")
   vinculo   VinculoAcompanhamento @relation(fields: [vinculoId], references: [id], onDelete: Cascade)
   nomeAutor String @map("nome_autor")
+  arquivada Boolean @default(false)
+  estadoRev Int @default(0) @map("estado_rev")
+  retiradaEm DateTime? @map("retirada_em") @db.Timestamptz
   versoes   VersaoPrescricao[]
 
   @@index([vinculoId])

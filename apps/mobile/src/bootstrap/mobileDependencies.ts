@@ -273,14 +273,20 @@ function iniciarSyncPrescricoes() {
   const sincronizar = () => {
     if (AppState.currentState === 'active') void prescricoesRecebidas.sincronizar();
   };
-  sincronizar();
-  const cancelarConta = authSession.subscribe(sincronizar);
-  const appState = AppState.addEventListener('change', sincronizar);
+  const atualizar = () => {
+    if (AppState.currentState === 'active') void prescricoesRecebidas.verificarAvisos();
+  };
+  const retomar = () => { sincronizar(); atualizar(); };
+  retomar();
+  const cancelarConta = authSession.subscribe(retomar);
+  const appState = AppState.addEventListener('change', retomar);
   const timer = setInterval(sincronizar, 15_000);
+  const timerAvisos = setInterval(atualizar, 60_000);
   return () => {
     cancelarConta();
     appState.remove();
     clearInterval(timer);
+    clearInterval(timerAvisos);
   };
 }
 // Rehydrate any saved session at startup (fire-and-forget; UI also awaits via restore()).

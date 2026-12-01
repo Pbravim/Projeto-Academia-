@@ -23,8 +23,8 @@ export function identidadeAluno(aluno: { id: string; name: string | null; email:
   return { id: aluno.id, nome: aluno.name?.trim() || aluno.email };
 }
 
-export function fichaRecebida(ficha: Ficha): PrescricaoRecebida {
-  const { vinculo } = ficha.prescricao;
+export function fichaRecebida(ficha: Ficha, incluirEstado = true): PrescricaoRecebida {
+  const { vinculo, arquivada, estadoRev, retiradaEm } = ficha.prescricao;
   return {
     id: ficha.prescricaoId,
     vinculoId: vinculo.id,
@@ -33,6 +33,8 @@ export function fichaRecebida(ficha: Ficha): PrescricaoRecebida {
     nome: ficha.nome,
     versao: ficha.numero,
     publicadaEm: ficha.publicadaEm.toISOString(),
+    ...(incluirEstado && estadoRev ? { arquivada, estadoRev } : {}),
+    ...(incluirEstado && retiradaEm ? { retiradaEm: retiradaEm.toISOString() } : {}),
     exercicios: ficha.exercicios.map((exercicio) => ({
       id: exercicio.exercicioId, nome: exercicio.nome, tipo: tipoPrescrito(exercicio.tipo),
     })),
@@ -51,7 +53,7 @@ export function registroRecebido(registro: Sessao['registros'][number]): Registr
 export function sessaoRecebida(sessao: Sessao): SessaoPrescritaRecebida {
   return {
     id: sessao.id,
-    ficha: fichaRecebida(sessao.ficha),
+    ficha: fichaRecebida(sessao.ficha, false),
     iniciadaEm: sessao.iniciadaEm.toISOString(),
     concluidaEm: sessao.concluidaEm?.toISOString() ?? null,
     registros: sessao.registros.map(registroRecebido),

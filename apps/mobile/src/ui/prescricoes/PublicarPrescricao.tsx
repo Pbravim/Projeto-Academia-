@@ -13,7 +13,7 @@ import {
 } from './PrescricaoUi';
 import { useConsultaPrescricao } from './useConsultaPrescricao';
 
-type Api = Pick<PrescricoesApi, 'vinculosPublicaveis' | 'doVinculo' | 'catalogo' | 'publicar'>;
+type Api = Pick<PrescricoesApi, 'vinculosPublicaveis' | 'doVinculo' | 'catalogo' | 'publicar' | 'atualizar' | 'retirar'>;
 
 export function PublicarPrescricao({ api }: { api: Api }) {
   const { texto } = usePrescricaoUi();
@@ -60,10 +60,36 @@ function EscolherVinculo({ api }: { api: Api }) {
 
 function FormularioPrescricao({ api, vinculo }: { api: Api; vinculo: VinculoPublicavel }) {
   const { texto, estilos } = usePrescricaoUi();
-  const [nome, setNome] = useState('');
-  const [selecionados, setSelecionados] = useState<ExercicioDePrescricao[]>([]);
+  const [edicao, setEdicao] = useState<PrescricaoRecebida>();
+  const [revision, setRevision] = useState(0);
+  const [atualizada, setAtualizada] = useState(false);
+  const aoPublicar = () => {
+    setRevision((valor) => valor + 1);
+    if (edicao) {
+      setAtualizada(true);
+      setEdicao(undefined);
+    }
+  };
+  return (
+    <>
+      {edicao ? <SecondaryButton label={texto.cancelarEdicao} onPress={() => setEdicao(undefined)} /> : null}
+      <EditorPrescricao key={edicao?.id ?? 'nova'} api={api} vinculo={vinculo} edicao={edicao} aoPublicar={aoPublicar} />
+      {!edicao && atualizada ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.novaVersaoPublicada}</Text> : null}
+      {!edicao ? <FichasPublicadas key={revision} api={api} vinculoId={vinculo.id} editar={(ficha) => {
+        setAtualizada(false);
+        setEdicao(ficha);
+      }} /> : null}
+    </>
+  );
+}
+
+function EditorPrescricao({ api, vinculo, edicao, aoPublicar }: {
+  api: Api; vinculo: VinculoPublicavel; edicao?: PrescricaoRecebida; aoPublicar: () => void;
+}) {
+  const { texto, estilos } = usePrescricaoUi();
+  const [nome, setNome] = useState(edicao?.nome ?? '');
+  const [selecionados, setSelecionados] = useState<ExercicioDePrescricao[]>(edicao?.exercicios ?? []);
   const [estado, setEstado] = useState<'enviando' | 'erro' | 'publicada'>();
-  const [novaFicha, setNovaFicha] = useState<PrescricaoRecebida>();
   const tentativa = useRef<ReturnType<typeof generateId> | undefined>(undefined);
   const emEnvio = useRef(false);
   const enviando = estado === 'enviando';
@@ -79,15 +105,14 @@ function FormularioPrescricao({ api, vinculo }: { api: Api; vinculo: VinculoPubl
     setEstado('enviando');
     tentativa.current ??= generateId();
     try {
-      const ficha = await api.publicar({
-        id: tentativa.current, vinculoId: vinculo.id, nome: nome.trim(),
-        exercicioIds: selecionados.map(({ id }) => id),
-      });
-      setNovaFicha(ficha);
+      const conteudo = { nome: nome.trim(), exercicioIds: selecionados.map(({ id }) => id) };
+      if (edicao) await api.atualizar(edicao.id, { ...conteudo, versaoBase: edicao.versao });
+      else await api.publicar({ ...conteudo, id: tentativa.current, vinculoId: vinculo.id });
       setNome('');
       setSelecionados([]);
       tentativa.current = undefined;
       setEstado('publicada');
+      aoPublicar();
     } catch {
       setEstado('erro');
     } finally {
@@ -114,12 +139,11 @@ function FormularioPrescricao({ api, vinculo }: { api: Api; vinculo: VinculoPubl
           setSelecionados((itens) => itens.some(({ id }) => id === item.id) ? itens : [...itens, item]);
         }}
       />
-      <PrimaryButton label={enviando ? texto.publicando : texto.publicar}
+      <PrimaryButton label={enviando ? texto.publicando : edicao ? texto.publicarVersao : texto.publicar}
         disabled={enviando || !nome.trim() || selecionados.length === 0}
         onPress={() => { void publicar(); }} />
       {estado === 'erro' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroPublicar}</Text> : null}
       {estado === 'publicada' ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.publicada}</Text> : null}
-      <FichasPublicadas key={novaFicha?.id} api={api} vinculoId={vinculo.id} />
     </>
   );
 }
@@ -163,7 +187,7 @@ function ResultadosCatalogo({ api, busca, selecionados, desabilitado, selecionar
   );
 }
 
-function FichasPublicadas({ api, vinculoId }: { api: Api; vinculoId: string }) {
+function FichasPublicadas({ api, vinculoId, editar }: { api: Api; vinculoId: string; editar: (ficha: PrescricaoRecebida) => void }) {
   const { texto, estilos } = usePrescricaoUi();
   const consultar = useCallback(() => api.doVinculo(vinculoId), [api, vinculoId]);
   const { resultado, recarregar } = useConsultaPrescricao(consultar);
@@ -174,8 +198,42 @@ function FichasPublicadas({ api, vinculoId }: { api: Api; vinculoId: string }) {
       {resultado.estado === 'erro' ? <FalhaPrescricao repetir={recarregar} /> : null}
       {resultado.estado === 'pronto' && !resultado.dados.length ? <Text style={estilos.texto}>{texto.nenhumaPublicada}</Text> : null}
       {resultado.estado === 'pronto' ? resultado.dados.map((ficha) => (
-        <ContentCard key={ficha.id}><ResumoFicha ficha={ficha} /></ContentCard>
+        <FichaPublicada key={ficha.id} api={api} ficha={ficha} editar={() => editar(ficha)} recarregar={recarregar} />
       )) : null}
     </>
+  );
+}
+
+function FichaPublicada({ api, ficha, editar, recarregar }: { api: Api; ficha: PrescricaoRecebida; editar: () => void; recarregar: () => void }) {
+  const { texto, estilos } = usePrescricaoUi();
+  const [estado, setEstado] = useState<'confirmar' | 'enviando' | 'erro'>();
+  const retirar = async () => {
+    setEstado('enviando');
+    try {
+      await api.retirar(ficha.id);
+      recarregar();
+    } catch {
+      setEstado('erro');
+    }
+  };
+  return (
+    <ContentCard>
+      <ResumoFicha ficha={ficha} />
+      {ficha.retiradaEm ? <Text style={estilos.texto}>{texto.fichaRetirada}</Text> : (
+        estado ? (
+          <>
+            <Text style={estilos.texto}>{texto.confirmarRetirada}</Text>
+            <PrimaryButton label={texto.retirarFicha} disabled={estado === 'enviando'} onPress={() => { void retirar(); }} />
+            <SecondaryButton label={texto.cancelarEdicao} disabled={estado === 'enviando'} onPress={() => setEstado(undefined)} />
+            {estado === 'erro' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroAlterarFicha}</Text> : null}
+          </>
+        ) : (
+          <>
+            <SecondaryButton label={texto.editarFicha} onPress={editar} />
+            <SecondaryButton label={texto.retirarFicha} onPress={() => setEstado('confirmar')} />
+          </>
+        )
+      )}
+    </ContentCard>
   );
 }
