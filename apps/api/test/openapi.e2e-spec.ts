@@ -72,6 +72,7 @@ describe('OpenAPI (e2e)', () => {
       '/api/v1/prescricoes/sessoes/{id}/concluir',
       '/api/v1/prescricoes/vinculos-publicaveis',
       '/api/v1/prescricoes/vinculos/{id}',
+      '/api/v1/prescricoes/vinculos/{id}/resumo',
       '/api/v1/prescricoes/{id}',
       '/api/v1/prescricoes/{id}/arquivamento',
       '/api/v1/prescricoes/{id}/retirar',
@@ -91,6 +92,7 @@ describe('OpenAPI (e2e)', () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
       'ArquivarPrescricaoDto',
       'AtualizarPrescricaoDto',
+      'CargaDaSessaoDto',
       'ConcluirSessaoPrescritaDto',
       'ConfirmEmailVerificationDto',
       'ConsultaCadastroProfissionalDto',
@@ -102,6 +104,7 @@ describe('OpenAPI (e2e)', () => {
       'DiaPropostoDto',
       'EnviarConviteAcompanhamentoDto',
       'EnviarPropostaPlanoSemanalDto',
+      'EvolucaoDeCargaDto',
       'ExercicioDePrescricaoDto',
       'FilaRevalidacaoCrefDto',
       'IdentidadePrescricaoDto',
@@ -118,12 +121,14 @@ describe('OpenAPI (e2e)', () => {
       'RegisterDto',
       'RegistroExercicioPrescritoDto',
       'RegistroVinculoDto',
+      'ResumoAcompanhamentoDto',
       'RevisarCadastroProfissionalDto',
       'SelecionarDiaPropostaDto',
       'SessaoPrescritaRecebidaDto',
       'SincronizarSessaoPrescritaDto',
       'SolicitarCadastroProfissionalDto',
       'SyncRequestDto',
+      'UltimaSessaoDoAcompanhamentoDto',
       'VinculoPublicavelDto',
     ]);
   });

@@ -51,11 +51,11 @@ export function CarregandoPrescricao() {
   );
 }
 
-export function FalhaPrescricao({ repetir }: { repetir: () => void }) {
+export function FalhaPrescricao({ repetir, mensagem }: { repetir: () => void; mensagem?: string }) {
   const { texto, estilos } = usePrescricaoUi();
   return (
     <View style={estilos.grupo}>
-      <Text accessibilityRole="alert" style={estilos.erro}>{texto.erro}</Text>
+      <Text accessibilityRole="alert" style={estilos.erro}>{mensagem ?? texto.erro}</Text>
       <SecondaryButton label={texto.tentar} onPress={repetir} />
     </View>
   );

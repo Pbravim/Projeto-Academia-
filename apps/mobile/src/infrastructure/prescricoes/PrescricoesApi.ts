@@ -1,7 +1,7 @@
 import type {
   AtualizarPrescricao, DetalhesExercicioPrescrito, DiaDaSemana, DiaPlanoConectado, EnviarPropostaPlanoSemanal, ExercicioDePrescricao,
   IniciarSessaoPrescrita, PrescricaoRecebida, PropostaPlanoSemanalRecebida, PublicarPrescricao, RegistroExercicioPrescrito,
-  SessaoPrescritaRecebida, SincronizarSessaoPrescrita, VinculoPublicavel,
+  ResumoDoAcompanhamento, SessaoPrescritaRecebida, SincronizarSessaoPrescrita, VinculoPublicavel,
 } from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
@@ -20,6 +20,7 @@ export class PrescricoesApi {
   recebidas() { return this.request<PrescricaoRecebida[]>(''); }
   vinculosPublicaveis() { return this.request<VinculoPublicavel[]>('/vinculos-publicaveis'); }
   doVinculo(id: string) { return this.request<PrescricaoRecebida[]>(`/vinculos/${encodeURIComponent(id)}`); }
+  resumoDoVinculo(id: string) { return this.request<ResumoDoAcompanhamento>(`/vinculos/${encodeURIComponent(id)}/resumo`); }
   enviarProposta(dados: EnviarPropostaPlanoSemanal) { return this.request<PropostaPlanoSemanalRecebida>('/propostas-plano', dados); }
   propostasRecebidas() { return this.request<PropostaPlanoSemanalRecebida[]>('/propostas-plano/recebidas'); }
   aplicarDiaProposto(id: string, dia: DiaDaSemana) {

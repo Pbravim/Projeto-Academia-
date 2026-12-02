@@ -9,6 +9,7 @@ import type { Ficha, Sessao } from './prescricao-leitura';
 import { PrescricoesController } from './prescricoes.controller';
 import { ConcluirSessaoPrescritaDto, PublicarPrescricaoDto } from './prescricoes.dto';
 import { PrescricoesService } from './prescricoes.service';
+import { ResumoAcompanhamentoService } from './resumo-acompanhamento.service';
 import { SessoesPrescritasService } from './sessoes-prescritas.service';
 
 const publicadaEm = new Date('2026-01-01T05:00:00.000Z');
@@ -75,6 +76,7 @@ function montar() {
       findFirst: jest.fn().mockResolvedValue(ficha),
       findFirstOrThrow: jest.fn().mockResolvedValue({ numero: 1 }),
     },
+    propostaPlanoSemanal: { findFirst: jest.fn().mockResolvedValue(null) },
     sessaoPrescrita: {
       findFirst: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([emAndamento]),
@@ -90,12 +92,46 @@ function montar() {
     exigirAcesso: jest.fn().mockResolvedValue(undefined),
   };
   const pilotoService = piloto as unknown as PilotoProfissionalService;
-  const prescricoes = new PrescricoesService(prisma, pilotoService, new VinculoAcompanhamentoPolicy(pilotoService));
-  const api = new PrescricoesController(prescricoes, new SessoesPrescritasService(prisma, prescricoes));
+  const vinculos = new VinculoAcompanhamentoPolicy(pilotoService);
+  const prescricoes = new PrescricoesService(prisma, pilotoService, vinculos);
+  const sessoes = new SessoesPrescritasService(prisma, prescricoes);
+  const resumo = new ResumoAcompanhamentoService(prisma, vinculos);
+  const api = new PrescricoesController(prescricoes, sessoes, resumo);
   return { api, tx, piloto };
 }
 
 describe('Prescrições', () => {
+  it('resume as sessões do vínculo após verificar a permissão profissional de consulta', async () => {
+    const { api, tx, piloto } = montar();
+    const fim = concluida.concluidaEm?.toISOString();
+    tx.propostaPlanoSemanal.findFirst.mockResolvedValueOnce({
+      id: 'proposta', vinculoId: 'vinculo', nomePersonal: 'Personal', enviadaEm: publicadaEm,
+      dias: [{ dia: 'seg', prescricaoId: 'prescricao' }, { dia: 'ter', prescricaoId: null }],
+    });
+    tx.sessaoPrescrita.findMany.mockResolvedValueOnce([concluida]);
+    await expect(api.resumo(titular, 'vinculo')).resolves.toEqual({
+      treinosPrevistos: 1,
+      treinosRealizados: 1,
+      ultimaSessao: { id: concluida.id, nomeFicha: ficha.nome, concluidaEm: fim },
+      evolucao: [{
+        exercicioId: 'agachar', nome: 'Agachamento',
+        cargas: [{ sessaoId: concluida.id, concluidaEm: fim, cargaMaximaKg: 12.5 }],
+      }],
+    });
+    expect(piloto.exigirAcesso).toHaveBeenCalledWith(titular.id, tx);
+    expect(tx.sessaoPrescrita.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { concluidaEm: { not: null }, ficha: { prescricao: { vinculoId: 'vinculo' } } },
+    }));
+
+    tx.sessaoPrescrita.findMany.mockResolvedValueOnce([]);
+    await expect(api.resumo(titular, 'vinculo')).resolves.toEqual({
+      treinosPrevistos: null, treinosRealizados: 0, ultimaSessao: null, evolucao: [],
+    });
+    tx.$queryRaw.mockResolvedValueOnce([]);
+    await expect(api.resumo(titular, 'vinculo')).rejects.toBeInstanceOf(NotFoundException);
+    expect(tx.propostaPlanoSemanal.findFirst).toHaveBeenCalledTimes(2);
+  });
+
   it('busca no catálogo global e preserva a ordem da ficha publicada', async () => {
     const { api, tx, piloto } = montar();
     expect(await api.catalogo({ busca: '  agachamento  ' }, titular)).toEqual([

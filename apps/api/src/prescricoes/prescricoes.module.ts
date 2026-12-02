@@ -10,11 +10,14 @@ import { PrescricoesController } from './prescricoes.controller';
 import { PrescricoesService } from './prescricoes.service';
 import { PropostasPlanoController } from './propostas-plano.controller';
 import { PropostasPlanoService } from './propostas-plano.service';
+import { ResumoAcompanhamentoService } from './resumo-acompanhamento.service';
 import { SessoesPrescritasService } from './sessoes-prescritas.service';
 
 @Module({
   imports: [AuthModule, PilotoProfissionalModule, VinculoAcompanhamentoModule],
   controllers: [PrescricoesController, MidiasPrescritasController, PropostasPlanoController],
-  providers: [PrescricoesService, SessoesPrescritasService, MidiasPrescritasService, PropostasPlanoService],
+  providers: [
+    PrescricoesService, SessoesPrescritasService, MidiasPrescritasService, PropostasPlanoService, ResumoAcompanhamentoService,
+  ],
 })
 export class PrescricoesModule {}

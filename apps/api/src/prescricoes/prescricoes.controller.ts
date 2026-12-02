@@ -13,6 +13,8 @@ import {
   SincronizarSessaoPrescritaDto, VinculoPublicavelDto,
 } from './prescricoes.dto';
 import { PrescricoesService } from './prescricoes.service';
+import { ResumoAcompanhamentoDto } from './resumo-acompanhamento.dto';
+import { ResumoAcompanhamentoService } from './resumo-acompanhamento.service';
 import { SessoesPrescritasService } from './sessoes-prescritas.service';
 
 const erro = { schema: erroPrescricaoSchema };
@@ -25,7 +27,11 @@ const uuid = new ParseUUIDPipe();
 @UseGuards(JwtAuthGuard)
 @Controller('prescricoes')
 export class PrescricoesController {
-  constructor(private readonly prescricoes: PrescricoesService, private readonly sessoes: SessoesPrescritasService) {}
+  constructor(
+    private readonly prescricoes: PrescricoesService,
+    private readonly sessoes: SessoesPrescritasService,
+    private readonly resumoAcompanhamento: ResumoAcompanhamentoService,
+  ) {}
 
   @Get('catalogo')
   @Header('Cache-Control', 'no-store')
@@ -51,6 +57,17 @@ export class PrescricoesController {
   @ApiNotFoundResponse(erro)
   doVinculo(@CurrentUser() conta: { id: string }, @Param('id', uuid) id: string) {
     return this.prescricoes.doVinculo(conta.id, id);
+  }
+
+  @Get('vinculos/:id/resumo')
+  @Header('Cache-Control', 'no-store')
+  @ApiParam(idPrescricao)
+  @ApiOkResponse({ type: ResumoAcompanhamentoDto })
+  @ApiBadRequestResponse(erro)
+  @ApiForbiddenResponse(erro)
+  @ApiNotFoundResponse(erro)
+  resumo(@CurrentUser() conta: { id: string }, @Param('id', uuid) id: string) {
+    return this.resumoAcompanhamento.consultar(conta.id, id);
   }
 
   @Get()

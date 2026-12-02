@@ -1,8 +1,9 @@
-import type { RegistroVinculoAcompanhamento } from '@academia/contracts';
+import type { RegistroVinculoAcompanhamento, ResumoDoAcompanhamento } from '@academia/contracts';
 import { createElement, type ReactNode } from 'react';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { PrescricoesApi } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { VinculoAcompanhamentoApi } from '../../infrastructure/vinculos-acompanhamento/VinculoAcompanhamentoApi';
 import { BackupSyncSection } from '../perfil/components/BackupSyncSection';
 
@@ -16,7 +17,7 @@ const platform = vi.hoisted(() => ({ OS: 'ios' }));
 
 vi.mock('react-native', () => ({
   View: host('View'), Text: host('Text'), Pressable: host('Pressable'),
-  TextInput: host('TextInput'), ActivityIndicator: host('ActivityIndicator'),
+  TextInput: host('TextInput'), ActivityIndicator: host('ActivityIndicator'), Modal: host('Modal'), ScrollView: host('ScrollView'),
   StyleSheet: { create: (styles: unknown) => styles },
   Platform: platform, AccessibilityInfo: { announceForAccessibility: announce },
 }));
@@ -44,17 +45,23 @@ function resposta(body: unknown, status = 200) {
 
 let renderer: ReactTestRenderer | undefined;
 
-async function render(fetchFn: typeof fetch) {
-  const vinculos = new VinculoAcompanhamentoApi(baseUrl, async () => 'token-de-teste', fetchFn);
+async function render(fetchFn: typeof fetch, token = 'token-de-teste') {
+  const getToken = async () => token;
+  const vinculos = new VinculoAcompanhamentoApi(baseUrl, getToken, fetchFn);
   const backup = {
     vinculos,
+    prescricoes: new PrescricoesApi(baseUrl, getToken, fetchFn),
     emailVerification: {
       status: vi.fn().mockResolvedValue({ email: conta.email, state: 'unverified', retryAt: null }),
       request: vi.fn(), confirm: vi.fn(),
     },
     session: {} as never, syncNow: vi.fn(), restore: vi.fn(),
   };
-  await act(async () => { renderer = TestRenderer.create(<BackupSyncSection backup={backup} />); });
+  await act(async () => {
+    const screen = <BackupSyncSection backup={backup} />;
+    if (renderer) renderer.update(screen);
+    else renderer = TestRenderer.create(screen);
+  });
 }
 
 function botao(label: string) {
@@ -78,6 +85,7 @@ afterEach(async () => {
   renderer = undefined;
   locale.value = 'pt-BR';
   conta.authenticated = true;
+  conta.email = 'aluna@example.test';
   announce.mockClear();
 });
 
@@ -155,5 +163,106 @@ describe('Vínculos de acompanhamento no Perfil', () => {
     await render(fetchFn);
     expect(botao('Consultar vínculos')).toBeUndefined();
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('consulta o resumo do vínculo profissional e distingue carregamento, falha, ausência e histórico', async () => {
+    let concluir!: (value: Response) => void;
+    const consulta = new Promise<Response>((resolve) => { concluir = resolve; });
+    const semSessoes: ResumoDoAcompanhamento = {
+      treinosPrevistos: null, treinosRealizados: 0, ultimaSessao: null, evolucao: [],
+    };
+    const ultimaSessao = { id: 'sessao-2', nomeFicha: 'Força A', concluidaEm: '2026-11-26T14:00:00Z' };
+    const comSessoes: ResumoDoAcompanhamento = {
+      treinosPrevistos: 3, treinosRealizados: 2, ultimaSessao, evolucao: [{
+        exercicioId: 'supino', nome: 'Supino', cargas: [
+          { sessaoId: 'sessao-1', concluidaEm: '2026-11-24T14:00:00Z', cargaMaximaKg: 35 },
+          { sessaoId: ultimaSessao.id, concluidaEm: ultimaSessao.concluidaEm, cargaMaximaKg: 42.5 },
+        ],
+      }],
+    };
+    const fetchFn = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(resposta([ativo]))
+      .mockResolvedValueOnce(resposta([outro, { ...encerrado, papel: 'personal', id: 'encerrado', nome: 'Caio Aluno' }]))
+      .mockReturnValueOnce(consulta)
+      .mockResolvedValueOnce(resposta(semSessoes))
+      .mockResolvedValueOnce(resposta(comSessoes))
+      .mockResolvedValueOnce(resposta({}, 404));
+
+    await render(fetchFn);
+    await tocar('Consultar vínculos');
+    expect(botao('Ver resumo do acompanhamento · Ana Personal')).toBeUndefined();
+    expect(botao('Ver resumo do acompanhamento · Caio Aluno')).toBeUndefined();
+    await tocar('Ver resumo do acompanhamento · Beto Aluno');
+    expect(fetchFn).toHaveBeenLastCalledWith(`${baseUrl}/prescricoes/vinculos/${outro.id}/resumo`,
+      expect.objectContaining({ headers: { Authorization: 'Bearer token-de-teste' } }));
+    expect(texto()).toContain('Carregando…');
+    const vazio = 'Nenhuma sessão concluída sincronizada.';
+    expect(texto()).not.toContain(vazio);
+    await act(async () => { concluir(resposta({}, 503)); });
+    const falha = 'Não foi possível consultar o resumo. Confira a conexão e se o vínculo continua ativo.';
+    expect(texto()).toContain(falha);
+    expect(texto()).not.toContain(vazio);
+
+    await tocar('Tentar novamente');
+    expect(texto()).toEqual(expect.arrayContaining([vazio, 'Nenhuma proposta semanal enviada.', '0']));
+    await tocar('Atualizar resumo');
+    expect(texto()).toEqual(expect.arrayContaining([
+      'Treinos previstos na última proposta', '3', 'Treinos realizados no vínculo', '2', 'Última sessão concluída',
+      'Força A', 'Supino', expect.stringContaining('35 kg'), expect.stringContaining('42,5 kg'),
+    ]));
+    expect(texto()).not.toContain(vazio);
+
+    await tocar('Atualizar resumo');
+    expect(texto()).toContain(falha);
+    expect(texto()).not.toContain('Força A');
+    expect(texto()).not.toContain('Supino');
+  });
+
+  it('remove a consulta após encerrar o vínculo profissional', async () => {
+    const fetchFn = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(resposta([]))
+      .mockResolvedValueOnce(resposta([outro]))
+      .mockResolvedValueOnce(resposta({ ...encerrado, id: outro.id, papel: 'personal', encerradoPor: 'personal' }));
+    await render(fetchFn);
+    await tocar('Consultar vínculos');
+    const resumo = 'Ver resumo do acompanhamento · Beto Aluno';
+    expect(botao(resumo)).toBeDefined();
+    await tocar('Encerrar vínculo · Beto Aluno');
+    await tocar('Confirmar encerramento');
+    expect(botao(resumo)).toBeUndefined();
+    expect(texto()).toContain('Vínculo encerrado');
+  });
+
+  it('fecha o resumo anterior ao trocar de personal mesmo que o aluno tenha o mesmo nome', async () => {
+    const vinculoSegundo = { ...outro, id: 'vinculo-do-segundo-personal' };
+    const resultado = (nomeFicha: string): ResumoDoAcompanhamento => ({
+      treinosPrevistos: 1, treinosRealizados: 1, evolucao: [],
+      ultimaSessao: { id: nomeFicha, nomeFicha, concluidaEm: '2026-11-26T14:00:00Z' },
+    });
+    const primeiro = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(resposta([]))
+      .mockResolvedValueOnce(resposta([outro]))
+      .mockResolvedValueOnce(resposta(resultado('Ficha do primeiro')));
+    const segundo = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(resposta([]))
+      .mockResolvedValueOnce(resposta([vinculoSegundo]))
+      .mockResolvedValueOnce(resposta(resultado('Ficha do segundo')));
+
+    const acao = 'Ver resumo do acompanhamento · Beto Aluno';
+    await render(primeiro);
+    await tocar('Consultar vínculos');
+    await tocar(acao);
+    expect(texto()).toContain('Ficha do primeiro');
+
+    conta.email = 'segundo@example.test';
+    await render(segundo, 'token-do-segundo');
+    expect(texto()).not.toContain('Ficha do primeiro');
+    expect(segundo).not.toHaveBeenCalled();
+    await tocar('Consultar vínculos');
+    await tocar(acao);
+    expect(segundo).toHaveBeenLastCalledWith(`${baseUrl}/prescricoes/vinculos/${vinculoSegundo.id}/resumo`,
+      expect.objectContaining({ headers: { Authorization: 'Bearer token-do-segundo' } }));
+    expect(texto()).toContain('Ficha do segundo');
+    expect(texto()).not.toContain('Ficha do primeiro');
   });
 });

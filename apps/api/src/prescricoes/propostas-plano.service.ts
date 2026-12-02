@@ -5,7 +5,7 @@ import type { Prisma, PropostaPlanoSemanal } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
-const maisRecente = [{ enviadaEm: 'desc' }, { id: 'desc' }] satisfies Prisma.PropostaPlanoSemanalOrderByWithRelationInput[];
+export const propostaMaisRecente = [{ enviadaEm: 'desc' }, { id: 'desc' }] satisfies Prisma.PropostaPlanoSemanalOrderByWithRelationInput[];
 const nomeFicha = { versoes: { orderBy: { numero: 'desc' }, take: 1, select: { nome: true } } } satisfies Prisma.PrescricaoSelect;
 
 @Injectable()
@@ -30,7 +30,7 @@ export class PropostasPlanoService {
   async recebidas(alunoId: string) {
     const vinculos = await this.prisma.vinculoAcompanhamento.findMany({
       where: { alunoId, encerradoEm: null },
-      select: { propostasPlano: { orderBy: maisRecente, take: 1 } },
+      select: { propostasPlano: { orderBy: propostaMaisRecente, take: 1 } },
     });
     return vinculos.flatMap(({ propostasPlano }) => propostasPlano.map(respostaDaProposta))
       .sort((a, b) => b.enviadaEm.localeCompare(a.enviadaEm) || a.id.localeCompare(b.id));
@@ -42,7 +42,7 @@ export class PropostasPlanoService {
         SELECT v.id FROM vinculos_acompanhamento v JOIN propostas_plano_semanal p ON p.vinculo_id = v.id
         WHERE p.id = ${propostaId} AND v.aluno_id = ${alunoId} AND v.encerrado_em IS NULL FOR SHARE OF v`;
       if (!vinculo) throw new NotFoundException('Proposta não encontrada.');
-      const ultima = await tx.propostaPlanoSemanal.findFirstOrThrow({ where: { vinculoId: vinculo.id }, orderBy: maisRecente });
+      const ultima = await tx.propostaPlanoSemanal.findFirstOrThrow({ where: { vinculoId: vinculo.id }, orderBy: propostaMaisRecente });
       if (ultima.id !== propostaId) throw new ConflictException('O personal enviou outra proposta. Atualize a lista.');
       const diaProposto = respostaDaProposta(ultima).dias.find((item) => item.dia === dia);
       if (!diaProposto) throw new NotFoundException('Dia não encontrado.');
@@ -57,7 +57,7 @@ export class PropostasPlanoService {
   }
 }
 
-function respostaDaProposta({ id, vinculoId, nomePersonal, enviadaEm, dias }: PropostaPlanoSemanal): PropostaPlanoSemanalRecebida {
+export function respostaDaProposta({ id, vinculoId, nomePersonal, enviadaEm, dias }: PropostaPlanoSemanal): PropostaPlanoSemanalRecebida {
   return { id, vinculoId, nomePersonal, enviadaEm: enviadaEm.toISOString(), dias: dias as unknown as DiaPlanoConectado[] };
 }
 
