@@ -1,7 +1,7 @@
 import type { DiaPlanoAplicado } from '@academia/contracts';
 
-import type { DiaSemana } from '../../domain/plano/entities/DiaSemana';
 import { DIAS_SEMANA } from '../../domain/plano/entities/DiaSemana';
+import type { DiaSemana } from '../../domain/plano/entities/DiaSemana';
 import { DiaPlanejadoIndisponivelError, type DiaPlanejadoConectado, type DiasConectados, type PlanoSemanal, type PlanoSemanalRepository } from '../../domain/plano/repositories/PlanoSemanalRepository';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
