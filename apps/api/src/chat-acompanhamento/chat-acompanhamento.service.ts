@@ -98,7 +98,9 @@ export class ChatAcompanhamentoService {
     return { estado, podeEnviar: estado === 'ativo' };
   }
 
-  private async estadoComoAluno(tx: Prisma.TransactionClient, alunoId: string, vinculoId: string) {
+  private async estadoComoAluno(
+    tx: Prisma.TransactionClient, alunoId: string, vinculoId: string,
+  ): Promise<PaginaConversaAcompanhamento['estado']> {
     // O lock conflita com o encerramento e permanece até concluir o envio ou a leitura.
     const [vinculo] = await tx.$queryRaw<{ encerradoEm: Date | null }[]>`
       SELECT encerrado_em AS "encerradoEm" FROM vinculos_acompanhamento
