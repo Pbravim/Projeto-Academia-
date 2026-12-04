@@ -1,5 +1,5 @@
 import type {
-  AtualizarPrescricao, DetalhesExercicioPrescrito, DiaDaSemana, DiaPlanoConectado, EnviarPropostaPlanoSemanal, ExercicioDePrescricao,
+  AtualizarPrescricao, DetalhesExercicioPrescrito, DiaDaSemana, DiaPlanoAplicado, EnviarPropostaPlanoSemanal, ExercicioDePrescricao,
   IniciarSessaoPrescrita, PrescricaoRecebida, PropostaPlanoSemanalRecebida, PublicarPrescricao, RegistroExercicioPrescrito,
   SessaoPrescritaRecebida, SincronizarSessaoPrescrita, VinculoPublicavel,
 } from '@academia/contracts';
@@ -20,10 +20,15 @@ export class PrescricoesApi {
   recebidas() { return this.request<PrescricaoRecebida[]>(''); }
   vinculosPublicaveis() { return this.request<VinculoPublicavel[]>('/vinculos-publicaveis'); }
   doVinculo(id: string) { return this.request<PrescricaoRecebida[]>(`/vinculos/${encodeURIComponent(id)}`); }
-  enviarProposta(dados: EnviarPropostaPlanoSemanal) { return this.request<PropostaPlanoSemanalRecebida>('/propostas-plano', dados); }
-  propostasRecebidas() { return this.request<PropostaPlanoSemanalRecebida[]>('/propostas-plano/recebidas'); }
+  enviarProposta(dados: EnviarPropostaPlanoSemanal) {
+    const path = dados.substituiPrescricaoId ? '/propostas-plano/substituicoes' : '/propostas-plano';
+    return this.request<PropostaPlanoSemanalRecebida>(path, dados);
+  }
+  propostasRecebidas(substituicoes = false) {
+    return this.request<PropostaPlanoSemanalRecebida[]>(`/propostas-plano/${substituicoes ? 'substituicoes' : 'recebidas'}`);
+  }
   aplicarDiaProposto(id: string, dia: DiaDaSemana) {
-    return this.request<DiaPlanoConectado>(`/propostas-plano/${encodeURIComponent(id)}/aplicar`, { dia });
+    return this.request<DiaPlanoAplicado>(`/propostas-plano/${encodeURIComponent(id)}/aplicar`, { dia });
   }
   catalogo(busca: string) {
     return this.request<ExercicioDePrescricao[]>(`/catalogo?busca=${encodeURIComponent(busca)}`);

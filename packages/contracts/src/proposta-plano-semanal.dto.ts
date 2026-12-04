@@ -8,6 +8,7 @@ export interface DiaProposto {
 export interface EnviarPropostaPlanoSemanal {
   id: string;
   vinculoId: string;
+  substituiPrescricaoId?: string;
   dias: DiaProposto[];
 }
 
@@ -15,10 +16,16 @@ export interface DiaPlanoConectado extends DiaProposto {
   nome: string | null;
 }
 
+export interface DiaPlanoAplicado extends DiaPlanoConectado {
+  substituiPrescricaoId?: string;
+  estadoRev?: number;
+}
+
 export interface PropostaPlanoSemanalRecebida {
   id: string;
   vinculoId: string;
   nomePersonal: string;
   enviadaEm: string;
+  substituiPrescricaoId?: string;
   dias: DiaPlanoConectado[];
 }

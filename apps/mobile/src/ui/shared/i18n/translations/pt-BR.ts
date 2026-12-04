@@ -525,6 +525,9 @@ export const ptBR = {
       descanso: 'Descanso',
       descansoAbrev: 'Desc.',
       abrirFichaHoje: 'Abrir ficha prescrita de hoje',
+      aguardandoSubstituicao: 'Aguardando substituição',
+      aguardandoSubstituicaoAbrev: 'Aguardando troca',
+      substituirFichaHoje: 'Substituir ficha de hoje',
       adicioneExerciciosPrimeiro: 'Adicione exercícios primeiro',
       dia: { seg: 'SEG', ter: 'TER', qua: 'QUA', qui: 'QUI', sex: 'SEX', sab: 'SÁB', dom: 'DOM' },
       errors: {

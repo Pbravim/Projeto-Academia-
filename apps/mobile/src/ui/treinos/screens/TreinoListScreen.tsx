@@ -12,6 +12,8 @@ import {
   View,
 } from 'react-native';
 
+import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
+import { SubstituirFichaPlanejada } from '../../prescricoes/SubstituirFichaPlanejada';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
@@ -282,15 +284,7 @@ export function TreinoListScreen({
       </View>
     </ScrollView>
 
-    <PlanoPickerModal
-      dia={plano.diaSelecionado}
-      treinos={ativos}
-      treinosVazios={treinosVazios}
-      treinoAtualId={plano.diaSelecionado ? plano.plano[plano.diaSelecionado] : null}
-      diasConectados={plano.diasConectados}
-      onSelect={plano.onSetTreino}
-      onClose={plano.onClosePicker}
-    />
+    <EditarDiaDoPlano plano={plano} treinos={ativos} treinosVazios={treinosVazios} />
 
     <ConfirmDialog
       visible={confirmDeleteId !== null}
@@ -307,6 +301,21 @@ export function TreinoListScreen({
     />
     </>
   );
+}
+
+function EditarDiaDoPlano({ plano, treinos, treinosVazios }: {
+  plano: PlanoControllerState; treinos: TreinoPrimitives[]; treinosVazios: Set<string>;
+}) {
+  const { diaSelecionado: dia, diasConectados, substituicoes, onClosePicker } = plano;
+  if (!dia) return null;
+  const ficha = diasConectados?.[dia];
+  if (ficha?.aguardandoSubstituicao && ficha.prescricaoId && substituicoes) {
+    return <SubstituirFichaPlanejada key={`${dia}-${ficha.prescricaoId}`} dia={dia}
+      fichaOriginal={{ id: ficha.prescricaoId, nome: ficha.nome }} treinosLocais={treinos.filter(({ id }) => !treinosVazios.has(id))}
+      acoes={substituicoes} onClose={onClosePicker} />;
+  }
+  return <PlanoPickerModal dia={dia} treinos={treinos} treinosVazios={treinosVazios} treinoAtualId={plano.plano[dia]}
+    diasConectados={diasConectados} onSelect={plano.onSetTreino} onClose={onClosePicker} />;
 }
 
 interface ObjetivoPickerProps {

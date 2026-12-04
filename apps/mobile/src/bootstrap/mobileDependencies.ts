@@ -284,11 +284,13 @@ function iniciarSyncPrescricoes() {
   const retomar = () => { sincronizar(); atualizar(); };
   retomar();
   const cancelarConta = authSession.subscribe(retomar);
+  const cancelarPlano = planoSemanalRepository.acompanharAplicacoes(atualizar);
   const appState = AppState.addEventListener('change', retomar);
   const timer = setInterval(sincronizar, 15_000);
   const timerAvisos = setInterval(atualizar, 60_000);
   return () => {
     cancelarConta();
+    cancelarPlano();
     appState.remove();
     clearInterval(timer);
     clearInterval(timerAvisos);
@@ -328,16 +330,17 @@ const listTreinos = new ListTreinosUseCase(treinoRepository);
 const planoSemanalRepository = new SQLitePlanoSemanalRepository(databaseClient, contaAtual);
 const propostasPlano = new PropostasPlano(contaAtual, prescricoesDaConta, planoSemanalRepository);
 
-function acompanharDiasConectados(ouvinte: () => void) {
+function acompanharDiasConectados(ouvinte: (contaMudou?: boolean) => void) {
   const cancelarAplicacoes = planoSemanalRepository.acompanharAplicacoes(ouvinte);
+  const cancelarFichas = prescricoesRecebidas.acompanharFichas(ouvinte);
   let contaId = contaAtual();
   const cancelarConta = authSession.subscribe(() => {
     const atual = contaAtual();
     if (atual === contaId) return;
     contaId = atual;
-    ouvinte();
+    ouvinte(true);
   });
-  return () => { cancelarAplicacoes(); cancelarConta(); };
+  return () => { cancelarAplicacoes(); cancelarFichas(); cancelarConta(); };
 }
 
 export const mobileDependencies = {
@@ -398,6 +401,10 @@ export const mobileDependencies = {
       setDiaPlano: new SetDiaPlanoUseCase(planoSemanalRepository),
       getDiasConectados: () => planoSemanalRepository.getDiasConectados(),
       acompanharDiasConectados,
+      substituicoes: {
+        propostas: propostasPlano, fichas: () => prescricoesRecebidas.recebidas(),
+        porTreinoLocal: planoSemanalRepository.substituirPorTreinoLocal.bind(planoSemanalRepository),
+      },
     },
     list: {
       createTreino: new CreateTreinoUseCase({

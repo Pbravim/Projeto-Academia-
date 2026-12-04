@@ -17,6 +17,7 @@ import { type PlanoControllerDependencies, usePlanoController } from '../treinos
 
 import { PrescricoesRecebidas } from './PrescricoesRecebidas';
 import { PublicarPrescricao } from './PublicarPrescricao';
+import { SubstituirFichaPlanejada } from './SubstituirFichaPlanejada';
 
 const host = vi.hoisted(() => (nome: string) => (props: Record<string, unknown>) =>
   createElement(nome, props, props.children as ReactNode));
@@ -105,6 +106,63 @@ function PlanoNaTela({ deps, abrirFicha }: { deps: PlanoControllerDependencies; 
 afterEach(async () => { await act(async () => { ui?.unmount(); }); });
 
 describe('Fichas conectadas no app', () => {
+  it('permite ao personal sugerir uma substituta somente para o dia escolhido', async () => {
+    const disponivel = { ...ficha, id: 'substituta', nome: 'Treino B' };
+    const { api, fetchFn } = rede((path, body) => {
+      if (path === '/vinculos-publicaveis') return json([{ id: ficha.vinculoId, aluno, emailAluno: 'rafa@example.test' }]);
+      if (path === '/vinculos/vinculo-1') return json([{ ...ficha, retiradaEm: inicio }, disponivel]);
+      if (path === '/propostas-plano/substituicoes') {
+        expect(body).toEqual({ id: expect.any(String), vinculoId: ficha.vinculoId, substituiPrescricaoId: ficha.id,
+          dias: [{ dia: 'seg', prescricaoId: disponivel.id }] });
+        return json({ id: 'sugestao' });
+      }
+      throw new Error(path);
+    });
+    await montar(<PublicarPrescricao api={api} />);
+    await tocar('Publicar ficha');
+    await tocar('Rafa · rafa@example.test');
+    await tocar('Sugerir ficha substituta');
+    await tocar('treinos.plano.dia.seg');
+    expect(textoVisivel('Descanso')).toBe(false);
+    await tocar('Treino B');
+    await tocar('Enviar sugestão de troca');
+    expect(textoVisivel('Proposta enviada ao aluno.')).toBe(true);
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+  });
+
+  it('confirma a sugestão do dia pendente no plano local', async () => {
+    const hoje = diaSemanaHoje();
+    const outroDia = hoje === 'seg' ? 'ter' : 'seg';
+    const retirado = { ...ficha, retiradaEm: inicio, estadoRev: 1 };
+    const disponivel = { ...ficha, id: 'substituta', nome: 'Treino B' };
+    const proposto = { dia: hoje, prescricaoId: disponivel.id, nome: disponivel.nome };
+    const sugestao = { id: 'sugestao', vinculoId: ficha.vinculoId, nomePersonal: ficha.autor.nome,
+      enviadaEm: inicio, substituiPrescricaoId: ficha.id, dias: [proposto] };
+    const { api } = rede((path, body) => {
+      if (!path) return json([retirado, disponivel]);
+      if (path === '/propostas-plano/substituicoes') return json([sugestao, { ...sugestao, id: 'de-outro-dia', dias: [{ ...proposto, dia: outroDia, nome: 'Outro dia' }] }]);
+      if (path === '/propostas-plano/sugestao/aplicar') {
+        expect(body).toEqual({ dia: hoje });
+        return json({ ...proposto, substituiPrescricaoId: ficha.id });
+      }
+      throw new Error(path);
+    });
+    const db = createTestDatabase();
+    const conta = () => aluno.id;
+    const plano = new SQLitePlanoSemanalRepository(db, conta);
+    const propostas = new PropostasPlano(conta, () => api, plano);
+    const prescricoes = new PrescricoesOffline(new SQLitePrescricoesLocais(db), conta, () => api);
+    await plano.aplicarDia(aluno.id, { dia: hoje, prescricaoId: ficha.id, nome: ficha.nome });
+    const fechar = vi.fn();
+    await montar(<SubstituirFichaPlanejada dia={hoje} fichaOriginal={ficha} treinosLocais={[]}
+      acoes={{ propostas, fichas: () => prescricoes.recebidas(), porTreinoLocal: plano.substituirPorTreinoLocal.bind(plano) }} onClose={fechar} />);
+    expect(textoVisivel('Confirmar sugestão · Outro dia · Marina')).toBe(false);
+    expect(textoVisivel('Treino A · Marina')).toBe(false);
+    await tocar('Confirmar sugestão · Treino B · Marina');
+    expect(await plano.getDiasConectados()).toEqual({ [hoje]: proposto });
+    expect(fechar).toHaveBeenCalledOnce();
+  });
+
   it('envia ao aluno sete dias a partir das fichas do vínculo', async () => {
     const { api } = rede((path, body) => {
       if (path === '/vinculos-publicaveis') return json([{ id: ficha.vinculoId, aluno, emailAluno: 'rafa@example.test' }]);

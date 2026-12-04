@@ -98,6 +98,78 @@ describe('Prescrições conectadas (PostgreSQL)', () => {
     await app?.close();
   });
 
+  it('oferece uma substituta por dia e vínculo e invalida propostas anteriores à indisponibilidade', async () => {
+    const path = '/propostas-plano';
+    const substituicoes = `${path}/substituicoes`;
+    const [titular, segundoPersonal, estudante] = await Promise.all([
+      criarConta('Titular da troca', true), criarConta('Personal de outro vínculo', true), criarConta('Aluno da troca'),
+    ]);
+    const [vinculoId, vinculoSecundario] = await Promise.all([
+      criarVinculo(titular, estudante), criarVinculo(segundoPersonal, estudante),
+    ]);
+    const original = dados({ vinculoId, nome: 'Original' });
+    const substituta = dados({ vinculoId, nome: 'Substituta' });
+    const outraFicha = dados({ vinculoId: vinculoSecundario });
+    await post(titular, '', original).expect(200);
+    await post(titular, '', substituta).expect(200);
+    await post(segundoPersonal, '', outraFicha).expect(200);
+    const semana: DiaDaSemana[] = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];
+    const proposta = { id: randomUUID(), vinculoId, dias: semana.map((dia) => ({ dia, prescricaoId: original.id })) };
+    const troca = { id: randomUUID(), vinculoId, substituiPrescricaoId: original.id,
+      dias: [{ dia: 'seg', prescricaoId: substituta.id }] };
+    const aplicar = (id: string) => `${path}/${id}/aplicar`;
+    await post(titular, path, proposta).expect(200);
+    await post(titular, substituicoes, troca).expect(400);
+    await post(estudante, `/${original.id}/arquivamento`, { arquivada: true }).expect(200);
+    await post(estudante, aplicar(proposta.id), { dia: 'seg' }).expect(409);
+    await post(titular, substituicoes, { ...troca, dias: [{ dia: 'seg', prescricaoId: outraFicha.id }] }).expect(400);
+    await post(segundoPersonal, substituicoes, { ...troca, vinculoId: vinculoSecundario, dias: [{ dia: 'seg', prescricaoId: outraFicha.id }] }).expect(400);
+    await post(titular, substituicoes, { ...troca, dias: [{ dia: 'seg', prescricaoId: null }] }).expect(400);
+    await post(titular, substituicoes, troca).expect(200).expect(({ body }) => expect(body).toMatchObject(troca));
+    await post(titular, substituicoes, { ...troca, id: randomUUID(), dias: [{ dia: 'ter', prescricaoId: substituta.id }] }).expect(200);
+    await get(estudante, `${path}/recebidas`).expect(200).expect(({ body }) => expect(body).toMatchObject([{ id: proposta.id }]));
+    await get(estudante, substituicoes).expect(200).expect(({ body }) => {
+      expect(body).toHaveLength(2);
+      expect(body).toContainEqual(expect.objectContaining({ id: troca.id }));
+    });
+    await get(outroAluno, substituicoes).expect(200, []);
+    await post(outroAluno, aplicar(troca.id), { dia: 'seg' }).expect(404);
+    await post(estudante, aplicar(troca.id), { dia: 'ter' }).expect(404);
+    await post(estudante, aplicar(troca.id), { dia: 'seg' }).expect(200, {
+      dia: 'seg', prescricaoId: substituta.id, nome: 'Substituta', substituiPrescricaoId: original.id,
+    });
+    await post(estudante, `/${original.id}/arquivamento`, { arquivada: false }).expect(200);
+    await post(estudante, aplicar(proposta.id), { dia: 'seg' }).expect(409);
+    const propostaNova = { ...proposta, id: randomUUID() };
+    await post(titular, path, propostaNova).expect(200);
+    await post(estudante, aplicar(propostaNova.id), { dia: 'seg' }).expect(200, {
+      dia: 'seg', prescricaoId: original.id, nome: 'Original', estadoRev: 2,
+    });
+    await post(titular, `/${substituta.id}/retirar`, {}).expect(200);
+    await post(estudante, aplicar(troca.id), { dia: 'seg' }).expect(409);
+  });
+
+  it('documenta o envio, a listagem e a aplicação de substituições no OpenAPI', () => {
+    const { paths, components } = SwaggerModule.createDocument(app, new DocumentBuilder().addBearerAuth().build());
+    const propostas = `${rota}/propostas-plano`;
+    expect(paths[`${propostas}/substituicoes`]).toMatchObject({
+      post: { security: [{ bearer: [] }], requestBody: { content: { 'application/json': {
+        schema: { $ref: '#/components/schemas/EnviarSubstituicaoPlanoDto' },
+      } } }, responses: { '400': { content: { 'application/json': { schema: { required: ['statusCode', 'message'] } } } } } },
+      get: { security: [{ bearer: [] }], responses: { '200': { content: { 'application/json': {
+        schema: { type: 'array', items: { $ref: '#/components/schemas/PropostaPlanoSemanalRecebidaDto' } },
+      } } } } },
+    });
+    expect(components?.schemas?.EnviarSubstituicaoPlanoDto).toMatchObject({
+      required: expect.arrayContaining(['id', 'vinculoId', 'substituiPrescricaoId', 'dias']), properties: {
+        substituiPrescricaoId: { type: 'string', format: 'uuid' }, dias: { minItems: 1, maxItems: 1 },
+      },
+    });
+    expect(paths[`${propostas}/{id}/aplicar`].post?.responses?.['200']).toMatchObject({
+      content: { 'application/json': { schema: { $ref: '#/components/schemas/DiaPlanoAplicadoDto' } } },
+    });
+  });
+
   it('aceita o dia escolhido entre dois personais e valida o vínculo, a ficha e a versão da proposta', async () => {
     const path = '/propostas-plano';
     const dias: DiaDaSemana[] = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];

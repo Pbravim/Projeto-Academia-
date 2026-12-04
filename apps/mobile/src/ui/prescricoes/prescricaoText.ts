@@ -89,6 +89,16 @@ const pt = {
   diaAplicado: 'Dia aplicado ao plano semanal.',
   erroAplicarDia: 'Não foi possível aplicar o dia. Confira a conexão e atualize as propostas.',
   diaPropostoIndisponivel: 'A ficha está indisponível ou o personal enviou outra proposta. Atualize a lista.',
+  proporSubstituta: 'Sugerir ficha substituta',
+  enviarSubstituicao: 'Enviar sugestão de troca',
+  substituirFicha: 'Substituir ficha planejada',
+  sugestaoSubstituta: 'Sugestão do personal',
+  nenhumaSugestaoSubstituta: 'Ainda não há sugestão para este dia.',
+  confirmarSubstituta: 'Confirmar sugestão',
+  escolherOutraFicha: 'Escolher outra ficha recebida',
+  escolherFichaPropria: 'Escolher ficha própria',
+  nenhumaOutraFicha: 'Nenhuma outra ficha disponível.',
+  marcarDescanso: 'Marcar descanso',
 };
 
 export const prescricaoText: Record<AppLocale, typeof pt> = {
@@ -182,5 +192,15 @@ export const prescricaoText: Record<AppLocale, typeof pt> = {
     diaAplicado: 'Day applied to the weekly plan.',
     erroAplicarDia: 'Could not apply the day. Check your connection and refresh the proposals.',
     diaPropostoIndisponivel: 'The workout is unavailable or the trainer sent a newer proposal. Refresh the list.',
+    proporSubstituta: 'Suggest a replacement workout',
+    enviarSubstituicao: 'Send replacement suggestion',
+    substituirFicha: 'Replace planned workout',
+    sugestaoSubstituta: 'Trainer’s suggestion',
+    nenhumaSugestaoSubstituta: 'There is no suggestion for this day yet.',
+    confirmarSubstituta: 'Confirm suggestion',
+    escolherOutraFicha: 'Choose another received workout',
+    escolherFichaPropria: 'Choose a personal workout',
+    nenhumaOutraFicha: 'No other workouts are available.',
+    marcarDescanso: 'Mark as rest day',
   },
 };

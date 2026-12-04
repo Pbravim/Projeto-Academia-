@@ -19,11 +19,17 @@ export class SQLitePrescricoesLocais {
   constructor(private readonly db: SQLiteDatabaseClient) {}
 
   async salvarFicha(contaId: string, ficha: PrescricaoRecebida) {
-    await this.db.run(`INSERT INTO fichas_recebidas_locais (conta_id, id, versao, estado_rev, retirada, ficha) VALUES (?, ?, ?, ?, ?, ?)
+    return this.db.runWithChanges(`INSERT INTO fichas_recebidas_locais (conta_id, id, versao, estado_rev, retirada, ficha) VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT (conta_id, id) DO UPDATE SET ficha = excluded.ficha, versao = excluded.versao,
         estado_rev = excluded.estado_rev, retirada = excluded.retirada
-      WHERE excluded.versao >= versao AND excluded.estado_rev >= estado_rev`,
+      WHERE excluded.versao >= versao AND excluded.estado_rev >= estado_rev AND excluded.ficha <> ficha`,
     [contaId, ficha.id, ficha.versao, ficha.estadoRev ?? 0, Number(Boolean(ficha.retiradaEm)), JSON.stringify(ficha)]);
+  }
+
+  async temFichasParaAtualizar(contaId: string) {
+    const linha = await this.db.getFirst(`SELECT 1 FROM fichas_recebidas_locais WHERE conta_id = ?
+      UNION ALL SELECT 1 FROM dias_plano_conectado WHERE conta_id = ? AND prescricao_id IS NOT NULL LIMIT 1`, [contaId, contaId]);
+    return Boolean(linha);
   }
 
   async recebidas(contaId: string): Promise<PrescricaoRecebida[]> {

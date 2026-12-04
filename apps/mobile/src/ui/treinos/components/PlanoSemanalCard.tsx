@@ -23,7 +23,8 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
   const hoje = diaSemanaHoje();
-  const fichaHoje = diasConectados?.[hoje]?.prescricaoId;
+  const diaHoje = diasConectados?.[hoje];
+  const fichaHoje = diaHoje?.prescricaoId;
   const treinoMap = useMemo(() => new Map(treinos.map((tr) => [tr.id, tr])), [treinos]);
 
   return (
@@ -37,15 +38,17 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
           const treinoId = plano[dia];
           const conectado = diasConectados?.[dia];
           const nomeTreinoLocal = treinoId ? treinoMap.get(treinoId)?.name : undefined;
-          const nomeTreino = conectado ? conectado.nome : nomeTreinoLocal;
+          const pendente = Boolean(conectado?.aguardandoSubstituicao);
+          const nomeTreino = pendente ? null : conectado ? conectado.nome : nomeTreinoLocal;
           const rotuloDia = t(`treinos.plano.dia.${dia}`);
+          const rotuloTreino = pendente ? t('treinos.plano.aguardandoSubstituicao') : nomeTreino || t('treinos.plano.descanso');
           const isHoje = dia === hoje;
 
           return (
             <Pressable
               key={dia}
               accessibilityRole="button"
-              accessibilityLabel={`${rotuloDia} · ${nomeTreino || t('treinos.plano.descanso')}`}
+              accessibilityLabel={`${rotuloDia} · ${rotuloTreino}`}
               onPress={() => onSelectDia(dia)}
               style={({ pressed }) => [
                 styles.cell,
@@ -64,15 +67,17 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
                   {nomeTreino ? nomeTreino.substring(0, 3).toUpperCase() : '—'}
                 </Text>
               </View>
-              <Text style={[styles.treinoName, !nomeTreino ? styles.treinoNameEmpty : null]} numberOfLines={1}>
-                {nomeTreino || t('treinos.plano.descansoAbrev')}
+              <Text style={[styles.treinoName, !nomeTreino ? styles.treinoNameEmpty : null]} numberOfLines={pendente ? 2 : 1}>
+                {pendente ? t('treinos.plano.aguardandoSubstituicaoAbrev') : nomeTreino || t('treinos.plano.descansoAbrev')}
               </Text>
             </Pressable>
           );
         })}
       </ScrollView>
       )}
-      {fichaHoje && onAbrirFichaPlanejada ? <SecondaryButton label={t('treinos.plano.abrirFichaHoje')}
+      {diaHoje?.aguardandoSubstituicao ? <SecondaryButton label={t('treinos.plano.substituirFichaHoje')}
+        onPress={() => onSelectDia(hoje)} /> : null}
+      {fichaHoje && !diaHoje?.aguardandoSubstituicao && onAbrirFichaPlanejada ? <SecondaryButton label={t('treinos.plano.abrirFichaHoje')}
         onPress={() => onAbrirFichaPlanejada(fichaHoje)} /> : null}
     </View>
   );

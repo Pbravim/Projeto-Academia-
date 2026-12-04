@@ -254,13 +254,16 @@ function FichasPublicadas({ api, vinculoId, editar }: { api: Api; vinculoId: str
         enviar={(dados) => api.enviarProposta(dados)} /> : null}
       {resultado.estado === 'pronto' && !resultado.dados.length ? <Text style={estilos.texto}>{texto.nenhumaPublicada}</Text> : null}
       {resultado.estado === 'pronto' ? resultado.dados.map((ficha) => (
-        <FichaPublicada key={ficha.id} api={api} ficha={ficha} editar={() => editar(ficha)} recarregar={recarregar} />
+        <FichaPublicada key={ficha.id} api={api} ficha={ficha} fichas={resultado.dados}
+          editar={() => editar(ficha)} recarregar={recarregar} />
       )) : null}
     </>
   );
 }
 
-function FichaPublicada({ api, ficha, editar, recarregar }: { api: Api; ficha: PrescricaoRecebida; editar: () => void; recarregar: () => void }) {
+function FichaPublicada({ api, ficha, fichas, editar, recarregar }: {
+  api: Api; ficha: PrescricaoRecebida; fichas: PrescricaoRecebida[]; editar: () => void; recarregar: () => void;
+}) {
   const { texto, estilos } = usePrescricaoUi();
   const [estado, setEstado] = useState<'confirmar' | 'enviando' | 'erro'>();
   const retirar = async () => {
@@ -275,6 +278,7 @@ function FichaPublicada({ api, ficha, editar, recarregar }: { api: Api; ficha: P
   return (
     <ContentCard>
       <ResumoFicha ficha={ficha} />
+      {ficha.arquivada && !ficha.retiradaEm ? <Text style={estilos.texto}>{texto.fichaArquivada}</Text> : null}
       {ficha.retiradaEm ? <Text style={estilos.texto}>{texto.fichaRetirada}</Text> : (
         estado ? (
           <>
@@ -290,6 +294,8 @@ function FichaPublicada({ api, ficha, editar, recarregar }: { api: Api; ficha: P
           </>
         )
       )}
+      {ficha.arquivada || ficha.retiradaEm ? <ProporPlanoSemanal vinculoId={ficha.vinculoId} fichas={fichas}
+        substituiPrescricaoId={ficha.id} enviar={(dados) => api.enviarProposta(dados)} /> : null}
     </ContentCard>
   );
 }

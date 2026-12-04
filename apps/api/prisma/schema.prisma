@@ -159,8 +159,11 @@ model PropostaPlanoSemanal {
   nomePersonal String @map("nome_personal")
   enviadaEm    DateTime @default(now()) @map("enviada_em") @db.Timestamptz
   dias         Json
+  substituiPrescricaoId String? @map("substitui_prescricao_id")
+  diaSubstituicao String? @map("dia_substituicao")
 
   @@index([vinculoId, enviadaEm])
+  @@index([vinculoId, substituiPrescricaoId, diaSubstituicao, enviadaEm], map: "propostas_plano_substituicao_idx")
   @@map("propostas_plano_semanal")
 }
 

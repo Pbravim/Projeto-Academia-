@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Text } from 'react-native';
 
 import type { PropostasPlano } from '../../application/plano/PropostasPlano';
+import { DiaPlanejadoIndisponivelError } from '../../domain/plano/repositories/PlanoSemanalRepository';
 import { PrescricoesApiError } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { ContentCard } from '../shared/components/ContentCard';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
@@ -39,7 +40,8 @@ function ListaPropostas({ api }: { api: AcoesPropostasPlano }) {
       await api.aplicar(id, dia);
       setEstado('aplicado');
     } catch (erro) {
-      setEstado(erro instanceof PrescricoesApiError && erro.status === 409 ? 'indisponivel' : 'erro');
+      const indisponivel = erro instanceof DiaPlanejadoIndisponivelError || (erro instanceof PrescricoesApiError && erro.status === 409);
+      setEstado(indisponivel ? 'indisponivel' : 'erro');
     } finally {
       emEnvio.current = false;
     }

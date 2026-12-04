@@ -1,22 +1,24 @@
-import type { DiaDaSemana, DiaPlanoConectado, PropostaPlanoSemanalRecebida } from '@academia/contracts';
+import type { DiaDaSemana, DiaPlanoAplicado, PrescricaoRecebida, PropostaPlanoSemanalRecebida } from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../auth/AuthSession';
 
 interface PropostasApi {
-  propostasRecebidas(): Promise<PropostaPlanoSemanalRecebida[]>;
-  aplicarDiaProposto(id: string, dia: DiaDaSemana): Promise<DiaPlanoConectado>;
+  propostasRecebidas(substituicoes?: boolean): Promise<PropostaPlanoSemanalRecebida[]>;
+  aplicarDiaProposto(id: string, dia: DiaDaSemana): Promise<DiaPlanoAplicado>;
 }
+
+type FichaSubstituta = Pick<PrescricaoRecebida, 'id' | 'nome' | 'estadoRev'>;
 
 export class PropostasPlano {
   constructor(
     private readonly contaAtual: () => string | null,
     private readonly apiDaConta: (contaId: string) => PropostasApi,
-    private readonly plano: { aplicarDia(contaId: string, dia: DiaPlanoConectado): Promise<void> },
+    private readonly plano: { aplicarDia(contaId: string, dia: DiaPlanoAplicado, exigirFichaLocal?: boolean): Promise<void> },
   ) {}
 
-  async recebidas() {
+  async recebidas(substituicoes = false) {
     const contaId = this.conta();
-    const propostas = await this.apiDaConta(contaId).propostasRecebidas();
+    const propostas = await this.apiDaConta(contaId).propostasRecebidas(substituicoes);
     if (contaId !== this.contaAtual()) throw new NotAuthenticatedError();
     return propostas;
   }
@@ -26,6 +28,12 @@ export class PropostasPlano {
     const aplicado = await this.apiDaConta(contaId).aplicarDiaProposto(propostaId, dia);
     if (contaId !== this.contaAtual()) throw new NotAuthenticatedError();
     await this.plano.aplicarDia(contaId, aplicado);
+  }
+
+  escolherSubstituta(dia: DiaDaSemana, substituiPrescricaoId: string, ficha: FichaSubstituta | null) {
+    return this.plano.aplicarDia(this.conta(), {
+      dia, substituiPrescricaoId, prescricaoId: ficha?.id ?? null, nome: ficha?.nome ?? null, estadoRev: ficha?.estadoRev,
+    }, true);
   }
 
   private conta() {

@@ -685,6 +685,20 @@ export const migrations: string[] = [
     nome TEXT,
     PRIMARY KEY (conta_id, dia_semana)
   );`,
+
+  // Uma revisão mais recente invalida a escolha do dia mesmo após restaurar a ficha.
+  `ALTER TABLE dias_plano_conectado ADD COLUMN estado_rev_aplicado INTEGER NOT NULL DEFAULT 0;
+   UPDATE dias_plano_conectado AS d SET estado_rev_aplicado = COALESCE((
+     SELECT f.estado_rev FROM fichas_recebidas_locais f WHERE f.conta_id = d.conta_id AND f.id = d.prescricao_id
+   ), 0);
+   CREATE VIEW dias_plano_conectado_estado AS
+     SELECT d.*, CASE
+       WHEN f.estado_rev < d.estado_rev_aplicado THEN NULL
+       WHEN f.retirada = 1 THEN 'retirada'
+       WHEN json_extract(f.ficha, '$.arquivada') = 1 OR f.estado_rev > d.estado_rev_aplicado THEN 'arquivada'
+     END AS aguardando_substituicao
+     FROM dias_plano_conectado d LEFT JOIN fichas_recebidas_locais f
+       ON f.conta_id = d.conta_id AND f.id = d.prescricao_id;`,
 ];
 
 /**

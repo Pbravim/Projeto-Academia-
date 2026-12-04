@@ -15,6 +15,7 @@ export class PrescricoesOffline {
   private emCurso: Promise<void> | undefined;
   private readonly ouvintes = new Set<Ouvinte>();
   private readonly ouvintesAvisos = new Set<OuvinteAvisos>();
+  private readonly ouvintesFichas = new Set<() => void>();
 
   constructor(
     private readonly locais: SQLitePrescricoesLocais,
@@ -58,7 +59,7 @@ export class PrescricoesOffline {
     const contaId = this.contaAtual();
     if (!contaId) return;
     try {
-      if (!(await this.locais.recebidas(contaId)).length || this.contaAtual() !== contaId) return;
+      if (!(await this.locais.temFichasParaAtualizar(contaId)) || this.contaAtual() !== contaId) return;
       await this.recebidas();
     } catch (erro) {
       if (!redeIndisponivel(erro) && !(erro instanceof NotAuthenticatedError)) this.registrarErro(erro);
@@ -70,6 +71,11 @@ export class PrescricoesOffline {
   acompanharAvisos(ouvinte: OuvinteAvisos) {
     this.ouvintesAvisos.add(ouvinte);
     return () => { this.ouvintesAvisos.delete(ouvinte); };
+  }
+
+  acompanharFichas(ouvinte: () => void) {
+    this.ouvintesFichas.add(ouvinte);
+    return () => { this.ouvintesFichas.delete(ouvinte); };
   }
 
   async lerAviso(ficha: PrescricaoRecebida) {
@@ -186,7 +192,8 @@ export class PrescricoesOffline {
 
   private async guardarFicha(contaId: string, ficha: PrescricaoRecebida) {
     this.conferirAluno(contaId, ficha);
-    await this.locais.salvarFicha(contaId, ficha);
+    const alterada = await this.locais.salvarFicha(contaId, ficha);
+    if (alterada && this.contaAtual() === contaId) for (const ouvinte of this.ouvintesFichas) ouvinte();
   }
 
   private async fichaLocal(contaId: string, id: string) {

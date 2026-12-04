@@ -3,7 +3,12 @@ import type { DiaPlanoConectado } from '@academia/contracts';
 import type { DiaSemana } from '../entities/DiaSemana';
 
 export type PlanoSemanal = Record<DiaSemana, string | null>;
-export type DiasConectados = Partial<Record<DiaSemana, DiaPlanoConectado>>;
+export type DiaPlanejadoConectado = DiaPlanoConectado & { aguardandoSubstituicao?: 'arquivada' | 'retirada' };
+export type DiasConectados = Partial<Record<DiaSemana, DiaPlanejadoConectado>>;
+
+export class DiaPlanejadoIndisponivelError extends Error {
+  constructor() { super('O dia ou a ficha já mudou.'); }
+}
 
 export interface PlanoSemanalRepository {
   getPlano(): Promise<PlanoSemanal>;

@@ -47,6 +47,25 @@ async function render(props: Parameters<typeof PlanoSemanalCard>[0]): Promise<Re
 const treino = { id: 't1', name: 'Treino A' } as TreinoPrimitives;
 
 describe('PlanoSemanalCard', () => {
+  it('mostra que o dia aguarda troca e oferece a substituição da ficha de hoje', async () => {
+    const hoje = diaSemanaHoje();
+    const onSelectDia = vi.fn();
+    const abrir = vi.fn();
+    const renderer = await render({
+      plano: { [hoje]: null } as never,
+      diasConectados: { [hoje]: { dia: hoje, nome: 'Ficha indisponível', prescricaoId: 'ficha', aguardandoSubstituicao: 'retirada' } },
+      treinos: [], isLoading: false, onSelectDia, onAbrirFichaPlanejada: abrir,
+    });
+    const cells = renderer.root.findAllByType('Pressable');
+    expect(cells.some((celula) => celula.props.accessibilityLabel === `treinos.plano.dia.${hoje} · treinos.plano.aguardandoSubstituicao`)).toBe(true);
+    expect(renderer.root.findAllByType('Text').map((node) => node.props.children)).not.toContain('treinos.plano.abrirFichaHoje');
+    const trocar = cells.find((celula) => celula.findAllByType('Text').some((text) => text.props.children === 'treinos.plano.substituirFichaHoje'));
+    await act(async () => { trocar!.props.onPress(); });
+    expect(onSelectDia).toHaveBeenCalledWith(hoje);
+    expect(abrir).not.toHaveBeenCalled();
+    await act(async () => { renderer.unmount(); });
+  });
+
   it('mostra o treino do dia de hoje e chama onSelectDia ao pressionar', async () => {
     const onSelectDia = vi.fn();
     const hoje = diaSemanaHoje();

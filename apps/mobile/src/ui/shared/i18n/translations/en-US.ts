@@ -524,6 +524,9 @@ export const enUS = {
       descanso: 'Rest',
       descansoAbrev: 'Rest',
       abrirFichaHoje: 'Open today’s prescribed workout',
+      aguardandoSubstituicao: 'Awaiting replacement',
+      aguardandoSubstituicaoAbrev: 'Awaiting swap',
+      substituirFichaHoje: 'Replace today’s workout',
       adicioneExerciciosPrimeiro: 'Add exercises first',
       dia: { seg: 'MON', ter: 'TUE', qua: 'WED', qui: 'THU', sex: 'FRI', sab: 'SAT', dom: 'SUN' },
       errors: {

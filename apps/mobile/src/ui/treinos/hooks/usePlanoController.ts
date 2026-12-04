@@ -5,18 +5,21 @@ import type { SetDiaPlanoUseCase } from '../../../application/plano/use-cases/Se
 import type { DiaSemana } from '../../../domain/plano/entities/DiaSemana';
 import { DIAS_SEMANA } from '../../../domain/plano/entities/DiaSemana';
 import type { DiasConectados, PlanoSemanal } from '../../../domain/plano/repositories/PlanoSemanalRepository';
+import type { AcoesSubstituicaoPlano } from '../../prescricoes/SubstituirFichaPlanejada';
 import { translate, useLocale } from '../../shared/i18n';
 
 export interface PlanoControllerDependencies {
   getPlanoSemanal: GetPlanoSemanalUseCase;
   setDiaPlano: SetDiaPlanoUseCase;
   getDiasConectados?: () => Promise<DiasConectados>;
-  acompanharDiasConectados?: (ouvinte: () => void) => () => void;
+  acompanharDiasConectados?: (ouvinte: (contaMudou?: boolean) => void) => () => void;
+  substituicoes?: AcoesSubstituicaoPlano;
 }
 
 export interface PlanoControllerState {
   plano: PlanoSemanal;
   diasConectados?: DiasConectados;
+  substituicoes?: AcoesSubstituicaoPlano;
   diaSelecionado: DiaSemana | null;
   isLoading: boolean;
   errorMessage: string | null;
@@ -56,7 +59,13 @@ export function usePlanoController(deps: PlanoControllerDependencies): PlanoCont
 
   useEffect(() => {
     void reload();
-    const cancelar = acompanharDiasConectados?.(() => { setDiasConectados({}); void reload(); });
+    const cancelar = acompanharDiasConectados?.((contaMudou) => {
+      if (contaMudou) {
+        setDiasConectados({});
+        setDiaSelecionado(null);
+      }
+      void reload();
+    });
     return () => { carregamento.current += 1; cancelar?.(); };
   }, [acompanharDiasConectados, reload]);
 
@@ -79,5 +88,5 @@ export function usePlanoController(deps: PlanoControllerDependencies): PlanoCont
 
   const onClosePicker = () => setDiaSelecionado(null);
 
-  return { plano, diasConectados, diaSelecionado, isLoading, errorMessage, onSelectDia, onSetTreino, onClosePicker, reload };
+  return { plano, diasConectados, substituicoes: deps.substituicoes, diaSelecionado, isLoading, errorMessage, onSelectDia, onSetTreino, onClosePicker, reload };
 }

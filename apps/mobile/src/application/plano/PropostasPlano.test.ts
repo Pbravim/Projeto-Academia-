@@ -25,7 +25,7 @@ describe('Aplicação de propostas ao plano semanal local', () => {
     await db.run(`INSERT INTO treino_exercicios (id, treino_id, exercicio_id, ordem)
       VALUES ('serie-propria', 'proprio', 'supino', 1)`);
     await new SQLitePlanoSemanalRepository(db).setDia(hoje, 'proprio');
-    await db.exec(migrations[versaoAnterior]);
+    for (const migracao of migrations.slice(versaoAnterior)) await db.exec(migracao);
 
     const conta = 'aluno';
     const planoRepository = new SQLitePlanoSemanalRepository(db, () => conta);
