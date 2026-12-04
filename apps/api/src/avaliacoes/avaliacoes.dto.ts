@@ -1,0 +1,133 @@
+import type { Avaliacao, CircunferenciaAvaliacao, SalvarAvaliacao, TesteAvaliacao } from '@academia/contracts';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMaxSize, IsArray, IsISO8601, IsNumber, IsObject, IsPositive, IsString, Length,
+  Matches, MaxLength, ValidateIf, ValidateNested,
+} from 'class-validator';
+
+const dataCalendario = /^(?!0000)\d{4}-\d{2}-\d{2}$/;
+const trim = Transform(({ value }) => typeof value === 'string' ? value.trim() : value);
+const opcional = ValidateIf((_objeto, valor: unknown) => valor !== undefined);
+const medida = { type: Number, minimum: 0, exclusiveMinimum: true };
+const numero = IsNumber({ allowNaN: false, allowInfinity: false });
+const positiva = IsPositive();
+
+export class CircunferenciaAvaliacaoDto implements CircunferenciaAvaliacao {
+  @ApiProperty({ minLength: 1, maxLength: 100 })
+  @trim
+  @IsString()
+  @Length(1, 100)
+  nome!: string;
+
+  @ApiProperty(medida)
+  @numero
+  @positiva
+  valorCm!: number;
+}
+
+export class TesteAvaliacaoDto implements TesteAvaliacao {
+  @ApiProperty({ minLength: 1, maxLength: 100 })
+  @trim
+  @IsString()
+  @Length(1, 100)
+  nome!: string;
+
+  @ApiProperty({ minLength: 1, maxLength: 200 })
+  @trim
+  @IsString()
+  @Length(1, 200)
+  resultado!: string;
+
+  @ApiProperty({ minLength: 1, maxLength: 40 })
+  @trim
+  @IsString()
+  @Length(1, 40)
+  unidade!: string;
+}
+
+export class SalvarAvaliacaoDto implements SalvarAvaliacao {
+  @ApiProperty({ format: 'date', pattern: dataCalendario.source, example: '2026-11-25' })
+  @Matches(dataCalendario)
+  @IsISO8601({ strict: true })
+  data!: string;
+
+  @ApiPropertyOptional({ maxLength: 4000 })
+  @opcional
+  @trim
+  @IsString()
+  @MaxLength(4000)
+  objetivos?: string;
+
+  @ApiPropertyOptional({ maxLength: 4000 })
+  @opcional
+  @trim
+  @IsString()
+  @MaxLength(4000)
+  experiencia?: string;
+
+  @ApiPropertyOptional({ maxLength: 4000 })
+  @opcional
+  @trim
+  @IsString()
+  @MaxLength(4000)
+  limitacoes?: string;
+
+  @ApiPropertyOptional({ maxLength: 4000 })
+  @opcional
+  @trim
+  @IsString()
+  @MaxLength(4000)
+  observacoes?: string;
+
+  @ApiPropertyOptional(medida)
+  @opcional
+  @numero
+  @positiva
+  pesoKg?: number;
+
+  @ApiPropertyOptional(medida)
+  @opcional
+  @numero
+  @positiva
+  alturaCm?: number;
+
+  @ApiPropertyOptional({ type: [CircunferenciaAvaliacaoDto], maxItems: 30 })
+  @opcional
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => CircunferenciaAvaliacaoDto)
+  circunferencias?: CircunferenciaAvaliacaoDto[];
+
+  @ApiPropertyOptional({ type: [TesteAvaliacaoDto], maxItems: 30 })
+  @opcional
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => TesteAvaliacaoDto)
+  testes?: TesteAvaliacaoDto[];
+}
+
+export class AvaliacaoDto extends SalvarAvaliacaoDto implements Avaliacao {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  vinculoId!: string;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  publicadaEm!: string | null;
+}
+
+export const erroAvaliacaoSchema = {
+  type: 'object',
+  required: ['statusCode', 'message'],
+  properties: {
+    statusCode: { type: 'integer' },
+    message: { oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] },
+    error: { type: 'string' },
+  },
+};

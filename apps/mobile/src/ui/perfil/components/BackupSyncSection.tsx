@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ModelosPrescricao } from '../../../application/prescricoes/ModelosPrescricao';
+import type { AvaliacoesClient } from '../../../infrastructure/avaliacoes/AvaliacoesApi';
 import type { ConviteAcompanhamentoApi } from '../../../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
 import type { PrescricoesApi } from '../../../infrastructure/prescricoes/PrescricoesApi';
 import { type CadastroProfissionalClient, CadastroProfissionalSection } from '../../cadastro-profissional/CadastroProfissionalSection';
@@ -19,6 +20,7 @@ export interface ContaPerfilDependencies extends BackupSyncDependencies {
   emailVerification: EmailVerificationActions;
   convites?: ConviteAcompanhamentoApi;
   vinculos?: VinculosClient;
+  avaliacoes?: AvaliacoesClient;
   prescricoes?: PrescricoesApi;
   modelosPrescricao?: ModelosPrescricao;
 }
@@ -57,7 +59,7 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
         </View>
       )}
       {authenticated && backup.vinculos ? (
-        <VinculosAcompanhamentoSection key={accountEmail} api={backup.vinculos} />
+        <VinculosAcompanhamentoSection key={accountEmail} api={backup.vinculos} avaliacoes={backup.avaliacoes} />
       ) : null}
       {backup.cadastroProfissional ? (
         <CadastroProfissionalSection

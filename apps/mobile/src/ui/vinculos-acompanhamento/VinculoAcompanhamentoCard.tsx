@@ -2,6 +2,8 @@ import type { RegistroVinculoAcompanhamento } from '@academia/contracts';
 import { useState } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, Text, View } from 'react-native';
 
+import type { AvaliacoesClient } from '../../infrastructure/avaliacoes/AvaliacoesApi';
+import { AvaliacoesVinculo } from '../avaliacoes/AvaliacoesVinculo';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { formatFullDate } from '../shared/i18n/formatters';
@@ -11,9 +13,10 @@ import { vinculoText } from './translations';
 
 type Encerrar = (registro: RegistroVinculoAcompanhamento) => Promise<void>;
 
-export function VinculoAcompanhamentoCard({ registro, onEncerrar }: {
+export function VinculoAcompanhamentoCard({ registro, onEncerrar, avaliacoes }: {
   registro: RegistroVinculoAcompanhamento;
   onEncerrar: Encerrar;
+  avaliacoes?: AvaliacoesClient;
 }) {
   const locale = useLocale();
   const text = vinculoText[locale];
@@ -30,6 +33,9 @@ export function VinculoAcompanhamentoCard({ registro, onEncerrar }: {
       ) : null}
       {registro.encerradoPor ? (
         <Text style={styles.detail}>{text[registro.encerradoPor === 'aluno' ? 'porAluno' : 'porPersonal']}</Text>
+      ) : null}
+      {avaliacoes && (registro.papel === 'aluno' || registro.estado === 'ativo') ? (
+        <AvaliacoesVinculo api={avaliacoes} vinculoId={registro.id} papel={registro.papel} />
       ) : null}
       {registro.estado === 'ativo' ? <EncerrarVinculo {...{ registro, onEncerrar, nome }} /> : null}
     </View>

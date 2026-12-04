@@ -49,6 +49,9 @@ describe('OpenAPI (e2e)', () => {
       '/api/v1/auth/login',
       '/api/v1/auth/refresh',
       '/api/v1/auth/register',
+      '/api/v1/avaliacoes/vinculos/{vinculoId}/consulta/{papel}',
+      '/api/v1/avaliacoes/vinculos/{vinculoId}/{id}',
+      '/api/v1/avaliacoes/vinculos/{vinculoId}/{id}/publicar',
       '/api/v1/cadastro-profissional',
       '/api/v1/cadastro-profissional/reapresentacao',
       '/api/v1/cadastro-profissional/revisao',
@@ -88,6 +91,8 @@ describe('OpenAPI (e2e)', () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
       'ArquivarPrescricaoDto',
       'AtualizarPrescricaoDto',
+      'AvaliacaoDto',
+      'CircunferenciaAvaliacaoDto',
       'ConcluirSessaoPrescritaDto',
       'ConfirmEmailVerificationDto',
       'ConsultaCadastroProfissionalDto',
@@ -112,10 +117,12 @@ describe('OpenAPI (e2e)', () => {
       'RegistroExercicioPrescritoDto',
       'RegistroVinculoDto',
       'RevisarCadastroProfissionalDto',
+      'SalvarAvaliacaoDto',
       'SessaoPrescritaRecebidaDto',
       'SincronizarSessaoPrescritaDto',
       'SolicitarCadastroProfissionalDto',
       'SyncRequestDto',
+      'TesteAvaliacaoDto',
       'VinculoPublicavelDto',
     ]);
   });

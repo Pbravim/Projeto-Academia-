@@ -144,11 +144,31 @@ model VinculoAcompanhamento {
   nomeAlunoAoEncerrar String? @map("nome_aluno_ao_encerrar")
   convites    ConviteAcompanhamento[]
   prescricoes Prescricao[]
+  avaliacoes  Avaliacao[]
 
   @@unique([id, personalId])
   @@index([personalId])
   @@index([alunoId])
   @@map("vinculos_acompanhamento")
+}
+
+model Avaliacao {
+  id              String                 @id
+  vinculoId       String                 @map("vinculo_id")
+  vinculo         VinculoAcompanhamento  @relation(fields: [vinculoId], references: [id], onDelete: Cascade)
+  data            DateTime               @db.Date
+  objetivos       String?
+  experiencia     String?
+  limitacoes      String?
+  observacoes     String?
+  pesoKg          Float?                 @map("peso_kg")
+  alturaCm        Float?                 @map("altura_cm")
+  circunferencias Json                   @default("[]")
+  testes          Json                   @default("[]")
+  publicadaEm     DateTime?              @map("publicada_em") @db.Timestamptz
+
+  @@index([vinculoId, data])
+  @@map("avaliacoes")
 }
 
 model Prescricao {

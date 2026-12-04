@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { AuthModule } from './auth/auth.module';
+import { AvaliacoesModule } from './avaliacoes/avaliacoes.module';
 import { CadastroProfissionalModule } from './cadastro-profissional/cadastro-profissional.module';
 import { ConviteAcompanhamentoModule } from './convites-acompanhamento/convite-acompanhamento.module';
 import { EmailVerificationModule } from './email-verification/email-verification.module';
@@ -17,6 +18,7 @@ import { VinculoAcompanhamentoModule } from './vinculos-acompanhamento/vinculo-a
   imports: [
     PrismaModule,
     AuthModule,
+    AvaliacoesModule,
     CadastroProfissionalModule,
     ConviteAcompanhamentoModule,
     EmailVerificationModule,
