@@ -266,7 +266,7 @@ describe('Prescrições conectadas (PostgreSQL)', () => {
 
   it('valida o catálogo global, a habilitação e o vínculo, e publica uma vez sob repetição concorrente', async () => {
     const { body: catalogo } = await get(personal, `/catalogo?busca=${prefixo}`).expect(200);
-    expect(catalogo.map((x: { id: string }) => x.id)).toEqual([apoio, corrida, personalizado, supino]);
+    expect(catalogo.map((x: { id: string }) => x.id)).toEqual([apoio, corrida, personalizado, remada, supino]);
     expect((await get(personal, '/vinculos-publicaveis').expect(200)).body).toEqual([
       expect.objectContaining({ id: vinculo, aluno: { id: aluno.id, nome: 'Aluno' } }),
     ]);
