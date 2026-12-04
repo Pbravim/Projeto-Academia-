@@ -31,7 +31,7 @@ describe('Conversa de acompanhamento (HTTP e PostgreSQL)', () => {
   const encerrar = (conta: Conta, papel: string, id: string) => request(app.getHttpServer())
     .post(`/api/v1/vinculos-acompanhamento/${papel}/${id}/encerrar`).auth(conta.token, { type: 'bearer' });
 
-  async function conta(nome: string, habilitado = false): Promise<Conta> {
+  async function criarConta(nome: string, habilitado = false): Promise<Conta> {
     const user = await prisma.user.create({ data: {
       name: nome, email: `${prefixo}-${randomUUID()}@example.test`, password: randomUUID(),
       cadastroProfissional: habilitado ? { create: {
@@ -60,9 +60,9 @@ describe('Conversa de acompanhamento (HTTP e PostgreSQL)', () => {
   });
 
   beforeEach(async () => {
-    aluno = await conta('Aluno');
-    personal = await conta('Personal', true);
-    outraPersonal = await conta('Outra personal', true);
+    aluno = await criarConta('Aluno');
+    personal = await criarConta('Personal', true);
+    outraPersonal = await criarConta('Outra personal', true);
     vinculo = await vincular(personal);
     outroVinculo = await vincular(outraPersonal);
   });
