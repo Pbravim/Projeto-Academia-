@@ -126,6 +126,42 @@ describe('ConviteAcompanhamentoService', () => {
     expect(conviteAcompanhamento.update).not.toHaveBeenCalled();
   });
 
+  it('registra um aceite em espera, vinculado à conta, durante sete dias', async () => {
+    const { service, tx, conviteAcompanhamento } = fixture();
+    tx.$queryRaw.mockResolvedValueOnce([{ bloqueado: 1 }])
+      .mockResolvedValueOnce([{ anterior: false }]).mockResolvedValueOnce([{ lotado: true }]);
+
+    const resultado = await service.aceitar(conta.id, token);
+    const [{ data }] = conviteAcompanhamento.update.mock.calls[0];
+    expect(data).toEqual({ alunoAguardandoVagaId: conta.id, aceiteAguardandoVagaEm: expect.any(Date) });
+    const expiraEm = new Date(data.aceiteAguardandoVagaEm.getTime() + 7 * 86_400_000).toISOString();
+    expect(resultado).toEqual({ estado: 'aguardando-vaga', expiraEm });
+    expect(tx.vinculoAcompanhamento.findFirstOrThrow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { diasEmEspera: 4, estado: 'aguardando-vaga' },
+    { diasEmEspera: 8, estado: 'expirado' },
+  ] as const)('consulta e repete o aceite após $diasEmEspera dias sem regravar a espera', async ({ diasEmEspera, estado }) => {
+    const { service, tx, conviteAcompanhamento } = fixture();
+    const dia = 86_400_000;
+    const agora = Date.now();
+    const registro = {
+      ...convite, expiraEm: new Date(agora - dia),
+      alunoAguardandoVagaId: conta.id, aceiteAguardandoVagaEm: new Date(agora - diasEmEspera * dia),
+    };
+    conviteAcompanhamento.findUnique.mockResolvedValueOnce(registro);
+    conviteAcompanhamento.findUniqueOrThrow.mockResolvedValueOnce(registro);
+
+    const resultado = estado === 'expirado'
+      ? { estado }
+      : { estado, expiraEm: new Date(agora + (7 - diasEmEspera) * dia).toISOString() };
+    await expect(service.consultar(conta, token)).resolves.toEqual(resultado);
+    await expect(service.aceitar(conta.id, token)).resolves.toEqual(resultado);
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+    expect(conviteAcompanhamento.update).not.toHaveBeenCalled();
+  });
+
   it('mantém o identificador de um aceite anterior quando o vínculo foi encerrado', async () => {
     const { service, tx, conviteAcompanhamento } = fixture();
     const registro = { ...convite, vinculo: { id: 'original', alunoId: conta.id, encerradoEm: new Date() } };

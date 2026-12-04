@@ -307,6 +307,105 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
     await expect(prisma.vinculoAcompanhamento.create({ data: { ...data, encerradoEm: new Date() } })).resolves.toBeDefined();
   });
 
+  it('serializa dois aceites concorrentes para a última vaga no PostgreSQL', async () => {
+    const personal = await conta('capacidade-personal', 'personal');
+    const alunos = await Promise.all([conta('capacidade-a'), conta('capacidade-b')]);
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+    await prisma.vinculoAcompanhamento.create({
+      data: { personalId: personal.id, alunoId: alunos[0].id, iniciadoEm: new Date(0), encerradoEm: new Date(1) },
+    });
+    const credenciais = [await convite(personal.token, alunos[0].email), await convite(personal.token, alunos[1].email)];
+    const bloqueado = sinal<number>();
+    const liberarAceites = sinal<void>();
+    const bloqueio = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM cadastros_profissionais WHERE user_id = ${personal.id} FOR UPDATE`;
+      const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      bloqueado.resolve(pid);
+      await liberarAceites.promise;
+    }, { timeout: 12_000 });
+    void bloqueio.catch(bloqueado.reject);
+    const pid = await bloqueado.promise;
+    const aceites = Promise.all(alunos.map((aluno, i) => operar('aceitar', aluno.token, credenciais[i]).expect(200)));
+    let concorrentes = 0;
+    try {
+      const limite = Date.now() + 4_000;
+      while (concorrentes < 2 && Date.now() < limite) {
+        [{ concorrentes }] = await prisma.$queryRaw<{ concorrentes: number }[]>`
+          WITH RECURSIVE bloqueados(pid) AS (
+            SELECT ${pid}::int
+            UNION
+            SELECT a.pid FROM pg_stat_activity a
+            JOIN bloqueados b ON b.pid = ANY(pg_blocking_pids(a.pid))
+          )
+          SELECT (count(*) - 1)::int AS concorrentes FROM bloqueados`;
+        if (concorrentes < 2) await esperar(20);
+      }
+    } finally {
+      liberarAceites.resolve();
+      await bloqueio;
+    }
+    const resultados = (await aceites).map(({ body }) => body);
+    expect(concorrentes).toBe(2);
+    expect(resultados.map(({ estado }) => estado).sort()).toEqual(['aceito', 'aguardando-vaga']);
+    const vencedor = resultados.findIndex(({ estado }) => estado === 'aceito');
+    const espera = resultados[1 - vencedor];
+    expect(espera).toEqual({ estado: 'aguardando-vaga', expiraEm: expect.any(String) });
+    const ativos = { personalId: personal.id, encerradoEm: null };
+    expect(await prisma.vinculoAcompanhamento.findMany({ where: ativos, select: { alunoId: true } }))
+      .toEqual([{ alunoId: alunos[vencedor].id }]);
+    const duplicado = await convite(personal.token, alunos[vencedor].email);
+    await operar('aceitar', alunos[vencedor].token, duplicado).expect(200, resultados[vencedor]);
+    expect(await prisma.vinculoAcompanhamento.count({ where: ativos })).toBe(1);
+  });
+
+  it('preserva a espera após as 72 horas e expira sete dias após o primeiro aceite', async () => {
+    const personal = await conta('espera-personal', 'personal');
+    const aluno = await conta('espera-aluno');
+    const outraConta = await conta('espera-outra');
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 0 } });
+    const token = await convite(personal.token, aluno.email);
+    const vencido = await convite(personal.token, aluno.email);
+    await prisma.conviteAcompanhamento.update({ where: { tokenHash: digest(vencido) }, data: { expiraEm: new Date(0) } });
+    await operar('aceitar', aluno.token, vencido).expect(200, { estado: 'expirado' });
+
+    const { body: espera } = await operar('aceitar', aluno.token, token).expect(200);
+    expect(espera).toEqual({ estado: 'aguardando-vaga', expiraEm: expect.any(String) });
+    const where = { tokenHash: digest(token) };
+    const registro = await prisma.conviteAcompanhamento.findUniqueOrThrow({ where });
+    const dia = 86_400_000;
+    expect(registro).toMatchObject({ alunoAguardandoVagaId: aluno.id, aceitoEm: null, vinculoId: null });
+    expect(Date.parse(espera.expiraEm) - registro.aceiteAguardandoVagaEm!.getTime()).toBe(7 * dia);
+    await operar('aceitar', aluno.token, token).expect(200, espera);
+
+    await prisma.user.update({ where: { id: aluno.id }, data: { email: address('espera-email-alterado') } });
+    await prisma.user.update({ where: { id: outraConta.id }, data: { email: aluno.email } });
+    await prisma.user.update({ where: { id: outraConta.id }, data: { emailVerifiedAt: new Date() } });
+    await operar('consultar', outraConta.token, token).expect(200, { estado: 'conta-incorreta' });
+    await operar('aceitar', outraConta.token, token).expect(200, { estado: 'conta-incorreta' });
+    await prisma.user.update({ where: { id: outraConta.id }, data: { email: outraConta.email } });
+    await prisma.user.update({ where: { id: aluno.id }, data: { email: aluno.email } });
+    await prisma.user.update({ where: { id: aluno.id }, data: { emailVerifiedAt: new Date() } });
+
+    const agora = Date.now();
+    await prisma.conviteAcompanhamento.update({ where, data: {
+      criadoEm: new Date(agora - 6 * dia), expiraEm: new Date(agora - 3 * dia),
+      aceiteAguardandoVagaEm: new Date(agora - 4 * dia),
+    } });
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+    const esperaMantida = { estado: 'aguardando-vaga', expiraEm: new Date(agora + 3 * dia).toISOString() };
+    await operar('consultar', aluno.token, token).expect(200, esperaMantida);
+    await operar('aceitar', aluno.token, token).expect(200, esperaMantida);
+    expect(await prisma.vinculoAcompanhamento.count({ where: { personalId: personal.id } })).toBe(0);
+
+    await prisma.conviteAcompanhamento.update({ where, data: { aceiteAguardandoVagaEm: new Date(agora - 7 * dia) } });
+    await operar('consultar', aluno.token, token).expect(200, { estado: 'expirado' });
+    await operar('aceitar', aluno.token, token).expect(200, { estado: 'expirado' });
+    expect(await prisma.vinculoAcompanhamento.count({ where: { personalId: personal.id } })).toBe(0);
+    const novoToken = await convite(personal.token, aluno.email);
+    const { body: ativado } = await operar('aceitar', aluno.token, novoToken).expect(200);
+    expect(ativado).toEqual({ estado: 'aceito', vinculoId: expect.any(String) });
+  });
+
   it('lê a confirmação do endereço atual no banco antes de conceder o vínculo', async () => {
     const personal = await conta('atualizado-personal', 'personal');
     const aluno = await conta('atualizado-aluno');

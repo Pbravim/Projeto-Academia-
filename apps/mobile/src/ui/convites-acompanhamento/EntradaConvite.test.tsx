@@ -179,6 +179,42 @@ describe('Convite no app', () => {
     expect(api.aceitar).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [{ estado: 'aceito', vinculoId: 'vinculo' }, 'Convite aceito. Seu vínculo de acompanhamento foi ativado.'],
+    [{ estado: 'expirado' }, 'Este convite expirou. Peça um novo convite ao seu personal.'],
+  ] as const)('retoma um aceite em espera e exibe a situação atual %s', async (resultado, mensagem) => {
+    const { backup, api } = fixture(email);
+    const expiraEm = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const espera = { estado: 'aguardando-vaga', expiraEm } as const;
+    api.aceitar.mockResolvedValueOnce(espera);
+    mock.getInitialURL.mockResolvedValueOnce(link);
+    const screen = <EntradaConvite backup={backup} api={api} />;
+    await render(screen);
+    await press('Aceitar convite');
+    expect(texts()).toContain('Aceite aguardando vaga. Seu personal atingiu o limite de alunos ativos.');
+    await press('Fechar');
+    expect(await convitePendenteStore.carregar()).toBe(token);
+    expect(texts()).toEqual([]);
+
+    await act(async () => { renderer!.unmount(); });
+    if (resultado.estado === 'aceito') api.consultar.mockResolvedValueOnce(espera);
+    api.consultar.mockResolvedValueOnce(resultado);
+    const diasDepoisDoAceite = resultado.estado === 'expirado' ? 8 : 4;
+    const relogio = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + diasDepoisDoAceite * 86_400_000);
+    try {
+      await render(screen);
+      if (resultado.estado === 'aceito') {
+        expect(texts()).toContain('Aceite aguardando vaga. Seu personal atingiu o limite de alunos ativos.');
+        await press('Verificar situação');
+      }
+      expect(texts()).toContain(mensagem);
+      expect(api.aceitar).toHaveBeenCalledTimes(1);
+      expect(await convitePendenteStore.carregar()).toBeNull();
+    } finally {
+      relogio.mockRestore();
+    }
+  });
+
   it('limita o escopo do link e a retenção local', async () => {
     expect(tokenDoLink(`academia://outra-rota#token=${token}`)).toBeNull();
     expect(tokenDoLink(`academia://convite?token=${token}`)).toBeNull();

@@ -12,7 +12,7 @@ import { useBackupSync } from '../perfil/hooks/useBackupSync';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
-import { formatFullDate } from '../shared/i18n/formatters';
+import { formatFullDate, formatTime } from '../shared/i18n/formatters';
 import { useTheme } from '../shared/theme';
 
 import { conviteText } from './translations';
@@ -29,25 +29,31 @@ interface Props {
 }
 
 export function EntradaConvite({ backup, api }: Props) {
-  const { convite, fechar, descartar } = useConvitePendente();
+  const { convite, fechar, descartar, guardarEspera } = useConvitePendente();
   if (!convite) return null;
-  return <ConviteModal key={convite.id} {...{ convite, backup, api, fechar, descartar }} />;
+  return <ConviteModal key={convite.id} {...{ convite, backup, api, fechar, descartar, guardarEspera }} />;
 }
 
-function ConviteModal({ convite, backup, api, fechar, descartar }: Props & {
+function ConviteModal({ convite, backup, api, fechar, descartar, guardarEspera }: Props & {
   convite: Convite;
-  fechar: (id: number) => void;
+  fechar: (id: number, preservar: boolean) => void;
   descartar: (id: number) => void;
+  guardarEspera: (id: number, token: string, expiraEm: string) => void;
 }) {
   const conta = useBackupSync(backup, false);
   const text = conviteText[useLocale()];
   const styles = makeStyles(useTheme());
   const [encerrado, setEncerrado] = useState(false);
+  const [aguardandoVaga, setAguardandoVaga] = useState(false);
   const concluir = useCallback(() => {
     descartar(convite.id);
     setEncerrado(true);
   }, [convite.id, descartar]);
-  const sair = () => fechar(convite.id);
+  const manterEspera = useCallback((expiraEm: string) => {
+    guardarEspera(convite.id, convite.token, expiraEm);
+    setAguardandoVaga(true);
+  }, [convite.id, convite.token, guardarEspera]);
+  const sair = () => fechar(convite.id, aguardandoVaga);
 
   return (
     <Modal visible onRequestClose={sair}>
@@ -56,8 +62,8 @@ function ConviteModal({ convite, backup, api, fechar, descartar }: Props & {
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
             <View style={styles.content} accessibilityViewIsModal>
               <Text accessibilityRole="header" style={styles.title}>{text.titulo}</Text>
-              <ConviteConta {...{ conta, api, convite, concluir }} verification={backup.emailVerification} />
-              <SecondaryButton label={encerrado ? text.fechar : text.descartar} onPress={sair} />
+              <ConviteConta {...{ conta, api, convite, concluir, manterEspera }} verification={backup.emailVerification} />
+              <SecondaryButton label={encerrado || aguardandoVaga ? text.fechar : text.descartar} onPress={sair} />
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -67,12 +73,13 @@ function ConviteModal({ convite, backup, api, fechar, descartar }: Props & {
 }
 
 type Conta = ReturnType<typeof useBackupSync>;
-function ConviteConta({ conta, api, convite, verification, concluir }: {
+function ConviteConta({ conta, api, convite, verification, concluir, manterEspera }: {
   conta: Conta;
   api: Api;
   convite: Convite;
   verification: EmailVerificationActions;
   concluir: () => void;
+  manterEspera: (expiraEm: string) => void;
 }) {
   const text = conviteText[useLocale()];
   const styles = makeStyles(useTheme());
@@ -91,19 +98,20 @@ function ConviteConta({ conta, api, convite, verification, concluir }: {
       token={convite.token}
       email={conta.email}
       logout={conta.logout}
-      {...{ api, verification, concluir }}
+      {...{ api, verification, concluir, manterEspera }}
     />
   );
 }
 
 type Situacao = ConsultaConviteAcompanhamento | { estado: 'carregando' | 'erro' };
-function AceiteConvite({ token, email, logout, api, verification, concluir }: {
+function AceiteConvite({ token, email, logout, api, verification, concluir, manterEspera }: {
   token: string;
   email: string;
   logout: () => Promise<void>;
   api: Api;
   verification: EmailVerificationActions;
   concluir: () => void;
+  manterEspera: (expiraEm: string) => void;
 }) {
   const locale = useLocale();
   const text = conviteText[locale];
@@ -114,12 +122,13 @@ function AceiteConvite({ token, email, logout, api, verification, concluir }: {
     try {
       const result = await api[operation](token);
       setSituacao(result);
+      if (result.estado === 'aguardando-vaga') manterEspera(result.expiraEm);
       if ('vinculoId' in result || result.estado === 'expirado' || result.estado === 'invalido') concluir();
     } catch (error) {
       if (error instanceof NotAuthenticatedError) await logout().catch(() => undefined);
       setSituacao({ estado: 'erro' });
     }
-  }, [api, token, concluir, logout]);
+  }, [api, token, concluir, logout, manterEspera]);
   const consultar = useCallback(() => { void atualizar('consultar'); }, [atualizar]);
   useEffect(consultar, [consultar]);
 
@@ -137,6 +146,14 @@ function AceiteConvite({ token, email, logout, api, verification, concluir }: {
   return (
     <>
       <Text accessibilityLiveRegion="polite" style={styles.message}>{text[situacao.estado]}</Text>
+      {situacao.estado === 'aguardando-vaga' ? (
+        <>
+          <Text style={styles.message}>
+            {text.validadeEspera} · {formatFullDate(situacao.expiraEm, locale)} · {formatTime(situacao.expiraEm, locale)}
+          </Text>
+          <PrimaryButton label={text.verificarSituacao} onPress={consultar} />
+        </>
+      ) : null}
       {situacao.estado === 'confirmar-email' ? (
         <EmailVerificationSection accountEmail={email} actions={verification} onVerified={consultar} />
       ) : null}
