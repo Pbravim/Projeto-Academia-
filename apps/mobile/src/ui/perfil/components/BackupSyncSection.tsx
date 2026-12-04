@@ -4,6 +4,7 @@ import type { ModelosPrescricao } from '../../../application/prescricoes/Modelos
 import type { ConviteAcompanhamentoApi } from '../../../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
 import type { PrescricoesApi } from '../../../infrastructure/prescricoes/PrescricoesApi';
 import { type CadastroProfissionalClient, CadastroProfissionalSection } from '../../cadastro-profissional/CadastroProfissionalSection';
+import type { ChatClient } from '../../chat-acompanhamento/useConversaAcompanhamento';
 import { EnviarConviteNoPiloto } from '../../convites-acompanhamento/EnviarConviteForm';
 import { type EmailVerificationActions, EmailVerificationSection } from '../../email-verification/EmailVerificationSection';
 import { PublicarPrescricao } from '../../prescricoes/PublicarPrescricao';
@@ -19,6 +20,7 @@ export interface ContaPerfilDependencies extends BackupSyncDependencies {
   emailVerification: EmailVerificationActions;
   convites?: ConviteAcompanhamentoApi;
   vinculos?: VinculosClient;
+  chat?: ChatClient;
   prescricoes?: PrescricoesApi;
   modelosPrescricao?: ModelosPrescricao;
 }
@@ -57,7 +59,7 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
         </View>
       )}
       {authenticated && backup.vinculos ? (
-        <VinculosAcompanhamentoSection key={accountEmail} api={backup.vinculos} />
+        <VinculosAcompanhamentoSection key={accountEmail} api={backup.vinculos} chat={backup.chat} />
       ) : null}
       {backup.cadastroProfissional ? (
         <CadastroProfissionalSection

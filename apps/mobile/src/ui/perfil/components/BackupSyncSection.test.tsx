@@ -21,6 +21,7 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('expo-document-picker', () => ({ getDocumentAsync: vi.fn() }));
 vi.mock('expo-image', () => ({ Image: host('Image') }));
+vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: host('SafeAreaView') }));
 
 const useBackupSync = vi.hoisted(() => vi.fn());
 vi.mock('../hooks/useBackupSync', () => ({ useBackupSync }));

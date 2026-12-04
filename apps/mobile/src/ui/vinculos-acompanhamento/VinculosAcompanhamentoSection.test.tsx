@@ -22,6 +22,7 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('expo-document-picker', () => ({ getDocumentAsync: vi.fn() }));
 vi.mock('expo-image', () => ({ Image: host('Image') }));
+vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: host('SafeAreaView') }));
 vi.mock('../shared/theme', () => ({ useTheme: () => ({}) }));
 vi.mock('../shared/i18n', () => ({ useT: () => (key: string) => key, useLocale: () => locale.value }));
 vi.mock('../perfil/hooks/useBackupSync', () => ({ useBackupSync: () => conta }));

@@ -1,0 +1,26 @@
+export const chatText = {
+  'pt-BR': {
+    abrir: 'Abrir conversa', historico: 'Ler histórico', fechar: 'Voltar aos vínculos',
+    carregar: 'Consultando conversa…', atualizar: 'Atualizar conversa', anteriores: 'Carregar mensagens anteriores',
+    erroConsulta: 'Não foi possível carregar a conversa. Verifique a conexão e tente de novo.',
+    indisponivel: 'Esta conversa está indisponível para sua conta.',
+    vazia: 'Nenhuma mensagem ainda.', somenteLeitura: 'Histórico disponível somente para leitura.',
+    mensagem: 'Mensagem', enviar: 'Enviar mensagem', enviando: 'Enviando mensagem…',
+    erroEnvio: 'Não foi possível confirmar o envio.', reenviar: 'Tentar enviar novamente', descartar: 'Descartar tentativa',
+    voce: 'Você', aluno: 'Aluno', personal: 'Personal',
+    preservadas: 'Históricos preservados', semNome: 'Personal', inicio: 'Início',
+    semHistoricos: 'Nenhum histórico adicional.', erroHistoricos: 'Não foi possível consultar os históricos.',
+  },
+  'en-US': {
+    abrir: 'Open conversation', historico: 'Read history', fechar: 'Back to relationships',
+    carregar: 'Loading conversation…', atualizar: 'Refresh conversation', anteriores: 'Load earlier messages',
+    erroConsulta: 'Could not load the conversation. Check your connection and try again.',
+    indisponivel: 'This conversation is unavailable for your account.',
+    vazia: 'No messages yet.', somenteLeitura: 'Conversation history is read-only.',
+    mensagem: 'Message', enviar: 'Send message', enviando: 'Sending message…',
+    erroEnvio: 'Could not confirm delivery.', reenviar: 'Try sending again', descartar: 'Discard attempt',
+    voce: 'You', aluno: 'Student', personal: 'Trainer',
+    preservadas: 'Saved histories', semNome: 'Trainer', inicio: 'Started',
+    semHistoricos: 'No additional history.', erroHistoricos: 'Could not load conversation histories.',
+  },
+} as const;
