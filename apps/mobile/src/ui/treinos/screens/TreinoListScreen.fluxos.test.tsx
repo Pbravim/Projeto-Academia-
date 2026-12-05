@@ -624,9 +624,8 @@ describe('TreinoListScreen — plano', () => {
     expect(planoPicker.props.onSelect).toBe(plano.onSetTreino);
   });
 
-  it('PlanoPickerModal recebe treinoAtualId null quando nao ha dia selecionado', async () => {
+  it('mantém o seletor do plano fechado quando não há dia selecionado', async () => {
     const renderer = await render(createElement(TreinoListScreen, baseProps()));
-    const planoPicker = renderer.root.findByType('PlanoPickerModal' as never);
-    expect(planoPicker.props.treinoAtualId).toBeNull();
+    expect(renderer.root.findAllByType('PlanoPickerModal' as never)).toHaveLength(0);
   });
 });

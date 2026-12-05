@@ -13,6 +13,7 @@ vi.mock('react-native', () => ({
   View: host('View'), Text: host('Text'), Pressable: host('Pressable'), TextInput: host('TextInput'),
   StyleSheet: { create: (styles: unknown) => styles }, Platform: { OS: 'android' },
 }));
+vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: host('SafeAreaView') }));
 vi.mock('../shared/theme', () => ({ useTheme: () => ({}) }));
 vi.mock('../shared/i18n', () => ({ useLocale: () => 'pt-BR' }));
 

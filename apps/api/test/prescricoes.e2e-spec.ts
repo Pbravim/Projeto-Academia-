@@ -307,6 +307,14 @@ describe('Prescrições conectadas (PostgreSQL)', () => {
     }).expect(200);
     await post(acompanhado, `/${ficha.id}/sessoes`, { id: randomUUID() }).expect(200);
 
+    await post(acompanhado, `/${ficha.id}/arquivamento`, { arquivada: true }).expect(200);
+    await post(responsavel, '/propostas-plano/substituicoes', {
+      id: randomUUID(),
+      vinculoId: vinculoPrincipal,
+      substituiPrescricaoId: ficha.id,
+      dias: [{ dia: 'seg', prescricaoId: segundaFicha.id }],
+    }).expect(200);
+
     const carga = ({ id, concluidaEm }: typeof recente.sessao, cargaMaximaKg: number) => ({
       sessaoId: id, concluidaEm, cargaMaximaKg,
     });
