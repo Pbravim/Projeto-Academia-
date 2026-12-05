@@ -19,7 +19,12 @@ export interface VinculoAceito {
   vinculoId: string;
 }
 
-export type AceiteConviteAcompanhamento = VinculoAceito | ConviteIndisponivel | {
+export interface AceiteAguardandoVaga {
+  estado: 'aguardando-vaga';
+  expiraEm: string;
+}
+
+export type AceiteConviteAcompanhamento = VinculoAceito | ConviteIndisponivel | AceiteAguardandoVaga | {
   estado: 'vinculo-encerrado';
   vinculoId: string;
 };

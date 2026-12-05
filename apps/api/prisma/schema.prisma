@@ -27,6 +27,7 @@ model User {
   emailVerification EmailVerificationChallenge?
   liberacoesPilotoProfissional LiberacaoPilotoProfissional[]
   convitesEnviados ConviteAcompanhamento[]
+  convitesAguardandoVaga ConviteAcompanhamento[] @relation("AlunoAguardandoVaga")
   vinculosComoPersonal VinculoAcompanhamento[] @relation("PersonalDoVinculo")
   vinculosComoAluno VinculoAcompanhamento[] @relation("AlunoDoVinculo")
   midiasPrescritas MidiaExercicioPrescrito[]
@@ -62,6 +63,7 @@ model CadastroProfissional {
   validadeCip      DateTime?                  @map("validade_cip") @db.Date
   revisaoAnualEm   DateTime?                  @map("revisao_anual_em") @db.Date
   validadeAnalisada DateTime?                 @map("validade_analisada") @db.Date
+  limiteAlunosAtivos Int                      @default(10) @map("limite_alunos_ativos")
   cip              CipCadastroProfissional?
   revisoes         RevisaoCadastroProfissional[]
 
@@ -124,11 +126,15 @@ model ConviteAcompanhamento {
   criadoEm    DateTime @map("criado_em") @db.Timestamptz
   expiraEm    DateTime @map("expira_em") @db.Timestamptz
   aceitoEm    DateTime? @map("aceito_em") @db.Timestamptz
+  aceiteAguardandoVagaEm DateTime? @map("aceite_aguardando_vaga_em") @db.Timestamptz
+  alunoAguardandoVagaId String? @map("aluno_aguardando_vaga_id")
+  alunoAguardandoVaga User? @relation("AlunoAguardandoVaga", fields: [alunoAguardandoVagaId], references: [id], onDelete: Cascade)
   vinculoId   String? @map("vinculo_id")
   vinculo     VinculoAcompanhamento? @relation(fields: [vinculoId, personalId], references: [id, personalId], onDelete: Cascade)
 
   @@index([personalId])
   @@index([vinculoId])
+  @@index([alunoAguardandoVagaId])
   @@map("convites_acompanhamento")
 }
 

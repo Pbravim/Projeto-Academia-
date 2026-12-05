@@ -46,10 +46,17 @@ export function useConvitePendente() {
     persistir(() => convitePendenteStore.descartar());
   }, [persistir]);
 
-  const fechar = (id: number) => {
-    descartar(id);
-    setConvite((atual) => atual?.id === id ? null : atual);
+  const guardarEspera = useCallback((id: number, token: string, expiraEm: string) => {
+    if (sequence.current !== id) return;
+    persistir(() => convitePendenteStore.salvarEspera(token, expiraEm));
+  }, [persistir]);
+
+  const fechar = (id: number, preservar: boolean) => {
+    if (sequence.current !== id) return;
+    if (!preservar) descartar(id);
+    sequence.current += 1;
+    setConvite(null);
   };
 
-  return { convite, descartar, fechar };
+  return { convite, descartar, fechar, guardarEspera };
 }

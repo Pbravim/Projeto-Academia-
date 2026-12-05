@@ -40,9 +40,20 @@ const estadoDisponivel = {
   },
   required: ['estado', 'personal', 'expiraEm'],
 };
+const estadoAguardandoVaga = {
+  type: 'object' as const,
+  properties: {
+    ...estado('aguardando-vaga').properties,
+    expiraEm: { type: 'string', format: 'date-time' },
+  },
+  required: ['estado', 'expiraEm'],
+};
 
 export const entregaSchema = estado('enviado', 'falha-entrega');
 export const aceiteSchema = {
-  oneOf: [estadoAceito, estado('invalido', 'expirado', 'conta-incorreta', 'confirmar-email', 'personal-indisponivel')],
+  oneOf: [
+    estadoAceito,
+    { oneOf: [estadoAguardandoVaga, estado('invalido', 'expirado', 'conta-incorreta', 'confirmar-email', 'personal-indisponivel')] },
+  ],
 };
 export const consultaSchema = { oneOf: [...aceiteSchema.oneOf, estadoDisponivel] };

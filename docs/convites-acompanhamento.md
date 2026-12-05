@@ -4,6 +4,8 @@ Um personal com atendimento habilitado pelo CREF e liberação ativa no piloto a
 
 No celular, abra o link do e-mail e toque em **Abrir no Projeto Academia**. Entre ou crie uma conta com o endereço que recebeu o convite. O app oferece a confirmação de e-mail na própria tela e retorna à etapa de aceite assim que a confirmação termina. Se a sessão for de outro endereço, use **Trocar de conta**. Cada convite vale 72 horas a partir da emissão. Se expirar, peça outro ao personal.
 
+Quando o personal atingiu seu limite de alunos ativos, um aceite dentro das 72 horas fica aguardando vaga por até sete dias a partir do primeiro aceite. A tela mostra o prazo e permite **Verificar situação**. É possível fechar a tela e retomar a consulta pelo link original ou ao reabrir o app.
+
 ## Configuração do app e do backend
 
 - Use um build Android ou iOS que inclua o esquema Expo `academia`, registrado em `apps/mobile/app.json`. Gere e instale um novo build nativo e defina `EXPO_PUBLIC_API_URL` com a URL da API até `/api/v1`. Para testar o roteamento sem envio de e-mail, aponte o build para a API de teste e abra `academia://convite#token=<token-do-transporte-fake>`.
@@ -17,14 +19,16 @@ No celular, abra o link do e-mail e toque em **Abrir no Projeto Academia**. Entr
 | --- | --- |
 | `POST /` | `{ email }` com sessão do personal. Retorna `enviado` ou `falha-entrega`, e HTTP 403 se a habilitação estiver indisponível. |
 | `GET /abrir` | HTML estático. O navegador recebe a credencial no fragmento e a usa para abrir o app. |
-| `POST /consultar` | `{ token }` com sessão. Retorna a situação. Apenas um convite disponível para a conta confirmada expõe o nome do personal e a data de expiração. |
-| `POST /aceitar` | `{ token }` com sessão. Retorna a situação e o ID do vínculo quando aceito. A mesma conta confirmada recebe o mesmo ID em uma repetição e o estado `vinculo-encerrado` se ele terminou. |
+| `POST /consultar` | `{ token }` com sessão. Um convite disponível expõe o nome do personal e a data de expiração à conta confirmada. Um aceite aguardando vaga expõe o prazo da espera à conta que aceitou. |
+| `POST /aceitar` | `{ token }` com sessão. Retorna a situação e o ID do vínculo quando ativado. Se não houver vaga, retorna `aguardando-vaga` com `expiraEm` e preserva esse prazo em repetições. A mesma conta confirmada recebe o mesmo ID de um vínculo já ativado e o estado `vinculo-encerrado` se ele terminou. |
 
-Os estados completos estão no OpenAPI e em `@academia/contracts`. O servidor compara o endereço indicado com o e-mail confirmado atual da conta. A comparação preserva a grafia usada pelo cadastro e login existentes. Um link encaminhado só funciona com a conta confirmada correspondente. A credencial de 256 bits fica no fragmento do link, no corpo das chamadas autenticadas que a usam e no armazenamento protegido local do app enquanto estiver pendente. O banco guarda seu hash. O app limpa o convite ao aceitar, detectar que expirou ou é inválido, descartar ou substituir por um link mais recente. Uma pendência local pode ser retomada após reiniciar o app durante até 72 horas após a abertura inicial, sujeita ao prazo do servidor.
+Os estados completos estão no OpenAPI e em `@academia/contracts`. O servidor compara o endereço indicado com o e-mail confirmado atual da conta. A comparação preserva a grafia usada pelo cadastro e login existentes. Um link encaminhado só funciona com a conta confirmada correspondente. A credencial de 256 bits fica no fragmento do link, no corpo das chamadas autenticadas que a usam e no armazenamento protegido local do app enquanto estiver pendente. O banco guarda seu hash. O app limpa a credencial quando o vínculo é ativado, quando detecta que o convite expirou ou é inválido, ou quando a pessoa descarta o convite ou abre um link mais recente. O armazenamento local dura 72 horas após a abertura inicial de um convite ainda sem aceite, ou até 72 horas após o fim de uma espera confirmada para permitir que o app consulte o resultado.
 
 A emissão e o aceite de um convite pendente exigem liberação ativa no piloto e permissão de atendimento vigente. Se a CIP vencer entre essas etapas, o aceite fica indisponível até que a equipe aprove a revalidação. O mesmo convite funciona após a aprovação enquanto estiver dentro das 72 horas e a liberação do piloto estiver ativa. Um convite já aceito continua retornando o vínculo à mesma conta confirmada. O servidor verifica as permissões na transação que grava o convite ou ativa o vínculo.
 
-O índice parcial do PostgreSQL garante um único vínculo ativo por par. Convites válidos diferentes para o mesmo par resolvem para esse vínculo, e personals distintos geram vínculos independentes. Após o encerramento, o retorno exige um convite emitido depois dele e outro aceite. `CadastroProfissionalService` decide a permissão pelo CREF, e `PilotoProfissionalService` aplica a liberação da oferta atual.
+O índice parcial do PostgreSQL garante um único vínculo ativo por par. Quando um par já tem vínculo ativo, um novo aceite para ele devolve o mesmo vínculo. Personals distintos geram vínculos independentes. Após o encerramento, o retorno exige um convite emitido depois dele e outro aceite. `CadastroProfissionalService` decide a permissão pelo CREF, e `PilotoProfissionalService` aplica a liberação da oferta atual.
+
+O cadastro profissional traz `limiteAlunosAtivos` com padrão de dez vagas. O aceite serializa a contagem e a criação de vínculos por personal em uma transação. A contagem inclui apenas vínculos ativos. O teste `npm --prefix apps/api run test:e2e -- --runInBand convite-acompanhamento` controla o limite na preparação dos dados e verifica dois aceites concorrentes para uma única vaga usando o PostgreSQL.
 
 ## Consulta e encerramento
 
