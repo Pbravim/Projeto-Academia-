@@ -32,6 +32,7 @@ describe('Prescrições conectadas (PostgreSQL)', () => {
   let vinculoSemPiloto: string;
 
   const supino = `${prefixo}-supino`;
+  const remada = `${prefixo}-remada`;
   const corrida = `${prefixo}-corrida`;
   const apoio = `${prefixo}-apoio`;
   const personalizado = `${prefixo}-custom`;
@@ -85,6 +86,7 @@ describe('Prescrições conectadas (PostgreSQL)', () => {
     };
     await prisma.exercise.createMany({ data: [
       { ...global, id: supino, name: `${prefixo} Supino`, normalizedName: `${prefixo} supino` },
+      { ...global, id: remada, name: `${prefixo} Remada`, normalizedName: `${prefixo} remada` },
       { ...global, id: corrida, name: `${prefixo} Corrida`, normalizedName: `${prefixo} corrida`, trackingType: 'cardio' },
       { ...global, id: apoio, name: `${prefixo} Apoio`, normalizedName: `${prefixo} apoio`, trackingType: 'reps_only' },
       { ...global, id: personalizado, name: `${prefixo} Custom`, normalizedName: `${prefixo} custom`, isCustom: true, userId: personal.id },
@@ -240,12 +242,103 @@ describe('Prescrições conectadas (PostgreSQL)', () => {
     expect(components?.schemas?.ConcluirSessaoPrescritaDto).toMatchObject({
       properties: { registros: { items: { $ref: '#/components/schemas/RegistroExercicioPrescritoDto' } } },
     });
+    expect(paths[`${rota}/vinculos/{id}/resumo`].get).toMatchObject({
+      security: [{ bearer: [] }],
+      responses: { '200': { content: { 'application/json': { schema: { $ref: '#/components/schemas/ResumoAcompanhamentoDto' } } } } },
+    });
     await request(app.getHttpServer()).get(rota).expect(401);
+  });
+
+  it('resume a última proposta e as cargas de sessões concluídas nas próprias fichas do vínculo', async () => {
+    const [responsavel, segundo, acompanhado] = await Promise.all([
+      criarConta('Responsável pelo resumo', true), criarConta('Segundo responsável', true), criarConta('Acompanhado'),
+    ]);
+    const [vinculoPrincipal, vinculoSegundo] = await Promise.all([
+      criarVinculo(responsavel, acompanhado), criarVinculo(segundo, acompanhado),
+    ]);
+    const resumo = `/vinculos/${vinculoPrincipal}/resumo`;
+    const outroResumo = `/vinculos/${vinculoSegundo}/resumo`;
+    const vazio = { treinosPrevistos: null, treinosRealizados: 0, ultimaSessao: null, evolucao: [] };
+    await request(app.getHttpServer()).get(`${rota}${resumo}`).expect(401);
+    await get(acompanhado, resumo).expect(403);
+    await get(segundo, resumo).expect(404);
+    await get(responsavel, outroResumo).expect(404);
+    await get(cadastroSemPiloto, `/vinculos/${vinculoSemPiloto}/resumo`).expect(403);
+    await get(responsavel, '/vinculos/invalid/resumo').expect(400);
+    await get(responsavel, resumo).expect('Cache-Control', 'no-store').expect(200, vazio);
+    await get(segundo, outroResumo).expect(200, vazio);
+
+    const ficha = dados({ vinculoId: vinculoPrincipal, nome: 'Força inicial', exercicioIds: [supino, corrida, apoio, remada] });
+    const segundaFicha = dados({ vinculoId: vinculoPrincipal, nome: 'Força complementar' });
+    const outraFicha = dados({ vinculoId: vinculoSegundo, nome: 'Treino do outro personal' });
+    await post(responsavel, '', ficha).expect(200);
+    await post(responsavel, '', segundaFicha).expect(200);
+    await post(segundo, '', outraFicha).expect(200);
+    const dias: DiaDaSemana[] = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];
+    const proposta = ({ id, vinculoId }: PublicarPrescricao, treinos: DiaDaSemana[]) => ({
+      id: randomUUID(), vinculoId, dias: dias.map((dia) => ({ dia, prescricaoId: treinos.includes(dia) ? id : null })),
+    });
+    await post(responsavel, '/propostas-plano', proposta(ficha, ['seg', 'ter', 'qua', 'qui'])).expect(200);
+    await post(responsavel, '/propostas-plano', proposta(ficha, ['seg', 'sex'])).expect(200);
+    await post(segundo, '/propostas-plano', proposta(outraFicha, [])).expect(200);
+
+    const sincronizar = (f: PublicarPrescricao, dia: string, registros: RegistroExercicioPrescrito[]) => {
+      const sessao = {
+        id: randomUUID(), versao: 1, iniciadaEm: `2026-11-${dia}T13:00:00.000Z`,
+        concluidaEm: `2026-11-${dia}T14:00:00.000Z`, registros,
+      };
+      return { sessao, enviar: () => post(acompanhado, `/${f.id}/sessoes/sincronizar`, sessao).expect(200) };
+    };
+    const recente = sincronizar(ficha, '22', [
+      { exercicioId: supino, repeticoes: 10, cargaKg: 42.5 },
+      { exercicioId: supino, repeticoes: 10, cargaKg: 35 },
+      { exercicioId: corrida, duracaoSegundos: 120 },
+      { exercicioId: apoio, repeticoes: 20 },
+      { exercicioId: remada, repeticoes: 8, cargaKg: 20 },
+    ]);
+    const antiga = sincronizar(segundaFicha, '20', [{ exercicioId: supino, repeticoes: 10, cargaKg: 0 }]);
+    const externa = sincronizar(outraFicha, '23', [{ exercicioId: supino, repeticoes: 10, cargaKg: 90 }]);
+    await recente.enviar();
+    await antiga.enviar();
+    await antiga.enviar();
+    await externa.enviar();
+    await post(responsavel, `/${ficha.id}/versoes`, {
+      versaoBase: 1, nome: 'Força atualizada', exercicioIds: [supino],
+    }).expect(200);
+    await post(acompanhado, `/${ficha.id}/sessoes`, { id: randomUUID() }).expect(200);
+
+    const carga = ({ id, concluidaEm }: typeof recente.sessao, cargaMaximaKg: number) => ({
+      sessaoId: id, concluidaEm, cargaMaximaKg,
+    });
+    const supinoComCargas = (cargas: ReturnType<typeof carga>[]) => ({ exercicioId: supino, nome: `${prefixo} Supino`, cargas });
+    await get(responsavel, resumo).expect(200, {
+      treinosPrevistos: 2,
+      treinosRealizados: 2,
+      ultimaSessao: { id: recente.sessao.id, nomeFicha: ficha.nome, concluidaEm: recente.sessao.concluidaEm },
+      evolucao: [
+        supinoComCargas([carga(antiga.sessao, 0), carga(recente.sessao, 42.5)]),
+        { exercicioId: remada, nome: `${prefixo} Remada`, cargas: [carga(recente.sessao, 20)] },
+      ],
+    });
+    const resumoExterno = {
+      treinosPrevistos: 0,
+      treinosRealizados: 1,
+      ultimaSessao: { id: externa.sessao.id, nomeFicha: outraFicha.nome, concluidaEm: externa.sessao.concluidaEm },
+      evolucao: [supinoComCargas([carga(externa.sessao, 90)])],
+    };
+    await get(segundo, outroResumo).expect(200, resumoExterno);
+
+    const meuVinculo = await criarVinculo(responsavel, outroAluno);
+    await get(responsavel, `/vinculos/${meuVinculo}/resumo`).expect(200, vazio);
+    await request(app.getHttpServer()).post(`/api/v1/vinculos-acompanhamento/aluno/${vinculoPrincipal}/encerrar`)
+      .auth(acompanhado.token, { type: 'bearer' }).expect(200);
+    await get(responsavel, resumo).expect(404);
+    await get(segundo, outroResumo).expect(200, resumoExterno);
   });
 
   it('valida o catálogo global, a habilitação e o vínculo, e publica uma vez sob repetição concorrente', async () => {
     const { body: catalogo } = await get(personal, `/catalogo?busca=${prefixo}`).expect(200);
-    expect(catalogo.map((x: { id: string }) => x.id)).toEqual([apoio, corrida, personalizado, supino]);
+    expect(catalogo.map((x: { id: string }) => x.id)).toEqual([apoio, corrida, personalizado, remada, supino]);
     expect((await get(personal, '/vinculos-publicaveis').expect(200)).body).toEqual([
       expect.objectContaining({ id: vinculo, aluno: { id: aluno.id, nome: 'Aluno' } }),
     ]);

@@ -103,3 +103,29 @@ export interface SessaoPrescritaRecebida {
   concluidaEm: string | null;
   registros: RegistroExercicioPrescrito[];
 }
+
+export interface UltimaSessaoDoAcompanhamento {
+  id: string;
+  nomeFicha: string;
+  concluidaEm: string;
+}
+
+export interface CargaDaSessao {
+  sessaoId: string;
+  concluidaEm: string;
+  cargaMaximaKg: number;
+}
+
+export interface EvolucaoDeCarga {
+  exercicioId: string;
+  nome: string;
+  cargas: CargaDaSessao[];
+}
+
+export interface ResumoDoAcompanhamento {
+  /** Nulo quando ainda não existe proposta semanal. Conta os dias de treino da última proposta. */
+  treinosPrevistos: number | null;
+  treinosRealizados: number;
+  ultimaSessao: UltimaSessaoDoAcompanhamento | null;
+  evolucao: EvolucaoDeCarga[];
+}

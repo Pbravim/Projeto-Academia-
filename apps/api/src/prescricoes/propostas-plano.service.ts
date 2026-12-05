@@ -5,7 +5,7 @@ import { Prisma, type PropostaPlanoSemanal } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
-const maisRecente = [{ enviadaEm: 'desc' }, { id: 'desc' }] satisfies Prisma.PropostaPlanoSemanalOrderByWithRelationInput[];
+export const propostaMaisRecente = [{ enviadaEm: 'desc' }, { id: 'desc' }] satisfies Prisma.PropostaPlanoSemanalOrderByWithRelationInput[];
 const nomeFicha = { versoes: { orderBy: { numero: 'desc' }, take: 1, select: { nome: true } } } satisfies Prisma.PrescricaoSelect;
 type DiaSalvo = DiaPlanoConectado & { estadoRev?: number };
 
@@ -34,7 +34,7 @@ export class PropostasPlanoService {
   async recebidas(alunoId: string, substituicoes = false) {
     const propostas = await this.prisma.propostaPlanoSemanal.findMany({
       where: { vinculo: { alunoId, encerradoEm: null }, substituiPrescricaoId: substituicoes ? { not: null } : null },
-      distinct: ['vinculoId', 'substituiPrescricaoId', 'diaSubstituicao'], orderBy: maisRecente,
+      distinct: ['vinculoId', 'substituiPrescricaoId', 'diaSubstituicao'], orderBy: propostaMaisRecente,
     });
     return propostas.map(respostaDaProposta)
       .sort((a, b) => b.enviadaEm.localeCompare(a.enviadaEm) || a.id.localeCompare(b.id));
@@ -48,7 +48,7 @@ export class PropostasPlanoService {
       if (!vinculo) throw new NotFoundException('Proposta não encontrada.');
       const { substituiPrescricaoId, diaSubstituicao } = await tx.propostaPlanoSemanal.findUniqueOrThrow({ where: { id: propostaId } });
       const ultima = await tx.propostaPlanoSemanal.findFirstOrThrow({
-        where: { vinculoId: vinculo.id, substituiPrescricaoId, diaSubstituicao }, orderBy: maisRecente,
+        where: { vinculoId: vinculo.id, substituiPrescricaoId, diaSubstituicao }, orderBy: propostaMaisRecente,
       });
       if (ultima.id !== propostaId) throw new ConflictException('O personal enviou outra proposta. Atualize a lista.');
       const diaProposto = diasSalvos(ultima).find((item) => item.dia === dia);
@@ -62,7 +62,7 @@ function diasSalvos(proposta: PropostaPlanoSemanal): DiaSalvo[] {
   return proposta.dias as unknown as DiaSalvo[];
 }
 
-function respostaDaProposta(proposta: PropostaPlanoSemanal): PropostaPlanoSemanalRecebida {
+export function respostaDaProposta(proposta: PropostaPlanoSemanal): PropostaPlanoSemanalRecebida {
   const { id, vinculoId, nomePersonal, enviadaEm, substituiPrescricaoId } = proposta;
   return { id, vinculoId, nomePersonal, enviadaEm: enviadaEm.toISOString(),
     ...(substituiPrescricaoId ? { substituiPrescricaoId } : {}),
