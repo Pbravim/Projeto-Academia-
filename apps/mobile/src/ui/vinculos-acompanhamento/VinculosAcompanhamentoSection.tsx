@@ -2,6 +2,7 @@ import type { PapelNoVinculo, RegistroVinculoAcompanhamento } from '@academia/co
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import type { AvaliacoesClient } from '../../infrastructure/avaliacoes/AvaliacoesApi';
 import type { VinculoAcompanhamentoApi } from '../../infrastructure/vinculos-acompanhamento/VinculoAcompanhamentoApi';
 import type { ResumoAcompanhamentoClient } from '../prescricoes/ConsultarResumoAcompanhamento';
 import { ContentCard } from '../shared/components/ContentCard';
@@ -18,9 +19,10 @@ const papeis = ['aluno', 'personal'] satisfies PapelNoVinculo[];
 interface Props {
   api: VinculosClient;
   resumo?: ResumoAcompanhamentoClient;
+  avaliacoes?: AvaliacoesClient;
 }
 
-export function VinculosAcompanhamentoSection({ api, resumo }: Props) {
+export function VinculosAcompanhamentoSection({ api, resumo, avaliacoes }: Props) {
   const [aberto, setAberto] = useState(false);
   const text = vinculoText[useLocale()];
   const c = useTheme();
@@ -36,7 +38,7 @@ export function VinculosAcompanhamentoSection({ api, resumo }: Props) {
       >
         <Text style={styles.toggleText}>{aberto ? text.fechar : text.abrir}</Text>
       </Pressable>
-      {aberto ? <VinculosConteudo api={api} resumo={resumo} /> : null}
+      {aberto ? <VinculosConteudo api={api} resumo={resumo} avaliacoes={avaliacoes} /> : null}
     </ContentCard>
   );
 }
@@ -46,7 +48,7 @@ type Consulta =
   | { estado: 'erro' }
   | { estado: 'consultado'; vinculos: RegistroVinculoAcompanhamento[] };
 
-function VinculosConteudo({ api, resumo }: Props) {
+function VinculosConteudo({ api, resumo, avaliacoes }: Props) {
   const text = vinculoText[useLocale()];
   const styles = makeStyles(useTheme());
   const [consulta, setConsulta] = useState<Consulta>({ estado: 'carregando' });
@@ -82,16 +84,17 @@ function VinculosConteudo({ api, resumo }: Props) {
     <>
       {consulta.estado === 'erro' ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.text}>{text.erroConsulta}</Text>
-      ) : <VinculosLista vinculos={consulta.vinculos} onEncerrar={encerrar} resumo={resumo} />}
+      ) : <VinculosLista vinculos={consulta.vinculos} onEncerrar={encerrar} resumo={resumo} avaliacoes={avaliacoes} />}
       <SecondaryButton disabled={encerramentosPendentes > 0} label={text.atualizar} onPress={() => { void consultar(); }} />
     </>
   );
 }
 
-function VinculosLista({ vinculos, onEncerrar, resumo }: {
+function VinculosLista({ vinculos, onEncerrar, resumo, avaliacoes }: {
   vinculos: RegistroVinculoAcompanhamento[];
   onEncerrar: (vinculo: RegistroVinculoAcompanhamento) => Promise<void>;
   resumo?: ResumoAcompanhamentoClient;
+  avaliacoes?: AvaliacoesClient;
 }) {
   const text = vinculoText[useLocale()];
   const styles = makeStyles(useTheme());
@@ -103,7 +106,7 @@ function VinculosLista({ vinculos, onEncerrar, resumo }: {
     return (
       <View key={papel} style={styles.group}>
         <Text accessibilityRole="header" style={styles.title}>{text[papel]}</Text>
-        {lista.map((registro) => <VinculoAcompanhamentoCard key={registro.id} {...{ registro, onEncerrar, resumo }} />)}
+        {lista.map((registro) => <VinculoAcompanhamentoCard key={registro.id} {...{ registro, onEncerrar, resumo, avaliacoes }} />)}
       </View>
     );
   });
