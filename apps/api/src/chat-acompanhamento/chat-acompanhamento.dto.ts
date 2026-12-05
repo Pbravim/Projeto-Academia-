@@ -1,0 +1,46 @@
+import type { EnviarMensagemAcompanhamento, HistoricoConversaAcompanhamento, MensagemAcompanhamento, PaginaConversaAcompanhamento, PapelNoVinculo } from '@academia/contracts';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import { IsOptional, IsString, IsUUID, Length, NotContains } from 'class-validator';
+
+export const papeis = { aluno: 'aluno', personal: 'personal' } as const;
+
+export class EnviarMensagemDto implements EnviarMensagemAcompanhamento {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  tentativaId!: string;
+
+  @ApiProperty({ minLength: 1, maxLength: 2000 })
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @IsString()
+  @Length(1, 2000)
+  @NotContains('\0')
+  texto!: string;
+}
+
+export class ConsultaConversaDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  anterior?: string;
+}
+
+export class MensagemAcompanhamentoDto implements MensagemAcompanhamento {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ enum: papeis }) autor!: PapelNoVinculo;
+  @ApiProperty() texto!: string;
+  @ApiProperty({ format: 'date-time' }) enviadaEm!: string;
+}
+
+export class PaginaConversaDto implements PaginaConversaAcompanhamento {
+  @ApiProperty({ enum: ['ativo', 'encerrado'] }) estado!: PaginaConversaAcompanhamento['estado'];
+  @ApiProperty() podeEnviar!: boolean;
+  @ApiProperty({ type: [MensagemAcompanhamentoDto] }) mensagens!: MensagemAcompanhamento[];
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) anterior!: string | null;
+}
+
+export class HistoricoConversaDto implements HistoricoConversaAcompanhamento {
+  @ApiProperty({ format: 'uuid' }) vinculoId!: string;
+  @ApiProperty({ type: String, nullable: true }) nomePersonal!: string | null;
+  @ApiProperty({ format: 'date-time' }) iniciadoEm!: string;
+}

@@ -20,6 +20,7 @@ vi.mock('react-native', () => ({
 const getDocumentAsync = vi.hoisted(() => vi.fn());
 vi.mock('expo-document-picker', () => ({ getDocumentAsync }));
 vi.mock('expo-image', () => ({ Image: host('Image') }));
+vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: host('SafeAreaView') }));
 vi.mock('../shared/theme', () => ({ useTheme: () => ({}) }));
 vi.mock('../shared/i18n', () => ({
   useLocale: () => 'pt-BR',

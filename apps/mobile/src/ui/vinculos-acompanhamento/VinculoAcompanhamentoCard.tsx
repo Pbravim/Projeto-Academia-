@@ -4,6 +4,8 @@ import { AccessibilityInfo, Platform, StyleSheet, Text, View } from 'react-nativ
 
 import type { AvaliacoesClient } from '../../infrastructure/avaliacoes/AvaliacoesApi';
 import { AvaliacoesVinculo } from '../avaliacoes/AvaliacoesVinculo';
+import { ConversaAcompanhamento } from '../chat-acompanhamento/ConversaAcompanhamento';
+import type { ChatClient } from '../chat-acompanhamento/useConversaAcompanhamento';
 import { ConsultarResumoAcompanhamento, type ResumoAcompanhamentoClient } from '../prescricoes/ConsultarResumoAcompanhamento';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
@@ -14,11 +16,12 @@ import { vinculoText } from './translations';
 
 type Encerrar = (registro: RegistroVinculoAcompanhamento) => Promise<void>;
 
-export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avaliacoes }: {
+export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avaliacoes, chat }: {
   registro: RegistroVinculoAcompanhamento;
   onEncerrar: Encerrar;
   resumo?: ResumoAcompanhamentoClient;
   avaliacoes?: AvaliacoesClient;
+  chat?: ChatClient;
 }) {
   const locale = useLocale();
   const text = vinculoText[locale];
@@ -41,6 +44,9 @@ export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avalia
       ) : null}
       {avaliacoes && (registro.papel === 'aluno' || registro.estado === 'ativo') ? (
         <AvaliacoesVinculo api={avaliacoes} vinculoId={registro.id} papel={registro.papel} />
+      ) : null}
+      {chat && (registro.estado === 'ativo' || registro.papel === 'aluno') ? (
+        <ConversaAcompanhamento api={chat} id={registro.id} papel={registro.papel} nome={nome} historico={registro.estado === 'encerrado'} />
       ) : null}
       {registro.estado === 'ativo' ? <EncerrarVinculo {...{ registro, onEncerrar, nome }} /> : null}
     </View>

@@ -30,6 +30,7 @@ model User {
   vinculosComoPersonal VinculoAcompanhamento[] @relation("PersonalDoVinculo")
   vinculosComoAluno VinculoAcompanhamento[] @relation("AlunoDoVinculo")
   midiasPrescritas MidiaExercicioPrescrito[]
+  conversasComoAluno ConversaAcompanhamento[]
 
   @@map("users")
 }
@@ -146,6 +147,7 @@ model VinculoAcompanhamento {
   prescricoes Prescricao[]
   propostasPlano PropostaPlanoSemanal[]
   avaliacoes  Avaliacao[]
+  conversa    ConversaAcompanhamento?
 
   @@unique([id, personalId])
   @@index([personalId])
@@ -185,6 +187,39 @@ model Avaliacao {
 
   @@index([vinculoId, data])
   @@map("avaliacoes")
+}
+
+model ConversaAcompanhamento {
+  vinculoId       String  @id @map("vinculo_id")
+  vinculoAtualId  String? @unique @map("vinculo_atual_id")
+  vinculo         VinculoAcompanhamento? @relation(fields: [vinculoAtualId], references: [id], onDelete: SetNull)
+  alunoId         String  @map("aluno_id")
+  aluno           User    @relation(fields: [alunoId], references: [id], onDelete: Cascade)
+  nomePersonal    String? @map("nome_personal")
+  iniciadoEm      DateTime @map("iniciado_em") @db.Timestamptz
+  mensagens       MensagemAcompanhamento[]
+
+  @@index([alunoId, vinculoAtualId])
+  @@map("conversas_acompanhamento")
+}
+
+enum AutorMensagemAcompanhamento {
+  aluno
+  personal
+}
+
+model MensagemAcompanhamento {
+  id          String  @id @default(uuid())
+  vinculoId   String  @map("vinculo_id")
+  conversa    ConversaAcompanhamento @relation(fields: [vinculoId], references: [vinculoId], onDelete: Cascade)
+  autor       AutorMensagemAcompanhamento
+  tentativaId String  @map("tentativa_id")
+  texto       String  @db.VarChar(2000)
+  enviadaEm   DateTime @default(dbgenerated("clock_timestamp()")) @map("enviada_em") @db.Timestamptz(3)
+
+  @@unique([vinculoId, autor, tentativaId])
+  @@index([vinculoId, enviadaEm, id])
+  @@map("mensagens_acompanhamento")
 }
 
 model Prescricao {

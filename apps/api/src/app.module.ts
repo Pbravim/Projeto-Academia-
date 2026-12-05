@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module';
 import { AvaliacoesModule } from './avaliacoes/avaliacoes.module';
 import { CadastroProfissionalModule } from './cadastro-profissional/cadastro-profissional.module';
+import { ChatAcompanhamentoModule } from './chat-acompanhamento/chat-acompanhamento.module';
 import { ConviteAcompanhamentoModule } from './convites-acompanhamento/convite-acompanhamento.module';
 import { EmailVerificationModule } from './email-verification/email-verification.module';
 import { ExercisesModule } from './exercises/exercises.module';
@@ -20,6 +21,7 @@ import { VinculoAcompanhamentoModule } from './vinculos-acompanhamento/vinculo-a
     AuthModule,
     AvaliacoesModule,
     CadastroProfissionalModule,
+    ChatAcompanhamentoModule,
     ConviteAcompanhamentoModule,
     EmailVerificationModule,
     PilotoProfissionalModule,
