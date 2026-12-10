@@ -1,5 +1,6 @@
 import type {
   AceiteConviteAcompanhamento,
+  AvisoContaAcompanhamento,
   ConsultaConviteAcompanhamento,
   ConsultaPilotoProfissional,
   EntregaConviteAcompanhamento,
@@ -28,6 +29,10 @@ export class ConviteAcompanhamentoApi {
 
   consultarPiloto() {
     return this.request<ConsultaPilotoProfissional>('/piloto-profissional', { method: 'GET' });
+  }
+
+  avisos() {
+    return this.request<AvisoContaAcompanhamento[]>('/convites-acompanhamento/avisos', { method: 'GET' });
   }
 
   private post<T>(path: string, body: object): Promise<T> {

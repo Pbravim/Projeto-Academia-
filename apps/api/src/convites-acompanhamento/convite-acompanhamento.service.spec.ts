@@ -16,6 +16,8 @@ const convite = {
 };
 
 function fixture() {
+  let anterior = false;
+  let lotado = false;
   const conviteAcompanhamento = {
     findUnique: jest.fn().mockResolvedValue(convite),
     findUniqueOrThrow: jest.fn().mockResolvedValue(convite),
@@ -23,11 +25,24 @@ function fixture() {
   };
   const $queryRaw = jest.fn().mockResolvedValue([{ anterior: false }]);
   const tx = {
-    $queryRaw: jest.fn().mockResolvedValueOnce([{ id: convite.id }]).mockResolvedValueOnce([conta])
-      .mockResolvedValue([{ anterior: false }]),
+    $queryRaw: jest.fn((strings: TemplateStringsArray) => {
+      const sql = strings.join('');
+      if (sql.includes('pg_advisory_xact_lock')) return Promise.resolve([{ locked: 1 }]);
+      if (sql.includes('SELECT id FROM convites_acompanhamento')) return Promise.resolve([{ id: convite.id }]);
+      if (sql.includes('email_verified_at')) return Promise.resolve([conta]);
+      if (sql.includes('AS vigente')) return Promise.resolve([{ vigente: true }]);
+      if (sql.includes('clock_timestamp')) return Promise.resolve([{ agora: new Date() }]);
+      if (sql.includes('AS pendente')) return Promise.resolve([{ pendente: false }]);
+      if (sql.includes('AS lotado')) return Promise.resolve([{ lotado }]);
+      if (sql.includes('SELECT EXISTS')) return Promise.resolve([{ anterior }]);
+      return Promise.resolve([{ anterior: false }]);
+    }),
     $executeRaw: jest.fn().mockResolvedValue(1),
     conviteAcompanhamento,
-    vinculoAcompanhamento: { findFirstOrThrow: jest.fn().mockResolvedValue({ id: 'vinculo' }) },
+    vinculoAcompanhamento: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      findFirstOrThrow: jest.fn().mockResolvedValue({ id: 'vinculo' }),
+    },
   };
   const prisma = { $queryRaw, conviteAcompanhamento, $transaction: (callback: (client: typeof tx) => unknown) => callback(tx) };
   const profissionais = {
@@ -44,7 +59,11 @@ function fixture() {
     piloto as unknown as PilotoProfissionalService,
     mailer as unknown as ConviteAcompanhamentoMailer,
   );
-  return { service, tx, $queryRaw, conviteAcompanhamento, profissionais, piloto, mailer };
+  return {
+    service, tx, $queryRaw, conviteAcompanhamento, profissionais, piloto, mailer,
+    setLotado: (value: boolean) => { lotado = value; },
+    setAnterior: (value: boolean) => { anterior = value; },
+  };
 }
 
 describe('ConviteAcompanhamentoService', () => {
@@ -127,9 +146,8 @@ describe('ConviteAcompanhamentoService', () => {
   });
 
   it('registra um aceite em espera, vinculado à conta, durante sete dias', async () => {
-    const { service, tx, conviteAcompanhamento } = fixture();
-    tx.$queryRaw.mockResolvedValueOnce([{ bloqueado: 1 }])
-      .mockResolvedValueOnce([{ anterior: false }]).mockResolvedValueOnce([{ lotado: true }]);
+    const { service, tx, conviteAcompanhamento, setLotado } = fixture();
+    setLotado(true);
 
     const resultado = await service.aceitar(conta.id, token);
     const [{ data }] = conviteAcompanhamento.update.mock.calls[0];
@@ -158,7 +176,7 @@ describe('ConviteAcompanhamentoService', () => {
       : { estado, expiraEm: new Date(agora + (7 - diasEmEspera) * dia).toISOString() };
     await expect(service.consultar(conta, token)).resolves.toEqual(resultado);
     await expect(service.aceitar(conta.id, token)).resolves.toEqual(resultado);
-    expect(tx.$executeRaw).not.toHaveBeenCalled();
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
     expect(conviteAcompanhamento.update).not.toHaveBeenCalled();
   });
 
@@ -175,9 +193,9 @@ describe('ConviteAcompanhamentoService', () => {
   });
 
   it('rejeita convite pendente emitido antes do último encerramento', async () => {
-    const { service, tx, $queryRaw, conviteAcompanhamento } = fixture();
+    const { service, tx, $queryRaw, conviteAcompanhamento, setAnterior } = fixture();
     $queryRaw.mockResolvedValueOnce([{ anterior: true }]);
-    tx.$queryRaw.mockResolvedValue([{ anterior: true }]);
+    setAnterior(true);
     await expect(service.consultar(conta, token)).resolves.toEqual({ estado: 'invalido' });
     await expect(service.aceitar(conta.id, token)).resolves.toEqual({ estado: 'invalido' });
     expect(tx.$executeRaw).toHaveBeenCalledTimes(1);

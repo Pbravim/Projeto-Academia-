@@ -12,10 +12,18 @@ import { AppModule } from '../src/app.module';
 import { CadastroProfissionalService } from '../src/cadastro-profissional/cadastro-profissional.service';
 import * as relogioCref from '../src/cadastro-profissional/revalidacao-cref';
 import { ConviteAcompanhamentoMailer } from '../src/convites-acompanhamento/convite-acompanhamento.mailer';
+import {
+  FilaConviteAcompanhamentoService,
+  RELOGIO_FILA_CONVITES,
+  type RelogioFilaConvites,
+} from '../src/convites-acompanhamento/fila-convite-acompanhamento.service';
+import { FilaConviteAcompanhamentoWorker } from '../src/convites-acompanhamento/fila-convite-acompanhamento.worker';
 import { EmailVerificationMailer } from '../src/email-verification/email-verification.mailer';
+import { PilotoProfissionalService } from '../src/piloto-profissional/piloto-profissional.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { buildValidationPipe } from '../src/validation';
 import { VinculoAcompanhamentoPolicy } from '../src/vinculos-acompanhamento/vinculo-acompanhamento.policy';
+import { VinculoAcompanhamentoService } from '../src/vinculos-acompanhamento/vinculo-acompanhamento.service';
 
 process.env.JWT_ACCESS_SECRET = 'convites-e2e-' + 'x'.repeat(32);
 process.env.DATABASE_URL ||= 'postgresql://academia:academia@localhost:5433/academia_db';
@@ -43,6 +51,7 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let operadora: { id: string; token: string };
+  const relogioFila: RelogioFilaConvites = { agora: jest.fn().mockResolvedValue(new Date()) };
   const ambienteAnterior = {
     PILOTO_PROFISSIONAL_EQUIPE: process.env.PILOTO_PROFISSIONAL_EQUIPE,
     CADASTRO_PROFISSIONAL_REVISORES: process.env.CADASTRO_PROFISSIONAL_REVISORES,
@@ -82,7 +91,7 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
 
   async function convite(personalToken: string, email: string) {
     await enviar(personalToken, email).expect(200, { estado: 'enviado' });
-    const [to, credential] = enviarConvite.mock.calls.at(-1)!;
+    const [to, credential] = [...enviarConvite.mock.calls].reverse().find(([destinatario]) => destinatario === email)!;
     expect(to).toBe(email);
     expect(credential).toMatch(/^[a-f0-9]{64}$/);
     return credential;
@@ -92,6 +101,8 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(ConviteAcompanhamentoMailer).useValue({ send: enviarConvite })
       .overrideProvider(EmailVerificationMailer).useValue({ send: enviarCodigo })
+      .overrideProvider(FilaConviteAcompanhamentoWorker).useValue({})
+      .overrideProvider(RELOGIO_FILA_CONVITES).useValue(relogioFila)
       .compile();
     app = module.createNestApplication();
     app.useGlobalPipes(buildValidationPipe());
@@ -108,7 +119,12 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
     enviarCodigo.mockReset().mockResolvedValue(true);
   });
 
-  afterEach(() => { jest.restoreAllMocks(); });
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    if (prisma && operadora?.id) {
+      await prisma.user.deleteMany({ where: { email: { startsWith: prefix }, id: { not: operadora.id } } });
+    }
+  });
 
   afterAll(async () => {
     for (const [chave, valor] of Object.entries(ambienteAnterior)) {
@@ -368,6 +384,8 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
     await prisma.conviteAcompanhamento.update({ where: { tokenHash: digest(vencido) }, data: { expiraEm: new Date(0) } });
     await operar('aceitar', aluno.token, vencido).expect(200, { estado: 'expirado' });
 
+    const fila = app.get(FilaConviteAcompanhamentoService);
+    jest.spyOn(fila, 'reconciliarPeloToken').mockRejectedValueOnce(new Error('falha pós-commit do gatilho'));
     const { body: espera } = await operar('aceitar', aluno.token, token).expect(200);
     expect(espera).toEqual({ estado: 'aguardando-vaga', expiraEm: expect.any(String) });
     const where = { tokenHash: digest(token) };
@@ -396,14 +414,567 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
     await operar('consultar', aluno.token, token).expect(200, esperaMantida);
     await operar('aceitar', aluno.token, token).expect(200, esperaMantida);
     expect(await prisma.vinculoAcompanhamento.count({ where: { personalId: personal.id } })).toBe(0);
+    await fila.reconciliar(personal.id);
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where })).toMatchObject({
+      aceitoEm: expect.any(Date), alunoAguardandoVagaId: null, aceiteAguardandoVagaEm: null,
+    });
 
-    await prisma.conviteAcompanhamento.update({ where, data: { aceiteAguardandoVagaEm: new Date(agora - 7 * dia) } });
-    await operar('consultar', aluno.token, token).expect(200, { estado: 'expirado' });
-    await operar('aceitar', aluno.token, token).expect(200, { estado: 'expirado' });
-    expect(await prisma.vinculoAcompanhamento.count({ where: { personalId: personal.id } })).toBe(0);
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 0 } });
+    const alunoExpiracao = await conta('expira-aluno');
+    const segundo = await convite(personal.token, alunoExpiracao.email);
+    await operar('aceitar', alunoExpiracao.token, segundo).expect(200).expect(({ body }) => {
+      expect(body).toMatchObject({ estado: 'aguardando-vaga', expiraEm: expect.any(String) });
+    });
+    const segundoRegistro = await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { tokenHash: digest(segundo) } });
+    await prisma.conviteAcompanhamento.update({ where: { id: segundoRegistro.id }, data: {
+      expiraEm: new Date(agora + 8 * dia), aceiteAguardandoVagaEm: new Date(agora - 7 * dia),
+    } });
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { validadeCip: new Date(0) } });
+    await app.get(PilotoProfissionalService).definirLiberacao(operadora.id, personal.id, false);
+    await app.get(FilaConviteAcompanhamentoService).reconciliarPendente();
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { tokenHash: digest(segundo) } }))
+      .toMatchObject({ aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null });
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { validadeCip: new Date('2099-12-31') } });
+    await app.get(PilotoProfissionalService).definirLiberacao(operadora.id, personal.id, true);
     const novoToken = await convite(personal.token, aluno.email);
     const { body: ativado } = await operar('aceitar', aluno.token, novoToken).expect(200);
     expect(ativado).toEqual({ estado: 'aceito', vinculoId: expect.any(String) });
+  });
+
+  it('promove a espera FIFO ao encerrar, notifica as duas contas uma vez e tolera replay', async () => {
+    const personal = await conta('fila-personal', 'personal');
+    const alunos = await Promise.all([conta('fila-ativo'), conta('fila-a'), conta('fila-b')]);
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+    const tokens: string[] = [];
+    for (const aluno of alunos) tokens.push(await convite(personal.token, aluno.email));
+    const { body: ativo } = await operar('aceitar', alunos[0].token, tokens[0]).expect(200);
+    expect(ativo.estado).toBe('aceito');
+    await operar('aceitar', alunos[1].token, tokens[1]).expect(200).expect(({ body }) => expect(body.estado).toBe('aguardando-vaga'));
+    await operar('aceitar', alunos[2].token, tokens[2]).expect(200).expect(({ body }) => expect(body.estado).toBe('aguardando-vaga'));
+
+    const instante = new Date(Date.now() - 60_000);
+    await prisma.conviteAcompanhamento.updateMany({
+      where: { personalId: personal.id, alunoAguardandoVagaId: { in: [alunos[1].id, alunos[2].id] } },
+      data: { aceiteAguardandoVagaEm: instante },
+    });
+    const ordem = await prisma.conviteAcompanhamento.findMany({
+      where: { personalId: personal.id, alunoAguardandoVagaId: { not: null } },
+      orderBy: [{ aceiteAguardandoVagaEm: 'asc' }, { id: 'asc' }],
+      select: { alunoAguardandoVagaId: true },
+    });
+    const proximo = ordem[0].alunoAguardandoVagaId!;
+    const fila = app.get(FilaConviteAcompanhamentoService);
+    await app.get(VinculoAcompanhamentoService).encerrar(alunos[0].id, 'aluno', ativo.vinculoId);
+    const lockObtido = sinal<void>();
+    const liberarLock = sinal<void>();
+    const lockCapacidade = prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${personal.id}, 0))`;
+      lockObtido.resolve();
+      await liberarLock.promise;
+    }, { timeout: 12_000 });
+    void lockCapacidade.catch(lockObtido.reject);
+    await lockObtido.promise;
+    const tentarPromover = fila.reconciliar(personal.id);
+    await lockObtido.promise;
+    try {
+      await tentarPromover;
+      expect(await prisma.vinculoAcompanhamento.count({ where: { personalId: personal.id, encerradoEm: null } })).toBe(0);
+    } finally {
+      liberarLock.resolve();
+      await lockCapacidade;
+    }
+    await fila.reconciliar(personal.id);
+
+    const tokenPromovido = tokens[alunos.findIndex(({ id }) => id === proximo)];
+    const promovido = await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { tokenHash: digest(tokenPromovido) } });
+    expect(promovido).toMatchObject({ aceitoEm: expect.any(Date), vinculoId: expect.any(String) });
+    expect(await prisma.vinculoAcompanhamento.count({ where: { personalId: personal.id, encerradoEm: null } })).toBe(1);
+    await http().get(`${route}/avisos`).expect(401);
+    const avisosPersonal = await http().get(`${route}/avisos`).auth(personal.token, { type: 'bearer' }).expect(200).expect('Cache-Control', 'no-store');
+    const alunoPromovido = alunos.find(({ id }) => id === proximo)!;
+    const avisosAluno = await http().get(`${route}/avisos`).auth(alunoPromovido.token, { type: 'bearer' }).expect(200).expect('Cache-Control', 'no-store');
+    const terceiro = await conta('fila-terceiro');
+    await http().get(`${route}/avisos`).auth(terceiro.token, { type: 'bearer' }).expect(200, []);
+    const vinculoPromovidoId = promovido.vinculoId!;
+    expect(avisosPersonal.body).toEqual([expect.objectContaining({ evento: 'vinculo-promovido', eventoId: vinculoPromovidoId })]);
+    expect(avisosAluno.body).toEqual([expect.objectContaining({ evento: 'vinculo-promovido', eventoId: vinculoPromovidoId })]);
+    expect(avisosPersonal.text).not.toContain(alunoPromovido.email);
+    expect(avisosAluno.text).not.toContain(personal.email);
+    await fila.reconciliar(personal.id);
+    await fila.reconciliar(personal.id);
+    expect(await prisma.avisoConta.count({ where: { eventoId: vinculoPromovidoId } })).toBe(2);
+  });
+
+  it('preserva o encerramento confirmado quando o gatilho pós-commit falha e recupera no ciclo seguinte', async () => {
+    const personal = await conta('commit-close-personal', 'personal');
+    const alunos = await Promise.all([conta('commit-close-ativo'), conta('commit-close-espera')]);
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+    const tokenAtivo = await convite(personal.token, alunos[0].email);
+    const tokenEspera = await convite(personal.token, alunos[1].email);
+    const { body: ativo } = await operar('aceitar', alunos[0].token, tokenAtivo).expect(200);
+    await operar('aceitar', alunos[1].token, tokenEspera).expect(200).expect(({ body }) => expect(body.estado).toBe('aguardando-vaga'));
+    const fila = app.get(FilaConviteAcompanhamentoService);
+    (fila as unknown as { cursorPersonalId: string }).cursorPersonalId = personal.id.slice(0, -1);
+    const gatilho = jest.spyOn(fila, 'reconciliar').mockRejectedValueOnce(new Error('falha pós-commit de encerramento'));
+
+    const response = await encerrar(alunos[0].token, 'aluno', ativo.vinculoId).expect(200);
+    expect(response.body).toMatchObject({ estado: 'encerrado', id: ativo.vinculoId });
+    expect(await prisma.vinculoAcompanhamento.findUniqueOrThrow({ where: { id: ativo.vinculoId } }))
+      .toMatchObject({ encerradoEm: expect.any(Date), encerradoPorId: alunos[0].id });
+    await encerrar(alunos[0].token, 'aluno', ativo.vinculoId).expect(200);
+    expect(gatilho).toHaveBeenCalledTimes(1);
+
+    await fila.reconciliarPendente();
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { tokenHash: digest(tokenEspera) } }))
+      .toMatchObject({ aceitoEm: expect.any(Date), aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null });
+  });
+
+  it('recupera a varredura em uma execução seguinte após falha da consulta inicial', async () => {
+    const personal = await conta('scan-recover-personal', 'personal');
+    const aluno = await conta('scan-recover-aluno');
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 0 } });
+    const token = await convite(personal.token, aluno.email);
+    await operar('aceitar', aluno.token, token).expect(200).expect(({ body }) => {
+      expect(body).toMatchObject({ estado: 'aguardando-vaga', expiraEm: expect.any(String) });
+    });
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+
+    const fila = app.get(FilaConviteAcompanhamentoService);
+    (fila as unknown as { cursorPersonalId: string }).cursorPersonalId = personal.id.slice(0, -1);
+    jest.spyOn(prisma, '$queryRaw').mockRejectedValueOnce(new Error('falha da consulta inicial'));
+    await expect(fila.reconciliarPendente()).rejects.toThrow('falha da consulta inicial');
+    await fila.reconciliarPendente();
+
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { tokenHash: digest(token) } }))
+      .toMatchObject({ aceitoEm: expect.any(Date), aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null });
+  });
+
+  it('expira na igualdade de sete dias medida após adquirir os locks', async () => {
+    const personal = await conta('fronteira-personal', 'personal');
+    const aluno = await conta('fronteira-aluno');
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 0 } });
+    const token = await convite(personal.token, aluno.email);
+    await operar('aceitar', aluno.token, token).expect(200).expect(({ body }) => {
+      expect(body).toMatchObject({ estado: 'aguardando-vaga', expiraEm: expect.any(String) });
+    });
+    const where = { tokenHash: digest(token) };
+    const inicio = new Date(Date.now() - 4 * 86_400_000);
+    const limite = new Date(inicio.getTime() + 7 * 86_400_000);
+    await prisma.conviteAcompanhamento.update({ where, data: {
+      criadoEm: new Date(inicio.getTime() - 86_400_000), expiraEm: new Date(limite.getTime() + 1),
+      aceiteAguardandoVagaEm: inicio,
+    } });
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+    const bloqueado = sinal<{ pid: number }>();
+    const liberarPar = sinal<void>();
+    const lockPar = prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${personal.id}), hashtext(${aluno.id}))`;
+      const [backend] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      bloqueado.resolve(backend);
+      await liberarPar.promise;
+    }, { timeout: 12_000 });
+    void lockPar.catch(bloqueado.reject);
+    const { pid } = await bloqueado.promise;
+    const reconciliacao = app.get(FilaConviteAcompanhamentoService).reconciliar(personal.id);
+    let aguardando = false;
+    const deadline = Date.now() + 4_000;
+    try {
+      while (!aguardando && Date.now() < deadline) {
+        [{ aguardando }] = await prisma.$queryRaw<{ aguardando: boolean }[]>`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_stat_activity a WHERE ${pid}::int = ANY(pg_blocking_pids(a.pid))
+          ) AS aguardando`;
+        if (!aguardando) await esperar(20);
+      }
+      expect(aguardando).toBe(true);
+      relogioFila.agora = jest.fn().mockResolvedValue(limite);
+    } finally {
+      liberarPar.resolve();
+      await lockPar;
+    }
+    await reconciliacao;
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where }))
+      .toMatchObject({ aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null, aceitoEm: null });
+    relogioFila.agora = jest.fn().mockResolvedValue(new Date());
+  });
+
+  it('serializa encerramento, dois reconciliadores e novo aceite sem ultrapassar capacidade nem saltar FIFO', async () => {
+    const personal = await conta('corrida-fila-personal', 'personal');
+    const alunos = await Promise.all(['corrida-ativo', 'corrida-a', 'corrida-b', 'corrida-c'].map((nome) => conta(nome)));
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+    const tokens: string[] = [];
+    for (const aluno of alunos) tokens.push(await convite(personal.token, aluno.email));
+    const { body: ativo } = await operar('aceitar', alunos[0].token, tokens[0]).expect(200);
+    await operar('aceitar', alunos[1].token, tokens[1]).expect(200);
+    await operar('aceitar', alunos[2].token, tokens[2]).expect(200);
+    await prisma.conviteAcompanhamento.updateMany({
+      where: { personalId: personal.id, alunoAguardandoVagaId: { in: [alunos[1].id, alunos[2].id] } },
+      data: { aceiteAguardandoVagaEm: new Date(Date.now() - 60_000) },
+    });
+    const filaInicial = await prisma.conviteAcompanhamento.findMany({
+      where: { personalId: personal.id, alunoAguardandoVagaId: { not: null } },
+      orderBy: [{ aceiteAguardandoVagaEm: 'asc' }, { id: 'asc' }], select: { alunoAguardandoVagaId: true },
+    });
+    const primeiro = filaInicial[0].alunoAguardandoVagaId!;
+    const vinculoService = app.get(VinculoAcompanhamentoService);
+    const fila = app.get(FilaConviteAcompanhamentoService);
+
+    const entrandoNoBloqueio = sinal<void>();
+    const liberarPrimeiro = sinal<void>();
+    // Barrier inside the transaction that already holds the capacity lock, before it reads the occupancy.
+    type TemVaga = (tx: unknown, personalId: string) => Promise<boolean>;
+    const interno = fila as unknown as { temVaga: TemVaga };
+    const temVagaOriginal = interno.temVaga.bind(fila);
+    jest.spyOn(interno, 'temVaga').mockImplementationOnce(async (tx, personalId) => {
+      entrandoNoBloqueio.resolve();
+      await liberarPrimeiro.promise;
+      return temVagaOriginal(tx, personalId);
+    });
+    const reconciliadorPrincipal = fila.reconciliar(personal.id);
+    await entrandoNoBloqueio.promise;
+    const fechamento = encerrar(alunos[0].token, 'aluno', ativo.vinculoId).then((response) => response);
+    const reconciliadorContendido = fila.reconciliar(personal.id);
+    const novoAceite = operar('aceitar', alunos[3].token, tokens[3]).then((response) => response);
+    try {
+      let bloqueados = 0;
+      const limite = Date.now() + 4_000;
+      while (bloqueados < 2 && Date.now() < limite) {
+        [{ bloqueados }] = await prisma.$queryRaw<{ bloqueados: number }[]>`
+          SELECT count(*)::int AS bloqueados FROM pg_stat_activity
+          WHERE cardinality(pg_blocking_pids(pid)) > 0`;
+        if (bloqueados < 2) await esperar(20);
+      }
+      expect(bloqueados).toBeGreaterThanOrEqual(2);
+    } finally {
+      liberarPrimeiro.resolve();
+      const [_, __, responseFechamento, responseAceite] = await Promise.all([
+        reconciliadorPrincipal, reconciliadorContendido, fechamento, novoAceite,
+      ]);
+      expect(responseFechamento.status).toBe(200);
+      expect(responseFechamento.body).toMatchObject({ id: ativo.vinculoId, estado: 'encerrado' });
+      expect(responseAceite.status).toBe(200);
+    }
+    await fila.reconciliar(personal.id);
+
+    const vinculosAtivos = await prisma.vinculoAcompanhamento.findMany({
+      where: { personalId: personal.id, encerradoEm: null }, select: { alunoId: true },
+    });
+    expect(vinculosAtivos.map(({ alunoId }) => alunoId)).toContain(primeiro);
+    expect(await prisma.vinculoAcompanhamento.count({ where: { personalId: personal.id, encerradoEm: null } })).toBe(1);
+  });
+
+  it('revalida o convite e a conta da espera, pulando o candidato inválido para o seguinte', async () => {
+    const personal = await conta('revalida-fila-personal', 'personal');
+    const alunos = await Promise.all(['revalida-ativo', 'revalida-invalido', 'revalida-elegivel'].map((nome) => conta(nome)));
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+    const tokens: string[] = [];
+    for (const aluno of alunos) tokens.push(await convite(personal.token, aluno.email));
+    const { body: ativo } = await operar('aceitar', alunos[0].token, tokens[0]).expect(200);
+    await operar('aceitar', alunos[1].token, tokens[1]).expect(200);
+    await operar('aceitar', alunos[2].token, tokens[2]).expect(200);
+    const invalidId = (await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { tokenHash: digest(tokens[1]) } })).id;
+    await prisma.conviteAcompanhamento.update({ where: { id: invalidId }, data: { criadoEm: new Date(0) } });
+    await prisma.vinculoAcompanhamento.create({ data: {
+      personalId: personal.id, alunoId: alunos[1].id, iniciadoEm: new Date(0),
+      encerradoEm: new Date(), encerradoPorId: personal.id,
+    } });
+    await app.get(VinculoAcompanhamentoService).encerrar(alunos[0].id, 'aluno', ativo.vinculoId);
+    await app.get(FilaConviteAcompanhamentoService).reconciliar(personal.id);
+
+    const invalido = await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: invalidId } });
+    expect(invalido).toMatchObject({ aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null, vinculoId: null });
+    expect(await prisma.vinculoAcompanhamento.findFirst({
+      where: { personalId: personal.id, alunoId: alunos[2].id, encerradoEm: null },
+    })).not.toBeNull();
+    expect(await prisma.vinculoAcompanhamento.count({ where: { personalId: personal.id, encerradoEm: null } })).toBe(1);
+  });
+
+  it('revalida endereço corrente e confirmação durante a fila sem represar o candidato elegível seguinte', async () => {
+    const personal = await conta('conta-fila-personal', 'personal');
+    const alunos = await Promise.all(['fila-ativo', 'fila-email', 'fila-conf', 'fila-apto'].map((nome) => conta(nome)));
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+    const tokens: string[] = [];
+    for (const aluno of alunos) tokens.push(await convite(personal.token, aluno.email));
+    const { body: ativo } = await operar('aceitar', alunos[0].token, tokens[0]).expect(200);
+    for (let i = 1; i < alunos.length; i++) {
+      await operar('aceitar', alunos[i].token, tokens[i]).expect(200).expect(({ body }) => expect(body.estado).toBe('aguardando-vaga'));
+    }
+    await prisma.user.update({ where: { id: alunos[1].id }, data: { email: address('email-novo') } });
+    await prisma.user.update({ where: { id: alunos[2].id }, data: { emailVerifiedAt: null } });
+    await app.get(VinculoAcompanhamentoService).encerrar(alunos[0].id, 'aluno', ativo.vinculoId);
+    await app.get(FilaConviteAcompanhamentoService).reconciliar(personal.id);
+
+    for (const index of [1, 2]) {
+      expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { tokenHash: digest(tokens[index]) } }))
+        .toMatchObject({ aceitoEm: null, aceiteAguardandoVagaEm: expect.any(Date), alunoAguardandoVagaId: alunos[index].id });
+    }
+    expect(await prisma.vinculoAcompanhamento.findFirst({
+      where: { personalId: personal.id, alunoId: alunos[3].id, encerradoEm: null },
+    })).not.toBeNull();
+  });
+
+  it('mantém a espera durante a perda de CREF e liberação, depois retoma quando ambas voltam', async () => {
+    const personal = await conta('retoma-gate-personal', 'personal');
+    const alunos = await Promise.all([conta('retoma-gate-a'), conta('retoma-gate-b')]);
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 0 } });
+    const tokens: string[] = [];
+    for (const aluno of alunos) tokens.push(await convite(personal.token, aluno.email));
+    for (let i = 0; i < alunos.length; i++) {
+      await operar('aceitar', alunos[i].token, tokens[i]).expect(200).expect(({ body }) => {
+        expect(body.estado).toBe('aguardando-vaga');
+      });
+    }
+    const fila = app.get(FilaConviteAcompanhamentoService);
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: {
+      limiteAlunosAtivos: 1, validadeCip: new Date(0),
+    } });
+    await fila.reconciliar(personal.id);
+    expect(await prisma.conviteAcompanhamento.count({ where: { personalId: personal.id, alunoAguardandoVagaId: { not: null } } })).toBe(2);
+
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { validadeCip: new Date('2099-12-31') } });
+    const piloto = app.get(PilotoProfissionalService);
+    await piloto.definirLiberacao(operadora.id, personal.id, false);
+    await fila.reconciliar(personal.id);
+    expect(await prisma.conviteAcompanhamento.count({ where: { personalId: personal.id, alunoAguardandoVagaId: { not: null } } })).toBe(2);
+
+    await piloto.definirLiberacao(operadora.id, personal.id, true);
+    await fila.reconciliar(personal.id);
+    expect(await prisma.vinculoAcompanhamento.count({ where: { personalId: personal.id, encerradoEm: null } })).toBe(1);
+    expect(await prisma.conviteAcompanhamento.count({ where: { personalId: personal.id, alunoAguardandoVagaId: { not: null } } })).toBe(1);
+  });
+
+  it('serializa aceitações acima do pool de uma conexão com pool_timeout curto', async () => {
+    const personal = await conta('pool-personal', 'personal');
+    const alunos = await Promise.all([conta('pool-ativo'), conta('pool-a'), conta('pool-b'), conta('pool-c')]);
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+    const tokens: string[] = [];
+    for (const aluno of alunos) tokens.push(await convite(personal.token, aluno.email));
+    await operar('aceitar', alunos[0].token, tokens[0]).expect(200);
+
+    const respostas = await Promise.all(alunos.slice(1).map((aluno, i) => operar('aceitar', aluno.token, tokens[i + 1]).expect(200)));
+
+    expect(respostas.map(({ body }) => body.estado)).toEqual(['aguardando-vaga', 'aguardando-vaga', 'aguardando-vaga']);
+    expect(await prisma.vinculoAcompanhamento.count({ where: { personalId: personal.id, encerradoEm: null } })).toBe(1);
+  });
+
+  it('associa uma espera ao vínculo já ativo sem consumir outra vaga nem duplicar avisos', async () => {
+    const personal = await conta('par-existente-personal', 'personal');
+    const alunos = await Promise.all([conta('par-existente-a'), conta('par-existente-b')]);
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+    const tokenAtivo = await convite(personal.token, alunos[0].email);
+    const tokenFila = await convite(personal.token, alunos[1].email);
+    const { body: ativo } = await operar('aceitar', alunos[0].token, tokenAtivo).expect(200);
+    await operar('aceitar', alunos[1].token, tokenFila).expect(200).expect(({ body }) => expect(body.estado).toBe('aguardando-vaga'));
+    const repetido = await convite(personal.token, alunos[0].email);
+    await operar('aceitar', alunos[0].token, repetido).expect(200, ativo);
+
+    const recuperavel = await convite(personal.token, alunos[0].email);
+    const conviteRecuperavel = await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { tokenHash: digest(recuperavel) } });
+    await prisma.conviteAcompanhamento.update({ where: { id: conviteRecuperavel.id }, data: {
+      aceitoEm: null, vinculoId: null, aceiteAguardandoVagaEm: new Date(), alunoAguardandoVagaId: alunos[0].id,
+    } });
+    await app.get(FilaConviteAcompanhamentoService).reconciliar(personal.id);
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: conviteRecuperavel.id } }))
+      .toMatchObject({ vinculoId: ativo.vinculoId, alunoAguardandoVagaId: null, aceiteAguardandoVagaEm: null });
+    expect(await prisma.vinculoAcompanhamento.count({ where: { personalId: personal.id, encerradoEm: null } })).toBe(1);
+    expect(await prisma.avisoConta.count({ where: { destinatarioId: { in: [personal.id, alunos[0].id] }, eventoId: ativo.vinculoId } })).toBe(0);
+  });
+
+  it('revalida prazo e habilitação antes de associar espera em replay, preservando replay consumido', async () => {
+    const personal = await conta('replay-wait-personal', 'personal');
+    const aluno = await conta('replay-wait-aluno');
+    const primeiro = await convite(personal.token, aluno.email);
+    const { body: aceito } = await operar('aceitar', aluno.token, primeiro).expect(200);
+    await operar('aceitar', aluno.token, primeiro).expect(200, aceito);
+
+    const pendente = await convite(personal.token, aluno.email);
+    const registro = await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { tokenHash: digest(pendente) } });
+    await prisma.conviteAcompanhamento.update({ where: { id: registro.id }, data: {
+      aceitoEm: null, vinculoId: null, aceiteAguardandoVagaEm: new Date(), alunoAguardandoVagaId: aluno.id,
+    } });
+    const piloto = app.get(PilotoProfissionalService);
+    await piloto.definirLiberacao(operadora.id, personal.id, false);
+    await operar('aceitar', aluno.token, pendente).expect(200, { estado: 'personal-indisponivel' });
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: registro.id } }))
+      .toMatchObject({ vinculoId: null, aceiteAguardandoVagaEm: expect.any(Date) });
+
+    await piloto.definirLiberacao(operadora.id, personal.id, true);
+    await prisma.conviteAcompanhamento.update({ where: { id: registro.id }, data: {
+      aceiteAguardandoVagaEm: new Date(Date.now() - 8 * 86_400_000),
+    } });
+    await operar('aceitar', aluno.token, pendente).expect(200, { estado: 'expirado' });
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: registro.id } }))
+      .toMatchObject({ vinculoId: null, aceiteAguardandoVagaEm: expect.any(Date) });
+  });
+
+  it('recupera esperas do par ativo em carteira cheia após interrupção entre commits sem repetir avisos', async () => {
+    const personal = await conta('retoma-par-cheio-personal', 'personal');
+    const alunos = await Promise.all([conta('retoma-par-cheio-ativo'), conta('retoma-par-cheio-aluno')]);
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+    const antigo = await prisma.vinculoAcompanhamento.create({
+      data: { personalId: personal.id, alunoId: alunos[0].id, iniciadoEm: new Date() },
+    });
+    const pendencias = await Promise.all([0, 1].map((indice) => prisma.conviteAcompanhamento.create({ data: {
+      id: `fila-par-${randomUUID()}`, personalId: personal.id, email: alunos[1].email,
+      tokenHash: digest(randomUUID()), criadoEm: new Date(), expiraEm: new Date(Date.now() + 86_400_000),
+      aceiteAguardandoVagaEm: new Date(Date.now() + indice), alunoAguardandoVagaId: alunos[1].id,
+    } })));
+    const promovidoConvite = pendencias[0];
+    const remanescente = pendencias[1];
+    // Recreate the interrupted post-commit state: the former active pair has already closed.
+    await prisma.vinculoAcompanhamento.update({ where: { id: antigo.id }, data: { encerradoEm: new Date() } });
+    const fila = app.get(FilaConviteAcompanhamentoService);
+    const interno = fila as unknown as { preencherVaga: (personalId: string) => Promise<string> };
+    (fila as unknown as { cursorPersonalId: string }).cursorPersonalId = '';
+    const preencherOriginal = interno.preencherVaga.bind(fila);
+    jest.spyOn(interno, 'preencherVaga')
+      .mockImplementationOnce(preencherOriginal)
+      .mockRejectedValueOnce(new Error('interrupção após primeiro commit'));
+    await fila.reconciliarPendente();
+    const promovido = await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: promovidoConvite.id } });
+    const promovidoId = promovido.vinculoId!;
+    for (let ciclo = 0; ciclo < 3; ciclo++) await fila.reconciliarPendente();
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: remanescente.id } }))
+      .toMatchObject({ vinculoId: promovidoId, aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null });
+    expect(await prisma.vinculoAcompanhamento.count({ where: { personalId: personal.id, encerradoEm: null } })).toBe(1);
+    expect(await prisma.avisoConta.count({ where: { eventoId: promovidoId } })).toBe(2);
+  });
+
+  it('avança além de cem candidaturas inelegíveis e prioriza quem recupera elegibilidade', async () => {
+    const personal = await conta('pagina-fila-personal', 'personal');
+    const aluno = await conta('pagina-fila-aluno');
+    const agora = Date.now();
+    const candidaturas = Array.from({ length: 101 }, (_, index) => ({
+      id: `pagina-${prefix}-${String(index).padStart(3, '0')}`,
+      conviteId: `pagina-convite-${prefix}-${String(index).padStart(3, '0')}`,
+      email: address(`pagina-${index}`),
+      tokenHash: createHash('sha256').update(`pagina-token-${prefix}-${index}`).digest('hex'),
+      index,
+    }));
+    await prisma.user.createMany({ data: candidaturas.map(({ id, email, index }) => ({
+      id, email, name: `pessoa ${index}`, password: randomUUID(), emailVerifiedAt: index === 100 ? new Date() : null,
+    })) });
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+    await prisma.conviteAcompanhamento.createMany({ data: candidaturas.map(({ id, conviteId, tokenHash, index, email }) => ({
+      id: conviteId, personalId: personal.id, email, tokenHash,
+      criadoEm: new Date(agora - 2 * 86_400_000), expiraEm: new Date(agora + 86_400_000),
+      aceiteAguardandoVagaEm: new Date(agora - 86_400_000 + index), alunoAguardandoVagaId: id,
+    })) });
+    const fila = app.get(FilaConviteAcompanhamentoService);
+
+    await fila.reconciliar(personal.id);
+    const cauda = await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: candidaturas[100].conviteId } });
+    expect(cauda.vinculoId).not.toBeNull();
+
+    await prisma.vinculoAcompanhamento.update({ where: { id: cauda.vinculoId! }, data: { encerradoEm: new Date() } });
+    await prisma.user.update({ where: { id: candidaturas[0].id }, data: { emailVerifiedAt: new Date() } });
+    for (let ciclo = 0; ciclo < 3; ciclo++) await fila.reconciliar(personal.id);
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: candidaturas[0].conviteId } }))
+      .toMatchObject({ vinculoId: expect.any(String), alunoAguardandoVagaId: null });
+  });
+
+  it('limpa esperas em 168 horas absolutas atravessando a mudança de horário de verão', async () => {
+    const [duracoes] = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL TIME ZONE 'America/New_York'`;
+      return tx.$queryRaw<{ absoluto: Date; calendario: Date }[]>`
+        SELECT TIMESTAMPTZ '2026-03-07 12:00:00 America/New_York' + interval '168 hours' AS absoluto,
+               TIMESTAMPTZ '2026-03-07 12:00:00 America/New_York' + interval '7 days' AS calendario`;
+    });
+    expect(duracoes.calendario.getTime() - duracoes.absoluto.getTime()).toBe(-60 * 60 * 1000);
+    const personal = await conta('dst-clean-personal', 'personal');
+    const aluno = await conta('dst-clean-aluno');
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 0 } });
+    const token = await convite(personal.token, aluno.email);
+    await operar('aceitar', aluno.token, token).expect(200);
+    const registro = await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { tokenHash: digest(token) } });
+    await prisma.$executeRaw`UPDATE convites_acompanhamento SET aceite_aguardando_vaga_em = clock_timestamp() - interval '168 hours' WHERE id = ${registro.id}`;
+    await app.get(FilaConviteAcompanhamentoService).reconciliar(personal.id);
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: registro.id } }))
+      .toMatchObject({ aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null });
+  });
+
+  it('compara emissão e encerramento no PostgreSQL nos dois lados do mesmo milissegundo', async () => {
+    const personal = await conta('micros-personal', 'personal');
+    const alunos = await Promise.all([conta('micros-ativo'), conta('micros-anterior'), conta('micros-posterior')]);
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+    const tokenAtivo = await convite(personal.token, alunos[0].email);
+    const tokenAnterior = await convite(personal.token, alunos[0].email);
+    const { body: { vinculoId } } = await operar('aceitar', alunos[0].token, tokenAtivo).expect(200);
+    await app.get(VinculoAcompanhamentoService).encerrar(alunos[0].id, 'aluno', vinculoId);
+    const [{ encerradoEm }] = await prisma.$queryRaw<{ encerradoEm: string }[]>`
+      SELECT encerrado_em::text AS "encerradoEm" FROM vinculos_acompanhamento WHERE id = ${vinculoId}`;
+    const tokenPosterior = await convite(personal.token, alunos[0].email);
+    const anterior = await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { tokenHash: digest(tokenAnterior) } });
+    const posterior = await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { tokenHash: digest(tokenPosterior) } });
+    await prisma.$executeRaw`UPDATE convites_acompanhamento SET criado_em = ${encerradoEm}::timestamptz - interval '750 microseconds' WHERE id = ${anterior.id}`;
+    await prisma.$executeRaw`UPDATE convites_acompanhamento SET criado_em = ${encerradoEm}::timestamptz + interval '750 microseconds' WHERE id = ${posterior.id}`;
+    const [{ anteriorAoEncerramento }] = await prisma.$queryRaw<{ anteriorAoEncerramento: boolean }[]>`
+      SELECT v.encerrado_em >= c.criado_em AS "anteriorAoEncerramento"
+      FROM vinculos_acompanhamento v JOIN convites_acompanhamento c ON c.id = ${anterior.id}
+      WHERE v.id = ${vinculoId}`;
+    expect(anteriorAoEncerramento).toBe(true);
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 0 } });
+    await operar('aceitar', alunos[0].token, tokenAnterior).expect(200, { estado: 'invalido' });
+    await operar('aceitar', alunos[0].token, tokenPosterior).expect(200).expect(({ body }) => {
+      expect(body.estado).toBe('aguardando-vaga');
+    });
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+    await app.get(FilaConviteAcompanhamentoService).reconciliar(personal.id);
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: posterior.id } }))
+      .toMatchObject({ vinculoId: expect.any(String), aceiteAguardandoVagaEm: null });
+  });
+
+  it('avança a varredura em lotes limitados apesar de cem carteiras sem liberação', async () => {
+    const fila = app.get(FilaConviteAcompanhamentoService);
+    for (let ciclo = 0; ciclo < 10; ciclo++) {
+      await fila.reconciliarPendente();
+      if ((fila as unknown as { cursorPersonalId: string }).cursorPersonalId === '') break;
+    }
+    (fila as unknown as { cursorPersonalId: string }).cursorPersonalId = '';
+    const alunoFila = await conta('varredura-aluno');
+    const agora = Date.now();
+    const indisponiveis = Array.from({ length: 100 }, (_, indice) => {
+      const suffix = String(indice).padStart(3, '0');
+      return {
+        id: `a-indisponivel-${prefix}-${suffix}`,
+        email: address(`indisponivel-${suffix}`),
+        cadastroId: `cadastro-indisponivel-${prefix}-${suffix}`,
+        inviteId: `convite-indisponivel-${prefix}-${suffix}`,
+        tokenHash: createHash('sha256').update(`token-indisponivel-${prefix}-${suffix}`).digest('hex'),
+      };
+    });
+    const elegivel = {
+      id: `z-elegivel-${prefix}`, email: address('elegivel'), cadastroId: `cadastro-elegivel-${prefix}`,
+      inviteId: `convite-elegivel-${prefix}`,
+      tokenHash: createHash('sha256').update(`token-elegivel-${prefix}`).digest('hex'),
+    };
+    const pessoas = [...indisponiveis, elegivel];
+    await prisma.user.createMany({ data: pessoas.map(({ id, email }) => ({
+      id, email, name: id, password: randomUUID(), emailVerifiedAt: new Date(),
+    })) });
+    await prisma.cadastroProfissional.createMany({ data: pessoas.map(({ id, cadastroId }) => ({
+      id: cadastroId, userId: id, nome: id, numeroRegistro: '1', conselhoRegional: 'CREF',
+      estado: 'APROVADO', solicitadoEm: new Date(), revisadoEm: new Date(), revisorId: 'fixture-reviewer',
+      aprovadoEm: new Date(), validadeCip: new Date('2099-12-31'), limiteAlunosAtivos: 1,
+    })) });
+    await prisma.conviteAcompanhamento.createMany({ data: pessoas.map(({ id, inviteId, tokenHash }) => ({
+      id: inviteId, personalId: id, email: alunoFila.email, tokenHash,
+      criadoEm: new Date(agora - 2 * 86_400_000), expiraEm: new Date(agora + 86_400_000),
+      aceiteAguardandoVagaEm: new Date(agora - 86_400_000), alunoAguardandoVagaId: alunoFila.id,
+    })) });
+    await prisma.liberacaoPilotoProfissional.create({ data: {
+      userId: elegivel.id, concedidoPor: 'fixture-reviewer', concedidoEm: new Date(),
+    } });
+
+    await fila.reconciliarPendente();
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: elegivel.inviteId } }))
+      .toMatchObject({ aceiteAguardandoVagaEm: expect.any(Date), vinculoId: null });
+    let promovido = await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: elegivel.inviteId } });
+    for (let ciclo = 0; ciclo < 10 && promovido.vinculoId === null; ciclo++) {
+      await fila.reconciliarPendente();
+      promovido = await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: elegivel.inviteId } });
+    }
+    expect(promovido).toMatchObject({ aceiteAguardandoVagaEm: null, vinculoId: expect.any(String) });
   });
 
   it('lê a confirmação do endereço atual no banco antes de conceder o vínculo', async () => {
@@ -662,5 +1233,155 @@ describe('Convites de acompanhamento (PostgreSQL)', () => {
     await expect(prisma.$transaction((tx) =>
       policy.exigirAcompanhamentoDoPersonal(tx, personal.id, vinculoId, 'atendimento'),
     )).rejects.toMatchObject({ status: 404 });
+  });
+  it('decide a vaga sob o lock de capacidade e nunca promove o segundo quando ela abre após o primeiro sem-vaga', async () => {
+    const personal = await conta('fifo-janela-personal', 'personal');
+    const alunos = await Promise.all(['fifo-janela-ativo', 'fifo-janela-par', 'fifo-janela-a', 'fifo-janela-b'].map((nome) => conta(nome)));
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 2 } });
+    const tokens: string[] = [];
+    for (const aluno of alunos) tokens.push(await convite(personal.token, aluno.email));
+    const { body: ativo } = await operar('aceitar', alunos[0].token, tokens[0]).expect(200);
+    const { body: par } = await operar('aceitar', alunos[1].token, tokens[1]).expect(200);
+    for (const indice of [2, 3]) {
+      await operar('aceitar', alunos[indice].token, tokens[indice]).expect(200).expect(({ body }) => {
+        expect(body.estado).toBe('aguardando-vaga');
+      });
+    }
+    // A later wait of a pair that is already active: attachable even with the portfolio full.
+    const tokenPar = await convite(personal.token, alunos[1].email);
+    const espera = await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { tokenHash: digest(tokenPar) } });
+    await prisma.conviteAcompanhamento.update({ where: { id: espera.id }, data: {
+      aceiteAguardandoVagaEm: new Date(), alunoAguardandoVagaId: alunos[1].id,
+    } });
+    const pendentes = await prisma.conviteAcompanhamento.findMany({
+      where: { personalId: personal.id, alunoAguardandoVagaId: { in: [alunos[2].id, alunos[3].id] } },
+      orderBy: [{ aceiteAguardandoVagaEm: 'asc' }, { id: 'asc' }], select: { id: true, alunoAguardandoVagaId: true },
+    });
+    const fila = app.get(FilaConviteAcompanhamentoService);
+    type Resultado = 'processado' | 'promovido' | 'concorrido' | 'sem-vaga' | 'vazia' | 'indisponivel';
+    const interno = fila as unknown as { preencherVaga: (personalId: string) => Promise<Resultado> };
+    const original = interno.preencherVaga.bind(fila);
+    const decisoes: Resultado[] = [];
+    // Deterministic window: the slot opens right after the transaction that answered `sem-vaga` commits.
+    const preencher = jest.spyOn(interno, 'preencherVaga').mockImplementation(async (personalId) => {
+      const resultado = await original(personalId);
+      decisoes.push(resultado);
+      if (decisoes.length === 1 && resultado === 'sem-vaga') {
+        await prisma.vinculoAcompanhamento.update({ where: { id: ativo.vinculoId }, data: { encerradoEm: new Date() } });
+      }
+      return resultado;
+    });
+
+    await fila.reconciliar(personal.id);
+    expect(decisoes).toEqual(['sem-vaga']);
+    expect(await prisma.vinculoAcompanhamento.findMany({
+      where: { personalId: personal.id, encerradoEm: null }, select: { id: true },
+    })).toEqual([{ id: par.vinculoId }]);
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: espera.id } }))
+      .toMatchObject({ vinculoId: par.vinculoId, aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null });
+    for (const { id, alunoAguardandoVagaId } of pendentes) {
+      expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id } }))
+        .toMatchObject({ vinculoId: null, alunoAguardandoVagaId });
+    }
+
+    await fila.reconciliar(personal.id);
+    expect(preencher).toHaveBeenCalledTimes(3);
+    expect(decisoes).toEqual(['sem-vaga', 'promovido', 'sem-vaga']);
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: pendentes[0].id } }))
+      .toMatchObject({ vinculoId: expect.any(String), alunoAguardandoVagaId: null });
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: pendentes[1].id } }))
+      .toMatchObject({ vinculoId: null, alunoAguardandoVagaId: pendentes[1].alunoAguardandoVagaId });
+    expect(await prisma.vinculoAcompanhamento.count({ where: { personalId: personal.id, encerradoEm: null } })).toBe(2);
+    expect(await prisma.avisoConta.count({ where: { eventoId: par.vinculoId } })).toBe(0);
+  });
+
+  it('recupera a associação 101 em carteira cheia após quatro ciclos sem repetir avisos', async () => {
+    const personal = await conta('associacao-101-personal', 'personal');
+    const agora = Date.now();
+    const alunos = Array.from({ length: 102 }, (_, index) => ({
+      id: `associacao-101-${prefix}-${String(index).padStart(3, '0')}`,
+      email: address(`associacao-101-${index}`),
+    }));
+    await prisma.user.createMany({ data: alunos.map(({ id, email }) => ({
+      id, email, name: id, password: randomUUID(), emailVerifiedAt: new Date(),
+    })) });
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 2 } });
+    const ativoExtra = await prisma.user.create({ data: {
+      email: address('associacao-101-extra'), name: 'extra', password: randomUUID(), emailVerifiedAt: new Date(),
+    } });
+    const vinculoExtra = await prisma.vinculoAcompanhamento.create({
+      data: { personalId: personal.id, alunoId: ativoExtra.id, iniciadoEm: new Date() },
+    });
+    const vinculoCauda = await prisma.vinculoAcompanhamento.create({
+      data: { personalId: personal.id, alunoId: alunos[100].id, iniciadoEm: new Date() },
+    });
+    await prisma.avisoConta.createMany({ data: [personal.id, alunos[100].id].map((destinatarioId) => ({
+      destinatarioId, evento: 'vinculo-promovido', eventoId: vinculoCauda.id,
+    })) });
+    const convites = alunos.slice(0, 101).map(({ id, email }, index) => ({
+      id: `associacao-101-convite-${prefix}-${String(index).padStart(3, '0')}`,
+      personalId: personal.id, email, tokenHash: digest(`associacao-101-token-${prefix}-${index}`),
+      criadoEm: new Date(agora - 2 * 86_400_000), expiraEm: new Date(agora + 86_400_000),
+      aceiteAguardandoVagaEm: new Date(agora - 86_400_000 + index), alunoAguardandoVagaId: id,
+    }));
+    await prisma.conviteAcompanhamento.createMany({ data: convites });
+    const esperaCauda = convites[100];
+    const fila = app.get(FilaConviteAcompanhamentoService);
+
+    // Four automatic sweeps, wherever the personal cursor of the singleton happens to be.
+    for (let ciclo = 0; ciclo < 4; ciclo++) await fila.reconciliarPendente();
+
+    expect(await prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: esperaCauda.id } }))
+      .toMatchObject({ vinculoId: vinculoCauda.id, aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null });
+    expect(await prisma.vinculoAcompanhamento.count({ where: { personalId: personal.id, encerradoEm: null } })).toBe(2);
+    expect(await prisma.conviteAcompanhamento.count({
+      where: { personalId: personal.id, aceiteAguardandoVagaEm: { not: null }, vinculoId: null },
+    })).toBe(100);
+    expect(await prisma.avisoConta.count({ where: { eventoId: vinculoCauda.id } })).toBe(2);
+    expect(await prisma.vinculoAcompanhamento.findUniqueOrThrow({ where: { id: vinculoExtra.id } })).toMatchObject({ encerradoEm: null });
+  });
+
+  it('reconsidera o candidato mais antigo que recupera a confirmação entre duas passagens', async () => {
+    const personal = await conta('reconsidera-pagina-personal', 'personal');
+    const agora = Date.now();
+    const candidatos = Array.from({ length: 101 }, (_, index) => ({
+      id: `reconsidera-${prefix}-${String(index).padStart(3, '0')}`,
+      conviteId: `reconsidera-convite-${prefix}-${String(index).padStart(3, '0')}`,
+      email: address(`reconsidera-${index}`), index,
+    }));
+    await prisma.user.createMany({ data: candidatos.map(({ id, email }) => ({
+      id, email, name: id, password: randomUUID(), emailVerifiedAt: null,
+    })) });
+    await prisma.cadastroProfissional.update({ where: { userId: personal.id }, data: { limiteAlunosAtivos: 1 } });
+    await prisma.conviteAcompanhamento.createMany({ data: candidatos.map(({ id, conviteId, email, index }) => ({
+      id: conviteId, personalId: personal.id, email, tokenHash: digest(`reconsidera-token-${prefix}-${index}`),
+      criadoEm: new Date(agora - 2 * 86_400_000), expiraEm: new Date(agora + 86_400_000),
+      aceiteAguardandoVagaEm: new Date(agora - 86_400_000 + index), alunoAguardandoVagaId: id,
+    })) });
+    const fila = app.get(FilaConviteAcompanhamentoService);
+    const ativos = { personalId: personal.id, encerradoEm: null };
+    const estado = (indice: number) =>
+      prisma.conviteAcompanhamento.findUniqueOrThrow({ where: { id: candidatos[indice].conviteId } });
+
+    // First pass with the slot open walks past the whole ineligible block without promoting anyone.
+    await fila.reconciliar(personal.id);
+    expect(await prisma.vinculoAcompanhamento.count({ where: ativos })).toBe(0);
+
+    // Between the passes the head and the 101st both become eligible.
+    await prisma.user.updateMany({ where: { id: { in: [candidatos[0].id, candidatos[100].id] } }, data: { emailVerifiedAt: new Date() } });
+    await fila.reconciliar(personal.id);
+    expect(await estado(0)).toMatchObject({ vinculoId: expect.any(String), alunoAguardandoVagaId: null });
+    expect(await estado(100)).toMatchObject({ vinculoId: null, alunoAguardandoVagaId: candidatos[100].id });
+    expect(await prisma.vinculoAcompanhamento.count({ where: ativos })).toBe(1);
+
+    // With the other 99 still ineligible, the next slot goes past them to the 101st.
+    const { vinculoId } = await estado(0);
+    await prisma.vinculoAcompanhamento.update({ where: { id: vinculoId! }, data: { encerradoEm: new Date() } });
+    await fila.reconciliar(personal.id);
+    expect(await estado(100)).toMatchObject({ vinculoId: expect.any(String), alunoAguardandoVagaId: null });
+    for (const indice of [1, 50, 99]) {
+      expect(await estado(indice)).toMatchObject({ vinculoId: null, alunoAguardandoVagaId: candidatos[indice].id });
+    }
+    expect(await prisma.vinculoAcompanhamento.count({ where: ativos })).toBe(1);
   });
 });

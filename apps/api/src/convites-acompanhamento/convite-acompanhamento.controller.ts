@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Logger, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiForbiddenResponse, ApiOkResponse, ApiProduces, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -13,6 +13,7 @@ import {
   EnviarConviteAcompanhamentoDto,
 } from './convite-acompanhamento.dto';
 import { ConviteAcompanhamentoService } from './convite-acompanhamento.service';
+import { FilaConviteAcompanhamentoService } from './fila-convite-acompanhamento.service';
 
 interface Conta {
   id: string;
@@ -23,7 +24,24 @@ interface Conta {
 @ApiTags('convites-acompanhamento')
 @Controller('convites-acompanhamento')
 export class ConviteAcompanhamentoController {
-  constructor(private readonly service: ConviteAcompanhamentoService) {}
+  private readonly logger = new Logger(ConviteAcompanhamentoController.name);
+  constructor(
+    private readonly service: ConviteAcompanhamentoService,
+    private readonly fila: FilaConviteAcompanhamentoService,
+  ) {}
+
+  @Get('avisos')
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiUnauthorizedResponse()
+  @ApiOkResponse({ schema: { type: 'array', items: { type: 'object', properties: {
+    id: { type: 'string', format: 'uuid' }, evento: { type: 'string', enum: ['vinculo-promovido'] },
+    eventoId: { type: 'string', format: 'uuid' }, criadoEm: { type: 'string', format: 'date-time' },
+  }, required: ['id', 'evento', 'eventoId', 'criadoEm'] } } })
+  avisos(@CurrentUser() conta: Conta) {
+    return this.fila.avisos(conta.id);
+  }
 
   @Get('abrir')
   @ApiProduces('text/html')
@@ -66,7 +84,12 @@ export class ConviteAcompanhamentoController {
   @ApiBearerAuth()
   @ApiUnauthorizedResponse()
   @ApiOkResponse({ schema: aceiteSchema })
-  aceitar(@CurrentUser() conta: Conta, @Body() body: CredencialConviteAcompanhamentoDto) {
-    return this.service.aceitar(conta.id, body.token);
+  async aceitar(@CurrentUser() conta: Conta, @Body() body: CredencialConviteAcompanhamentoDto) {
+    const { resultado, entrouNaFila } = await this.service.aceitarComTransicao(conta.id, body.token);
+    if (entrouNaFila) {
+      try { await this.fila.reconciliarPeloToken(body.token); }
+      catch (erro) { this.logger.error('Falha ao reconciliar aceite após commit; o próximo ciclo retomará a fila.', erro); }
+    }
+    return resultado;
   }
 }

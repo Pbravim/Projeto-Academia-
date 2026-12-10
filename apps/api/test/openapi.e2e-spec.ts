@@ -70,6 +70,7 @@ describe('OpenAPI (e2e)', () => {
       '/api/v1/convites-acompanhamento',
       '/api/v1/convites-acompanhamento/abrir',
       '/api/v1/convites-acompanhamento/aceitar',
+      '/api/v1/convites-acompanhamento/avisos',
       '/api/v1/convites-acompanhamento/consultar',
       '/api/v1/exercises',
       '/api/v1/exercises/{id}',
@@ -255,6 +256,32 @@ describe('OpenAPI (e2e)', () => {
     });
     expect(doc.components?.schemas?.RegistrarDispositivoPushDto).toMatchObject({
       properties: { token: { type: 'string', minLength: 20, maxLength: 255 } },
+    });
+  });
+
+  it('documenta a leitura privada e autenticada dos avisos de promoção', () => {
+    expect(doc.paths['/api/v1/convites-acompanhamento/avisos'].get).toMatchObject({
+      security: [{ bearer: [] }],
+      responses: {
+        '200': {
+          content: {
+            'application/json': {
+              schema: {
+                type: 'array',
+                items: {
+                  type: 'object', required: ['id', 'evento', 'eventoId', 'criadoEm'], properties: {
+                    id: { type: 'string', format: 'uuid' },
+                    evento: { type: 'string', enum: ['vinculo-promovido'] },
+                    eventoId: { type: 'string', format: 'uuid' },
+                    criadoEm: { type: 'string', format: 'date-time' },
+                  },
+                },
+              },
+            },
+          },
+        },
+        '401': expect.any(Object),
+      },
     });
   });
 

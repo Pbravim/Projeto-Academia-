@@ -123,10 +123,21 @@ export class ConviteAcompanhamentoService {
   }
 
   aceitar(contaId: string, token: string): Promise<AceiteConviteAcompanhamento> {
+    return this.aceitarComTransicao(contaId, token).then(({ resultado }) => resultado);
+  }
+
+  async aceitarComTransicao(contaId: string, token: string): Promise<{ resultado: AceiteConviteAcompanhamento; entrouNaFila: boolean }> {
+    // Keep the connection-pool lookup outside the interactive transaction.
+    const preleitura = await this.prisma.conviteAcompanhamento.findUnique({
+      where: { tokenHash: hash(token) }, select: { id: true, personalId: true },
+    });
+    if (!preleitura) return { resultado: { estado: 'invalido' }, entrouNaFila: false };
     return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtextextended(${preleitura.personalId}, 0))) AS lock`;
       const [linha] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM convites_acompanhamento WHERE token_hash = ${hash(token)} FOR UPDATE`;
-      if (!linha) return { estado: 'invalido' };
+        SELECT id FROM convites_acompanhamento
+        WHERE id = ${preleitura.id} AND personal_id = ${preleitura.personalId} FOR UPDATE`;
+      if (!linha) return { resultado: { estado: 'invalido' }, entrouNaFila: false };
       const [conta] = await tx.$queryRaw<Conta[]>`
         SELECT id, email, email_verified_at AS "emailVerifiedAt" FROM users WHERE id = ${contaId} FOR SHARE`;
       if (!conta) throw new UnauthorizedException();
@@ -134,33 +145,68 @@ export class ConviteAcompanhamentoService {
         where: { id: linha.id }, include: includeVinculo,
       });
       const estado = situacao(convite, conta, new Date());
-      if (estado) return estado;
-      if (!convite.aceiteAguardandoVagaEm) return this.consumir(tx, convite, conta);
-      if (await emitidoAntesDoEncerramento(tx, convite, conta.id)) return { estado: 'invalido' };
-      return situacaoEspera(convite.aceiteAguardandoVagaEm, new Date());
+      if (estado) return { resultado: estado, entrouNaFila: false };
+      if (!convite.aceiteAguardandoVagaEm) {
+        return this.consumir(tx, convite, conta);
+      }
+      if (await emitidoAntesDoEncerramento(tx, convite, conta.id)) return { resultado: { estado: 'invalido' }, entrouNaFila: false };
+      await bloquearParDoVinculo(tx, { personalId: convite.personalId, alunoId: conta.id });
+      if (!(await this.piloto.podeAtender(convite.personalId, tx))) {
+        return { resultado: { estado: 'personal-indisponivel' }, entrouNaFila: false };
+      }
+      if (await emitidoAntesDoEncerramento(tx, convite, conta.id)) {
+        return { resultado: { estado: 'invalido' }, entrouNaFila: false };
+      }
+      const [janela] = await tx.$queryRaw<{ vigente: boolean }[]>`
+        SELECT aceite_aguardando_vaga_em + interval '168 hours' > clock_timestamp() AS vigente
+        FROM convites_acompanhamento WHERE id = ${convite.id}`;
+      if (!janela.vigente) return { resultado: { estado: 'expirado' }, entrouNaFila: false };
+      const ativo = await tx.vinculoAcompanhamento.findFirst({
+        where: { personalId: convite.personalId, alunoId: conta.id, encerradoEm: null }, select: { id: true },
+      });
+      if (ativo) {
+        const [relogio] = await tx.$queryRaw<{ agora: Date }[]>`SELECT clock_timestamp() AS agora`;
+        await tx.conviteAcompanhamento.update({ where: { id: convite.id }, data: {
+          aceitoEm: relogio.agora, vinculoId: ativo.id, aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null,
+        } });
+        return { resultado: { estado: 'aceito', vinculoId: ativo.id }, entrouNaFila: false };
+      }
+      return { resultado: situacaoEspera(convite.aceiteAguardandoVagaEm, new Date()), entrouNaFila: false };
     }, { isolationLevel: 'ReadCommitted' });
   }
 
-  private async consumir(tx: Prisma.TransactionClient, convite: Convite, conta: Conta): Promise<AceiteConviteAcompanhamento> {
-    if (!(await this.piloto.podeAtender(convite.personalId, tx))) return { estado: 'personal-indisponivel' };
-    // A chave bigint é independente da chave de dois inteiros usada para o par.
-    // O SELECT da capacidade precisa de um snapshot ReadCommitted posterior à aquisição.
-    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${convite.personalId}, 0))`;
+  private async consumir(
+    tx: Prisma.TransactionClient, convite: Convite, conta: Conta,
+  ): Promise<{ resultado: AceiteConviteAcompanhamento; entrouNaFila: boolean }> {
+    if (!(await this.piloto.podeAtender(convite.personalId, tx))) return { resultado: { estado: 'personal-indisponivel' }, entrouNaFila: false };
     await bloquearParDoVinculo(tx, { personalId: convite.personalId, alunoId: conta.id });
-    if (await emitidoAntesDoEncerramento(tx, convite, conta.id)) return { estado: 'invalido' };
-    const agora = new Date();
-    if (convite.expiraEm <= agora) return { estado: 'expirado' };
-    if (await semVagaParaNovoVinculo(tx, convite.personalId, conta.id)) {
+    if (await emitidoAntesDoEncerramento(tx, convite, conta.id)) return { resultado: { estado: 'invalido' }, entrouNaFila: false };
+    if (!(await this.piloto.podeAtender(convite.personalId, tx))) return { resultado: { estado: 'personal-indisponivel' }, entrouNaFila: false };
+    const [relogio] = await tx.$queryRaw<{ agora: Date }[]>`SELECT clock_timestamp() AS agora`;
+    const agora = relogio.agora;
+    if (convite.expiraEm <= agora) return { resultado: { estado: 'expirado' }, entrouNaFila: false };
+    const ativo = await tx.vinculoAcompanhamento.findFirst({
+      where: { personalId: convite.personalId, alunoId: conta.id, encerradoEm: null }, select: { id: true },
+    });
+    if (ativo) {
+      await tx.conviteAcompanhamento.update({ where: { id: convite.id }, data: { aceitoEm: agora, vinculoId: ativo.id } });
+      return { resultado: { estado: 'aceito', vinculoId: ativo.id }, entrouNaFila: false };
+    }
+    const [fila] = await tx.$queryRaw<{ pendente: boolean }[]>`
+      SELECT EXISTS (SELECT 1 FROM convites_acompanhamento
+        WHERE personal_id = ${convite.personalId} AND aceite_aguardando_vaga_em IS NOT NULL
+          AND id <> ${convite.id}) AS pendente`;
+    if (fila.pendente || await semVagaParaNovoVinculo(tx, convite.personalId, conta.id)) {
       await tx.conviteAcompanhamento.update({
         where: { id: convite.id },
         data: { aceiteAguardandoVagaEm: agora, alunoAguardandoVagaId: conta.id },
       });
-      return situacaoEspera(agora, agora);
+      return { resultado: situacaoEspera(agora, agora), entrouNaFila: true };
     }
     const vinculo = await ativarVinculo(tx, convite.personalId, conta.id, agora);
     await tx.conviteAcompanhamento.update({
       where: { id: convite.id }, data: { aceitoEm: agora, vinculoId: vinculo.id },
     });
-    return { estado: 'aceito', vinculoId: vinculo.id } satisfies VinculoAceito;
+    return { resultado: { estado: 'aceito', vinculoId: vinculo.id } satisfies VinculoAceito, entrouNaFila: false };
   }
 }

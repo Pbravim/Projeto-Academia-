@@ -63,6 +63,20 @@ afterEach(async () => {
 });
 
 describe('Conversa de acompanhamento no Perfil', () => {
+  it('consulta e anuncia o aviso genérico ao abrir ou atualizar a área de vínculos', async () => {
+    const api = { consultar: vi.fn(async () => []), encerrar: vi.fn() };
+    const avisos = vi.fn(async () => [{
+      id: 'aviso-1', evento: 'vinculo-promovido' as const, eventoId: 'privado-1', criadoEm: vinculo.iniciadoEm,
+    }]);
+    await act(async () => { renderer = TestRenderer.create(<VinculosAcompanhamentoSection api={api} avisos={avisos} />); });
+    await tocar('Consultar vínculos');
+    expect(avisos).toHaveBeenCalledTimes(1);
+    expect(texto()).toContain('Uma vaga foi liberada e seu vínculo de acompanhamento foi ativado.');
+    expect(texto()).not.toContain('privado-1');
+    await tocar('Atualizar vínculos');
+    expect(avisos).toHaveBeenCalledTimes(2);
+  });
+
   it('mantém a tentativa quando a resposta se perde e exibe uma mensagem após reenviar', async () => {
     let mensagem: MensagemAcompanhamento | undefined;
     let falhar!: (motivo: Error) => void;

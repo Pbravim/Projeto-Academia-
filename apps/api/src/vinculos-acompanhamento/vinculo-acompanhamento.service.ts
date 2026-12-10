@@ -47,25 +47,39 @@ export class VinculoAcompanhamentoService {
     return vinculos.map((vinculo) => registro(vinculo, papel));
   }
 
+  async personalIdDoVinculo(contaId: string, papel: PapelNoVinculo, id: string): Promise<string | null> {
+    const vinculo = await this.prisma.vinculoAcompanhamento.findFirst({
+      where: { id, ...participanteDoVinculo(contaId, papel) }, select: { personalId: true },
+    });
+    return vinculo?.personalId ?? null;
+  }
+
   encerrar(contaId: string, papel: PapelNoVinculo, id: string): Promise<RegistroVinculoAcompanhamento> {
+    return this.encerrarComTransicao(contaId, papel, id).then(({ registro: resultado }) => resultado);
+  }
+
+  async encerrarComTransicao(
+    contaId: string, papel: PapelNoVinculo, id: string,
+  ): Promise<{ registro: RegistroVinculoAcompanhamento; personalId: string; transicao: boolean }> {
     return this.prisma.$transaction(async (tx) => {
       const where = { id, ...participanteDoVinculo(contaId, papel) };
       const par = await tx.vinculoAcompanhamento.findUnique({
         where, select: { personalId: true, alunoId: true },
       });
       if (!par) throw new NotFoundException('Vínculo não encontrado.');
+      await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtextextended(${par.personalId}, 0))) AS lock`;
       await bloquearParDoVinculo(tx, par);
       await tx.$queryRaw`SELECT id FROM vinculos_acompanhamento WHERE id = ${id} FOR NO KEY UPDATE`;
       const vinculo = await tx.vinculoAcompanhamento.findUnique({ where, include: nomes });
       if (!vinculo) throw new NotFoundException('Vínculo não encontrado.');
-      if (vinculo.encerradoEm) return registro(vinculo, papel);
+      if (vinculo.encerradoEm) return { registro: registro(vinculo, papel), personalId: par.personalId, transicao: false };
       await tx.$executeRaw`
         UPDATE vinculos_acompanhamento
         SET encerrado_em = clock_timestamp(), encerrado_por_id = ${contaId},
             nome_personal_ao_encerrar = ${nomePersonal(vinculo)}, nome_aluno_ao_encerrar = ${vinculo.aluno.name}
         WHERE id = ${id}`;
       const encerrado = await tx.vinculoAcompanhamento.findUniqueOrThrow({ where, include: nomes });
-      return registro(encerrado, papel);
+      return { registro: registro(encerrado, papel), personalId: par.personalId, transicao: true };
     }, { isolationLevel: 'ReadCommitted' });
   }
 }

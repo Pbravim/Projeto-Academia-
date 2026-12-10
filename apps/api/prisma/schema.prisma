@@ -28,6 +28,7 @@ model User {
   liberacoesPilotoProfissional LiberacaoPilotoProfissional[]
   convitesEnviados ConviteAcompanhamento[]
   convitesAguardandoVaga ConviteAcompanhamento[] @relation("AlunoAguardandoVaga")
+  avisosConta AvisoConta[]
   vinculosComoPersonal VinculoAcompanhamento[] @relation("PersonalDoVinculo")
   vinculosComoAluno VinculoAcompanhamento[] @relation("AlunoDoVinculo")
   midiasPrescritas MidiaExercicioPrescrito[]
@@ -139,6 +140,19 @@ model ConviteAcompanhamento {
   @@index([vinculoId])
   @@index([alunoAguardandoVagaId])
   @@map("convites_acompanhamento")
+}
+
+model AvisoConta {
+  id          String   @id @default(uuid())
+  destinatarioId String @map("destinatario_id")
+  destinatario User    @relation(fields: [destinatarioId], references: [id], onDelete: Cascade)
+  evento       String
+  eventoId     String   @map("evento_id")
+  criadoEm     DateTime @default(dbgenerated("clock_timestamp()")) @map("criado_em") @db.Timestamptz(3)
+
+  @@unique([destinatarioId, evento, eventoId], map: "avisos_conta_destinatario_evento_idx")
+  @@index([destinatarioId, criadoEm], map: "avisos_conta_destinatario_criado_idx")
+  @@map("avisos_conta")
 }
 
 model VinculoAcompanhamento {

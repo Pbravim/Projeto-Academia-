@@ -1,9 +1,10 @@
 import type { PapelNoVinculo, RegistroVinculoAcompanhamento } from '@academia/contracts';
-import { Controller, Get, Header, HttpCode, Param, ParseEnumPipe, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, HttpCode, Logger, Param, ParseEnumPipe, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiProperty, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { FilaConviteAcompanhamentoService } from '../convites-acompanhamento/fila-convite-acompanhamento.service';
 
 import { VinculoAcompanhamentoService } from './vinculo-acompanhamento.service';
 
@@ -28,7 +29,11 @@ class RegistroVinculoDto implements RegistroVinculoAcompanhamento {
 @UseGuards(JwtAuthGuard)
 @Controller('vinculos-acompanhamento')
 export class VinculoAcompanhamentoController {
-  constructor(private readonly service: VinculoAcompanhamentoService) {}
+  private readonly logger = new Logger(VinculoAcompanhamentoController.name);
+  constructor(
+    private readonly service: VinculoAcompanhamentoService,
+    private readonly fila: FilaConviteAcompanhamentoService,
+  ) {}
 
   @Get(':papel')
   @Header('Cache-Control', 'no-store')
@@ -45,11 +50,16 @@ export class VinculoAcompanhamentoController {
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiNotFoundResponse()
   @ApiOkResponse({ type: RegistroVinculoDto })
-  encerrar(
+  async encerrar(
     @CurrentUser() conta: Conta,
     @Param('papel', new ParseEnumPipe(papeis)) papel: PapelNoVinculo,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.service.encerrar(conta.id, papel, id);
+    const { registro: atualizado, personalId, transicao } = await this.service.encerrarComTransicao(conta.id, papel, id);
+    if (transicao) {
+      try { await this.fila.reconciliar(personalId); }
+      catch (erro) { this.logger.error('Falha ao reconciliar após encerramento; o próximo ciclo retomará a fila.', erro); }
+    }
+    return atualizado;
   }
 }

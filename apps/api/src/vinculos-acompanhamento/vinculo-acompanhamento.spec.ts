@@ -26,13 +26,14 @@ function setup() {
       findMany: jest.fn().mockResolvedValue([aberto, fechado]),
       findUnique: jest.fn(),
       findUniqueOrThrow: jest.fn().mockResolvedValue(fechado),
+      findFirst: jest.fn().mockResolvedValue({ personalId: par.personalId }),
     },
   };
   const prisma = { ...tx, $transaction: (callback: (db: typeof tx) => unknown) => callback(tx) };
   const piloto = { exigirAcesso: jest.fn(), exigirAtendimento: jest.fn() };
   const service = new VinculoAcompanhamentoService(prisma as unknown as PrismaService);
   return {
-    controller: new VinculoAcompanhamentoController(service), tx, piloto,
+    controller: new VinculoAcompanhamentoController(service, { reconciliar: jest.fn() } as never), tx, piloto,
     policy: new VinculoAcompanhamentoPolicy(piloto as unknown as PilotoProfissionalService),
   };
 }

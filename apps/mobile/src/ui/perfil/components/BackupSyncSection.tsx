@@ -61,7 +61,7 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
         </View>
       )}
       {authenticated && backup.vinculos ? (
-        <VinculosAcompanhamentoSection key={accountEmail} api={backup.vinculos} resumo={backup.prescricoes} avaliacoes={backup.avaliacoes} chat={backup.chat} />
+        <VinculosAcompanhamentoSection key={accountEmail} api={backup.vinculos} avisos={backup.convites ? () => backup.convites!.avisos() : undefined} resumo={backup.prescricoes} avaliacoes={backup.avaliacoes} chat={backup.chat} />
       ) : null}
       {backup.cadastroProfissional ? (
         <CadastroProfissionalSection

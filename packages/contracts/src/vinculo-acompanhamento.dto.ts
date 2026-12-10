@@ -9,3 +9,10 @@ export interface RegistroVinculoAcompanhamento {
   encerradoEm: string | null;
   encerradoPor: PapelNoVinculo | null;
 }
+
+export interface AvisoContaAcompanhamento {
+  id: string;
+  evento: 'vinculo-promovido';
+  eventoId: string;
+  criadoEm: string;
+}

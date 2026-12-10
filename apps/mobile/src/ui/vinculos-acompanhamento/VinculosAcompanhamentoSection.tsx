@@ -1,4 +1,4 @@
-import type { PapelNoVinculo, RegistroVinculoAcompanhamento } from '@academia/contracts';
+import type { AvisoContaAcompanhamento, PapelNoVinculo, RegistroVinculoAcompanhamento } from '@academia/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -20,12 +20,13 @@ const papeis = ['aluno', 'personal'] satisfies PapelNoVinculo[];
 
 interface Props {
   api: VinculosClient;
+  avisos?: () => Promise<AvisoContaAcompanhamento[]>;
   resumo?: ResumoAcompanhamentoClient;
   avaliacoes?: AvaliacoesClient;
   chat?: ChatClient;
 }
 
-export function VinculosAcompanhamentoSection({ api, resumo, avaliacoes, chat }: Props) {
+export function VinculosAcompanhamentoSection({ api, avisos, resumo, avaliacoes, chat }: Props) {
   const [aberto, setAberto] = useState(false);
   const text = vinculoText[useLocale()];
   const c = useTheme();
@@ -41,7 +42,7 @@ export function VinculosAcompanhamentoSection({ api, resumo, avaliacoes, chat }:
       >
         <Text style={styles.toggleText}>{aberto ? text.fechar : text.abrir}</Text>
       </Pressable>
-      {aberto ? <VinculosConteudo api={api} resumo={resumo} avaliacoes={avaliacoes} chat={chat} /> : null}
+      {aberto ? <VinculosConteudo api={api} avisos={avisos} resumo={resumo} avaliacoes={avaliacoes} chat={chat} /> : null}
     </ContentCard>
   );
 }
@@ -51,11 +52,12 @@ type Consulta =
   | { estado: 'erro' }
   | { estado: 'consultado'; vinculos: RegistroVinculoAcompanhamento[] };
 
-function VinculosConteudo({ api, resumo, avaliacoes, chat }: Props) {
+function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat }: Props) {
   const text = vinculoText[useLocale()];
   const styles = makeStyles(useTheme());
   const [consulta, setConsulta] = useState<Consulta>({ estado: 'carregando' });
   const [encerramentosPendentes, setEncerramentosPendentes] = useState(0);
+  const [notificacoes, setNotificacoes] = useState<AvisoContaAcompanhamento[]>([]);
   const consultar = useCallback(async () => {
     setConsulta({ estado: 'carregando' });
     try {
@@ -64,7 +66,10 @@ function VinculosConteudo({ api, resumo, avaliacoes, chat }: Props) {
     } catch {
       setConsulta({ estado: 'erro' });
     }
-  }, [api]);
+    if (avisos) {
+      try { setNotificacoes(await avisos()); } catch { /* O aviso não impede a consulta de vínculos. */ }
+    }
+  }, [api, avisos]);
   useEffect(() => { void consultar(); }, [consultar]);
 
   async function encerrar(vinculo: RegistroVinculoAcompanhamento) {
@@ -88,6 +93,9 @@ function VinculosConteudo({ api, resumo, avaliacoes, chat }: Props) {
       {consulta.estado === 'erro' ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.text}>{text.erroConsulta}</Text>
       ) : <VinculosLista vinculos={consulta.vinculos} api={api} onEncerrar={encerrar} resumo={resumo} avaliacoes={avaliacoes} chat={chat} />}
+      {notificacoes.length ? <View accessibilityLiveRegion="polite" style={styles.noticeList}>
+        {notificacoes.map((aviso) => <Text key={aviso.id} style={styles.notice}>{text.avisoPromocao}</Text>)}
+      </View> : null}
       <SecondaryButton disabled={encerramentosPendentes > 0} label={text.atualizar} onPress={() => { void consultar(); }} />
       {chat ? <HistoricosPreservados api={chat} /> : null}
     </>
@@ -125,6 +133,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     title: { color: c.textPrimary, fontSize: 17, fontWeight: '700' },
     text: { color: c.textSecondary, fontSize: 15 },
     group: { gap: 8 },
+    noticeList: { gap: 8, borderLeftWidth: 3, borderLeftColor: c.accent, paddingLeft: 12 },
+    notice: { color: c.textPrimary, fontSize: 15, lineHeight: 22 },
     toggle: {
       minHeight: 48, padding: 12, borderRadius: 14, borderWidth: 1.5,
       borderColor: c.textPrimary, alignItems: 'center', justifyContent: 'center',
