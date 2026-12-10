@@ -14,41 +14,34 @@ import { useLocale } from '../shared/i18n';
 import { formatFullDate } from '../shared/i18n/formatters';
 import { useTheme } from '../shared/theme';
 
+import { CompartilhamentoItensVinculo, type ItensClient } from './CompartilhamentoItensVinculo';
 import { CompartilhamentoSessoesVinculo } from './CompartilhamentoSessoesVinculo';
 import { vinculoText } from './translations';
 
 type Encerrar = (registro: RegistroVinculoAcompanhamento) => Promise<void>;
 
-export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avaliacoes, chat, compartilhamento, pecasDivulgacao }: {
+type ClienteSessoes = Pick<VinculoAcompanhamentoApi, 'consultarCompartilhamento' | 'concederCompartilhamento' | 'revogarCompartilhamento' | 'listarSessoesCompartilhadas'>;
+
+export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avaliacoes, chat, compartilhamento, itens, pecasDivulgacao }: {
   registro: RegistroVinculoAcompanhamento;
   onEncerrar: Encerrar;
   resumo?: ResumoAcompanhamentoClient;
   avaliacoes?: AvaliacoesClient;
   chat?: ChatClient;
-  compartilhamento?: Pick<VinculoAcompanhamentoApi, 'consultarCompartilhamento' | 'concederCompartilhamento' | 'revogarCompartilhamento' | 'listarSessoesCompartilhadas'>;
+  compartilhamento?: ClienteSessoes;
+  /** Concessões por item (#95), independentes do período de sessões. */
+  itens?: ItensClient;
   pecasDivulgacao?: PecasDivulgacaoClient;
 }) {
-  const locale = useLocale();
-  const text = vinculoText[locale];
+  const text = vinculoText[useLocale()];
   const styles = makeStyles(useTheme());
   const nome = registro.nome || text.semNome;
 
   return (
     <View style={styles.card}>
-      <Text accessibilityRole="header" style={styles.nome}>{nome}</Text>
-      <Text accessibilityLiveRegion="polite" style={styles.status}>{text[registro.estado]}</Text>
-      <Text style={styles.detail}>{text.inicio} · {formatFullDate(registro.iniciadoEm, locale)}</Text>
-      {registro.encerradoEm ? (
-        <Text style={styles.detail}>{text.fim} · {formatFullDate(registro.encerradoEm, locale)}</Text>
-      ) : null}
-      {registro.encerradoPor ? (
-        <Text style={styles.detail}>{text[registro.encerradoPor === 'aluno' ? 'porAluno' : 'porPersonal']}</Text>
-      ) : null}
-      {registro.estado === 'ativo' && registro.papel === 'personal' && resumo ? (
-        <ConsultarResumoAcompanhamento api={resumo} vinculoId={registro.id} nome={nome} pecasDivulgacao={pecasDivulgacao} />
-      ) : null}
-      {registro.estado === 'ativo' && compartilhamento ? (
-        <CompartilhamentoSessoesVinculo api={compartilhamento} vinculoId={registro.id} nome={nome} papel={registro.papel} />
+      <CabecalhoVinculo registro={registro} nome={nome} />
+      {registro.estado === 'ativo' ? (
+        <FerramentasDoVinculoAtivo {...{ registro, nome, resumo, compartilhamento, itens, pecasDivulgacao }} />
       ) : null}
       {avaliacoes && (registro.papel === 'aluno' || registro.estado === 'ativo') ? (
         <AvaliacoesVinculo api={avaliacoes} vinculoId={registro.id} papel={registro.papel} />
@@ -58,6 +51,49 @@ export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avalia
       ) : null}
       {registro.estado === 'ativo' ? <EncerrarVinculo {...{ registro, onEncerrar, nome }} /> : null}
     </View>
+  );
+}
+
+function CabecalhoVinculo({ registro, nome }: { registro: RegistroVinculoAcompanhamento; nome: string }) {
+  const locale = useLocale();
+  const text = vinculoText[locale];
+  const styles = makeStyles(useTheme());
+  return (
+    <>
+      <Text accessibilityRole="header" style={styles.nome}>{nome}</Text>
+      <Text accessibilityLiveRegion="polite" style={styles.status}>{text[registro.estado]}</Text>
+      <Text style={styles.detail}>{text.inicio} · {formatFullDate(registro.iniciadoEm, locale)}</Text>
+      {registro.encerradoEm ? (
+        <Text style={styles.detail}>{text.fim} · {formatFullDate(registro.encerradoEm, locale)}</Text>
+      ) : null}
+      {registro.encerradoPor ? (
+        <Text style={styles.detail}>{text[registro.encerradoPor === 'aluno' ? 'porAluno' : 'porPersonal']}</Text>
+      ) : null}
+    </>
+  );
+}
+
+/** Consultas e autorizações que só existem com o vínculo ativo: resumo (#91), período (#94) e itens (#95); a peça de divulgação (#101) entra pelo resumo. */
+function FerramentasDoVinculoAtivo({ registro, nome, resumo, compartilhamento, itens, pecasDivulgacao }: {
+  registro: RegistroVinculoAcompanhamento;
+  nome: string;
+  resumo?: ResumoAcompanhamentoClient;
+  compartilhamento?: ClienteSessoes;
+  itens?: ItensClient;
+  pecasDivulgacao?: PecasDivulgacaoClient;
+}) {
+  return (
+    <>
+      {registro.papel === 'personal' && resumo ? (
+        <ConsultarResumoAcompanhamento api={resumo} vinculoId={registro.id} nome={nome} pecasDivulgacao={pecasDivulgacao} />
+      ) : null}
+      {compartilhamento ? (
+        <CompartilhamentoSessoesVinculo api={compartilhamento} vinculoId={registro.id} nome={nome} papel={registro.papel} />
+      ) : null}
+      {itens ? (
+        <CompartilhamentoItensVinculo api={itens} vinculoId={registro.id} nome={nome} papel={registro.papel} />
+      ) : null}
+    </>
   );
 }
 

@@ -5,6 +5,8 @@ import { ConviteAcompanhamentoModule } from '../convites-acompanhamento/convite-
 import { PilotoProfissionalModule } from '../piloto-profissional/piloto-profissional.module';
 import { PrismaModule } from '../prisma/prisma.module';
 
+import { CompartilhamentoItensController } from './compartilhamento-itens.controller';
+import { CompartilhamentoItensService } from './compartilhamento-itens.service';
 import { CompartilhamentoSessoesController } from './compartilhamento-sessoes.controller';
 import { CompartilhamentoSessoesService } from './compartilhamento-sessoes.service';
 import { VinculoAcompanhamentoController } from './vinculo-acompanhamento.controller';
@@ -13,8 +15,8 @@ import { VinculoAcompanhamentoService } from './vinculo-acompanhamento.service';
 
 @Module({
   imports: [AuthModule, PilotoProfissionalModule, PrismaModule, ConviteAcompanhamentoModule],
-  controllers: [VinculoAcompanhamentoController, CompartilhamentoSessoesController],
-  providers: [VinculoAcompanhamentoService, VinculoAcompanhamentoPolicy, CompartilhamentoSessoesService],
+  controllers: [VinculoAcompanhamentoController, CompartilhamentoSessoesController, CompartilhamentoItensController],
+  providers: [VinculoAcompanhamentoService, VinculoAcompanhamentoPolicy, CompartilhamentoSessoesService, CompartilhamentoItensService],
   exports: [VinculoAcompanhamentoPolicy],
 })
 export class VinculoAcompanhamentoModule {}

@@ -13,10 +13,16 @@ import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
 
+import type { ItensClient } from './CompartilhamentoItensVinculo';
 import { vinculoText } from './translations';
 import { VinculoAcompanhamentoCard } from './VinculoAcompanhamentoCard';
 
-export type VinculosClient = Pick<VinculoAcompanhamentoApi, 'consultar' | 'encerrar'> & Partial<Pick<VinculoAcompanhamentoApi, 'consultarCompartilhamento' | 'concederCompartilhamento' | 'revogarCompartilhamento' | 'listarSessoesCompartilhadas'>>;
+export type VinculosClient = Pick<VinculoAcompanhamentoApi, 'consultar' | 'encerrar'> & Partial<Pick<VinculoAcompanhamentoApi, 'consultarCompartilhamento' | 'concederCompartilhamento' | 'revogarCompartilhamento' | 'listarSessoesCompartilhadas'>> & Partial<ItensClient>;
+
+function clienteItens(api: VinculosClient): ItensClient | undefined {
+  return api.listarItensCompartilhaveis && api.concederItem && api.revogarItem && api.listarItensCompartilhados
+    && api.lerAvaliacaoCompartilhada && api.abrirFotoCompartilhada ? api as ItensClient : undefined;
+}
 const papeis = ['aluno', 'personal'] satisfies PapelNoVinculo[];
 
 interface Props {
@@ -125,7 +131,7 @@ function VinculosLista({ vinculos, api, onEncerrar, resumo, avaliacoes, chat, pe
         <Text accessibilityRole="header" style={styles.title}>{text[papel]}</Text>
         {lista.map((registro) => <VinculoAcompanhamentoCard key={registro.id} {...{ registro, onEncerrar, resumo, avaliacoes, chat }}
           compartilhamento={api.consultarCompartilhamento && api.concederCompartilhamento && api.revogarCompartilhamento && api.listarSessoesCompartilhadas
-            ? api as VinculoAcompanhamentoApi : undefined} pecasDivulgacao={pecasDivulgacao} />)}
+            ? api as VinculoAcompanhamentoApi : undefined} itens={clienteItens(api)} pecasDivulgacao={pecasDivulgacao} />)}
         {pecasDivulgacao ? <PecasDivulgacaoAcompanhamento api={pecasDivulgacao} papel={papel} /> : null}
       </View>
     );

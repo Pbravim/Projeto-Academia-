@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import type { Avaliacao, CorrigirAvaliacao, FotoAvaliacao, PapelNoVinculo, RevisaoAvaliacao, SalvarAvaliacao } from '@academia/contracts';
+import type { Avaliacao, AvaliacaoCompartilhada, CorrigirAvaliacao, FotoAvaliacao, PapelNoVinculo, RevisaoAvaliacao, SalvarAvaliacao } from '@academia/contracts';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Avaliacao as LinhaAvaliacao, Prisma } from '@prisma/client';
 
@@ -147,6 +147,38 @@ async function obter(tx: Prisma.TransactionClient, vinculoId: string, id: string
   return registro(avaliacao, fotos.map(metadadoFoto));
 }
 
+/**
+ * Projeção de uma única revisão publicada, sem fotos nem histórico (#95). O chamador autoriza o
+ * item na mesma transação. A revisão atual sai da linha viva; uma anterior, do snapshot gravado
+ * na correção, lido na mesma instrução que confirma a revisão atual.
+ */
+export async function projetarRevisaoPublicada(tx: Prisma.TransactionClient, id: string, revisao: number): Promise<AvaliacaoCompartilhada | null> {
+  const avaliacao = await tx.avaliacao.findFirst({ where: { id, publicadaEm: { not: null } } });
+  if (!avaliacao?.publicadaEm) return null;
+  const fonte = avaliacao.revisaoAtual === revisao
+    ? { ...avaliacao, publicadaEm: avaliacao.publicadaEm }
+    : await tx.revisaoAvaliacao.findUnique({ where: { avaliacaoId_revisao: { avaliacaoId: id, revisao } } });
+  return fonte ? revisaoCompartilhada(id, revisao, fonte) : null;
+}
+
+type FonteRevisao = Pick<LinhaAvaliacao, 'data' | 'objetivos' | 'experiencia' | 'limitacoes' | 'observacoes' | 'pesoKg'
+  | 'alturaCm' | 'circunferencias' | 'testes'> & { publicadaEm: Date };
+
+const semNulo = <T>(valor: T | null): T | undefined => valor ?? undefined;
+
+/** Mapeamento puro da linha viva ou do snapshot para o contrato compartilhado, sem fotos. */
+function revisaoCompartilhada(id: string, revisao: number, fonte: FonteRevisao): AvaliacaoCompartilhada {
+  return {
+    id, revisao, data: fonte.data.toISOString().slice(0, 10),
+    objetivos: semNulo(fonte.objetivos), experiencia: semNulo(fonte.experiencia),
+    limitacoes: semNulo(fonte.limitacoes), observacoes: semNulo(fonte.observacoes),
+    pesoKg: semNulo(fonte.pesoKg), alturaCm: semNulo(fonte.alturaCm),
+    circunferencias: fonte.circunferencias as unknown as AvaliacaoCompartilhada['circunferencias'],
+    testes: fonte.testes as unknown as AvaliacaoCompartilhada['testes'],
+    publicadaEm: fonte.publicadaEm.toISOString(),
+  };
+}
+
 @Injectable()
 export class AvaliacoesService {
   constructor(private readonly prisma: PrismaService, private readonly vinculos: VinculoAcompanhamentoPolicy) {}
@@ -230,32 +262,6 @@ export class AvaliacoesService {
         tx.fotoAvaliacao.findMany({ where: { avaliacaoId: id }, select: { id: true, tipo: true, tamanho: true }, orderBy: { id: 'asc' } }),
       ]);
       return snapshots.map((snapshot) => revisaoRegistro(snapshot, fotos.map(metadadoFoto)));
-    }, isolamento);
-  }
-
-  /** Projeção interna para #95: o chamador autoriza o vínculo e escolhe uma única revisão. */
-  async obterRevisaoPublicada(vinculoId: string, id: string, revisao: number): Promise<{ id: string; vinculoId: string } & Omit<RevisaoAvaliacao, 'corrigidaEm'>> {
-    return this.prisma.$transaction(async (tx) => {
-      const avaliacao = await tx.avaliacao.findFirst({ where: { id, vinculoId, publicadaEm: { not: null } }, include: {
-        fotos: { select: { id: true, tipo: true, tamanho: true }, orderBy: { id: 'asc' } },
-      } });
-      if (!avaliacao) throw new NotFoundException('Avaliação publicada não encontrada.');
-      const fotos = avaliacao.fotos.map(metadadoFoto);
-      if (avaliacao.revisaoAtual === revisao) {
-        return {
-          id, vinculoId, revisao, data: avaliacao.data.toISOString().slice(0, 10),
-          objetivos: avaliacao.objetivos ?? undefined, experiencia: avaliacao.experiencia ?? undefined,
-          limitacoes: avaliacao.limitacoes ?? undefined, observacoes: avaliacao.observacoes ?? undefined,
-          pesoKg: avaliacao.pesoKg ?? undefined, alturaCm: avaliacao.alturaCm ?? undefined,
-          circunferencias: avaliacao.circunferencias as unknown as SalvarAvaliacao['circunferencias'],
-          testes: avaliacao.testes as unknown as SalvarAvaliacao['testes'], publicadaEm: avaliacao.publicadaEm!.toISOString(), fotos,
-        };
-      }
-      const snapshot = await tx.revisaoAvaliacao.findUnique({ where: { avaliacaoId_revisao: { avaliacaoId: id, revisao } } });
-      if (!snapshot) throw new NotFoundException('Revisão publicada não encontrada.');
-      const projetada = revisaoRegistro(snapshot, fotos);
-      const { corrigidaEm: _corrigidaEm, ...dados } = projetada;
-      return { ...dados, id, vinculoId };
     }, isolamento);
   }
 

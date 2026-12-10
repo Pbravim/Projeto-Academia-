@@ -174,9 +174,14 @@ model VinculoAcompanhamento {
   conversa    ConversaAcompanhamento?
   compartilhamentoSessoes CompartilhamentoSessoes?
   pecasDivulgacao PecaDivulgacao[]
+  avaliacoesCompartilhadas CompartilhamentoAvaliacao[] @relation("DestinoCompartilhamentoAvaliacao")
+  avaliacoesCompartilhadasDaOrigem CompartilhamentoAvaliacao[] @relation("OrigemCompartilhamentoAvaliacao")
+  fotosCompartilhadas CompartilhamentoFoto[] @relation("DestinoCompartilhamentoFoto")
+  fotosCompartilhadasDaOrigem CompartilhamentoFoto[] @relation("OrigemCompartilhamentoFoto")
 
   @@unique([id, personalId])
   @@unique([id, personalId, alunoId])
+  @@unique([id, alunoId])
   @@index([personalId])
   @@index([alunoId])
   @@map("vinculos_acompanhamento")
@@ -253,7 +258,10 @@ model Avaliacao {
   revisaoAtual    Int                    @default(1) @map("revisao_atual")
   revisoes        RevisaoAvaliacao[]
   leituras        LeituraAvaliacao[]
+  compartilhamentos CompartilhamentoAvaliacao[]
+  compartilhamentosFotos CompartilhamentoFoto[]
 
+  @@unique([id, vinculoId])
   @@index([vinculoId, data])
   @@map("avaliacoes")
 }
@@ -304,8 +312,10 @@ model FotoAvaliacao {
   tamanho      Int
   hash         String
   conteudo     Bytes
+  compartilhamentos CompartilhamentoFoto[]
 
   @@unique([avaliacaoId, hash])
+  @@unique([id, avaliacaoId])
   @@index([avaliacaoId])
   @@map("fotos_avaliacao")
 }
@@ -485,6 +495,50 @@ model CompartilhamentoSessoes {
   revogadoEm  DateTime? @map("revogado_em") @db.Timestamptz
 
   @@map("compartilhamentos_sessoes")
+}
+
+// #95: concessão revogável de uma avaliação publicada (revisão fixada) a um vínculo destinatário.
+model CompartilhamentoAvaliacao {
+  id              String    @id
+  vinculoId       String    @map("vinculo_id")
+  alunoId         String    @map("aluno_id")
+  vinculoOrigemId String    @map("vinculo_origem_id")
+  avaliacaoId     String    @map("avaliacao_id")
+  revisao         Int
+  concedidoEm     DateTime  @map("concedido_em") @db.Timestamptz
+  revogadoEm      DateTime? @map("revogado_em") @db.Timestamptz
+  vinculo         VinculoAcompanhamento @relation("DestinoCompartilhamentoAvaliacao", fields: [vinculoId, alunoId], references: [id, alunoId], onDelete: Cascade)
+  vinculoOrigem   VinculoAcompanhamento @relation("OrigemCompartilhamentoAvaliacao", fields: [vinculoOrigemId, alunoId], references: [id, alunoId], onDelete: Cascade)
+  avaliacao       Avaliacao @relation(fields: [avaliacaoId, vinculoOrigemId], references: [id, vinculoId], onDelete: Cascade)
+
+  @@unique([vinculoId, avaliacaoId])
+  @@index([vinculoId, concedidoEm])
+  @@index([avaliacaoId, vinculoOrigemId])
+  @@index([vinculoOrigemId, alunoId])
+  @@map("compartilhamentos_avaliacoes")
+}
+
+// #95: concessão revogável de um único binário de foto a um vínculo destinatário.
+model CompartilhamentoFoto {
+  id              String    @id
+  vinculoId       String    @map("vinculo_id")
+  alunoId         String    @map("aluno_id")
+  vinculoOrigemId String    @map("vinculo_origem_id")
+  avaliacaoId     String    @map("avaliacao_id")
+  fotoId          String    @map("foto_id")
+  concedidoEm     DateTime  @map("concedido_em") @db.Timestamptz
+  revogadoEm      DateTime? @map("revogado_em") @db.Timestamptz
+  vinculo         VinculoAcompanhamento @relation("DestinoCompartilhamentoFoto", fields: [vinculoId, alunoId], references: [id, alunoId], onDelete: Cascade)
+  vinculoOrigem   VinculoAcompanhamento @relation("OrigemCompartilhamentoFoto", fields: [vinculoOrigemId, alunoId], references: [id, alunoId], onDelete: Cascade)
+  avaliacao       Avaliacao @relation(fields: [avaliacaoId, vinculoOrigemId], references: [id, vinculoId], onDelete: Cascade)
+  foto            FotoAvaliacao @relation(fields: [fotoId, avaliacaoId], references: [id, avaliacaoId], onDelete: Cascade)
+
+  @@unique([vinculoId, fotoId])
+  @@index([vinculoId, concedidoEm])
+  @@index([fotoId, avaliacaoId])
+  @@index([avaliacaoId, vinculoOrigemId])
+  @@index([vinculoOrigemId, alunoId])
+  @@map("compartilhamentos_fotos")
 }
 
 model RegistroSessaoPrescrita {
