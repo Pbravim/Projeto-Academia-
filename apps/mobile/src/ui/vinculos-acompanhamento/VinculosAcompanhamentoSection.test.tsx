@@ -22,6 +22,8 @@ vi.mock('react-native', () => ({
   Platform: platform, AccessibilityInfo: { announceForAccessibility: announce },
 }));
 vi.mock('expo-document-picker', () => ({ getDocumentAsync: vi.fn() }));
+vi.mock('expo-network', () => ({ getNetworkStateAsync: vi.fn(), addNetworkStateListener: vi.fn() }));
+vi.mock('@react-native-community/datetimepicker', () => ({ default: () => null }));
 vi.mock('expo-image', () => ({ Image: host('Image') }));
 vi.mock('expo-file-system', () => ({ Paths: { cache: {} }, File: class {} }));
 vi.mock('expo-image-picker', () => ({ MediaTypeOptions: { Images: 'images' }, launchImageLibraryAsync: vi.fn() }));
@@ -53,7 +55,7 @@ async function render(fetchFn: typeof fetch, token = 'token-de-teste') {
   const getToken = async () => token;
   const vinculos = new VinculoAcompanhamentoApi(baseUrl, getToken, fetchFn);
   const backup = {
-    vinculos,
+    vinculos: { consultar: vinculos.consultar.bind(vinculos), encerrar: vinculos.encerrar.bind(vinculos) },
     prescricoes: new PrescricoesApi(baseUrl, getToken, fetchFn),
     emailVerification: {
       status: vi.fn().mockResolvedValue({ email: conta.email, state: 'unverified', retryAt: null }),

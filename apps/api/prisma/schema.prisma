@@ -154,6 +154,7 @@ model VinculoAcompanhamento {
   propostasPlano PropostaPlanoSemanal[]
   avaliacoes  Avaliacao[]
   conversa    ConversaAcompanhamento?
+  compartilhamentoSessoes CompartilhamentoSessoes?
 
   @@unique([id, personalId])
   @@index([personalId])
@@ -315,6 +316,20 @@ model SessaoPrescrita {
 
   @@index([prescricaoId, iniciadaEm])
   @@map("sessoes_prescritas")
+}
+
+model CompartilhamentoSessoes {
+  id          String @id @default(uuid())
+  vinculoId   String @unique @map("vinculo_id")
+  vinculo     VinculoAcompanhamento @relation(fields: [vinculoId], references: [id], onDelete: Cascade)
+  inicio      DateTime @db.Date
+  fim         DateTime @db.Date
+  fuso        String @db.VarChar(100)
+  inicioUtc   DateTime @map("inicio_utc") @db.Timestamptz
+  fimUtc      DateTime @map("fim_utc") @db.Timestamptz
+  revogadoEm  DateTime? @map("revogado_em") @db.Timestamptz
+
+  @@map("compartilhamentos_sessoes")
 }
 
 model RegistroSessaoPrescrita {

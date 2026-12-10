@@ -15,7 +15,7 @@ import { useTheme } from '../shared/theme';
 import { vinculoText } from './translations';
 import { VinculoAcompanhamentoCard } from './VinculoAcompanhamentoCard';
 
-export type VinculosClient = Pick<VinculoAcompanhamentoApi, 'consultar' | 'encerrar'>;
+export type VinculosClient = Pick<VinculoAcompanhamentoApi, 'consultar' | 'encerrar'> & Partial<Pick<VinculoAcompanhamentoApi, 'consultarCompartilhamento' | 'concederCompartilhamento' | 'revogarCompartilhamento' | 'listarSessoesCompartilhadas'>>;
 const papeis = ['aluno', 'personal'] satisfies PapelNoVinculo[];
 
 interface Props {
@@ -87,15 +87,16 @@ function VinculosConteudo({ api, resumo, avaliacoes, chat }: Props) {
     <>
       {consulta.estado === 'erro' ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.text}>{text.erroConsulta}</Text>
-      ) : <VinculosLista vinculos={consulta.vinculos} onEncerrar={encerrar} resumo={resumo} avaliacoes={avaliacoes} chat={chat} />}
+      ) : <VinculosLista vinculos={consulta.vinculos} api={api} onEncerrar={encerrar} resumo={resumo} avaliacoes={avaliacoes} chat={chat} />}
       <SecondaryButton disabled={encerramentosPendentes > 0} label={text.atualizar} onPress={() => { void consultar(); }} />
       {chat ? <HistoricosPreservados api={chat} /> : null}
     </>
   );
 }
 
-function VinculosLista({ vinculos, onEncerrar, resumo, avaliacoes, chat }: {
+function VinculosLista({ vinculos, api, onEncerrar, resumo, avaliacoes, chat }: {
   vinculos: RegistroVinculoAcompanhamento[];
+  api: VinculosClient;
   onEncerrar: (vinculo: RegistroVinculoAcompanhamento) => Promise<void>;
   resumo?: ResumoAcompanhamentoClient;
   avaliacoes?: AvaliacoesClient;
@@ -111,7 +112,9 @@ function VinculosLista({ vinculos, onEncerrar, resumo, avaliacoes, chat }: {
     return (
       <View key={papel} style={styles.group}>
         <Text accessibilityRole="header" style={styles.title}>{text[papel]}</Text>
-        {lista.map((registro) => <VinculoAcompanhamentoCard key={registro.id} {...{ registro, onEncerrar, resumo, avaliacoes, chat }} />)}
+        {lista.map((registro) => <VinculoAcompanhamentoCard key={registro.id} {...{ registro, onEncerrar, resumo, avaliacoes, chat }}
+          compartilhamento={api.consultarCompartilhamento && api.concederCompartilhamento && api.revogarCompartilhamento && api.listarSessoesCompartilhadas
+            ? api as VinculoAcompanhamentoApi : undefined} />)}
       </View>
     );
   });

@@ -19,6 +19,7 @@ vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles },
 }));
 vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: host('SafeAreaView') }));
+vi.mock('../avaliacoes/AvaliacoesVinculo', () => ({ AvaliacoesVinculo: () => null }));
 vi.mock('../shared/theme', () => ({ useTheme: () => ({}) }));
 vi.mock('../shared/i18n', () => ({ useLocale: () => 'pt-BR' }));
 

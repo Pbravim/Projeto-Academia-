@@ -1,0 +1,69 @@
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { ApiBadRequestResponse, ApiBearerAuth, ApiForbiddenResponse, ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
+
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+
+import { ConfiguracaoCompartilhamentoDto, ConfiguracaoCompartilhamentoResponseDto, ErroCompartilhamentoDto, PaginaSessoesCompartilhadasDto } from './compartilhamento-sessoes.dto';
+import { CompartilhamentoSessoesService } from './compartilhamento-sessoes.service';
+
+interface Conta { id: string }
+interface RespostaHttp { status(statusCode: number): RespostaHttp }
+
+@ApiTags('compartilhamento-sessoes')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({ type: ErroCompartilhamentoDto })
+@UseGuards(JwtAuthGuard)
+@Controller('vinculos-acompanhamento')
+export class CompartilhamentoSessoesController {
+  constructor(private readonly service: CompartilhamentoSessoesService) {}
+
+  @Get('aluno/:id/compartilhamentos/sessoes')
+  @Header('Cache-Control', 'no-store')
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: ConfiguracaoCompartilhamentoResponseDto })
+  @ApiNoContentResponse({ description: 'Este vÃ­nculo ainda nÃ£o tem concessÃ£o.' })
+  @ApiBadRequestResponse({ type: ErroCompartilhamentoDto })
+  @ApiNotFoundResponse({ type: ErroCompartilhamentoDto })
+  async consultar(@CurrentUser() conta: Conta, @Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) response: RespostaHttp) {
+    const configuracao = await this.service.consultarAluno(conta.id, id);
+    if (!configuracao) response.status(204);
+    return configuracao;
+  }
+
+  @Put('aluno/:id/compartilhamentos/sessoes')
+  @Header('Cache-Control', 'no-store')
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: ConfiguracaoCompartilhamentoResponseDto })
+  @ApiBadRequestResponse({ type: ErroCompartilhamentoDto })
+  @ApiNotFoundResponse({ type: ErroCompartilhamentoDto })
+  conceder(@CurrentUser() conta: Conta, @Param('id', ParseUUIDPipe) id: string, @Body() body: ConfiguracaoCompartilhamentoDto) {
+    return this.service.conceder(conta.id, id, body);
+  }
+
+  @Delete('aluno/:id/compartilhamentos/sessoes')
+  @Header('Cache-Control', 'no-store')
+  @HttpCode(200)
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: ConfiguracaoCompartilhamentoResponseDto })
+  @ApiNoContentResponse({ description: 'Este vÃ­nculo nÃ£o tinha concessÃ£o para revogar.' })
+  @ApiBadRequestResponse({ type: ErroCompartilhamentoDto })
+  @ApiNotFoundResponse({ type: ErroCompartilhamentoDto })
+  async revogar(@CurrentUser() conta: Conta, @Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) response: RespostaHttp) {
+    const configuracao = await this.service.revogar(conta.id, id);
+    if (!configuracao) response.status(204);
+    return configuracao;
+  }
+
+  @Get('personal/:id/compartilhamentos/sessoes')
+  @Header('Cache-Control', 'no-store')
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiQuery({ name: 'cursor', required: false, maxLength: 512, description: 'Cursor opaque, bound to the current authorization and relationship.' })
+  @ApiOkResponse({ type: PaginaSessoesCompartilhadasDto })
+  @ApiBadRequestResponse({ type: ErroCompartilhamentoDto })
+  @ApiForbiddenResponse({ type: ErroCompartilhamentoDto })
+  @ApiNotFoundResponse({ type: ErroCompartilhamentoDto })
+  listar(@CurrentUser() conta: Conta, @Param('id', ParseUUIDPipe) id: string, @Query('cursor') cursor?: string) {
+    return this.service.listar(conta.id, id, cursor);
+  }
+}

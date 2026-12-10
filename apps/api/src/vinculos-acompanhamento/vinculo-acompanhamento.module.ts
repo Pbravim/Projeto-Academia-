@@ -4,14 +4,16 @@ import { AuthModule } from '../auth/auth.module';
 import { PilotoProfissionalModule } from '../piloto-profissional/piloto-profissional.module';
 import { PrismaModule } from '../prisma/prisma.module';
 
+import { CompartilhamentoSessoesController } from './compartilhamento-sessoes.controller';
+import { CompartilhamentoSessoesService } from './compartilhamento-sessoes.service';
 import { VinculoAcompanhamentoController } from './vinculo-acompanhamento.controller';
 import { VinculoAcompanhamentoPolicy } from './vinculo-acompanhamento.policy';
 import { VinculoAcompanhamentoService } from './vinculo-acompanhamento.service';
 
 @Module({
   imports: [AuthModule, PilotoProfissionalModule, PrismaModule],
-  controllers: [VinculoAcompanhamentoController],
-  providers: [VinculoAcompanhamentoService, VinculoAcompanhamentoPolicy],
+  controllers: [VinculoAcompanhamentoController, CompartilhamentoSessoesController],
+  providers: [VinculoAcompanhamentoService, VinculoAcompanhamentoPolicy, CompartilhamentoSessoesService],
   exports: [VinculoAcompanhamentoPolicy],
 })
 export class VinculoAcompanhamentoModule {}
