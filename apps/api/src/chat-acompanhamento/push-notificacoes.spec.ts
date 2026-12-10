@@ -144,7 +144,7 @@ describe('Push genérico do chat', () => {
     expect(prisma.pushDispositivo.findMany).not.toHaveBeenCalled();
   });
 
-  it('nÃ£o entrega depois que o vÃ­nculo deixa de autorizar o destinatÃ¡rio', async () => {
+  it('não entrega depois que o vínculo deixa de autorizar o destinatário', async () => {
     process.env.CHAT_PUSH_ENABLED = 'true';
     const prisma = {
       pushTentativa: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn() },

@@ -25,7 +25,7 @@ export class CompartilhamentoSessoesController {
   @Header('Cache-Control', 'no-store')
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: ConfiguracaoCompartilhamentoResponseDto })
-  @ApiNoContentResponse({ description: 'Este vÃ­nculo ainda nÃ£o tem concessÃ£o.' })
+  @ApiNoContentResponse({ description: 'Este vínculo ainda não tem concessão.' })
   @ApiBadRequestResponse({ type: ErroCompartilhamentoDto })
   @ApiNotFoundResponse({ type: ErroCompartilhamentoDto })
   async consultar(@CurrentUser() conta: Conta, @Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) response: RespostaHttp) {
@@ -49,7 +49,7 @@ export class CompartilhamentoSessoesController {
   @HttpCode(200)
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: ConfiguracaoCompartilhamentoResponseDto })
-  @ApiNoContentResponse({ description: 'Este vÃ­nculo nÃ£o tinha concessÃ£o para revogar.' })
+  @ApiNoContentResponse({ description: 'Este vínculo não tinha concessão para revogar.' })
   @ApiBadRequestResponse({ type: ErroCompartilhamentoDto })
   @ApiNotFoundResponse({ type: ErroCompartilhamentoDto })
   async revogar(@CurrentUser() conta: Conta, @Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) response: RespostaHttp) {

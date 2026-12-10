@@ -270,7 +270,7 @@ describe('OpenAPI (e2e)', () => {
     });
   });
 
-  it('documenta remoÃ§Ã£o de mensagem e registro autenticado de instalaÃ§Ã£o push', () => {
+  it('documenta remoção de mensagem e registro autenticado de instalação push', () => {
     const mensagens = '/api/v1/chat-acompanhamento/{papel}/{id}/mensagens/{mensagemId}';
     const dispositivos = '/api/v1/chat-acompanhamento/dispositivos/{instalacaoId}';
     expect(doc.paths[mensagens].delete).toMatchObject({
