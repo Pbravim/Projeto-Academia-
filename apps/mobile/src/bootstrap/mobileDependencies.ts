@@ -72,6 +72,7 @@ import { AvaliacoesApi } from '../infrastructure/avaliacoes/AvaliacoesApi';
 import { CadastroProfissionalApi } from '../infrastructure/cadastro-profissional/CadastroProfissionalApi';
 import { ChatAcompanhamentoApi } from '../infrastructure/chat-acompanhamento/ChatAcompanhamentoApi';
 import { ChatPushNotifications } from '../infrastructure/chat-acompanhamento/ChatPushNotifications';
+import { ExpoAnexosChatLocais, iniciarLimpezaAnexosChat } from '../infrastructure/chat-acompanhamento/ExpoAnexosChatLocais';
 import { ConviteAcompanhamentoApi } from '../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
 import { SqliteDashboardRepository } from '../infrastructure/dashboard/SqliteDashboardRepository';
 import { SqliteHistoricoExportRepository } from '../infrastructure/dashboard/SqliteHistoricoExportRepository';
@@ -269,6 +270,10 @@ const contaAtual = () => authSession.accountId;
 chatPushRef.current = new ChatPushNotifications(API_BASE_URL, () => authSession.getAccessToken(), contaAtual);
 sincronizarPushAoRetomar = () => { void chatPushRef.current?.sincronizarSePermitido(); };
 authSession.subscribe(() => { void chatPushRef.current?.sincronizarSePermitido(); });
+const anexosChat = new ExpoAnexosChatLocais(contaAtual);
+// Anexos temporários pertencem à conta e à conversa: a partida apaga os órfãos de execuções
+// interrompidas; troca de conta ou logout descarta os das outras contas.
+iniciarLimpezaAnexosChat(anexosChat, authSession, (erro) => logger.error('chat.anexos_limpeza_failed', erro));
 const prescricoesDaConta = (contaId: string) => new PrescricoesApi(API_BASE_URL, async () => {
   if (contaAtual() !== contaId) throw new NotAuthenticatedError();
   const token = await authSession.getAccessToken();
@@ -364,7 +369,7 @@ export const mobileDependencies = {
     convites: new ConviteAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     vinculos: new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     avaliacoes: new AvaliacoesApi(API_BASE_URL, () => authSession.getAccessToken()),
-    chat: new ChatAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), fetch, chatPushRef.current),
+    chat: new ChatAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), fetch, chatPushRef.current, anexosChat),
     prescricoes: new PrescricoesApi(API_BASE_URL, () => authSession.getAccessToken(), undefined, async (exercicioId) => {
       const exercicio = (await exerciseRepository.findById(exercicioId))?.toPrimitives();
       return exercicio?.isCustom ? localizarMidiaPropria(exercicio.mediaLocal) : undefined;

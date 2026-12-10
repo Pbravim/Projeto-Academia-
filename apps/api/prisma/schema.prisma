@@ -353,10 +353,33 @@ model MensagemAcompanhamento {
   enviadaEm   DateTime @default(dbgenerated("clock_timestamp()")) @map("enviada_em") @db.Timestamptz(3)
   removidaEm  DateTime? @map("removida_em") @db.Timestamptz(3)
   eventoPush  PushEvento?
+  anexo       AnexoMensagemAcompanhamento?
 
   @@unique([vinculoId, autor, tentativaId])
   @@index([vinculoId, enviadaEm, id])
   @@map("mensagens_acompanhamento")
+}
+
+model AnexoMensagemAcompanhamento {
+  id         String @id @default(uuid())
+  mensagemId String @unique @map("mensagem_id")
+  mensagem   MensagemAcompanhamento @relation(fields: [mensagemId], references: [id], onDelete: Cascade)
+  tipo       String
+  tamanho    Int
+  hash       String @db.Char(64)
+  partes     ParteAnexoMensagemAcompanhamento[]
+
+  @@map("anexos_mensagem_acompanhamento")
+}
+
+model ParteAnexoMensagemAcompanhamento {
+  anexoId  String @map("anexo_id")
+  anexo    AnexoMensagemAcompanhamento @relation(fields: [anexoId], references: [id], onDelete: Cascade)
+  ordem    Int
+  conteudo Bytes
+
+  @@id([anexoId, ordem])
+  @@map("partes_anexo_mensagem_acompanhamento")
 }
 
 model PushDispositivo {

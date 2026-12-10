@@ -5,12 +5,23 @@ export interface EnviarMensagemAcompanhamento {
   texto: string;
 }
 
+export type TipoAnexoMensagemAcompanhamento = 'image/jpeg' | 'image/png' | 'application/pdf';
+
+/** Metadados de um anexo privado. Os bytes só saem pela rota autenticada do anexo. */
+export interface AnexoMensagemAcompanhamento {
+  tipo: TipoAnexoMensagemAcompanhamento;
+  tamanho: number;
+}
+
 export interface MensagemAcompanhamento {
   id: string;
   autor: PapelNoVinculo;
+  /** Em mensagem com anexo traz só uma descrição genérica do tipo. */
   texto: string;
   enviadaEm: string;
   removidaEm?: string | null;
+  /** Ausente em mensagens de texto e em mensagens removidas. */
+  anexo?: AnexoMensagemAcompanhamento;
 }
 
 export interface PaginaConversaAcompanhamento {

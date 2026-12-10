@@ -1,4 +1,4 @@
-import type { PapelNoVinculo } from '@academia/contracts';
+import type { MensagemAcompanhamento, PapelNoVinculo } from '@academia/contracts';
 import { useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,7 +9,9 @@ import { useLocale } from '../shared/i18n';
 import { formatShortDate, formatTime } from '../shared/i18n/formatters';
 import { useTheme } from '../shared/theme';
 
+import { AnexoMensagem, descricaoAnexo, tamanhoLegivel } from './AnexoMensagem';
 import { chatText } from './translations';
+import { type AnexoPendente, type useAnexosConversa, useAnexosDaConsulta, useDescarteAoDesmontar } from './useAnexosConversa';
 import { type ChatClient, type Rascunho, rascunhoVazio, useConversaAcompanhamento } from './useConversaAcompanhamento';
 
 interface Props {
@@ -25,6 +27,8 @@ export function ConversaAcompanhamento(props: Props) {
   const [aberta, setAberta] = useState(false);
   const [avisoNotificacao, setAvisoNotificacao] = useState(false);
   const [rascunhoAtual, editar] = useState<Rascunho>(rascunhoVazio);
+  const [anexoPendente, editarAnexo] = useState<AnexoPendente | null>(null);
+  useDescarteAoDesmontar(props.api, anexoPendente);
   return (
     <>
       <SecondaryButton label={`${props.historico ? text.historico : text.abrir} · ${props.nome}`} onPress={() => {
@@ -32,24 +36,36 @@ export function ConversaAcompanhamento(props: Props) {
         void props.api.habilitarNotificacoes().then((habilitada) => setAvisoNotificacao(!habilitada)).catch(() => setAvisoNotificacao(true));
       }} />
       {avisoNotificacao ? <Text accessibilityLiveRegion="polite">{text.notificacoesDesativadas}</Text> : null}
-      {aberta ? <ConversaModal {...props} rascunho={rascunhoAtual} editar={editar} fechar={() => setAberta(false)} /> : null}
+      {aberta ? (
+        <ConversaModal {...props} rascunho={rascunhoAtual} editar={editar} anexo={anexoPendente} editarAnexo={editarAnexo} fechar={() => setAberta(false)} />
+      ) : null}
     </>
   );
 }
 
-function ConversaModal({ api, id, papel, nome, fechar, rascunho, editar }: Props & {
+function ConversaModal({ api, id, papel, nome, fechar, rascunho, editar, anexo, editarAnexo }: Props & {
   fechar: () => void;
   rascunho: Rascunho;
   editar: (rascunho: Rascunho) => void;
+  anexo: AnexoPendente | null;
+  editarAnexo: (anexo: AnexoPendente | null) => void;
 }) {
   const locale = useLocale();
   const text = chatText[locale];
   const styles = makeStyles(useTheme());
   const [confirmando, setConfirmando] = useState<string | null>(null);
   const [erroRemocao, setErroRemocao] = useState<'falha' | 'vencido' | null>(null);
-  const { consulta, consultar, paginacao, enviar, remover } = useConversaAcompanhamento({ api, id, papel, rascunho, editar });
+  const { consulta, consultar, paginacao, enviar, remover, incorporar, perderAcesso } = useConversaAcompanhamento({ api, id, papel, rascunho, editar });
   const pagina = consulta.estado === 'consultado' ? consulta.pagina : null;
+  const anexos = useAnexosDaConsulta({ api, id, papel, consulta, consultar, incorporar, perderAcesso, pendente: anexo, editarPendente: editarAnexo });
   const anterior = pagina?.anterior;
+  const confirmarRemocao = (item: MensagemAcompanhamento) => {
+    void remover(item).then(() => { setConfirmando(null); setErroRemocao(null); }).catch((erro: unknown) => {
+      setConfirmando(null);
+      setErroRemocao(erro instanceof PrazoRemocaoExpiradoError ? 'vencido' : 'falha');
+      if (erro instanceof ConversaEncerradaError || erro instanceof ConversaIndisponivelError) void consultar();
+    });
+  };
 
   return (
     <Modal visible onRequestClose={fechar}>
@@ -63,9 +79,7 @@ function ConversaModal({ api, id, papel, nome, fechar, rascunho, editar }: Props
               </View>
             </View>
             <Text accessibilityRole="header" style={styles.titulo}>{nome}</Text>
-            {consulta.estado === 'carregando' ? <Text accessibilityLiveRegion="polite" style={styles.texto}>{text.carregar}</Text> : null}
-            {consulta.estado === 'falhou' ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text.erroConsulta}</Text> : null}
-            {consulta.estado === 'indisponivel' ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text.indisponivel}</Text> : null}
+            <EstadoConsulta estado={consulta.estado} />
             {pagina ? (
               <>
                 <FlatList
@@ -82,28 +96,12 @@ function ConversaModal({ api, id, papel, nome, fechar, rascunho, editar }: Props
                     </View>
                   ) : null}
                   renderItem={({ item }) => (
-                    <View style={[styles.balao, item.autor === papel ? styles.meuBalao : null]}>
-                      <Text style={styles.meta}>{item.autor === papel ? text.voce : text[item.autor]} · {formatShortDate(item.enviadaEm, locale)} · {formatTime(item.enviadaEm, locale)}</Text>
-                      <Text selectable style={styles.texto}>{item.removidaEm ? text.removida : item.texto}</Text>
-                      {item.autor === papel && !item.removidaEm && Date.now() <= Date.parse(item.enviadaEm) + 15 * 60_000 ? (
-                        confirmando === item.id ? (
-                          <View style={styles.acoes}>
-                            <Text style={styles.meta}>{text.confirmarRemocao}</Text>
-                            <View style={styles.acao}><SecondaryButton label={text.confirmar} onPress={() => {
-                              void remover(item).then(() => { setConfirmando(null); setErroRemocao(null); }).catch((erro: unknown) => {
-                                setConfirmando(null);
-                                setErroRemocao(erro instanceof PrazoRemocaoExpiradoError ? 'vencido' : 'falha');
-                                if (erro instanceof ConversaEncerradaError || erro instanceof ConversaIndisponivelError) void consultar();
-                              });
-                            }} /></View>
-                            <View style={styles.acao}><SecondaryButton label={text.cancelar} onPress={() => setConfirmando(null)} /></View>
-                          </View>
-                      ) : <SecondaryButton label={text.remover} onPress={() => { setConfirmando(item.id); setErroRemocao(null); }} />
-                      ) : null}
-                    </View>
+                    <BalaoMensagem {...{ api, id, papel, item, perderAcesso }} confirmando={confirmando === item.id}
+                      confirmar={() => confirmarRemocao(item)} cancelar={() => setConfirmando(null)}
+                      pedirConfirmacao={() => { setConfirmando(item.id); setErroRemocao(null); }} />
                   )}
                 />
-                {pagina.podeEnviar ? <ComporMensagem {...{ rascunho, editar, enviar }} /> : (
+                {pagina.podeEnviar ? <ComporMensagem {...{ rascunho, editar, enviar, anexo, anexos }} /> : (
                   <Text accessibilityLiveRegion="polite" style={styles.texto}>{text.somenteLeitura}</Text>
                 )}
               </>
@@ -116,12 +114,61 @@ function ConversaModal({ api, id, papel, nome, fechar, rascunho, editar }: Props
   );
 }
 
-function ComporMensagem({ rascunho, editar, enviar }: {
+function EstadoConsulta({ estado }: { estado: ReturnType<typeof useConversaAcompanhamento>['consulta']['estado'] }) {
+  const text = chatText[useLocale()];
+  const styles = makeStyles(useTheme());
+  if (estado === 'carregando') return <Text accessibilityLiveRegion="polite" style={styles.texto}>{text.carregar}</Text>;
+  if (estado === 'consultado') return null;
+  return (
+    <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>
+      {estado === 'falhou' ? text.erroConsulta : text.indisponivel}
+    </Text>
+  );
+}
+
+function BalaoMensagem({ api, id, papel, item, perderAcesso, confirmando, confirmar, cancelar, pedirConfirmacao }: {
+  api: ChatClient;
+  id: string;
+  papel: PapelNoVinculo;
+  item: MensagemAcompanhamento;
+  perderAcesso: () => void;
+  confirmando: boolean;
+  confirmar: () => void;
+  cancelar: () => void;
+  pedirConfirmacao: () => void;
+}) {
+  const locale = useLocale();
+  const text = chatText[locale];
+  const styles = makeStyles(useTheme());
+  const minha = item.autor === papel;
+  const removivel = minha && !item.removidaEm && Date.now() <= Date.parse(item.enviadaEm) + 15 * 60_000;
+  return (
+    <View style={[styles.balao, minha ? styles.meuBalao : null]}>
+      <Text style={styles.meta}>{minha ? text.voce : text[item.autor]} · {formatShortDate(item.enviadaEm, locale)} · {formatTime(item.enviadaEm, locale)}</Text>
+      {item.anexo && !item.removidaEm ? (
+        <AnexoMensagem api={api} id={id} papel={papel} mensagem={{ ...item, anexo: item.anexo }} aoPerderAcesso={perderAcesso} />
+      ) : <Text selectable style={styles.texto}>{item.removidaEm ? text.removida : item.texto}</Text>}
+      {removivel && confirmando ? (
+        <View style={styles.acoes}>
+          <Text style={styles.meta}>{text.confirmarRemocao}</Text>
+          <View style={styles.acao}><SecondaryButton label={text.confirmar} onPress={confirmar} /></View>
+          <View style={styles.acao}><SecondaryButton label={text.cancelar} onPress={cancelar} /></View>
+        </View>
+      ) : null}
+      {removivel && !confirmando ? <SecondaryButton label={text.remover} onPress={pedirConfirmacao} /> : null}
+    </View>
+  );
+}
+
+function ComporMensagem({ rascunho, editar, enviar, anexo, anexos }: {
   rascunho: Rascunho;
   editar: (rascunho: Rascunho) => void;
   enviar: () => Promise<void>;
+  anexo: AnexoPendente | null;
+  anexos: ReturnType<typeof useAnexosConversa>;
 }) {
   const text = chatText[useLocale()];
+  const arquivo = <ComporAnexo anexo={anexo} anexos={anexos} />;
   const styles = makeStyles(useTheme());
   const acionarEnvio = () => { void enviar(); };
   if (rascunho.estado !== 'editando') {
@@ -139,6 +186,7 @@ function ComporMensagem({ rascunho, editar, enviar }: {
             </View>
           </>
         )}
+        {arquivo}
       </View>
     );
   }
@@ -154,6 +202,44 @@ function ComporMensagem({ rascunho, editar, enviar }: {
         style={styles.entrada}
       />
       <SecondaryButton label={text.enviar} disabled={!rascunho.texto.trim()} onPress={acionarEnvio} />
+      {arquivo}
+    </View>
+  );
+}
+
+function ComporAnexo({ anexo, anexos }: { anexo: AnexoPendente | null; anexos: ReturnType<typeof useAnexosConversa> }) {
+  const locale = useLocale();
+  const text = chatText[locale];
+  const styles = makeStyles(useTheme());
+  if (!anexos.disponivel) return null;
+  const erros = { tipo: text.anexoTipo, tamanho: text.anexoTamanho, recusado: text.anexoRecusado, selecao: text.anexoSelecao };
+  return (
+    <View style={styles.composicao}>
+      {anexo ? (
+        <View style={styles.anexoPendente}>
+          <Text style={styles.meta}>{descricaoAnexo(anexo.arquivo.tipo, locale)} · {tamanhoLegivel(anexo.arquivo.tamanho, locale)}</Text>
+          {anexo.estado === 'enviando' ? (
+            <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(anexo.progresso * 100) }}>
+              <Text accessibilityLiveRegion="polite" style={styles.meta}>{text.enviandoAnexo} · {Math.round(anexo.progresso * 100)}%</Text>
+              <View style={styles.trilha}><View style={[styles.progresso, { width: `${Math.round(anexo.progresso * 100)}%` }]} /></View>
+            </View>
+          ) : (
+            <>
+              <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text.erroEnvioAnexo}</Text>
+              <View style={styles.acoes}>
+                <View style={styles.acao}><SecondaryButton label={text.reenviarAnexo} onPress={() => { void anexos.reenviar(); }} /></View>
+                <View style={styles.acao}><SecondaryButton label={text.descartarAnexo} onPress={anexos.descartar} /></View>
+              </View>
+            </>
+          )}
+        </View>
+      ) : (
+        <View style={styles.acoes}>
+          <View style={styles.acao}><SecondaryButton label={text.anexarFoto} onPress={() => { void anexos.anexar('foto'); }} /></View>
+          <View style={styles.acao}><SecondaryButton label={text.anexarPdf} onPress={() => { void anexos.anexar('pdf'); }} /></View>
+        </View>
+      )}
+      {anexos.erro ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{erros[anexos.erro]}</Text> : null}
     </View>
   );
 }
@@ -170,6 +256,9 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     balao: { maxWidth: '90%', alignSelf: 'flex-start', backgroundColor: c.card, borderRadius: 12, marginVertical: 4, padding: 12, gap: 4 },
     meuBalao: { alignSelf: 'flex-end', backgroundColor: c.accentLight },
     composicao: { gap: 8 },
+    anexoPendente: { gap: 8, padding: 12, borderRadius: 12, backgroundColor: c.card },
+    trilha: { height: 6, borderRadius: 3, backgroundColor: c.inputBg, overflow: 'hidden', marginTop: 4 },
+    progresso: { height: 6, backgroundColor: c.accent },
     acoes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     acao: { flexGrow: 1, flexBasis: 132, minWidth: 0 },
     entrada: {

@@ -1,4 +1,4 @@
-import type { EnviarMensagemAcompanhamento, HistoricoConversaAcompanhamento, MensagemAcompanhamento, PaginaConversaAcompanhamento, PapelNoVinculo } from '@academia/contracts';
+import type { AnexoMensagemAcompanhamento, EnviarMensagemAcompanhamento, HistoricoConversaAcompanhamento, MensagemAcompanhamento, PaginaConversaAcompanhamento, PapelNoVinculo } from '@academia/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsOptional, IsString, IsUUID, Length, Matches, NotContains } from 'class-validator';
@@ -16,6 +16,19 @@ export class EnviarMensagemDto implements EnviarMensagemAcompanhamento {
   @Length(1, 2000)
   @NotContains('\0')
   texto!: string;
+}
+
+export class EnviarAnexoDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  tentativaId!: string;
+}
+
+export const tiposAnexo = ['image/jpeg', 'image/png', 'application/pdf'] as const;
+
+export class AnexoMensagemAcompanhamentoDto implements AnexoMensagemAcompanhamento {
+  @ApiProperty({ enum: tiposAnexo }) tipo!: AnexoMensagemAcompanhamento['tipo'];
+  @ApiProperty({ minimum: 1, maximum: 20_000_000 }) tamanho!: number;
 }
 
 export class ConsultaConversaDto {
@@ -39,6 +52,8 @@ export class MensagemAcompanhamentoDto implements MensagemAcompanhamento {
   @ApiProperty() texto!: string;
   @ApiProperty({ format: 'date-time' }) enviadaEm!: string;
   @ApiPropertyOptional({ type: String, format: 'date-time', nullable: true }) removidaEm?: string | null;
+  @ApiPropertyOptional({ type: AnexoMensagemAcompanhamentoDto, description: 'Ausente em mensagens de texto e removidas.' })
+  anexo?: AnexoMensagemAcompanhamento;
 }
 
 export class PaginaConversaDto implements PaginaConversaAcompanhamento {

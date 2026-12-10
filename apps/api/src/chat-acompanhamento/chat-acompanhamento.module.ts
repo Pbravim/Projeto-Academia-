@@ -7,6 +7,7 @@ import { VinculoAcompanhamentoModule } from '../vinculos-acompanhamento/vinculo-
 
 import { ChatAcompanhamentoController } from './chat-acompanhamento.controller';
 import { ChatAcompanhamentoService } from './chat-acompanhamento.service';
+import { ANEXOS_SIMULTANEOS, anexosSimultaneosDoAmbiente, SemaforoAnexos } from './limites-anexo';
 import { ExpoPushTransport, PUSH_TRANSPORT, PushNotificacoesService } from './push-notificacoes.service';
 
 @Module({
@@ -14,6 +15,8 @@ import { ExpoPushTransport, PUSH_TRANSPORT, PushNotificacoesService } from './pu
   controllers: [ChatAcompanhamentoController],
   providers: [
     ChatAcompanhamentoService,
+    SemaforoAnexos,
+    { provide: ANEXOS_SIMULTANEOS, useFactory: () => anexosSimultaneosDoAmbiente() },
     PushNotificacoesService,
     ExpoPushTransport,
     { provide: PUSH_TRANSPORT, useExisting: ExpoPushTransport },

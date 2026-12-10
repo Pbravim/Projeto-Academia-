@@ -66,7 +66,9 @@ describe('OpenAPI (e2e)', () => {
       '/api/v1/chat-acompanhamento/dispositivos/{instalacaoId}',
       '/api/v1/chat-acompanhamento/historicos',
       '/api/v1/chat-acompanhamento/{papel}/{id}',
+      '/api/v1/chat-acompanhamento/{papel}/{id}/anexos',
       '/api/v1/chat-acompanhamento/{papel}/{id}/mensagens/{mensagemId}',
+      '/api/v1/chat-acompanhamento/{papel}/{id}/mensagens/{mensagemId}/anexo',
       '/api/v1/convites-acompanhamento',
       '/api/v1/convites-acompanhamento/abrir',
       '/api/v1/convites-acompanhamento/aceitar',
@@ -119,6 +121,7 @@ describe('OpenAPI (e2e)', () => {
   it('expõe os schemas dos DTOs', () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
       'AceitarConviteAcompanhamentoDto',
+      'AnexoMensagemAcompanhamentoDto',
       'ArquivarPrescricaoDto',
       'AtualizarPrescricaoDto',
       'AvaliacaoCompartilhadaDto',
@@ -284,6 +287,35 @@ describe('OpenAPI (e2e)', () => {
     });
     expect(doc.components?.schemas?.RegistrarDispositivoPushDto).toMatchObject({
       properties: { token: { type: 'string', minLength: 20, maxLength: 255 } },
+    });
+  });
+
+  it('documenta envio multipart e download privado de anexos do chat', () => {
+    expect(doc.paths['/api/v1/chat-acompanhamento/{papel}/{id}/anexos'].post).toMatchObject({
+      security: [{ bearer: [] }],
+      requestBody: { content: { 'multipart/form-data': { schema: {
+        required: ['tentativaId', 'arquivo'],
+        properties: { tentativaId: { type: 'string', format: 'uuid' }, arquivo: { type: 'string', format: 'binary' } },
+      } } } },
+      responses: {
+        '200': { content: { 'application/json': { schema: { $ref: '#/components/schemas/MensagemAcompanhamentoDto' } } } },
+        '413': expect.any(Object),
+      },
+    });
+    expect(doc.paths['/api/v1/chat-acompanhamento/{papel}/{id}/mensagens/{mensagemId}/anexo'].get).toMatchObject({
+      security: [{ bearer: [] }],
+      responses: { '200': { content: {
+        'image/jpeg': { schema: { type: 'string', format: 'binary' } },
+        'image/png': { schema: { type: 'string', format: 'binary' } },
+        'application/pdf': { schema: { type: 'string', format: 'binary' } },
+      } } },
+    });
+    expect(doc.components?.schemas?.MensagemAcompanhamentoDto).toMatchObject({
+      properties: { anexo: { allOf: [{ $ref: '#/components/schemas/AnexoMensagemAcompanhamentoDto' }] } },
+    });
+    expect(doc.components?.schemas?.AnexoMensagemAcompanhamentoDto).toMatchObject({
+      required: ['tipo', 'tamanho'],
+      properties: { tipo: { enum: ['image/jpeg', 'image/png', 'application/pdf'] }, tamanho: { maximum: 20_000_000 } },
     });
   });
 

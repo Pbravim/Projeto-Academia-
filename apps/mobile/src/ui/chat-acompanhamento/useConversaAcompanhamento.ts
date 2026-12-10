@@ -6,7 +6,8 @@ import { NotAuthenticatedError } from '../../application/auth/AuthSession';
 import { type ChatAcompanhamentoApi, ConversaEncerradaError, ConversaIndisponivelError } from '../../infrastructure/chat-acompanhamento/ChatAcompanhamentoApi';
 import { generateId } from '../../shared/utils/generateId';
 
-export type ChatClient = Pick<ChatAcompanhamentoApi, 'consultar' | 'enviar' | 'historicos' | 'remover' | 'habilitarNotificacoes'>;
+export type ChatClient = Pick<ChatAcompanhamentoApi, 'consultar' | 'enviar' | 'historicos' | 'remover' | 'habilitarNotificacoes'>
+  & Partial<Pick<ChatAcompanhamentoApi, 'enviarAnexo' | 'abrirAnexo' | 'anexosLocais'>>;
 
 export type Rascunho =
   | { estado: 'editando'; texto: string }
@@ -18,7 +19,7 @@ type Consulta =
   | { estado: 'carregando' | 'falhou' | 'indisponivel' }
   | { estado: 'consultado'; pagina: PaginaConversaAcompanhamento };
 
-function semAcesso(erro: unknown) {
+export function semAcesso(erro: unknown) {
   return erro instanceof ConversaIndisponivelError || erro instanceof NotAuthenticatedError;
 }
 
@@ -117,5 +118,17 @@ export function useConversaAcompanhamento({ api, id, papel, rascunho, editar }: 
     } : atual);
   }
 
-  return { consulta, consultar, paginacao, enviar, remover };
+  const incorporar = useCallback((mensagem: MensagemAcompanhamento) => {
+    setConsulta((atual) => atual.estado === 'consultado' ? {
+      ...atual, pagina: { ...atual.pagina, mensagens: juntarMensagens(atual.pagina.mensagens, [mensagem]) },
+    } : atual);
+  }, []);
+
+  const perderAcesso = useCallback(() => {
+    requisicao.current += 1;
+    setConsulta({ estado: 'indisponivel' });
+    editar(rascunhoVazio);
+  }, [editar]);
+
+  return { consulta, consultar, paginacao, enviar, remover, incorporar, perderAcesso };
 }

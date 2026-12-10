@@ -4,6 +4,7 @@ import type { Avaliacao, AvaliacaoCompartilhada, CorrigirAvaliacao, FotoAvaliaca
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Avaliacao as LinhaAvaliacao, Prisma } from '@prisma/client';
 
+import { reconhecerImagem, type TipoImagem } from '../arquivos/assinatura-arquivo';
 import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
@@ -64,56 +65,12 @@ function revisaoRegistro(linha: {
   };
 }
 
-function tipoImagem(buffer: Buffer, declarado?: string): 'image/jpeg' | 'image/png' {
-  let reconhecido: 'image/jpeg' | 'image/png' | undefined;
-  if (buffer.length >= 33 && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
-    reconhecido = imagemPngValida(buffer) ? 'image/png' : undefined;
-  } else if (buffer.length >= 12 && buffer[0] === 0xff && buffer[1] === 0xd8) {
-    reconhecido = imagemJpegValida(buffer) ? 'image/jpeg' : undefined;
-  }
+function tipoImagem(buffer: Buffer, declarado?: string): TipoImagem {
+  const reconhecido = reconhecerImagem(buffer);
   if (!reconhecido || !declarado || declarado.toLowerCase() !== reconhecido) {
     throw new BadRequestException('Envie uma imagem JPEG ou PNG válida.');
   }
   return reconhecido;
-}
-
-function imagemPngValida(buffer: Buffer): boolean {
-  if (buffer.readUInt32BE(8) !== 13 || buffer.toString('ascii', 12, 16) !== 'IHDR'
-    || !buffer.readUInt32BE(16) || !buffer.readUInt32BE(20)) return false;
-  let posicao = 8;
-  let encontrouImagem = false;
-  while (posicao + 12 <= buffer.length) {
-    const tamanho = buffer.readUInt32BE(posicao);
-    const tipo = buffer.toString('ascii', posicao + 4, posicao + 8);
-    const fim = posicao + 12 + tamanho;
-    if (fim > buffer.length) return false;
-    if (tipo === 'IDAT') encontrouImagem = true;
-    if (tipo === 'IEND') return tamanho === 0 && encontrouImagem && fim === buffer.length;
-    posicao = fim;
-  }
-  return false;
-}
-
-function imagemJpegValida(buffer: Buffer): boolean {
-  if (buffer[buffer.length - 2] !== 0xff || buffer[buffer.length - 1] !== 0xd9) return false;
-  let posicao = 2;
-  let encontrouQuadro = false;
-  while (posicao + 4 <= buffer.length - 2) {
-    if (buffer[posicao] !== 0xff) return false;
-    while (buffer[posicao] === 0xff) posicao += 1;
-    const marcador = buffer[posicao++];
-    if (marcador === 0xda) return encontrouQuadro;
-    if (marcador === 0xd8 || marcador === 0x01 || (marcador >= 0xd0 && marcador <= 0xd7)) continue;
-    if (posicao + 2 > buffer.length) return false;
-    const tamanho = buffer.readUInt16BE(posicao);
-    if (tamanho < 2 || posicao + tamanho > buffer.length) return false;
-    if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marcador)) {
-      if (tamanho < 8 || !buffer.readUInt16BE(posicao + 3) || !buffer.readUInt16BE(posicao + 5)) return false;
-      encontrouQuadro = true;
-    }
-    posicao += tamanho;
-  }
-  return false;
 }
 
 function camposRascunho(dados: SalvarAvaliacao) {

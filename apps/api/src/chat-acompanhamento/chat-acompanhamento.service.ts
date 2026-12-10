@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import type { EnviarMensagemAcompanhamento, HistoricoConversaAcompanhamento, MensagemAcompanhamento, PaginaConversaAcompanhamento, PapelNoVinculo } from '@academia/contracts';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { MensagemAcompanhamento as MensagemPersistida, Prisma } from '@prisma/client';
@@ -6,11 +8,28 @@ import { PilotoProfissionalService } from '../piloto-profissional/piloto-profiss
 import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
+import {
+  type AnexoValidado, type ArquivoRecebido, descricaoAnexo, metadadoAnexo, partesDoAnexo, TAMANHO_PARTE_ANEXO, validarAnexo,
+} from './anexo-mensagem';
+
 const tamanhoPagina = 50;
 const textoRemovido = 'Mensagem removida';
 
-function registro({ id, autor, texto, enviadaEm, removidaEm }: MensagemPersistida): MensagemAcompanhamento {
-  return { id, autor, texto: removidaEm ? textoRemovido : texto, enviadaEm: enviadaEm.toISOString(), removidaEm: removidaEm?.toISOString() ?? null };
+interface AnexoPersistido { tipo: string; tamanho: number }
+type Persistida = MensagemPersistida & { anexo?: AnexoPersistido | null };
+interface Conteudo { texto: string; anexo?: AnexoValidado }
+
+function registro({ id, autor, texto, enviadaEm, removidaEm, anexo }: Persistida): MensagemAcompanhamento {
+  const base = { id, autor, enviadaEm: enviadaEm.toISOString(), removidaEm: removidaEm?.toISOString() ?? null };
+  if (removidaEm) return { ...base, texto: textoRemovido };
+  // Mensagem de texto mantém a forma anterior, sem a chave `anexo`, para apps antigos.
+  if (anexo) return { ...base, texto: descricaoAnexo(anexo.tipo), anexo: metadadoAnexo(anexo) };
+  return { ...base, texto };
+}
+
+function conflitaCom(conteudo: Conteudo, texto: string, anexo: (AnexoPersistido & { hash: string }) | null) {
+  if (!conteudo.anexo) return texto !== conteudo.texto;
+  return !anexo || anexo.hash !== conteudo.anexo.hash || anexo.tipo !== conteudo.anexo.tipo;
 }
 
 @Injectable()
@@ -41,6 +60,7 @@ export class ChatAcompanhamentoService {
         where: { vinculoId },
         orderBy: [{ enviadaEm: 'desc' }, { id: 'desc' }],
         take: tamanhoPagina + 1,
+        include: { anexo: { select: { tipo: true, tamanho: true } } },
         ...(cursor ? { cursor, skip: 1 } : {}),
       });
       const pagina = mensagens.slice(0, tamanhoPagina);
@@ -53,35 +73,97 @@ export class ChatAcompanhamentoService {
   }
 
   enviar(contaId: string, papel: PapelNoVinculo, vinculoId: string, dados: EnviarMensagemAcompanhamento): Promise<MensagemAcompanhamento> {
-    return this.prisma.$transaction(async (tx) => {
-      let destinatarioId: string;
-      if (papel === 'personal') {
-        destinatarioId = (await this.vinculos.exigirAcompanhamentoDoPersonal(tx, contaId, vinculoId, 'atendimento')).alunoId;
-      } else {
-        if (await this.estadoComoAluno(tx, contaId, vinculoId) === 'encerrado') {
-          throw new ConflictException({ code: 'VINCULO_ENCERRADO', message: 'Vínculo encerrado. O histórico está disponível para leitura.' });
-        }
-        const vinculo = await tx.vinculoAcompanhamento.findFirst({
-          where: { id: vinculoId, alunoId: contaId, encerradoEm: null }, select: { personalId: true },
-        });
-        if (!vinculo) throw new NotFoundException('Conversa não encontrada.');
-        destinatarioId = vinculo.personalId;
-      }
+    return this.escrever(contaId, papel, vinculoId, dados.tentativaId, { texto: dados.texto });
+  }
 
+  async enviarAnexo(
+    contaId: string, papel: PapelNoVinculo, vinculoId: string, tentativaId: string, arquivo?: ArquivoRecebido,
+  ): Promise<MensagemAcompanhamento> {
+    const anexo = validarAnexo(arquivo);
+    return await this.escrever(contaId, papel, vinculoId, tentativaId, { texto: '', anexo });
+  }
+
+  abrirAnexo(contaId: string, papel: PapelNoVinculo, vinculoId: string, mensagemId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.exigirLeitura(tx, contaId, papel, vinculoId);
+      const anexo = await tx.anexoMensagemAcompanhamento.findFirst({
+        where: { mensagemId, mensagem: { vinculoId, removidaEm: null } },
+        select: { id: true, tipo: true, tamanho: true, hash: true },
+      });
+      if (!anexo) throw new NotFoundException('Anexo não encontrado.');
+      const metadado = metadadoAnexo(anexo);
+      const conteudo = await this.lerPartes(tx, anexo.id, metadado.tamanho);
+      // Confere a remontagem contra o hash gravado no envio: nunca serve bytes divergentes.
+      if (createHash('sha256').update(conteudo).digest('hex') !== anexo.hash) throw new Error('Anexo divergente no armazenamento.');
+      return { ...metadado, conteudo };
+    }, { isolationLevel: 'ReadCommitted', timeout: 30_000 });
+  }
+
+  /** Lê parte a parte para cada ida ao motor carregar no máximo 1 MiB. */
+  private async lerPartes(tx: Prisma.TransactionClient, anexoId: string, tamanho: number) {
+    const conteudo = Buffer.allocUnsafe(tamanho);
+    for (let ordem = 0; ordem * TAMANHO_PARTE_ANEXO < tamanho; ordem += 1) {
+      const parte = await tx.parteAnexoMensagemAcompanhamento.findUnique({
+        where: { anexoId_ordem: { anexoId, ordem } }, select: { conteudo: true },
+      });
+      const esperado = Math.min(TAMANHO_PARTE_ANEXO, tamanho - ordem * TAMANHO_PARTE_ANEXO);
+      // Remoção concorrente já confirmada: o anexo deixou de existir para esta leitura.
+      if (!parte) throw new NotFoundException('Anexo não encontrado.');
+      if (parte.conteudo.length !== esperado) throw new Error('Anexo incompleto no armazenamento.');
+      conteudo.set(parte.conteudo, ordem * TAMANHO_PARTE_ANEXO);
+    }
+    return conteudo;
+  }
+
+  private escrever(
+    contaId: string, papel: PapelNoVinculo, vinculoId: string, tentativaId: string, conteudo: Conteudo,
+  ): Promise<MensagemAcompanhamento> {
+    return this.prisma.$transaction(async (tx) => {
+      const destinatarioId = await this.destinatarioDoEnvio(tx, contaId, papel, vinculoId);
       await this.garantirConversa(tx, vinculoId);
-      const tentativa = { vinculoId, autor: papel, tentativaId: dados.tentativaId.toLowerCase() };
+      const tentativa = { vinculoId, autor: papel, tentativaId: tentativaId.toLowerCase() };
       // A constraint serializa envios concorrentes com a mesma tentativa.
-      const inserida = await tx.mensagemAcompanhamento.createMany({ data: { ...tentativa, texto: dados.texto }, skipDuplicates: true });
+      const inserida = await tx.mensagemAcompanhamento.createMany({ data: { ...tentativa, texto: conteudo.texto }, skipDuplicates: true });
       const mensagem = await tx.mensagemAcompanhamento.findUniqueOrThrow({
         where: { vinculoId_autor_tentativaId: tentativa },
       });
+      let anexo: (AnexoPersistido & { hash: string }) | null = null;
       if (inserida.count === 1) {
+        if (conteudo.anexo) {
+          const { tipo, tamanho, hash, conteudo: bytes } = conteudo.anexo;
+          const { id: anexoId } = await tx.anexoMensagemAcompanhamento.create({ data: { mensagemId: mensagem.id, tipo, tamanho, hash }, select: { id: true } });
+          for (const [ordem, parte] of partesDoAnexo(bytes).entries()) {
+            await tx.parteAnexoMensagemAcompanhamento.create({ data: { anexoId, ordem, conteudo: parte }, select: { ordem: true } });
+          }
+          anexo = { tipo, tamanho, hash };
+        }
+        // Mesmo evento genérico da #99 para texto e arquivo, só na primeira inserção.
         await tx.pushEvento.create({ data: { mensagemId: mensagem.id, destinatarioId } });
+      } else if (conteudo.anexo && !mensagem.removidaEm) {
+        anexo = await tx.anexoMensagemAcompanhamento.findUnique({
+          where: { mensagemId: mensagem.id }, select: { tipo: true, tamanho: true, hash: true },
+        });
       }
       if (mensagem.removidaEm) return registro(mensagem);
-      if (mensagem.texto !== dados.texto) throw new ConflictException('Tentativa já usada com outro texto.');
-      return registro(mensagem);
-    }, { isolationLevel: 'ReadCommitted' });
+      if (conflitaCom(conteudo, mensagem.texto, anexo)) {
+        throw new ConflictException({ code: 'TENTATIVA_EM_CONFLITO', message: 'Tentativa já usada com outro conteúdo.' });
+      }
+      return registro({ ...mensagem, anexo });
+    }, { isolationLevel: 'ReadCommitted', timeout: 30_000 });
+  }
+
+  private async destinatarioDoEnvio(tx: Prisma.TransactionClient, contaId: string, papel: PapelNoVinculo, vinculoId: string) {
+    if (papel === 'personal') {
+      return (await this.vinculos.exigirAcompanhamentoDoPersonal(tx, contaId, vinculoId, 'atendimento')).alunoId;
+    }
+    if (await this.estadoComoAluno(tx, contaId, vinculoId) === 'encerrado') {
+      throw new ConflictException({ code: 'VINCULO_ENCERRADO', message: 'Vínculo encerrado. O histórico está disponível para leitura.' });
+    }
+    const vinculo = await tx.vinculoAcompanhamento.findFirst({
+      where: { id: vinculoId, alunoId: contaId, encerradoEm: null }, select: { personalId: true },
+    });
+    if (!vinculo) throw new NotFoundException('Conversa não encontrada.');
+    return vinculo.personalId;
   }
 
   remover(contaId: string, papel: PapelNoVinculo, vinculoId: string, mensagemId: string): Promise<MensagemAcompanhamento> {
@@ -106,7 +188,11 @@ export class ChatAcompanhamentoService {
       if (!janela?.vigente) throw new ConflictException({ code: 'JANELA_REMOVER_EXPIRADA', message: 'O prazo para remover a mensagem terminou.' });
 
       if (!mensagem.removidaEm) {
+        // O binário sai na mesma instrução: após o commit, IDs conhecidos não abrem mais o anexo.
         const [atualizada] = await tx.$queryRaw<MensagemPersistida[]>`
+          WITH anexo_removido AS (
+            DELETE FROM anexos_mensagem_acompanhamento WHERE mensagem_id = ${mensagemId}
+          )
           UPDATE mensagens_acompanhamento
           SET texto = '', removida_em = clock_timestamp()
           WHERE id = ${mensagemId}
@@ -137,12 +223,20 @@ export class ChatAcompanhamentoService {
   }
 
   private async acessoDeLeitura(tx: Prisma.TransactionClient, contaId: string, papel: PapelNoVinculo, vinculoId: string) {
+    const estado = await this.exigirLeitura(tx, contaId, papel, vinculoId);
+    if (papel === 'personal') return { estado, podeEnviar: await this.piloto.podeAtender(contaId, tx) };
+    return { estado, podeEnviar: estado === 'ativo' };
+  }
+
+  /** Mesma autorização para ler a conversa e abrir anexos: personal só com consulta vigente. */
+  private async exigirLeitura(
+    tx: Prisma.TransactionClient, contaId: string, papel: PapelNoVinculo, vinculoId: string,
+  ): Promise<PaginaConversaAcompanhamento['estado']> {
     if (papel === 'personal') {
       await this.vinculos.exigirAcompanhamentoDoPersonal(tx, contaId, vinculoId, 'consulta');
-      return { estado: 'ativo', podeEnviar: await this.piloto.podeAtender(contaId, tx) } as const;
+      return 'ativo';
     }
-    const estado = await this.estadoComoAluno(tx, contaId, vinculoId);
-    return { estado, podeEnviar: estado === 'ativo' };
+    return this.estadoComoAluno(tx, contaId, vinculoId);
   }
 
   private async estadoComoAluno(
