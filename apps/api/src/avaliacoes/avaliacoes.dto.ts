@@ -1,4 +1,4 @@
-import type { Avaliacao, CircunferenciaAvaliacao, SalvarAvaliacao, TesteAvaliacao } from '@academia/contracts';
+import type { Avaliacao, CircunferenciaAvaliacao, FotoAvaliacao, SalvarAvaliacao, TesteAvaliacao } from '@academia/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -120,6 +120,25 @@ export class AvaliacaoDto extends SalvarAvaliacaoDto implements Avaliacao {
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   publicadaEm!: string | null;
+
+  @ApiProperty({ type: () => FotoAvaliacaoDto, isArray: true })
+  fotos!: FotoAvaliacaoDto[];
+}
+
+export class FotoAvaliacaoDto implements FotoAvaliacao {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ enum: ['image/jpeg', 'image/png'] })
+  tipo!: 'image/jpeg' | 'image/png';
+
+  @ApiProperty({ type: Number, minimum: 1, maximum: 20971520 })
+  tamanho!: number;
+}
+
+export class FotoAvaliacaoRecebidaDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
 }
 
 export const erroAvaliacaoSchema = {

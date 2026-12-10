@@ -21,19 +21,45 @@ export class AvaliacoesApi {
     return this.request<Avaliacao>(vinculoId, `/${encodeURIComponent(id)}/publicar`, 'POST');
   }
 
-  private async request<T>(vinculoId: string, path: string, method: 'GET' | 'PUT' | 'POST', dados?: SalvarAvaliacao) {
+  async anexarFoto(vinculoId: string, id: string, foto: FotoAvaliacaoParaEnvio) {
+    const corpo = new FormData();
+    corpo.append('foto', foto as unknown as Blob);
+    return await this.request<{ id: string }>(vinculoId, `/${encodeURIComponent(id)}/fotos`, 'POST', corpo);
+  }
+
+  async abrirFoto(vinculoId: string, papel: PapelNoVinculo, id: string, fotoId: string) {
+    const path = `/consulta/${papel}/${encodeURIComponent(id)}/fotos/${encodeURIComponent(fotoId)}`;
+    return await this.request<{ tipo: 'image/jpeg' | 'image/png'; bytes: Uint8Array }>(
+      vinculoId, path, 'GET', undefined, async (response) => ({
+        tipo: response.headers.get('Content-Type')?.split(';')[0] as 'image/jpeg' | 'image/png',
+        bytes: new Uint8Array(await response.arrayBuffer()),
+      }),
+    );
+  }
+
+  private async request<T>(vinculoId: string, path: string, method: 'GET' | 'PUT' | 'POST',
+    dados?: SalvarAvaliacao | FormData,
+    ler: (response: Response) => Promise<T> = async (response) => await response.json() as T) {
+    const json = dados !== undefined && !(dados instanceof FormData);
     const response = await this.fetchFn(`${this.baseUrl}/avaliacoes/vinculos/${encodeURIComponent(vinculoId)}${path}`, {
       method,
       headers: {
         Authorization: `Bearer ${await this.getAccessToken()}`,
-        ...(dados ? { 'Content-Type': 'application/json' } : {}),
+        ...(json ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: dados ? JSON.stringify(dados) : undefined,
+      body: json ? JSON.stringify(dados) : dados as FormData | undefined,
     });
     if (response.status === 401) throw new NotAuthenticatedError();
-    if (!response.ok) throw new Error('Avaliação indisponível');
-    return await response.json() as T;
+    if (!response.ok) throw new AvaliacoesApiError(response.status);
+    return await ler(response);
   }
 }
 
-export type AvaliacoesClient = Pick<AvaliacoesApi, 'listar' | 'salvar' | 'publicar'>;
+export class AvaliacoesApiError extends Error {
+  constructor(readonly status: number) {
+    super('Avaliação indisponível');
+  }
+}
+
+export interface FotoAvaliacaoParaEnvio { uri: string; name: string; type: 'image/jpeg' | 'image/png' }
+export type AvaliacoesClient = Pick<AvaliacoesApi, 'listar' | 'salvar' | 'publicar' | 'anexarFoto' | 'abrirFoto'>;

@@ -190,9 +190,24 @@ model Avaliacao {
   circunferencias Json                   @default("[]")
   testes          Json                   @default("[]")
   publicadaEm     DateTime?              @map("publicada_em") @db.Timestamptz
+  fotos           FotoAvaliacao[]
 
   @@index([vinculoId, data])
   @@map("avaliacoes")
+}
+
+model FotoAvaliacao {
+  id           String    @id @default(uuid())
+  avaliacaoId  String    @map("avaliacao_id")
+  avaliacao    Avaliacao @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
+  tipo         String
+  tamanho      Int
+  hash         String
+  conteudo     Bytes
+
+  @@unique([avaliacaoId, hash])
+  @@index([avaliacaoId])
+  @@map("fotos_avaliacao")
 }
 
 model ConversaAcompanhamento {

@@ -9,9 +9,32 @@ import { VinculoAcompanhamentoCard } from '../vinculos-acompanhamento/VinculoAco
 const host = vi.hoisted(() => (name: string) => (props: { children?: ReactNode }) =>
   createElement(name, props, props.children),
 );
+const midia = vi.hoisted(() => ({
+  pick: vi.fn(), manipulate: vi.fn(), arquivosApagados: [] as string[],
+}));
 vi.mock('react-native', () => ({
-  View: host('View'), Text: host('Text'), Pressable: host('Pressable'), TextInput: host('TextInput'),
+  View: host('View'), Text: host('Text'), Pressable: host('Pressable'), TextInput: host('TextInput'), Modal: host('Modal'),
+  AppState: { addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
   StyleSheet: { create: (styles: unknown) => styles }, Platform: { OS: 'android' },
+}));
+vi.mock('expo-image', () => ({ Image: host('Image') }));
+vi.mock('expo-image-picker', () => ({ MediaTypeOptions: { Images: 'images' }, launchImageLibraryAsync: midia.pick }));
+vi.mock('expo-image-manipulator', () => ({
+  ImageManipulator: { manipulate: midia.manipulate }, SaveFormat: { JPEG: 'jpeg' },
+}));
+vi.mock('expo-file-system', () => ({
+  Paths: { cache: {} },
+  File: class {
+    uri: string;
+    exists = true;
+    size = 321;
+    constructor(path: object | string, name?: string) {
+      this.uri = typeof path === 'string' ? path : `cache://${name}`;
+    }
+    create() {}
+    write() {}
+    delete() { midia.arquivosApagados.push(this.uri); this.exists = false; }
+  },
 }));
 vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: host('SafeAreaView') }));
 vi.mock('../shared/theme', () => ({ useTheme: () => ({}) }));
@@ -66,6 +89,10 @@ function textos() {
 afterEach(async () => {
   await act(async () => renderer?.unmount());
   renderer = undefined;
+  midia.pick.mockReset();
+  midia.manipulate.mockReset();
+  midia.arquivosApagados.length = 0;
+  vi.unstubAllGlobals();
 });
 
 describe('Avaliações no vínculo de acompanhamento', () => {
@@ -140,5 +167,112 @@ describe('Avaliações no vínculo de acompanhamento', () => {
     expect(textos()).toEqual(expect.arrayContaining(['Ganhar força', '72,5 kg', '30,5 cm', '90 s']));
     expect(botao('Publicar avaliação')).toBeUndefined();
     expect(renderer!.root.findAllByType('TextInput')).toHaveLength(0);
+  });
+
+  it('normaliza e reenvia a foto sem guardar a cópia após a tentativa', async () => {
+    class FormDataFoto {
+      campos: Array<[string, unknown]> = [];
+      append(nome: string, valor: unknown) { this.campos.push([nome, valor]); }
+    }
+    vi.stubGlobal('FormData', FormDataFoto);
+    let concluirEnvio: (resposta: Response) => void = () => {};
+    const respostaUpload = new Promise<Response>((resolve) => { concluirEnvio = resolve; });
+    const fetchFn = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(resposta([]))
+      .mockImplementationOnce(async (_url, init) => resposta({
+        ...JSON.parse(init?.body as string), id: 'avaliacao-1', vinculoId: registro.id, publicadaEm: null,
+      }))
+      .mockResolvedValueOnce(resposta({}, 503))
+      .mockReturnValueOnce(respostaUpload);
+    midia.pick.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///original.png', width: 80, height: 60 }] });
+    midia.manipulate.mockReturnValue({
+      resize: () => ({ renderAsync: async () => ({ saveAsync: async () => ({ uri: 'file:///normalizada.jpg' }) }) }),
+    });
+    await montar(registro, new AvaliacoesApi(baseUrl, async () => 'token-personal', fetchFn));
+    await tocar('Avaliações');
+    await tocar('Nova avaliação');
+    await preencher('Data da avaliação (AAAA-MM-DD)', '2026-11-25');
+    await tocar('Salvar rascunho');
+    await tocar('Adicionar foto');
+    expect(textos()).toContain('Não foi possível enviar a foto. Escolha a imagem novamente para tentar.');
+    expect(midia.arquivosApagados).toContain('file:///normalizada.jpg');
+    await tocar('Publicar avaliação');
+    await tocar('Tentar enviar foto novamente');
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+    expect(botao('Enviando foto…')?.props.disabled).toBe(true);
+    expect(fetchFn.mock.calls[3]?.[1]?.headers).not.toHaveProperty('Content-Type');
+    expect(fetchFn.mock.calls[3]?.[1]?.body).toBeInstanceOf(FormData);
+    expect((fetchFn.mock.calls[3]?.[1]?.body as unknown as FormDataFoto).campos[0]).toEqual(['foto', {
+      uri: 'file:///normalizada.jpg', name: 'foto-avaliacao.jpg', type: 'image/jpeg',
+    }]);
+    expect(botao('Publicando…')?.props.disabled).toBe(true);
+    await act(async () => { concluirEnvio(resposta({ id: 'foto-1' })); await respostaUpload; });
+    expect(renderer!.root.findAllByType('Text').some((node) =>
+      Array.isArray(node.props.children) && node.props.children.join('') === 'Fotos anexadas: 1',
+    )).toBe(true);
+    expect(midia.pick).toHaveBeenCalledTimes(2);
+    expect(midia.manipulate).toHaveBeenCalledWith('file:///original.png');
+    expect(midia.arquivosApagados).toContain('file:///normalizada.jpg');
+  });
+
+  it('reconcilia a publicação feita em outro dispositivo após conflito no upload', async () => {
+    class FormDataFoto {
+      append() {}
+    }
+    vi.stubGlobal('FormData', FormDataFoto);
+    let idAvaliacao = '';
+    const fetchFn = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(resposta([]))
+      .mockImplementationOnce(async (url, init) => {
+        idAvaliacao = decodeURIComponent(new URL(String(url)).pathname.split('/').at(-1) ?? '');
+        return resposta({ ...JSON.parse(init?.body as string), id: idAvaliacao, vinculoId: registro.id, publicadaEm: null });
+      })
+      .mockResolvedValueOnce(resposta({}, 409))
+      .mockImplementationOnce(async () => resposta([{ ...publicada, id: idAvaliacao }]));
+    midia.pick.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///original.png', width: 80, height: 60 }] });
+    midia.manipulate.mockReturnValue({
+      resize: () => ({ renderAsync: async () => ({ saveAsync: async () => ({ uri: 'file:///normalizada.jpg' }) }) }),
+    });
+    await montar(registro, new AvaliacoesApi(baseUrl, async () => 'token-personal', fetchFn));
+    await tocar('Avaliações');
+    await tocar('Nova avaliação');
+    await preencher('Data da avaliação (AAAA-MM-DD)', '2026-11-25');
+    await tocar('Salvar rascunho');
+    await tocar('Adicionar foto');
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    expect(fetchFn).toHaveBeenLastCalledWith(
+      `${baseUrl}/avaliacoes/vinculos/${registro.id}/consulta/personal`,
+      expect.objectContaining({ method: 'GET', headers: { Authorization: 'Bearer token-personal' } }),
+    );
+    expect(textos()).toContain('Avaliação publicada.');
+    expect(botao('Avaliação · 25/11/2026')).toBeDefined();
+    expect(botao('Adicionar foto')).toBeUndefined();
+    expect(textos()).not.toContain('Não foi possível enviar a foto. Escolha a imagem novamente para tentar.');
+  });
+
+  it('busca binário autenticado sob demanda e limpa a imagem ao trocar de vínculo', async () => {
+    const comFoto: Avaliacao = { ...publicada, fotos: [{ id: 'foto-privada', tipo: 'image/png', tamanho: 3 }] };
+    const fetchFn = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(resposta([comFoto]))
+      .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), {
+        headers: { 'Content-Type': 'image/png' },
+      }))
+      .mockResolvedValueOnce(resposta([]));
+    const api = new AvaliacoesApi(baseUrl, async () => 'token-aluno', fetchFn);
+    const encerrado = { ...registro, estado: 'encerrado', encerradoEm: '2026-11-26T14:00:00Z' } as const;
+    await montar({ ...encerrado, papel: 'aluno' }, api);
+    await tocar('Avaliações publicadas');
+    await tocar('Avaliação · 25/11/2026');
+    await tocar('Ver foto 1');
+    expect(fetchFn).toHaveBeenLastCalledWith(
+      `${baseUrl}/avaliacoes/vinculos/${registro.id}/consulta/aluno/${comFoto.id}/fotos/foto-privada`,
+      expect.objectContaining({ headers: { Authorization: 'Bearer token-aluno' } }),
+    );
+    expect(renderer!.root.findByType('Image').props.accessibilityLabel).toBe('Ver foto 1');
+    expect(renderer!.root.findByType('Image').props.cachePolicy).toBe('none');
+    await montar({ ...encerrado, id: 'vinculo-novo', papel: 'aluno' }, api);
+    expect(textos()).not.toContain('Ver foto 1');
+    expect(midia.arquivosApagados.some((uri) => uri.startsWith('cache://avaliacao-'))).toBe(true);
   });
 });

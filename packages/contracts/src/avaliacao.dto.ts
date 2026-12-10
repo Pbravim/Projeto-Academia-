@@ -9,6 +9,13 @@ export interface TesteAvaliacao {
   unidade: string;
 }
 
+export interface FotoAvaliacao {
+  /** UUID estável da foto; #93/#95 deve referenciar este ID sem recalculá-lo ao corrigir/compartilhar a avaliação. */
+  id: string;
+  tipo: 'image/jpeg' | 'image/png';
+  tamanho: number;
+}
+
 export interface SalvarAvaliacao {
   /** Data da avaliação no calendário, em AAAA-MM-DD. */
   data: string;
@@ -26,4 +33,6 @@ export interface Avaliacao extends SalvarAvaliacao {
   id: string;
   vinculoId: string;
   publicadaEm: string | null;
+  /** Opcional para compatibilidade com APIs anteriores à #92. */
+  fotos?: FotoAvaliacao[];
 }

@@ -16,6 +16,7 @@ process.env.DATABASE_URL ||= 'postgresql://academia:academia@localhost:5433/acad
 const rota = '/api/v1/avaliacoes/vinculos';
 const prefixo = `avaliacao-${randomUUID()}`;
 const data = '2026-11-25';
+const pngInventado = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/s2cAAAAASUVORK5CYII=', 'base64');
 
 describe('Avaliações do personal (PostgreSQL)', () => {
   let app: INestApplication;
@@ -60,6 +61,8 @@ describe('Avaliações do personal (PostgreSQL)', () => {
   const get = (token: string, path: string) => auth(request(app.getHttpServer()).get(path), token);
   const put = (token: string, path: string, body: object) => auth(request(app.getHttpServer()).put(path), token).send(body);
   const post = (token: string, path: string) => auth(request(app.getHttpServer()).post(path), token);
+  const foto = (token: string, path: string, conteudo = pngInventado, tipo = 'image/png') =>
+    auth(request(app.getHttpServer()).post(path), token).attach('foto', conteudo, { filename: 'inventada.png', contentType: tipo });
 
   it('mantém rascunhos privados, publica a avaliação datada e preserva só a leitura do aluno ao encerrar', async () => {
     const [personal, aluno, outroPersonal, outroAluno] = await Promise.all([
@@ -110,6 +113,86 @@ describe('Avaliações do personal (PostgreSQL)', () => {
     await get(aluno.token, `${rota}/${novoVinculo}/consulta/aluno`).expect(200, []);
   });
 
+  it('autoriza fotos por conta, vínculo, papel e estado, deduplica o reenvio e serializa publicação', async () => {
+    const [personal, aluno, outraConta, outroPersonal, personalRevogado, alunoRevogado] = await Promise.all([
+      conta('Personal com fotos', true), conta('Aluna com fotos'), conta('Outra conta'), conta('Outro personal', true),
+      conta('Personal revogado', true), conta('Aluno do personal revogado'),
+    ]);
+    const idVinculo = await vinculo(personal.id, aluno.id);
+    const idOutroVinculo = await vinculo(outroPersonal.id, aluno.id);
+    const base = `${rota}/${idVinculo}`;
+    const id = randomUUID();
+    const item = `${base}/${id}`;
+    await put(personal.token, item, { data }).expect(200);
+    await request(app.getHttpServer()).post(`${item}/fotos`)
+      .attach('foto', pngInventado, { filename: 'inventada.png', contentType: 'image/png' }).expect(401);
+    const primeiro = await foto(personal.token, `${item}/fotos`).expect(200);
+    const repetido = await foto(personal.token, `${item}/fotos`).expect(200);
+    expect(primeiro.body.id).toEqual(repetido.body.id);
+    await foto(personal.token, `${item}/fotos`, Buffer.from('bytes inválidos'), 'image/png').expect(400);
+    await foto(personal.token, `${item}/fotos`, Buffer.alloc(20 * 1024 * 1024 + 1), 'image/png').expect(400);
+    await foto(personal.token, `${item}/fotos`, pngInventado, 'image/jpeg').expect(400);
+    await foto(aluno.token, `${item}/fotos`).expect(403);
+    await foto(outroPersonal.token, `${rota}/${idOutroVinculo}/${id}/fotos`).expect(404);
+    await get(aluno.token, `${base}/consulta/aluno/${id}/fotos/${primeiro.body.id}`).expect(404);
+    await get(outraConta.token, `${base}/consulta/aluno/${id}/fotos/${primeiro.body.id}`).expect(404);
+    await get(aluno.token, `${base}/consulta/personal/${id}/fotos/${primeiro.body.id}`).expect(403);
+    await get(personal.token, `${base}/consulta/personal/${id}/fotos/${randomUUID()}`).expect(404);
+    await get(personal.token, `${rota}/${idOutroVinculo}/consulta/personal/${id}/fotos/${primeiro.body.id}`).expect(404);
+    await get(personal.token, `${base}/consulta/personal`).expect(200).expect(({ body }) => {
+      expect(body[0].fotos).toEqual([{ id: primeiro.body.id, tipo: 'image/png', tamanho: pngInventado.length }]);
+    });
+    await get(personal.token, `${base}/consulta/personal/${id}/fotos/${primeiro.body.id}`).expect(200)
+      .expect('Content-Type', 'image/png');
+    await get(aluno.token, `${base}/consulta/aluno`).expect(200, []);
+
+    const corridaId = randomUUID();
+    const corrida = `${base}/${corridaId}`;
+    await put(personal.token, corrida, { data }).expect(200);
+    const [upload, publicacao] = await Promise.all([
+      foto(personal.token, `${corrida}/fotos`), post(personal.token, `${corrida}/publicar`),
+    ]);
+    expect([200, 409]).toContain(upload.status);
+    expect(publicacao.status).toBe(200);
+    await foto(personal.token, `${corrida}/fotos`).expect(409);
+
+    const mesmaImagemOutraAvaliacaoId = randomUUID();
+    const outraAvaliacao = `${base}/${mesmaImagemOutraAvaliacaoId}`;
+    await put(personal.token, outraAvaliacao, { data }).expect(200);
+    const outraFoto = await foto(personal.token, `${outraAvaliacao}/fotos`).expect(200);
+    expect(outraFoto.body.id).not.toEqual(primeiro.body.id);
+
+    await post(personal.token, `${item}/publicar`).expect(200);
+    await get(aluno.token, `${base}/consulta/aluno`).expect(200).expect(({ body }) => {
+      expect(body).toContainEqual(expect.objectContaining({
+        id,
+        fotos: [{ id: primeiro.body.id, tipo: 'image/png', tamanho: pngInventado.length }],
+      }));
+    });
+    const binario = await get(aluno.token, `${base}/consulta/aluno/${id}/fotos/${primeiro.body.id}`)
+      .buffer(true).parse((resposta, callback) => {
+        const partes: Buffer[] = [];
+        resposta.on('data', (parte: Buffer) => partes.push(Buffer.from(parte)));
+        resposta.on('end', () => callback(null, Buffer.concat(partes)));
+      }).expect(200).expect('Content-Type', 'image/png').expect('Cache-Control', 'private, no-store')
+      .expect('X-Content-Type-Options', 'nosniff');
+    expect(binario.body).toEqual(pngInventado);
+    await post(aluno.token, `/api/v1/vinculos-acompanhamento/aluno/${idVinculo}/encerrar`).expect(200);
+    await get(personal.token, `${base}/consulta/personal/${id}/fotos/${primeiro.body.id}`).expect(404);
+    await get(aluno.token, `${base}/consulta/aluno/${id}/fotos/${primeiro.body.id}`).expect(200);
+
+    const revogadoVinculo = await vinculo(personalRevogado.id, alunoRevogado.id);
+    const revogadoId = randomUUID();
+    const revogado = `${rota}/${revogadoVinculo}/${revogadoId}`;
+    await put(personalRevogado.token, revogado, { data }).expect(200);
+    const fotoRevogada = await foto(personalRevogado.token, `${revogado}/fotos`).expect(200);
+    await prisma.liberacaoPilotoProfissional.updateMany({
+      where: { userId: personalRevogado.id, revogadoEm: null }, data: { revogadoEm: new Date(), revogadoPor: 'e2e' },
+    });
+    await get(personalRevogado.token, `${rota}/${revogadoVinculo}/consulta/personal/${revogadoId}/fotos/${fotoRevogada.body.id}`)
+      .expect(403);
+  });
+
   it('rejeita alterações de autoridade, medidas e testes inválidos', async () => {
     const [personal, aluno, semPiloto] = await Promise.all([conta('Personal', true), conta('Aluno'), conta('Sem piloto', true, false)]);
     const base = `${rota}/${await vinculo(personal.id, aluno.id)}`;
@@ -140,6 +223,26 @@ describe('Avaliações do personal (PostgreSQL)', () => {
     });
     expect(paths[`${rota}/{vinculoId}/consulta/{papel}`].get?.responses?.['200']).toMatchObject({
       content: { 'application/json': { schema: { items: { $ref: '#/components/schemas/AvaliacaoDto' } } } },
+    });
+    expect(paths[`${rota}/{vinculoId}/{id}/fotos`].post).toMatchObject({
+      security: [{ bearer: [] }],
+      requestBody: { content: { 'multipart/form-data': { schema: {
+        required: ['foto'], properties: { foto: { type: 'string', format: 'binary' } },
+      } } } },
+      responses: {
+        '409': { content: { 'application/json': { schema: { required: ['statusCode', 'message'] } } } },
+        '413': { content: { 'application/json': { schema: { required: ['statusCode', 'message'] } } } },
+      },
+    });
+    expect(paths[`${rota}/{vinculoId}/consulta/{papel}/{id}/fotos/{fotoId}`].get).toMatchObject({
+      security: [{ bearer: [] }],
+      responses: { '200': { content: {
+        'image/jpeg': { schema: { type: 'string', format: 'binary' } },
+        'image/png': { schema: { type: 'string', format: 'binary' } },
+      } } },
+    });
+    expect(components?.schemas?.AvaliacaoDto).toMatchObject({
+      properties: { fotos: { type: 'array', items: { $ref: '#/components/schemas/FotoAvaliacaoDto' } } },
     });
   });
 });

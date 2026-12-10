@@ -23,6 +23,9 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('expo-document-picker', () => ({ getDocumentAsync: vi.fn() }));
 vi.mock('expo-image', () => ({ Image: host('Image') }));
+vi.mock('expo-file-system', () => ({ Paths: { cache: {} }, File: class {} }));
+vi.mock('expo-image-picker', () => ({ MediaTypeOptions: { Images: 'images' }, launchImageLibraryAsync: vi.fn() }));
+vi.mock('expo-image-manipulator', () => ({ ImageManipulator: { manipulate: vi.fn() }, SaveFormat: { JPEG: 'jpeg' } }));
 vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: host('SafeAreaView') }));
 vi.mock('../shared/theme', () => ({ useTheme: () => ({}) }));
 vi.mock('../shared/i18n', () => ({ useT: () => (key: string) => key, useLocale: () => locale.value }));

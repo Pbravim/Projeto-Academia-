@@ -1,8 +1,12 @@
 import type { Avaliacao, PapelNoVinculo } from '@academia/contracts';
+import { File, Paths } from 'expo-file-system';
+import { Image } from 'expo-image';
 import { type ReactNode, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { AvaliacoesClient } from '../../infrastructure/avaliacoes/AvaliacoesApi';
+import { generateId } from '../../shared/utils/generateId';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { formatNumber } from '../shared/i18n/formatters';
@@ -23,7 +27,7 @@ export function AvaliacoesVinculo({ api, vinculoId, papel }: Props) {
   return (
     <View style={styles.grupo}>
       <Alternar label={aberto ? text.fechar : titulo} aberto={aberto} onPress={() => setAberto(!aberto)} />
-      {aberto ? <AvaliacoesConteudo {...{ api, vinculoId, papel }} /> : null}
+      {aberto ? <AvaliacoesConteudo key={`${vinculoId}/${papel}`} {...{ api, vinculoId, papel }} /> : null}
     </View>
   );
 }
@@ -39,6 +43,8 @@ function AvaliacoesConteudo({ api, vinculoId, papel }: Props) {
 
   useEffect(() => {
     let atual = true;
+    setConsulta({ estado: 'carregando' });
+    setSelecao(null);
     void api.listar(vinculoId, papel).then(
       (avaliacoes) => { if (atual) setConsulta({ estado: 'pronto', avaliacoes }); },
       () => { if (atual) setConsulta({ estado: 'erro' }); },
@@ -82,7 +88,7 @@ function AvaliacoesConteudo({ api, vinculoId, papel }: Props) {
         <Text accessibilityLiveRegion="polite" style={styles.texto}>{personal ? text.vazias : text.vaziasAluno}</Text>
       ) : null}
       {consulta.avaliacoes.map((avaliacao) => (
-        <ItemAvaliacao key={avaliacao.id} avaliacao={avaliacao} onEditar={() => {
+        <ItemAvaliacao key={avaliacao.id} avaliacao={avaliacao} api={api} papel={papel} onEditar={() => {
           setPublicada(false);
           setSelecao({ avaliacao });
         }} />
@@ -92,7 +98,9 @@ function AvaliacoesConteudo({ api, vinculoId, papel }: Props) {
   );
 }
 
-function ItemAvaliacao({ avaliacao, onEditar }: { avaliacao: Avaliacao; onEditar: () => void }) {
+function ItemAvaliacao({ avaliacao, api, papel, onEditar }: {
+  avaliacao: Avaliacao; api: AvaliacoesClient; papel: PapelNoVinculo; onEditar: () => void;
+}) {
   const [aberto, setAberto] = useState(false);
   const locale = useLocale();
   const text = avaliacaoText[locale];
@@ -105,12 +113,14 @@ function ItemAvaliacao({ avaliacao, onEditar }: { avaliacao: Avaliacao; onEditar
   return (
     <>
       <Alternar label={`${text.avaliacao} · ${data}`} aberto={aberto} onPress={() => setAberto(!aberto)} />
-      {aberto ? <Detalhes avaliacao={avaliacao} /> : null}
+      {aberto ? <Detalhes avaliacao={avaliacao} api={api} vinculoId={avaliacao.vinculoId} papel={papel} /> : null}
     </>
   );
 }
 
-function Detalhes({ avaliacao }: { avaliacao: Avaliacao }) {
+function Detalhes({ avaliacao, api, vinculoId, papel }: {
+  avaliacao: Avaliacao; api: AvaliacoesClient; vinculoId: string; papel: PapelNoVinculo;
+}) {
   const locale = useLocale();
   const text = avaliacaoText[locale];
   const styles = estilos(useTheme());
@@ -132,7 +142,73 @@ function Detalhes({ avaliacao }: { avaliacao: Avaliacao }) {
   avaliacao.testes?.forEach(({ nome, resultado, unidade }, i) => {
     itens.push(<Dado key={`teste-${i}`} label={nome} valor={`${resultado} ${unidade}`} />);
   });
-  return <View style={styles.detalhes}>{itens.length ? itens : <Text style={styles.texto}>{text.dadosVazios}</Text>}</View>;
+  return (
+    <View style={styles.detalhes}>
+      {itens.length ? itens : <Text style={styles.texto}>{text.dadosVazios}</Text>}
+      {(avaliacao.fotos ?? []).map((foto, index) => (
+        <FotoDaAvaliacao key={`${vinculoId}/${papel}/${avaliacao.id}/${foto.id}`} api={api} vinculoId={vinculoId}
+          papel={papel} avaliacaoId={avaliacao.id} fotoId={foto.id} rotulo={`${text.foto} ${index + 1}`} />
+      ))}
+    </View>
+  );
+}
+
+function FotoDaAvaliacao({ api, vinculoId, papel, avaliacaoId, fotoId, rotulo }: {
+  api: AvaliacoesClient; vinculoId: string; papel: PapelNoVinculo; avaliacaoId: string; fotoId: string; rotulo: string;
+}) {
+  const text = avaliacaoText[useLocale()];
+  const styles = estilos(useTheme());
+  const [aberta, setAberta] = useState(false);
+  const [origem, setOrigem] = useState<string>();
+  const [erro, setErro] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
+
+  useEffect(() => {
+    if (!aberta) return undefined;
+    let vigente = true;
+    let arquivo: File | undefined;
+    const carregar = async () => {
+      const midia = await api.abrirFoto(vinculoId, papel, avaliacaoId, fotoId);
+      if (!vigente) return;
+      if (midia.tipo !== 'image/jpeg' && midia.tipo !== 'image/png') throw new Error('Formato inválido');
+      arquivo = new File(Paths.cache, `avaliacao-${generateId()}.${midia.tipo === 'image/png' ? 'png' : 'jpg'}`);
+      arquivo.create();
+      arquivo.write(midia.bytes);
+      setOrigem(arquivo.uri);
+      setErro(false);
+    };
+    setOrigem(undefined);
+    setErro(false);
+    void carregar().catch(() => { if (vigente) setErro(true); });
+    const assinatura = AppState.addEventListener('change', (estado) => {
+      if (estado !== 'active') {
+        vigente = false;
+        setOrigem(undefined);
+        setAberta(false);
+      }
+    });
+    return () => {
+      vigente = false;
+      assinatura.remove();
+      try { if (arquivo?.exists) arquivo.delete(); } catch { /* Cache temporário do sistema. */ }
+    };
+  }, [aberta, api, avaliacaoId, fotoId, papel, tentativa, vinculoId]);
+
+  return (
+    <>
+      <SecondaryButton label={rotulo} onPress={() => setAberta(true)} />
+      <Modal visible={aberta} animationType="fade" onRequestClose={() => setAberta(false)}>
+        <SafeAreaView accessibilityViewIsModal style={styles.visualizador}>
+          {origem ? <Image source={{ uri: origem }} accessibilityLabel={rotulo} contentFit="contain" cachePolicy="none"
+            style={styles.foto} /> : null}
+          {!origem && erro ? <Text accessibilityRole="alert" style={styles.texto}>{text.erroFotoLeitura}</Text> : null}
+          {!origem && !erro ? <Text accessibilityLiveRegion="polite" style={styles.texto}>{text.carregar}</Text> : null}
+          {!origem && erro ? <SecondaryButton label={text.repetir} onPress={() => setTentativa((n) => n + 1)} /> : null}
+          <SecondaryButton label={text.fecharFoto} onPress={() => { setAberta(false); setOrigem(undefined); }} />
+        </SafeAreaView>
+      </Modal>
+    </>
+  );
 }
 
 function Dado({ label, valor }: { label: string; valor: string }) {
@@ -160,6 +236,8 @@ function estilos(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     grupo: { gap: 8 },
     detalhes: { gap: 8, padding: 12, backgroundColor: c.card, borderRadius: 12 },
+    visualizador: { flex: 1, justifyContent: 'center', gap: 16, padding: 20, backgroundColor: c.card },
+    foto: { width: '100%', height: '70%' },
     texto: { color: c.textPrimary, fontSize: 15 },
     status: { color: c.textPrimary, fontSize: 15, fontWeight: '700' },
     botao: {

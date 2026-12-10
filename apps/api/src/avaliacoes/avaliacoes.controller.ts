@@ -1,17 +1,19 @@
 import type { PapelNoVinculo } from '@academia/contracts';
 import {
-  Body, Controller, Get, Header, HttpCode, Param, ParseEnumPipe, ParseUUIDPipe, Post, Put, UseGuards,
+  Body, Controller, Get, Header, HttpCode, Param, ParseEnumPipe, ParseUUIDPipe, Post, Put, StreamableFile,
+  UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
-  ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiForbiddenResponse, ApiNotFoundResponse,
-  ApiOkResponse, ApiParam, ApiTags, ApiUnauthorizedResponse,
+  ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiConflictResponse, ApiConsumes, ApiForbiddenResponse,
+  ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiProduces, ApiResponse, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
-import { AvaliacaoDto, erroAvaliacaoSchema, SalvarAvaliacaoDto } from './avaliacoes.dto';
-import { AvaliacoesService } from './avaliacoes.service';
+import { AvaliacaoDto, erroAvaliacaoSchema, FotoAvaliacaoRecebidaDto, SalvarAvaliacaoDto } from './avaliacoes.dto';
+import { AvaliacoesService, LIMITE_FOTO_AVALIACAO } from './avaliacoes.service';
 
 const erro = { schema: erroAvaliacaoSchema };
 const papeis = { aluno: 'aluno', personal: 'personal' } as const;
@@ -65,5 +67,41 @@ export class AvaliacoesController {
   @ApiOkResponse({ type: AvaliacaoDto })
   publicar(@CurrentUser() conta: Conta, @Param('vinculoId', uuid) vinculoId: string, @Param('id', uuid) id: string) {
     return this.avaliacoes.publicar(conta.id, vinculoId, id);
+  }
+
+  @Post(':id/fotos')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @UseInterceptors(FileInterceptor('foto', {
+    limits: { files: 1, fields: 0, fileSize: LIMITE_FOTO_AVALIACAO + 2 },
+  }))
+  @ApiParam({ name: 'vinculoId', format: 'uuid' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', required: ['foto'], properties: {
+    foto: { type: 'string', format: 'binary', description: 'Imagem JPEG ou PNG, até 20 MiB.' },
+  } } })
+  @ApiOkResponse({ type: FotoAvaliacaoRecebidaDto })
+  @ApiConflictResponse(erro)
+  @ApiResponse({ status: 413, schema: erroAvaliacaoSchema, description: 'Arquivo excede o limite de processamento multipart.' })
+  anexarFoto(@CurrentUser() conta: Conta, @Param('vinculoId', uuid) vinculoId: string,
+    @Param('id', uuid) id: string, @UploadedFile() foto?: { buffer: Buffer; mimetype?: string }) {
+    return this.avaliacoes.anexarFoto(conta.id, vinculoId, id, foto);
+  }
+
+  @Get('consulta/:papel/:id/fotos/:fotoId')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @ApiParam({ name: 'vinculoId', format: 'uuid' })
+  @ApiParam({ name: 'papel', enum: papeis })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiParam({ name: 'fotoId', format: 'uuid' })
+  @ApiProduces('image/jpeg', 'image/png')
+  @ApiOkResponse({ description: 'Conteúdo binário privado.', schema: { type: 'string', format: 'binary' } })
+  async abrirFoto(@CurrentUser() conta: Conta, @Param('vinculoId', uuid) vinculoId: string,
+    @Param('papel', new ParseEnumPipe(papeis)) papel: PapelNoVinculo,
+    @Param('id', uuid) id: string, @Param('fotoId', uuid) fotoId: string) {
+    const foto = await this.avaliacoes.abrirFoto(conta.id, vinculoId, papel, id, fotoId);
+    return new StreamableFile(foto.conteudo, { type: foto.tipo, length: foto.tamanho });
   }
 }
