@@ -1,4 +1,6 @@
-import type { ConfiguracaoCompartilhamentoSessoes, PaginaSessoesCompartilhadas, SessaoCompartilhada } from '@academia/contracts';
+import type {
+  ConfiguracaoCompartilhamentoSessoes, ConfiguracaoRetornoSessoes, PaginaSessoesCompartilhadas, SessaoCompartilhada,
+} from '@academia/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsDateString, IsString, MaxLength } from 'class-validator';
 
@@ -28,6 +30,12 @@ export class ConfiguracaoCompartilhamentoResponseDto implements ConfiguracaoComp
   @ApiProperty({ type: String, nullable: true, format: 'date-time' }) revogadoEm!: string | null;
 }
 
+export class ConfiguracaoRetornoSessoesResponseDto implements ConfiguracaoRetornoSessoes {
+  @ApiProperty({ minimum: 0, description: 'Sessões anteriores do mesmo personal autorizadas no aceite.' }) quantidade!: number;
+  @ApiProperty({ format: 'date-time' }) concedidoEm!: string;
+  @ApiProperty({ type: String, nullable: true, format: 'date-time' }) revogadoEm!: string | null;
+}
+
 type ExercicioCompartilhado = SessaoCompartilhada['exercicios'][number];
 type RegistroCompartilhado = SessaoCompartilhada['registros'][number];
 
@@ -54,6 +62,7 @@ export class SessaoCompartilhadaDto implements SessaoCompartilhada {
 export class PaginaSessoesCompartilhadasDto implements PaginaSessoesCompartilhadas {
   @ApiProperty() autorizado!: boolean;
   @ApiProperty({ type: ConfiguracaoCompartilhamentoResponseDto, nullable: true }) periodo!: ConfiguracaoCompartilhamentoSessoes | null;
+  @ApiProperty({ type: ConfiguracaoRetornoSessoesResponseDto, nullable: true }) retorno!: ConfiguracaoRetornoSessoes | null;
   @ApiProperty({ type: [SessaoCompartilhadaDto] }) sessoes!: SessaoCompartilhada[];
   @ApiPropertyOptional({ type: String, nullable: true }) proximoCursor!: string | null;
 }

@@ -15,12 +15,13 @@ import { formatFullDate } from '../shared/i18n/formatters';
 import { useTheme } from '../shared/theme';
 
 import { CompartilhamentoItensVinculo, type ItensClient } from './CompartilhamentoItensVinculo';
-import { CompartilhamentoSessoesVinculo } from './CompartilhamentoSessoesVinculo';
+import { CompartilhamentoSessoesVinculo, type RetornoApi, retornoApiDe } from './CompartilhamentoSessoesVinculo';
 import { vinculoText } from './translations';
 
 type Encerrar = (registro: RegistroVinculoAcompanhamento) => Promise<void>;
 
-type ClienteSessoes = Pick<VinculoAcompanhamentoApi, 'consultarCompartilhamento' | 'concederCompartilhamento' | 'revogarCompartilhamento' | 'listarSessoesCompartilhadas'>;
+type ClienteSessoes = Pick<VinculoAcompanhamentoApi, 'consultarCompartilhamento' | 'concederCompartilhamento' | 'revogarCompartilhamento' | 'listarSessoesCompartilhadas'>
+  & Partial<RetornoApi>;
 
 export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avaliacoes, chat, compartilhamento, itens, pecasDivulgacao }: {
   registro: RegistroVinculoAcompanhamento;
@@ -88,7 +89,8 @@ function FerramentasDoVinculoAtivo({ registro, nome, resumo, compartilhamento, i
         <ConsultarResumoAcompanhamento api={resumo} vinculoId={registro.id} nome={nome} pecasDivulgacao={pecasDivulgacao} />
       ) : null}
       {compartilhamento ? (
-        <CompartilhamentoSessoesVinculo api={compartilhamento} vinculoId={registro.id} nome={nome} papel={registro.papel} />
+        <CompartilhamentoSessoesVinculo api={compartilhamento} vinculoId={registro.id} nome={nome} papel={registro.papel}
+          retornoApi={retornoApiDe(compartilhamento)} />
       ) : null}
       {itens ? (
         <CompartilhamentoItensVinculo api={itens} vinculoId={registro.id} nome={nome} papel={registro.papel} />

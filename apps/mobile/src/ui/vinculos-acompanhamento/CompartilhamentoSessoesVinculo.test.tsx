@@ -29,7 +29,7 @@ vi.mock('../shared/theme', () => ({ useTheme: () => ({ textPrimary: '#111111', t
 vi.mock('../shared/i18n', () => ({ useLocale: () => 'pt-BR' }));
 
 const pagina = (id: string): PaginaSessoesCompartilhadas => ({
-  autorizado: true, periodo: { inicio: '2026-03-01', fim: '2026-03-31', fuso: 'America/Sao_Paulo', revogadoEm: null },
+  autorizado: true, periodo: { inicio: '2026-03-01', fim: '2026-03-31', fuso: 'America/Sao_Paulo', revogadoEm: null }, retorno: null,
   sessoes: [{ id, concluidaEm: '2026-03-02T15:00:00Z', nomeFicha: `Ficha ${id}`, exercicios: [{ exercicioId: 'agacho', nome: 'Agachamento' }],
     registros: [{ exercicioId: 'agacho', repeticoes: 10, cargaKg: 30, duracaoSegundos: null }] }], proximoCursor: null,
 });
@@ -102,6 +102,49 @@ describe('CompartilhamentoSessoesVinculo', () => {
     expect(api.revogarCompartilhamento).not.toHaveBeenCalled();
     await act(async () => { button('Confirmar revogação')!.props.onPress(); await Promise.resolve(); });
     expect(api.revogarCompartilhamento).toHaveBeenCalledWith('vinculo-1');
+  });
+
+  it('mostra ao personal as sessões anteriores autorizadas no aceite mesmo sem período', async () => {
+    const api = { listarSessoesCompartilhadas: vi.fn().mockResolvedValue({
+      ...pagina('retorno'), periodo: null, retorno: { quantidade: 4, concedidoEm: '2026-03-01T12:00:00Z', revogadoEm: null },
+    }) } as unknown as VinculoAcompanhamentoApi;
+    await act(async () => { renderer = TestRenderer.create(<CompartilhamentoSessoesVinculo api={api} vinculoId="vinculo-1" nome="Ana" papel="personal" />); await Promise.resolve(); });
+    expect(text()).toContain('Sessões de acompanhamentos anteriores autorizadas no aceite: 4');
+    expect(text()).toContain('Ficha retorno');
+    expect(text()).not.toContain('Data inicial (inclusiva)');
+  });
+
+  it('permite ao aluno revogar as sessões anteriores após confirmação', async () => {
+    const retorno = { quantidade: 2, concedidoEm: '2026-03-01T12:00:00Z', revogadoEm: null };
+    const api = { consultarCompartilhamento: vi.fn().mockResolvedValue(null) } as unknown as VinculoAcompanhamentoApi;
+    const retornoApi = {
+      consultarRetorno: vi.fn().mockResolvedValue(retorno),
+      revogarRetorno: vi.fn().mockResolvedValue({ ...retorno, revogadoEm: '2026-03-02T12:00:00Z' }),
+    };
+    await act(async () => {
+      renderer = TestRenderer.create(<CompartilhamentoSessoesVinculo api={api} retornoApi={retornoApi} vinculoId="vinculo-1" nome="Ana Personal" papel="aluno" />);
+      await Promise.resolve();
+    });
+    expect(retornoApi.consultarRetorno).toHaveBeenCalledWith('vinculo-1');
+    expect(text()).toContain('Sessões de acompanhamentos anteriores autorizadas no aceite: 2');
+    await act(async () => { button('Revogar sessões anteriores · Ana Personal')!.props.onPress(); });
+    expect(retornoApi.revogarRetorno).not.toHaveBeenCalled();
+    await act(async () => { button('Confirmar revogação das sessões anteriores')!.props.onPress(); await Promise.resolve(); });
+    expect(retornoApi.revogarRetorno).toHaveBeenCalledWith('vinculo-1');
+    expect(text()).toContain('As sessões anteriores não estão mais compartilhadas.');
+    expect(button('Revogar sessões anteriores · Ana Personal')).toBeUndefined();
+  });
+
+  it('não mostra nada de retorno ao aluno sem concessão (204)', async () => {
+    const fetchFn = vi.fn<typeof fetch>().mockImplementation(async () => new Response(null, { status: 204 }));
+    const client = new VinculoAcompanhamentoApi('https://api.example.test/api/v1', async () => 'token', fetchFn);
+    await act(async () => {
+      renderer = TestRenderer.create(<CompartilhamentoSessoesVinculo api={client} retornoApi={client} vinculoId="vinculo-1" nome="Ana" papel="aluno" />);
+      await Promise.resolve();
+    });
+    expect(fetchFn).toHaveBeenCalledWith('https://api.example.test/api/v1/vinculos-acompanhamento/aluno/vinculo-1/compartilhamentos/retorno',
+      expect.objectContaining({ method: 'GET' }));
+    expect(text().join(' ')).not.toContain('anteriores');
   });
 
   it('permite a primeira concessão a partir da resposta HTTP 204 sem corpo, sem pré-criar autorização', async () => {

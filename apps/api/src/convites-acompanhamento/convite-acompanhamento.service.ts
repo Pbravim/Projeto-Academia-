@@ -12,6 +12,9 @@ import type { ConviteAcompanhamento, Prisma } from '@prisma/client';
 import { CadastroProfissionalService } from '../cadastro-profissional/cadastro-profissional.service';
 import { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  concederRetorno, impressaoRetorno, resumoRetorno, sessoesAnterioresElegiveis,
+} from '../vinculos-acompanhamento/retorno-sessoes';
 import { bloquearParDoVinculo } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
 import { CONVITE_VALIDADE_HORAS, ConviteAcompanhamentoMailer } from './convite-acompanhamento.mailer';
@@ -21,6 +24,17 @@ interface Conta {
   email: string;
   emailVerifiedAt: Date | null;
 }
+/** Escolha de retorno enviada no aceite; ausente equivale a não compartilhar. */
+export interface EscolhaRetorno {
+  compartilhar: boolean;
+  impressao?: string;
+}
+const semRetorno: EscolhaRetorno = { compartilhar: false };
+interface Transicao { resultado: AceiteConviteAcompanhamento; entrouNaFila: boolean }
+const limparRetornoPendente = {
+  retornoCompartilharSessoes: null, retornoSessoesIds: [] as string[],
+} satisfies Prisma.ConviteAcompanhamentoUncheckedUpdateInput;
+
 const includeVinculo = { vinculo: { select: { id: true, alunoId: true, encerradoEm: true } } } as const;
 type Convite = Prisma.ConviteAcompanhamentoGetPayload<{ include: typeof includeVinculo }>;
 const ESPERA_POR_VAGA_MS = 7 * 24 * 60 * 60 * 1_000;
@@ -73,14 +87,24 @@ async function semVagaParaNovoVinculo(tx: Prisma.TransactionClient, personalId: 
 
 async function ativarVinculo(tx: Prisma.TransactionClient, personalId: string, alunoId: string, agora: Date) {
   // O lock do par cobre a leitura do vínculo que o índice parcial seleciona.
-  await tx.$executeRaw`
+  const inseridos = await tx.$executeRaw`
     INSERT INTO vinculos_acompanhamento (id, personal_id, aluno_id, iniciado_em)
     VALUES (${randomUUID()}, ${personalId}, ${alunoId}, ${agora})
     ON CONFLICT (personal_id, aluno_id) WHERE encerrado_em IS NULL DO NOTHING`;
-  return tx.vinculoAcompanhamento.findFirstOrThrow({
+  const vinculo = await tx.vinculoAcompanhamento.findFirstOrThrow({
     where: { personalId, alunoId, encerradoEm: null },
     select: { id: true },
   });
+  return { ...vinculo, novo: inseridos === 1 };
+}
+
+/** Recalcula o histórico sob os locks do aceite e confere o conjunto que o aluno viu na prévia. */
+async function validarRetorno(
+  tx: Prisma.TransactionClient, convite: Convite, alunoId: string, escolha: EscolhaRetorno,
+): Promise<string[] | null> {
+  if (!escolha.compartilhar) return [];
+  const ids = (await sessoesAnterioresElegiveis(tx, convite.personalId, alunoId)).map(({ id }) => id);
+  return escolha.impressao === impressaoRetorno(convite.id, alunoId, ids) ? ids : null;
 }
 
 @Injectable()
@@ -119,14 +143,26 @@ export class ConviteAcompanhamentoService {
     if (!(await this.piloto.podeAtender(convite.personalId))) return { estado: 'personal-indisponivel' };
     const { pedido } = await this.profissionais.consultar(convite.personalId);
     if (pedido?.acessoProfissional !== 'ATENDIMENTO') return { estado: 'personal-indisponivel' };
-    return { estado: 'disponivel', personal: pedido.nome, expiraEm: convite.expiraEm.toISOString() };
+    const retorno = await this.resumoDoRetorno(convite, conta.id);
+    return {
+      estado: 'disponivel', personal: pedido.nome, expiraEm: convite.expiraEm.toISOString(), ...(retorno ? { retorno } : {}),
+    };
   }
 
-  aceitar(contaId: string, token: string): Promise<AceiteConviteAcompanhamento> {
-    return this.aceitarComTransicao(contaId, token).then(({ resultado }) => resultado);
+  /** Só há prévia de retorno para o aluno confirmado quando o par não tem vínculo ativo. */
+  private async resumoDoRetorno(convite: Convite, alunoId: string) {
+    const ativo = await this.prisma.vinculoAcompanhamento.findFirst({
+      where: { personalId: convite.personalId, alunoId, encerradoEm: null }, select: { id: true },
+    });
+    if (ativo) return undefined;
+    return resumoRetorno(convite.id, alunoId, await sessoesAnterioresElegiveis(this.prisma, convite.personalId, alunoId));
   }
 
-  async aceitarComTransicao(contaId: string, token: string): Promise<{ resultado: AceiteConviteAcompanhamento; entrouNaFila: boolean }> {
+  aceitar(contaId: string, token: string, escolha: EscolhaRetorno = semRetorno): Promise<AceiteConviteAcompanhamento> {
+    return this.aceitarComTransicao(contaId, token, escolha).then(({ resultado }) => resultado);
+  }
+
+  async aceitarComTransicao(contaId: string, token: string, escolha: EscolhaRetorno = semRetorno): Promise<Transicao> {
     // Keep the connection-pool lookup outside the interactive transaction.
     const preleitura = await this.prisma.conviteAcompanhamento.findUnique({
       where: { tokenHash: hash(token) }, select: { id: true, personalId: true },
@@ -147,7 +183,7 @@ export class ConviteAcompanhamentoService {
       const estado = situacao(convite, conta, new Date());
       if (estado) return { resultado: estado, entrouNaFila: false };
       if (!convite.aceiteAguardandoVagaEm) {
-        return this.consumir(tx, convite, conta);
+        return this.consumir(tx, convite, conta, escolha);
       }
       if (await emitidoAntesDoEncerramento(tx, convite, conta.id)) return { resultado: { estado: 'invalido' }, entrouNaFila: false };
       await bloquearParDoVinculo(tx, { personalId: convite.personalId, alunoId: conta.id });
@@ -166,8 +202,10 @@ export class ConviteAcompanhamentoService {
       });
       if (ativo) {
         const [relogio] = await tx.$queryRaw<{ agora: Date }[]>`SELECT clock_timestamp() AS agora`;
+        // Par já ativo: a escolha pendente é descartada, sem criar nem trocar concessão.
         await tx.conviteAcompanhamento.update({ where: { id: convite.id }, data: {
           aceitoEm: relogio.agora, vinculoId: ativo.id, aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null,
+          ...limparRetornoPendente,
         } });
         return { resultado: { estado: 'aceito', vinculoId: ativo.id }, entrouNaFila: false };
       }
@@ -176,8 +214,8 @@ export class ConviteAcompanhamentoService {
   }
 
   private async consumir(
-    tx: Prisma.TransactionClient, convite: Convite, conta: Conta,
-  ): Promise<{ resultado: AceiteConviteAcompanhamento; entrouNaFila: boolean }> {
+    tx: Prisma.TransactionClient, convite: Convite, conta: Conta, escolha: EscolhaRetorno,
+  ): Promise<Transicao> {
     if (!(await this.piloto.podeAtender(convite.personalId, tx))) return { resultado: { estado: 'personal-indisponivel' }, entrouNaFila: false };
     await bloquearParDoVinculo(tx, { personalId: convite.personalId, alunoId: conta.id });
     if (await emitidoAntesDoEncerramento(tx, convite, conta.id)) return { resultado: { estado: 'invalido' }, entrouNaFila: false };
@@ -192,6 +230,8 @@ export class ConviteAcompanhamentoService {
       await tx.conviteAcompanhamento.update({ where: { id: convite.id }, data: { aceitoEm: agora, vinculoId: ativo.id } });
       return { resultado: { estado: 'aceito', vinculoId: ativo.id }, entrouNaFila: false };
     }
+    const retorno = await validarRetorno(tx, convite, conta.id, escolha);
+    if (!retorno) return { resultado: { estado: 'retorno-alterado' }, entrouNaFila: false };
     const [fila] = await tx.$queryRaw<{ pendente: boolean }[]>`
       SELECT EXISTS (SELECT 1 FROM convites_acompanhamento
         WHERE personal_id = ${convite.personalId} AND aceite_aguardando_vaga_em IS NOT NULL
@@ -199,11 +239,17 @@ export class ConviteAcompanhamentoService {
     if (fila.pendente || await semVagaParaNovoVinculo(tx, convite.personalId, conta.id)) {
       await tx.conviteAcompanhamento.update({
         where: { id: convite.id },
-        data: { aceiteAguardandoVagaEm: agora, alunoAguardandoVagaId: conta.id },
+        data: {
+          aceiteAguardandoVagaEm: agora, alunoAguardandoVagaId: conta.id,
+          retornoCompartilharSessoes: escolha.compartilhar, retornoSessoesIds: retorno,
+        },
       });
       return { resultado: situacaoEspera(agora, agora), entrouNaFila: true };
     }
     const vinculo = await ativarVinculo(tx, convite.personalId, conta.id, agora);
+    if (vinculo.novo) {
+      await concederRetorno(tx, { personalId: convite.personalId, alunoId: conta.id, vinculoId: vinculo.id }, retorno, agora);
+    }
     await tx.conviteAcompanhamento.update({
       where: { id: convite.id }, data: { aceitoEm: agora, vinculoId: vinculo.id },
     });

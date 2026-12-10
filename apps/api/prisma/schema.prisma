@@ -136,6 +136,9 @@ model ConviteAcompanhamento {
   alunoAguardandoVaga User? @relation("AlunoAguardandoVaga", fields: [alunoAguardandoVagaId], references: [id], onDelete: Cascade)
   vinculoId   String? @map("vinculo_id")
   vinculo     VinculoAcompanhamento? @relation(fields: [vinculoId, personalId], references: [id, personalId], onDelete: Cascade)
+  /// Escolha de retorno confirmada enquanto o aceite espera vaga; consumida só na ativação de um vínculo novo.
+  retornoCompartilharSessoes Boolean? @map("retorno_compartilhar_sessoes")
+  retornoSessoesIds String[] @default([]) @map("retorno_sessoes_ids")
 
   @@index([personalId])
   @@index([vinculoId])
@@ -173,6 +176,7 @@ model VinculoAcompanhamento {
   avaliacoes  Avaliacao[]
   conversa    ConversaAcompanhamento?
   compartilhamentoSessoes CompartilhamentoSessoes?
+  retornoSessoes RetornoSessoes?
   pecasDivulgacao PecaDivulgacao[]
   avaliacoesCompartilhadas CompartilhamentoAvaliacao[] @relation("DestinoCompartilhamentoAvaliacao")
   avaliacoesCompartilhadasDaOrigem CompartilhamentoAvaliacao[] @relation("OrigemCompartilhamentoAvaliacao")
@@ -478,6 +482,7 @@ model SessaoPrescrita {
   iniciadaEm   DateTime @default(now()) @map("iniciada_em") @db.Timestamptz
   concluidaEm  DateTime? @map("concluida_em") @db.Timestamptz
   registros    RegistroSessaoPrescrita[]
+  retornos     RetornoSessaoPrescrita[]
 
   @@index([prescricaoId, iniciadaEm])
   @@map("sessoes_prescritas")
@@ -539,6 +544,29 @@ model CompartilhamentoFoto {
   @@index([avaliacaoId, vinculoOrigemId])
   @@index([vinculoOrigemId, alunoId])
   @@map("compartilhamentos_fotos")
+}
+
+/// Concessão de retorno: conjunto congelado de sessões anteriores do mesmo par, própria do vínculo novo.
+model RetornoSessoes {
+  id          String @id @default(uuid())
+  vinculoId   String @unique @map("vinculo_id")
+  vinculo     VinculoAcompanhamento @relation(fields: [vinculoId], references: [id], onDelete: Cascade)
+  concedidoEm DateTime @map("concedido_em") @db.Timestamptz
+  revogadoEm  DateTime? @map("revogado_em") @db.Timestamptz
+  sessoes     RetornoSessaoPrescrita[]
+
+  @@map("retornos_sessoes")
+}
+
+model RetornoSessaoPrescrita {
+  retornoId String @map("retorno_id")
+  retorno   RetornoSessoes @relation(fields: [retornoId], references: [id], onDelete: Cascade)
+  sessaoId  String @map("sessao_id")
+  sessao    SessaoPrescrita @relation(fields: [sessaoId], references: [id], onDelete: Cascade)
+
+  @@id([retornoId, sessaoId])
+  @@index([sessaoId])
+  @@map("retornos_sessoes_prescritas")
 }
 
 model RegistroSessaoPrescrita {

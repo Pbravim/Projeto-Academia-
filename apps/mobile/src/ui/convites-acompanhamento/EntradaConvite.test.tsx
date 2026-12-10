@@ -3,6 +3,7 @@ import { createElement, type ReactElement, type ReactNode } from 'react';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { NotAuthenticatedError } from '../../application/auth/AuthSession';
 import { ConviteAcompanhamentoApi, ConviteAcompanhamentoApiError } from '../../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
 import { convitePendenteStore, tokenDoLink } from '../../infrastructure/convites-acompanhamento/ConvitePendenteStore';
 import type { ContaPerfilDependencies } from '../perfil/components/BackupSyncSection';
@@ -37,6 +38,7 @@ vi.mock('react-native', () => ({
   },
 }));
 vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: host('SafeAreaView') }));
+vi.mock('@expo/vector-icons', () => ({ Ionicons: host('Ionicons') }));
 vi.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 6,
   isAvailableAsync: async () => true,
@@ -213,6 +215,76 @@ describe('Convite no app', () => {
     } finally {
       relogio.mockRestore();
     }
+  });
+
+  describe('retorno com sessões anteriores', () => {
+    const impressao = 'c'.repeat(64);
+    const retorno = { quantidade: 3, primeiraConcluidaEm: '2026-01-10T10:00:00Z', ultimaConcluidaEm: '2026-03-10T10:00:00Z', impressao };
+    const opcao = 'Compartilhar 3 sessões concluídas das fichas deste personal';
+    const checkbox = () => renderer!.root.findAll((node) => node.props.accessibilityRole === 'checkbox' && node.props.onPress);
+
+    it('mostra a opção marcada só no retorno elegível e envia a escolha confirmada', async () => {
+      const { backup, api } = fixture(email);
+      api.consultar.mockResolvedValueOnce({ ...disponivel, retorno });
+      mock.getInitialURL.mockResolvedValueOnce(link);
+      await render(<EntradaConvite backup={backup} api={api} />);
+      const [opcaoRetorno] = checkbox();
+      expect(opcaoRetorno.props).toMatchObject({ accessibilityLabel: opcao, accessibilityState: { checked: true } });
+      expect(texts()).toContain('Fotos, avaliações, conversas e outras autorizações anteriores não são compartilhadas. Você pode revogar este acesso depois no vínculo.');
+      expect(opcaoRetorno.props.style({ pressed: false })[0]).toMatchObject({ minHeight: 48 });
+      await press('Aceitar convite');
+      expect(api.aceitar).toHaveBeenCalledWith(token, { compartilharSessoesAnteriores: true, impressaoSessoesAnteriores: impressao });
+    });
+
+    it('permite desmarcar e preserva a escolha após falha de envio', async () => {
+      const { backup, api } = fixture(email);
+      api.consultar.mockResolvedValue({ ...disponivel, retorno });
+      api.aceitar.mockRejectedValueOnce(new Error('rede'));
+      mock.getInitialURL.mockResolvedValueOnce(link);
+      await render(<EntradaConvite backup={backup} api={api} />);
+      await act(async () => { checkbox()[0].props.onPress(); });
+      expect(checkbox()[0].props.accessibilityState).toEqual({ checked: false });
+      await press('Aceitar convite');
+      expect(texts()).toContain('Algo falhou. Verifique sua conexão e tente novamente.');
+      await press('Tentar novamente');
+      expect(checkbox()[0].props.accessibilityState).toEqual({ checked: false });
+      await press('Aceitar convite');
+      expect(api.aceitar.mock.calls).toEqual([
+        [token, { compartilharSessoesAnteriores: false, impressaoSessoesAnteriores: impressao }],
+        [token, { compartilharSessoesAnteriores: false, impressaoSessoesAnteriores: impressao }],
+      ]);
+    });
+
+    it('volta a marcar ao trocar de conta e pede nova prévia quando o histórico mudou', async () => {
+      const { backup, session, api } = fixture('outra@example.test');
+      api.consultar.mockResolvedValue({ ...disponivel, retorno });
+      api.aceitar.mockRejectedValueOnce(new NotAuthenticatedError()).mockResolvedValueOnce({ estado: 'retorno-alterado' });
+      mock.getInitialURL.mockResolvedValueOnce(link);
+      await render(<EntradaConvite backup={backup} api={api} />);
+      await act(async () => { checkbox()[0].props.onPress(); });
+      expect(checkbox()[0].props.accessibilityState).toEqual({ checked: false });
+      await press('Aceitar convite');
+      expect(session.logout).toHaveBeenCalled();
+      expect(checkbox()).toEqual([]);
+      await credentials();
+      await press('perfil.backup.entrar');
+      expect(checkbox()[0].props.accessibilityState).toEqual({ checked: true });
+      await press('Aceitar convite');
+      expect(texts()).toContain('Seu histórico anterior mudou desde que você abriu o convite. Revise a escolha e aceite novamente.');
+      await press('Revisar escolha');
+      expect(checkbox()[0].props.accessibilityState).toEqual({ checked: true });
+    });
+
+    it('mantém o corpo do aceite sem escolha quando não há histórico elegível', async () => {
+      const fetchFn = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify({ estado: 'aceito', vinculoId: 'v' })));
+      const api = new ConviteAcompanhamentoApi('https://api.example.test', async () => 'sessao', fetchFn);
+      await api.aceitar(token);
+      await api.aceitar(token, { compartilharSessoesAnteriores: true, impressaoSessoesAnteriores: impressao });
+      expect(fetchFn.mock.calls.map(([, init]) => init?.body)).toEqual([
+        JSON.stringify({ token }),
+        JSON.stringify({ token, compartilharSessoesAnteriores: true, impressaoSessoesAnteriores: impressao }),
+      ]);
+    });
   });
 
   it('limita o escopo do link e a retenção local', async () => {

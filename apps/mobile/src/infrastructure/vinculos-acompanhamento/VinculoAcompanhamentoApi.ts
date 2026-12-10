@@ -1,5 +1,5 @@
 import type {
-  AvaliacaoCompartilhada, ConfiguracaoCompartilhamentoSessoes, EstadoItemCompartilhado, PaginaItensCompartilhados,
+  AvaliacaoCompartilhada, ConfiguracaoCompartilhamentoSessoes, ConfiguracaoRetornoSessoes, EstadoItemCompartilhado, PaginaItensCompartilhados,
   PaginaItensCompartilhaveis, PaginaSessoesCompartilhadas, PapelNoVinculo, RegistroVinculoAcompanhamento, TipoItemCompartilhavel,
 } from '@academia/contracts';
 
@@ -30,6 +30,14 @@ export class VinculoAcompanhamentoApi {
 
   revogarCompartilhamento(vinculoId: string) {
     return this.request<ConfiguracaoCompartilhamentoSessoes | null>(`/aluno/${encodeURIComponent(vinculoId)}/compartilhamentos/sessoes`, 'DELETE', undefined, true, true);
+  }
+
+  consultarRetorno(vinculoId: string) {
+    return this.request<ConfiguracaoRetornoSessoes | null>(`/aluno/${encodeURIComponent(vinculoId)}/compartilhamentos/retorno`, 'GET', undefined, true, true);
+  }
+
+  revogarRetorno(vinculoId: string) {
+    return this.request<ConfiguracaoRetornoSessoes | null>(`/aluno/${encodeURIComponent(vinculoId)}/compartilhamentos/retorno`, 'DELETE', undefined, true, true);
   }
 
   listarSessoesCompartilhadas(vinculoId: string, cursor?: string) {

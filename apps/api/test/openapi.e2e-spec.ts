@@ -105,6 +105,7 @@ describe('OpenAPI (e2e)', () => {
       '/api/v1/treinos/{id}',
       '/api/v1/vinculos-acompanhamento/aluno/{id}/compartilhamentos/itens',
       '/api/v1/vinculos-acompanhamento/aluno/{id}/compartilhamentos/itens/{tipo}/{itemId}',
+      '/api/v1/vinculos-acompanhamento/aluno/{id}/compartilhamentos/retorno',
       '/api/v1/vinculos-acompanhamento/aluno/{id}/compartilhamentos/sessoes',
       '/api/v1/vinculos-acompanhamento/personal/{id}/compartilhamentos/itens',
       '/api/v1/vinculos-acompanhamento/personal/{id}/compartilhamentos/itens/avaliacoes/{avaliacaoId}',
@@ -117,6 +118,7 @@ describe('OpenAPI (e2e)', () => {
 
   it('expõe os schemas dos DTOs', () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
+      'AceitarConviteAcompanhamentoDto',
       'ArquivarPrescricaoDto',
       'AtualizarPrescricaoDto',
       'AvaliacaoCompartilhadaDto',
@@ -131,6 +133,7 @@ describe('OpenAPI (e2e)', () => {
       'ConcluirSessaoPrescritaDto',
       'ConfiguracaoCompartilhamentoDto',
       'ConfiguracaoCompartilhamentoResponseDto',
+      'ConfiguracaoRetornoSessoesResponseDto',
       'ConfirmEmailVerificationDto',
       'ConsultaCadastroProfissionalDto',
       'ConsultaEquipePilotoProfissionalDto',
@@ -307,6 +310,38 @@ describe('OpenAPI (e2e)', () => {
         },
         '401': expect.any(Object),
       },
+    });
+  });
+
+  it('documenta a escolha de retorno no aceite, a prévia e a revogação pelo aluno', () => {
+    const aceitar = doc.paths['/api/v1/convites-acompanhamento/aceitar'].post;
+    expect(aceitar?.requestBody).toMatchObject({
+      content: { 'application/json': { schema: { $ref: '#/components/schemas/AceitarConviteAcompanhamentoDto' } } },
+    });
+    expect(doc.components?.schemas?.AceitarConviteAcompanhamentoDto).toMatchObject({
+      required: ['token'],
+      properties: {
+        compartilharSessoesAnteriores: { type: 'boolean' },
+        impressaoSessoesAnteriores: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+      },
+    });
+    expect(JSON.stringify(aceitar?.responses['200'])).toContain('retorno-alterado');
+    const consulta = JSON.stringify(doc.paths['/api/v1/convites-acompanhamento/consultar'].post?.responses['200']);
+    expect(consulta).toContain('primeiraConcluidaEm');
+    expect(consulta).toContain('impressao');
+    const retorno = doc.paths['/api/v1/vinculos-acompanhamento/aluno/{id}/compartilhamentos/retorno'];
+    for (const operacao of [retorno.get, retorno.delete]) {
+      expect(operacao).toMatchObject({
+        security: [{ bearer: [] }],
+        responses: {
+          '200': { content: { 'application/json': { schema: { $ref: '#/components/schemas/ConfiguracaoRetornoSessoesResponseDto' } } } },
+          '204': { description: expect.any(String) },
+        },
+      });
+    }
+    expect(retorno.put).toBeUndefined();
+    expect(doc.components?.schemas?.PaginaSessoesCompartilhadasDto).toMatchObject({
+      properties: { retorno: { nullable: true } },
     });
   });
 

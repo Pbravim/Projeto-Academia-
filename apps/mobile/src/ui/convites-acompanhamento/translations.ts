@@ -29,6 +29,14 @@ export const conviteText = {
     descartar: 'Fechar e descartar convite',
     conviteDe: 'Personal trainer',
     validade: 'Data de expiração',
+    retornoTitulo: 'Histórico de acompanhamentos anteriores',
+    retornoOpcao: (quantidade: number) => quantidade === 1
+      ? 'Compartilhar 1 sessão concluída das fichas deste personal'
+      : `Compartilhar ${quantidade} sessões concluídas das fichas deste personal`,
+    retornoPeriodo: 'Concluídas entre',
+    retornoAjuda: 'Fotos, avaliações, conversas e outras autorizações anteriores não são compartilhadas. Você pode revogar este acesso depois no vínculo.',
+    'retorno-alterado': 'Seu histórico anterior mudou desde que você abriu o convite. Revise a escolha e aceite novamente.',
+    revisar: 'Revisar escolha',
   },
   'en-US': {
     titulo: 'Coaching invitation',
@@ -60,5 +68,13 @@ export const conviteText = {
     descartar: 'Close and discard invitation',
     conviteDe: 'Personal trainer',
     validade: 'Expiration date',
+    retornoTitulo: 'History from previous coaching',
+    retornoOpcao: (quantidade: number) => quantidade === 1
+      ? 'Share 1 completed session from this trainer’s plans'
+      : `Share ${quantidade} completed sessions from this trainer’s plans`,
+    retornoPeriodo: 'Completed between',
+    retornoAjuda: 'Previous photos, assessments, chats and other permissions are not shared. You can revoke this access later from the relationship.',
+    'retorno-alterado': 'Your previous history changed since you opened the invitation. Review your choice and accept again.',
+    revisar: 'Review choice',
   },
 } as const;

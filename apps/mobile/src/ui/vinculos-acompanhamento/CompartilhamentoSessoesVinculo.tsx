@@ -1,4 +1,6 @@
-import type { ConfiguracaoCompartilhamentoSessoes, PaginaSessoesCompartilhadas, PapelNoVinculo } from '@academia/contracts';
+import type {
+  ConfiguracaoCompartilhamentoSessoes, ConfiguracaoRetornoSessoes, PaginaSessoesCompartilhadas, PapelNoVinculo,
+} from '@academia/contracts';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as Network from 'expo-network';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -18,6 +20,8 @@ const textos = {
     carregando: 'Consultando autorização…', processando: 'Salvando autorização…', semAutorizacao: 'Este vínculo não tem um período autorizado.', vazio: 'Nenhuma sessão concluída no período.',
     offline: 'Sem conexão. Os dados compartilhados foram removidos desta tela.', erro: 'Não foi possível consultar ou salvar. Tente novamente com conexão.',
     erroAcesso: 'A autorização ou o vínculo não estão mais ativos. Os resultados foram removidos.', sessao: 'Concluída em', ficha: 'Ficha', atualizar: 'Atualizar lista', mais: 'Carregar mais',
+    retorno: (n: number) => `Sessões de acompanhamentos anteriores autorizadas no aceite: ${n}`, retornoRevogado: 'As sessões anteriores não estão mais compartilhadas.',
+    revogarRetorno: 'Revogar sessões anteriores', confirmarRevogarRetorno: 'Confirmar revogação das sessões anteriores',
   },
   en: {
     titulo: 'Share sessions for a period',
@@ -27,6 +31,8 @@ const textos = {
     carregando: 'Checking authorization…', processando: 'Saving authorization…', semAutorizacao: 'This relationship has no authorized period.', vazio: 'No completed sessions in this period.',
     offline: 'Offline. Shared data was cleared from this screen.', erro: 'Could not load or save. Try again while connected.',
     erroAcesso: 'Authorization or relationship is no longer active. Results were cleared.', sessao: 'Completed', ficha: 'Plan', atualizar: 'Refresh list', mais: 'Load more',
+    retorno: (n: number) => `Sessions from previous coaching authorized on acceptance: ${n}`, retornoRevogado: 'Previous sessions are no longer shared.',
+    revogarRetorno: 'Revoke previous sessions', confirmarRevogarRetorno: 'Confirm revoking previous sessions',
   },
 } as const;
 
@@ -34,10 +40,17 @@ interface Texto {
   titulo: string; descricao: string; inicio: string; fim: string; fuso: string; conceder: string; salvar: string;
   revogar: string; confirmarRevogar: string; cancelar: string; carregando: string; processando: string;
   semAutorizacao: string; vazio: string; offline: string; erro: string; erroAcesso: string; sessao: string;
-  ficha: string; atualizar: string; mais: string;
+  ficha: string; atualizar: string; mais: string; retorno: (n: number) => string; retornoRevogado: string;
+  revogarRetorno: string; confirmarRevogarRetorno: string;
+}
+export type RetornoApi = Pick<VinculoAcompanhamentoApi, 'consultarRetorno' | 'revogarRetorno'>;
+
+/** Cliente da revogação de retorno, quando o cliente de compartilhamento também o oferece. */
+export function retornoApiDe(api: Partial<RetornoApi>): RetornoApi | undefined {
+  return api.consultarRetorno && api.revogarRetorno ? api as RetornoApi : undefined;
 }
 type ShareApi = Pick<VinculoAcompanhamentoApi, 'consultarCompartilhamento' | 'concederCompartilhamento' | 'revogarCompartilhamento' | 'listarSessoesCompartilhadas'>;
-interface Props { api: ShareApi; vinculoId: string; nome: string; papel: PapelNoVinculo }
+interface Props { api: ShareApi; vinculoId: string; nome: string; papel: PapelNoVinculo; retornoApi?: RetornoApi }
 
 function isoDate(date: Date) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
@@ -59,6 +72,9 @@ export function CompartilhamentoSessoesVinculo(props: Props) {
     {props.papel === 'aluno'
       ? <EditorAluno key={props.vinculoId} {...props} text={text} />
       : <ListaPersonal key={props.vinculoId} {...props} text={text} />}
+    {props.papel === 'aluno' && props.retornoApi
+      ? <RetornoAluno key={`retorno-${props.vinculoId}`} api={props.retornoApi} vinculoId={props.vinculoId} nome={props.nome} text={text} />
+      : null}
   </View>;
 }
 
@@ -124,6 +140,34 @@ function EditorAluno({ api, vinculoId, nome, text }: Props & { text: Texto }) {
   </View>;
 }
 
+/** Autorização de retorno concedida no aceite: o aluno só pode consultá-la e revogá-la. */
+function RetornoAluno({ api, vinculoId, nome, text }: { api: RetornoApi; vinculoId: string; nome: string; text: Texto }) {
+  const c = useTheme(); const styles = makeStyles(c);
+  const [retorno, setRetorno] = useState<ConfiguracaoRetornoSessoes | null>(null);
+  const [busy, setBusy] = useState(false); const [erro, setErro] = useState(false); const [confirmar, setConfirmar] = useState(false);
+  useEffect(() => {
+    let ativo = true;
+    api.consultarRetorno(vinculoId).then((result) => { if (ativo) setRetorno(result); }).catch(() => { if (ativo) setErro(true); });
+    return () => { ativo = false; };
+  }, [api, vinculoId]);
+  async function revogar() {
+    setBusy(true); setErro(false);
+    try { setRetorno(await api.revogarRetorno(vinculoId)); setConfirmar(false); }
+    catch { setErro(true); }
+    finally { setBusy(false); }
+  }
+  if (!retorno && !erro) return null;
+  return <View style={styles.group}>
+    {retorno && !retorno.revogadoEm ? <Text style={styles.body}>{text.retorno(retorno.quantidade)}</Text> : null}
+    {retorno?.revogadoEm ? <Text style={styles.muted}>{text.retornoRevogado}</Text> : null}
+    {erro ? <Text accessibilityRole="alert" style={styles.error}>{text.erro}</Text> : null}
+    {retorno && !retorno.revogadoEm ? (confirmar ? <>
+      <SecondaryButton disabled={busy} label={text.cancelar} onPress={() => setConfirmar(false)} />
+      <SecondaryButton disabled={busy} label={text.confirmarRevogarRetorno} onPress={() => { void revogar(); }} />
+    </> : <SecondaryButton disabled={busy} label={`${text.revogarRetorno} · ${nome}`} onPress={() => setConfirmar(true)} />) : null}
+  </View>;
+}
+
 function ListaPersonal({ api, vinculoId, text }: Props & { text: Texto }) {
   const c = useTheme(); const styles = makeStyles(c);
   const [page, setPage] = useState<PaginaSessoesCompartilhadas | null>(null);
@@ -178,7 +222,7 @@ function ListaPersonal({ api, vinculoId, text }: Props & { text: Texto }) {
     {busy && page ? <Text accessibilityLiveRegion="polite" style={styles.muted}>{text.carregando}</Text> : null}
     {page && !page.autorizado ? <Text style={styles.body}>{text.semAutorizacao}</Text> : null}
     {page?.autorizado ? <>
-      <Text style={styles.body}>{text.inicio}: {page.periodo?.inicio} · {text.fim}: {page.periodo?.fim} · {page.periodo?.fuso}</Text>
+      <AutorizacoesVigentes page={page} text={text} />
       {!page.sessoes.length ? <Text style={styles.body}>{text.vazio}</Text> : page.sessoes.map((sessao) => <View key={sessao.id} style={styles.session}>
         <Text style={styles.body}>{text.ficha}: {sessao.nomeFicha}</Text>
         <Text style={styles.muted}>{text.sessao}: {new Date(sessao.concluidaEm).toLocaleString()}</Text>
@@ -194,6 +238,17 @@ function ListaPersonal({ api, vinculoId, text }: Props & { text: Texto }) {
     </> : null}
     <SecondaryButton disabled={busy} label={text.atualizar} onPress={() => { limpa(); void consultar(); }} />
   </View>;
+}
+
+/** Fontes vigentes da página do personal: período escolhido e sessões anteriores do aceite. */
+function AutorizacoesVigentes({ page, text }: { page: PaginaSessoesCompartilhadas; text: Texto }) {
+  const styles = makeStyles(useTheme());
+  const { periodo, retorno } = page;
+  return <>
+    {periodo && !periodo.revogadoEm
+      ? <Text style={styles.body}>{text.inicio}: {periodo.inicio} · {text.fim}: {periodo.fim} · {periodo.fuso}</Text> : null}
+    {retorno && !retorno.revogadoEm ? <Text style={styles.body}>{text.retorno(retorno.quantidade)}</Text> : null}
+  </>;
 }
 
 function makeStyles(c: ReturnType<typeof useTheme>) {

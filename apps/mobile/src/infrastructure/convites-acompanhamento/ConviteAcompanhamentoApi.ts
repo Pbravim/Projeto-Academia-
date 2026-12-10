@@ -1,4 +1,5 @@
 import type {
+  AceitarConviteAcompanhamento,
   AceiteConviteAcompanhamento,
   AvisoContaAcompanhamento,
   ConsultaConviteAcompanhamento,
@@ -23,8 +24,9 @@ export class ConviteAcompanhamentoApi {
     return this.post<ConsultaConviteAcompanhamento>('/consultar', { token });
   }
 
-  aceitar(token: string) {
-    return this.post<AceiteConviteAcompanhamento>('/aceitar', { token });
+  /** Sem `escolha` (nenhum histórico oferecido) o corpo continua só com a credencial. */
+  aceitar(token: string, escolha?: Omit<AceitarConviteAcompanhamento, 'token'>) {
+    return this.post<AceiteConviteAcompanhamento>('/aceitar', { token, ...escolha });
   }
 
   consultarPiloto() {

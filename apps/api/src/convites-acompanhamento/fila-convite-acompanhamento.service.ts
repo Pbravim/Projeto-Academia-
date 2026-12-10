@@ -6,10 +6,15 @@ import type { Prisma } from '@prisma/client';
 
 import { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { concederRetorno } from '../vinculos-acompanhamento/retorno-sessoes';
 import { bloquearParDoVinculo } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
 const janelaEsperaMs = 7 * 24 * 60 * 60 * 1_000;
 const limitePorPassagem = 100;
+// Toda saída da espera descarta a escolha de retorno; só `promover` a transforma em concessão.
+const encerrarEspera = {
+  aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null, retornoCompartilharSessoes: null, retornoSessoesIds: [] as string[],
+} satisfies Prisma.ConviteAcompanhamentoUncheckedUpdateInput;
 export const RELOGIO_FILA_CONVITES = Symbol('RELOGIO_FILA_CONVITES');
 
 export interface RelogioFilaConvites {
@@ -70,7 +75,8 @@ export class FilaConviteAcompanhamentoService {
   private async expirarEsperas(personalId?: string): Promise<void> {
     await this.prisma.$executeRaw`
       UPDATE convites_acompanhamento
-      SET aceite_aguardando_vaga_em = NULL, aluno_aguardando_vaga_id = NULL
+      SET aceite_aguardando_vaga_em = NULL, aluno_aguardando_vaga_id = NULL,
+          retorno_compartilhar_sessoes = NULL, retorno_sessoes_ids = ARRAY[]::text[]
       WHERE id IN (
         SELECT id FROM convites_acompanhamento
         WHERE aceite_aguardando_vaga_em IS NOT NULL
@@ -210,7 +216,7 @@ export class FilaConviteAcompanhamentoService {
           AND v.encerrado_em >= c.criado_em
       ) AS anterior`;
     if (encerramento.anterior) {
-      await tx.conviteAcompanhamento.update({ where: { id: conviteId }, data: { aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null } });
+      await tx.conviteAcompanhamento.update({ where: { id: conviteId }, data: encerrarEspera });
       return 'processado';
     }
 
@@ -221,13 +227,16 @@ export class FilaConviteAcompanhamentoService {
 
     if (!permitirNovaVaga || !(await this.temVaga(tx, personalId))) return 'sem-vaga';
 
-    return this.promover(tx, personalId, conviteId, conta.id, agora);
+    const retorno = candidato.retornoCompartilharSessoes ? candidato.retornoSessoesIds : [];
+    return this.promover(tx, { personalId, conviteId, alunoId: conta.id, retorno }, agora);
   }
 
   private async promover(
-    tx: Prisma.TransactionClient, personalId: string, conviteId: string, alunoId: string, agora: Date,
+    tx: Prisma.TransactionClient,
+    { personalId, conviteId, alunoId, retorno }: { personalId: string; conviteId: string; alunoId: string; retorno: string[] },
+    agora: Date,
   ): Promise<ResultadoCandidato> {
-    await tx.$executeRaw`
+    const inseridos = await tx.$executeRaw`
       INSERT INTO vinculos_acompanhamento (id, personal_id, aluno_id, iniciado_em)
       VALUES (${randomUUID()}, ${personalId}, ${alunoId}, ${agora})
       ON CONFLICT (personal_id, aluno_id) WHERE encerrado_em IS NULL DO NOTHING`;
@@ -235,8 +244,10 @@ export class FilaConviteAcompanhamentoService {
       where: { personalId, alunoId, encerradoEm: null }, select: { id: true },
     });
     if (!vinculo) return 'processado';
+    // A escolha confirmada na espera vira concessão só para o vínculo criado neste commit.
+    if (inseridos === 1) await concederRetorno(tx, { personalId, alunoId, vinculoId: vinculo.id }, retorno, agora);
     await tx.conviteAcompanhamento.update({ where: { id: conviteId }, data: {
-      aceitoEm: agora, vinculoId: vinculo.id, aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null,
+      aceitoEm: agora, vinculoId: vinculo.id, ...encerrarEspera,
     } });
     await tx.$executeRaw`
       INSERT INTO avisos_conta (id, destinatario_id, evento, evento_id)
@@ -274,9 +285,7 @@ export class FilaConviteAcompanhamentoService {
       SELECT ${aceiteEm}::timestamptz + interval '168 hours' > ${relogio}::timestamptz AS vigente`;
     if (!vigente.vigente || !this.contaAindaElegivel(conta, convite)) return 'processado';
     await tx.conviteAcompanhamento.update({
-      where: { id: conviteId }, data: {
-        aceitoEm: relogio, vinculoId, aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null,
-      },
+      where: { id: conviteId }, data: { aceitoEm: relogio, vinculoId, ...encerrarEspera },
     });
     return 'processado';
   }
@@ -289,7 +298,7 @@ export class FilaConviteAcompanhamentoService {
   ): Promise<boolean> {
     if (new Date(aceiteEm.getTime() + janelaEsperaMs) > agora) return false;
     await tx.conviteAcompanhamento.update({
-      where: { id: conviteId }, data: { aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null },
+      where: { id: conviteId }, data: encerrarEspera,
     });
     return true;
   }

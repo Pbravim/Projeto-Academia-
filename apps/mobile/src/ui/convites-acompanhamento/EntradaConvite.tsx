@@ -15,6 +15,7 @@ import { useLocale } from '../shared/i18n';
 import { formatFullDate, formatTime } from '../shared/i18n/formatters';
 import { useTheme } from '../shared/theme';
 
+import { OpcaoRetorno } from './OpcaoRetorno';
 import { conviteText } from './translations';
 import { useConvitePendente } from './useConvitePendente';
 
@@ -104,6 +105,7 @@ function ConviteConta({ conta, api, convite, verification, concluir, manterEsper
 }
 
 type Situacao = ConsultaConviteAcompanhamento | { estado: 'carregando' | 'erro' };
+type Escolha = Parameters<Api['aceitar']>[1];
 function AceiteConvite({ token, email, logout, api, verification, concluir, manterEspera }: {
   token: string;
   email: string;
@@ -117,10 +119,12 @@ function AceiteConvite({ token, email, logout, api, verification, concluir, mant
   const text = conviteText[locale];
   const styles = makeStyles(useTheme());
   const [situacao, setSituacao] = useState<Situacao>({ estado: 'carregando' });
-  const atualizar = useCallback(async (operation: 'consultar' | 'aceitar') => {
+  // Pré-marcada; sobrevive a falhas de envio desta conta e deste convite (o componente é recriado ao trocar qualquer um).
+  const [compartilhar, setCompartilhar] = useState(true);
+  const atualizar = useCallback(async (operation: 'consultar' | 'aceitar', escolha?: Escolha) => {
     setSituacao({ estado: 'carregando' });
     try {
-      const result = await api[operation](token);
+      const result = operation === 'aceitar' && escolha ? await api.aceitar(token, escolha) : await api[operation](token);
       setSituacao(result);
       if (result.estado === 'aguardando-vaga') manterEspera(result.expiraEm);
       if ('vinculoId' in result || result.estado === 'expirado' || result.estado === 'invalido') concluir();
@@ -138,7 +142,19 @@ function AceiteConvite({ token, email, logout, api, verification, concluir, mant
         <Text style={styles.message}>{text.conviteDe}</Text>
         <Text style={styles.name}>{situacao.personal}</Text>
         <Text style={styles.message}>{text.validade} · {formatFullDate(new Date(situacao.expiraEm), locale)}</Text>
-        <PrimaryButton label={text.aceitar} onPress={() => { void atualizar('aceitar'); }} />
+        {situacao.retorno ? (
+          <OpcaoRetorno
+            retorno={situacao.retorno}
+            marcado={compartilhar}
+            alternar={() => setCompartilhar((atual) => !atual)}
+          />
+        ) : null}
+        <PrimaryButton label={text.aceitar} onPress={() => {
+          const escolha = situacao.retorno
+            ? { compartilharSessoesAnteriores: compartilhar, impressaoSessoesAnteriores: situacao.retorno.impressao }
+            : undefined;
+          void atualizar('aceitar', escolha);
+        }} />
       </>
     );
   }
@@ -160,6 +176,7 @@ function AceiteConvite({ token, email, logout, api, verification, concluir, mant
       {situacao.estado === 'conta-incorreta' ? (
         <PrimaryButton label={text.sair} onPress={() => { void logout().catch(() => setSituacao({ estado: 'erro' })); }} />
       ) : null}
+      {situacao.estado === 'retorno-alterado' ? <PrimaryButton label={text.revisar} onPress={consultar} /> : null}
       {situacao.estado === 'erro' || situacao.estado === 'personal-indisponivel' ? (
         <PrimaryButton label={text.tentar} onPress={consultar} />
       ) : null}

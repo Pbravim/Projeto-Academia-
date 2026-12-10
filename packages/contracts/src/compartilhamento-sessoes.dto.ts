@@ -5,6 +5,13 @@ export interface ConfiguracaoCompartilhamentoSessoes {
   revogadoEm: string | null;
 }
 
+/** Concessão de retorno do vínculo: conjunto congelado no aceite, revogável pelo aluno. */
+export interface ConfiguracaoRetornoSessoes {
+  quantidade: number;
+  concedidoEm: string;
+  revogadoEm: string | null;
+}
+
 export interface SessaoCompartilhada {
   id: string;
   concluidaEm: string;
@@ -16,6 +23,7 @@ export interface SessaoCompartilhada {
 export interface PaginaSessoesCompartilhadas {
   autorizado: boolean;
   periodo: ConfiguracaoCompartilhamentoSessoes | null;
+  retorno: ConfiguracaoRetornoSessoes | null;
   sessoes: SessaoCompartilhada[];
   proximoCursor: string | null;
 }

@@ -4,7 +4,10 @@ import { ApiBadRequestResponse, ApiBearerAuth, ApiForbiddenResponse, ApiNoConten
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
-import { ConfiguracaoCompartilhamentoDto, ConfiguracaoCompartilhamentoResponseDto, ErroCompartilhamentoDto, PaginaSessoesCompartilhadasDto } from './compartilhamento-sessoes.dto';
+import {
+  ConfiguracaoCompartilhamentoDto, ConfiguracaoCompartilhamentoResponseDto, ConfiguracaoRetornoSessoesResponseDto,
+  ErroCompartilhamentoDto, PaginaSessoesCompartilhadasDto,
+} from './compartilhamento-sessoes.dto';
 import { CompartilhamentoSessoesService } from './compartilhamento-sessoes.service';
 
 interface Conta { id: string }
@@ -53,6 +56,33 @@ export class CompartilhamentoSessoesController {
     const configuracao = await this.service.revogar(conta.id, id);
     if (!configuracao) response.status(204);
     return configuracao;
+  }
+
+  @Get('aluno/:id/compartilhamentos/retorno')
+  @Header('Cache-Control', 'no-store')
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: ConfiguracaoRetornoSessoesResponseDto })
+  @ApiNoContentResponse({ description: 'Este vínculo não recebeu sessões anteriores no aceite.' })
+  @ApiBadRequestResponse({ type: ErroCompartilhamentoDto })
+  @ApiNotFoundResponse({ type: ErroCompartilhamentoDto })
+  async consultarRetorno(@CurrentUser() conta: Conta, @Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) response: RespostaHttp) {
+    const retorno = await this.service.consultarRetornoAluno(conta.id, id);
+    if (!retorno) response.status(204);
+    return retorno;
+  }
+
+  @Delete('aluno/:id/compartilhamentos/retorno')
+  @Header('Cache-Control', 'no-store')
+  @HttpCode(200)
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: ConfiguracaoRetornoSessoesResponseDto })
+  @ApiNoContentResponse({ description: 'Este vínculo não tinha sessões anteriores para revogar.' })
+  @ApiBadRequestResponse({ type: ErroCompartilhamentoDto })
+  @ApiNotFoundResponse({ type: ErroCompartilhamentoDto })
+  async revogarRetorno(@CurrentUser() conta: Conta, @Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) response: RespostaHttp) {
+    const retorno = await this.service.revogarRetorno(conta.id, id);
+    if (!retorno) response.status(204);
+    return retorno;
   }
 
   @Get('personal/:id/compartilhamentos/sessoes')

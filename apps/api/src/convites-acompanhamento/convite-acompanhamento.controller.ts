@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 import { abrirConviteHtml, conviteCsp } from './abrir-convite';
 import {
+  AceitarConviteAcompanhamentoDto,
   aceiteSchema,
   consultaSchema,
   CredencialConviteAcompanhamentoDto,
@@ -84,8 +85,10 @@ export class ConviteAcompanhamentoController {
   @ApiBearerAuth()
   @ApiUnauthorizedResponse()
   @ApiOkResponse({ schema: aceiteSchema })
-  async aceitar(@CurrentUser() conta: Conta, @Body() body: CredencialConviteAcompanhamentoDto) {
-    const { resultado, entrouNaFila } = await this.service.aceitarComTransicao(conta.id, body.token);
+  async aceitar(@CurrentUser() conta: Conta, @Body() body: AceitarConviteAcompanhamentoDto) {
+    const { resultado, entrouNaFila } = await this.service.aceitarComTransicao(conta.id, body.token, {
+      compartilhar: body.compartilharSessoesAnteriores === true, impressao: body.impressaoSessoesAnteriores,
+    });
     if (entrouNaFila) {
       try { await this.fila.reconciliarPeloToken(body.token); }
       catch (erro) { this.logger.error('Falha ao reconciliar aceite após commit; o próximo ciclo retomará a fila.', erro); }

@@ -17,7 +17,8 @@ import type { ItensClient } from './CompartilhamentoItensVinculo';
 import { vinculoText } from './translations';
 import { VinculoAcompanhamentoCard } from './VinculoAcompanhamentoCard';
 
-export type VinculosClient = Pick<VinculoAcompanhamentoApi, 'consultar' | 'encerrar'> & Partial<Pick<VinculoAcompanhamentoApi, 'consultarCompartilhamento' | 'concederCompartilhamento' | 'revogarCompartilhamento' | 'listarSessoesCompartilhadas'>> & Partial<ItensClient>;
+export type VinculosClient = Pick<VinculoAcompanhamentoApi, 'consultar' | 'encerrar'> & Partial<Pick<VinculoAcompanhamentoApi, 'consultarCompartilhamento' | 'concederCompartilhamento' | 'revogarCompartilhamento' | 'listarSessoesCompartilhadas'
+  | 'consultarRetorno' | 'revogarRetorno'>> & Partial<ItensClient>;
 
 function clienteItens(api: VinculosClient): ItensClient | undefined {
   return api.listarItensCompartilhaveis && api.concederItem && api.revogarItem && api.listarItensCompartilhados

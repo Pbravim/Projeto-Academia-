@@ -1,7 +1,9 @@
-import type { CredencialConviteAcompanhamento, EnviarConviteAcompanhamento } from '@academia/contracts';
-import { ApiProperty } from '@nestjs/swagger';
+import type {
+  AceitarConviteAcompanhamento, CredencialConviteAcompanhamento, EnviarConviteAcompanhamento,
+} from '@academia/contracts';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsEmail, IsString, Matches, MaxLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsOptional, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
 
 import { CONVITE_TOKEN } from './convite-acompanhamento.mailer';
 
@@ -20,6 +22,19 @@ export class CredencialConviteAcompanhamentoDto implements CredencialConviteAcom
   token!: string;
 }
 
+export class AceitarConviteAcompanhamentoDto extends CredencialConviteAcompanhamentoDto implements AceitarConviteAcompanhamento {
+  @ApiPropertyOptional({ description: 'Compartilhar com o vínculo novo as sessões anteriores exibidas na prévia. Ausente: não compartilha.' })
+  @IsOptional()
+  @IsBoolean()
+  compartilharSessoesAnteriores?: boolean;
+
+  @ApiPropertyOptional({ pattern: '^[0-9a-f]{64}$', description: 'Impressão do histórico exibido na prévia; obrigatória ao compartilhar.' })
+  @ValidateIf((dto: AceitarConviteAcompanhamentoDto) => dto.compartilharSessoesAnteriores === true || dto.impressaoSessoesAnteriores !== undefined)
+  @IsString()
+  @Matches(/^[0-9a-f]{64}$/)
+  impressaoSessoesAnteriores?: string;
+}
+
 const estado = (...valores: string[]) => ({
   type: 'object' as const,
   properties: { estado: { type: 'string', enum: valores } },
@@ -31,12 +46,24 @@ const estadoAceito = {
   properties: { ...estado('aceito', 'vinculo-encerrado').properties, vinculoId: { type: 'string', format: 'uuid' } },
   required: ['estado', 'vinculoId'],
 };
+const resumoRetorno = {
+  type: 'object',
+  description: 'Sessões concluídas das fichas deste personal em vínculos anteriores encerrados.',
+  properties: {
+    quantidade: { type: 'integer', minimum: 1 },
+    primeiraConcluidaEm: { type: 'string', format: 'date-time' },
+    ultimaConcluidaEm: { type: 'string', format: 'date-time' },
+    impressao: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+  },
+  required: ['quantidade', 'primeiraConcluidaEm', 'ultimaConcluidaEm', 'impressao'],
+};
 const estadoDisponivel = {
   type: 'object',
   properties: {
     ...estado('disponivel').properties,
     personal: { type: 'string' },
     expiraEm: { type: 'string', format: 'date-time' },
+    retorno: resumoRetorno,
   },
   required: ['estado', 'personal', 'expiraEm'],
 };
@@ -53,7 +80,7 @@ export const entregaSchema = estado('enviado', 'falha-entrega');
 export const aceiteSchema = {
   oneOf: [
     estadoAceito,
-    { oneOf: [estadoAguardandoVaga, estado('invalido', 'expirado', 'conta-incorreta', 'confirmar-email', 'personal-indisponivel')] },
+    { oneOf: [estadoAguardandoVaga, estado('invalido', 'expirado', 'conta-incorreta', 'confirmar-email', 'personal-indisponivel', 'retorno-alterado')] },
   ],
 };
 export const consultaSchema = { oneOf: [...aceiteSchema.oneOf, estadoDisponivel] };

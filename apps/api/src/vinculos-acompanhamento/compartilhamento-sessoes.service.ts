@@ -1,12 +1,15 @@
 import { randomUUID } from 'node:crypto';
 
-import type { ConfiguracaoCompartilhamentoSessoes, PaginaSessoesCompartilhadas, SessaoCompartilhada } from '@academia/contracts';
+import type {
+  ConfiguracaoCompartilhamentoSessoes, ConfiguracaoRetornoSessoes, PaginaSessoesCompartilhadas, SessaoCompartilhada,
+} from '@academia/contracts';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service';
 
 import { ConfiguracaoCompartilhamentoDto } from './compartilhamento-sessoes.dto';
+import { configuracaoRetorno, selecaoRetorno } from './retorno-sessoes';
 import { VinculoAcompanhamentoPolicy } from './vinculo-acompanhamento.policy';
 
 const quantidadePorPagina = 20;
@@ -22,7 +25,12 @@ interface Concessao {
   fimUtc: Date;
   revogadoEm: Date | null;
 }
-interface Cursor { concessaoId: string; sessaoId: string }
+/** `escopo` combina as concessões vigentes (período e retorno); qualquer troca invalida o cursor. */
+interface Cursor { escopo: string; sessaoId: string }
+const uuid = /^[0-9a-f-]{36}$/i;
+const escopoValido = /^(?:[0-9a-f-]{36}|-)\.(?:[0-9a-f-]{36}|-)$/i;
+interface Marcador { id: string; concluidaEm: Date }
+interface FontesVigentes { periodo: Concessao | null; retorno: { id: string } | null }
 
 function diaValido(dia: string) {
   if (!dataIso.test(dia)) return false;
@@ -94,15 +102,65 @@ function decodificarCursor(valor?: string): Cursor | null {
   if (!valor) return null;
   if (valor.length > 512) throw new BadRequestException('Cursor inválido.');
   try {
-    const cursor = JSON.parse(Buffer.from(valor, 'base64url').toString('utf8')) as Partial<Cursor>;
-    if (typeof cursor.concessaoId !== 'string' || typeof cursor.sessaoId !== 'string' ||
-      !/^[0-9a-f-]{36}$/i.test(cursor.concessaoId) || !/^[0-9a-f-]{36}$/i.test(cursor.sessaoId)) {
+    const cursor = escopoLegado(JSON.parse(Buffer.from(valor, 'base64url').toString('utf8')) as Partial<Cursor & { concessaoId: string }>);
+    if (typeof cursor.escopo !== 'string' || typeof cursor.sessaoId !== 'string' ||
+      !escopoValido.test(cursor.escopo) || !uuid.test(cursor.sessaoId)) {
       throw new Error('Formato inválido');
     }
     return cursor as Cursor;
   } catch {
     throw new BadRequestException('Cursor inválido.');
   }
+}
+
+/**
+ * Cursores emitidos antes da #96 (`{ concessaoId, sessaoId }`) só cobriam o período: equivalem ao escopo
+ * `<concessaoId>.-`, que continua válido enquanto não houver retorno vigente. Evita o 400 durante o deploy.
+ */
+function escopoLegado(cursor: Partial<Cursor & { concessaoId: string }>): Partial<Cursor> {
+  if (cursor.escopo !== undefined || typeof cursor.concessaoId !== 'string' || !uuid.test(cursor.concessaoId)) return cursor;
+  return { escopo: `${cursor.concessaoId}.-`, sessaoId: cursor.sessaoId };
+}
+
+function fontesVigentes(concessao: Concessao | null, retorno: { id: string; revogadoEm: Date | null } | null): FontesVigentes {
+  return {
+    periodo: concessao && !concessao.revogadoEm ? concessao : null,
+    retorno: retorno && !retorno.revogadoEm ? retorno : null,
+  };
+}
+
+function escopoDoCursor({ periodo, retorno }: FontesVigentes) {
+  return `${periodo?.id ?? '-'}.${retorno?.id ?? '-'}`;
+}
+
+/** Une só as fontes autorizadas deste vínculo; uma sessão nas duas aparece uma vez. */
+function sessoesAutorizadas({ periodo, retorno }: FontesVigentes, alunoId: string): Prisma.SessaoPrescritaWhereInput {
+  const fontes: Prisma.SessaoPrescritaWhereInput[] = [];
+  if (periodo) {
+    fontes.push({
+      concluidaEm: { gte: periodo.inicioUtc, lt: periodo.fimUtc },
+      ficha: { prescricao: { vinculo: { alunoId } } },
+    });
+  }
+  if (retorno) fontes.push({ retornos: { some: { retornoId: retorno.id } } });
+  return { concluidaEm: { not: null }, OR: fontes };
+}
+
+function depoisDoMarcador(base: Prisma.SessaoPrescritaWhereInput, marcador: Marcador | null): Prisma.SessaoPrescritaWhereInput {
+  if (!marcador) return base;
+  return { AND: [base, { OR: [
+    { concluidaEm: { gt: marcador.concluidaEm } },
+    { concluidaEm: marcador.concluidaEm, id: { gt: marcador.id } },
+  ] }] };
+}
+
+function paginar(rows: Sessao[], escopo: string) {
+  const pagina = rows.slice(0, quantidadePorPagina);
+  const temMais = rows.length > quantidadePorPagina && pagina.length > 0;
+  return {
+    sessoes: pagina.map(sessaoDto),
+    proximoCursor: temMais ? codificarCursor({ escopo, sessaoId: pagina[pagina.length - 1].id }) : null,
+  };
 }
 
 const selecaoSessao = {
@@ -171,40 +229,56 @@ export class CompartilhamentoSessoesService {
     }, { isolationLevel: 'ReadCommitted' });
   }
 
+  async consultarRetornoAluno(alunoId: string, vinculoId: string): Promise<ConfiguracaoRetornoSessoes | null> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.exigirVinculoDoAluno(tx, alunoId, vinculoId);
+      const retorno = await tx.retornoSessoes.findUnique({ where: { vinculoId }, select: selecaoRetorno });
+      return retorno ? configuracaoRetorno(retorno) : null;
+    }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  /** Revoga a autorização de retorno deste vínculo; não há reconcessão fora de um novo aceite. */
+  async revogarRetorno(alunoId: string, vinculoId: string): Promise<ConfiguracaoRetornoSessoes | null> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.exigirVinculoDoAluno(tx, alunoId, vinculoId);
+      const atual = await tx.retornoSessoes.findUnique({ where: { vinculoId }, select: selecaoRetorno });
+      if (!atual || atual.revogadoEm) return atual ? configuracaoRetorno(atual) : null;
+      return configuracaoRetorno(await tx.retornoSessoes.update({
+        where: { vinculoId }, data: { revogadoEm: new Date() }, select: selecaoRetorno,
+      }));
+    }, { isolationLevel: 'ReadCommitted' });
+  }
+
   listar(personalId: string, vinculoId: string, cursorTexto?: string): Promise<PaginaSessoesCompartilhadas> {
     return this.prisma.$transaction(async (tx) => {
       const par = await this.vinculos.exigirAcompanhamentoDoPersonal(tx, personalId, vinculoId, 'consulta');
       const concessao = await tx.compartilhamentoSessoes.findUnique({ where: { vinculoId } });
-      if (!concessao || concessao.revogadoEm) return { autorizado: false, periodo: concessao ? configuracao(concessao) : null, sessoes: [], proximoCursor: null };
+      const retorno = await tx.retornoSessoes.findUnique({ where: { vinculoId }, select: selecaoRetorno });
+      const resumo = { periodo: concessao ? configuracao(concessao) : null, retorno: retorno ? configuracaoRetorno(retorno) : null };
+      const vigentes = fontesVigentes(concessao, retorno);
+      if (!vigentes.periodo && !vigentes.retorno) return { autorizado: false, ...resumo, sessoes: [], proximoCursor: null };
 
-      const cursor = decodificarCursor(cursorTexto);
-      if (cursor && cursor.concessaoId !== concessao.id) throw new BadRequestException('Cursor fora do escopo da autorização atual.');
-      const base: Prisma.SessaoPrescritaWhereInput = {
-        concluidaEm: { gte: concessao.inicioUtc, lt: concessao.fimUtc },
-        ficha: { prescricao: { vinculo: { alunoId: par.alunoId } } },
-      };
-      let depoisDe: { id: string; concluidaEm: Date } | null = null;
-      if (cursor) {
-        const marcador = await tx.sessaoPrescrita.findFirst({ where: { ...base, id: cursor.sessaoId }, select: { id: true, concluidaEm: true } });
-        if (!marcador?.concluidaEm) throw new BadRequestException('Cursor fora do escopo da autorização atual.');
-        depoisDe = marcador as { id: string; concluidaEm: Date };
-      }
-      const where = depoisDe ? { ...base, OR: [
-        { concluidaEm: { gt: depoisDe.concluidaEm } },
-        { concluidaEm: depoisDe.concluidaEm, id: { gt: depoisDe.id } },
-      ] } : base;
+      const escopo = escopoDoCursor(vigentes);
+      const base = sessoesAutorizadas(vigentes, par.alunoId);
+      const marcador = await this.marcadorDoCursor(tx, base, escopo, cursorTexto);
       const rows = await tx.sessaoPrescrita.findMany({
-        where, orderBy: [{ concluidaEm: 'asc' }, { id: 'asc' }], take: quantidadePorPagina + 1, select: selecaoSessao,
+        where: depoisDoMarcador(base, marcador), orderBy: [{ concluidaEm: 'asc' }, { id: 'asc' }],
+        take: quantidadePorPagina + 1, select: selecaoSessao,
       });
-      const temMais = rows.length > quantidadePorPagina;
-      const pagina = rows.slice(0, quantidadePorPagina);
-      return {
-        autorizado: true,
-        periodo: configuracao(concessao),
-        sessoes: pagina.map(sessaoDto),
-        proximoCursor: temMais && pagina.length ? codificarCursor({ concessaoId: concessao.id, sessaoId: pagina[pagina.length - 1].id }) : null,
-      };
+      return { autorizado: true, ...resumo, ...paginar(rows, escopo) };
     }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  /** Resolve o cursor dentro do escopo vigente; fora dele (ou sessão fora das fontes) responde 400. */
+  private async marcadorDoCursor(
+    tx: Prisma.TransactionClient, base: Prisma.SessaoPrescritaWhereInput, escopo: string, cursorTexto?: string,
+  ): Promise<Marcador | null> {
+    const cursor = decodificarCursor(cursorTexto);
+    if (!cursor) return null;
+    if (cursor.escopo !== escopo) throw new BadRequestException('Cursor fora do escopo da autorização atual.');
+    const marcador = await tx.sessaoPrescrita.findFirst({ where: { ...base, id: cursor.sessaoId }, select: { id: true, concluidaEm: true } });
+    if (!marcador?.concluidaEm) throw new BadRequestException('Cursor fora do escopo da autorização atual.');
+    return marcador as Marcador;
   }
 
   private async exigirVinculoDoAluno(tx: Prisma.TransactionClient, alunoId: string, vinculoId: string) {

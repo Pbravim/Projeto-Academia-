@@ -5,6 +5,7 @@ import { ForbiddenException } from '@nestjs/common';
 import type { CadastroProfissionalService } from '../cadastro-profissional/cadastro-profissional.service';
 import type { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
 import type { PrismaService } from '../prisma/prisma.service';
+import { impressaoRetorno } from '../vinculos-acompanhamento/retorno-sessoes';
 
 import type { ConviteAcompanhamentoMailer } from './convite-acompanhamento.mailer';
 import { ConviteAcompanhamentoService } from './convite-acompanhamento.service';
@@ -43,8 +44,13 @@ function fixture() {
       findFirst: jest.fn().mockResolvedValue(null),
       findFirstOrThrow: jest.fn().mockResolvedValue({ id: 'vinculo' }),
     },
+    sessaoPrescrita: { findMany: jest.fn().mockResolvedValue([]) },
+    retornoSessoes: { create: jest.fn().mockResolvedValue({}) },
   };
-  const prisma = { $queryRaw, conviteAcompanhamento, $transaction: (callback: (client: typeof tx) => unknown) => callback(tx) };
+  const prisma = {
+    $queryRaw, conviteAcompanhamento, $transaction: (callback: (client: typeof tx) => unknown) => callback(tx),
+    vinculoAcompanhamento: tx.vinculoAcompanhamento, sessaoPrescrita: tx.sessaoPrescrita,
+  };
   const profissionais = {
     consultar: jest.fn().mockResolvedValue({ pedido: { acessoProfissional: 'ATENDIMENTO', nome: 'Personal' } }),
   };
@@ -151,7 +157,10 @@ describe('ConviteAcompanhamentoService', () => {
 
     const resultado = await service.aceitar(conta.id, token);
     const [{ data }] = conviteAcompanhamento.update.mock.calls[0];
-    expect(data).toEqual({ alunoAguardandoVagaId: conta.id, aceiteAguardandoVagaEm: expect.any(Date) });
+    expect(data).toEqual({
+      alunoAguardandoVagaId: conta.id, aceiteAguardandoVagaEm: expect.any(Date),
+      retornoCompartilharSessoes: false, retornoSessoesIds: [],
+    });
     const expiraEm = new Date(data.aceiteAguardandoVagaEm.getTime() + 7 * 86_400_000).toISOString();
     expect(resultado).toEqual({ estado: 'aguardando-vaga', expiraEm });
     expect(tx.vinculoAcompanhamento.findFirstOrThrow).not.toHaveBeenCalled();
@@ -190,6 +199,92 @@ describe('ConviteAcompanhamentoService', () => {
     await expect(service.aceitar(conta.id, token)).resolves.toEqual(esperado);
     expect(tx.$executeRaw).not.toHaveBeenCalled();
     expect(conviteAcompanhamento.update).not.toHaveBeenCalled();
+  });
+
+  describe('retorno com sessões anteriores', () => {
+    const sessoes = [
+      { id: 'sessao-b', concluidaEm: new Date('2026-02-02T10:00:00Z') },
+      { id: 'sessao-a', concluidaEm: new Date('2026-01-01T10:00:00Z') },
+    ];
+    const impressao = impressaoRetorno(convite.id, conta.id, ['sessao-a', 'sessao-b']);
+
+    it('resume o histórico elegível na prévia só quando o par não tem vínculo ativo', async () => {
+      const { service, tx } = fixture();
+      tx.sessaoPrescrita.findMany.mockResolvedValue(sessoes);
+      await expect(service.consultar(conta, token)).resolves.toEqual({
+        estado: 'disponivel', expiraEm: convite.expiraEm.toISOString(), personal: 'Personal',
+        retorno: {
+          quantidade: 2, primeiraConcluidaEm: '2026-01-01T10:00:00.000Z', ultimaConcluidaEm: '2026-02-02T10:00:00.000Z', impressao,
+        },
+      });
+      expect(tx.sessaoPrescrita.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: {
+          concluidaEm: { not: null },
+          ficha: { prescricao: { vinculo: { personalId: 'personal', alunoId: conta.id, encerradoEm: { not: null } } } },
+        },
+      }));
+      tx.vinculoAcompanhamento.findFirst.mockResolvedValueOnce({ id: 'ativo' });
+      await expect(service.consultar(conta, token)).resolves.not.toHaveProperty('retorno');
+    });
+
+    it('a impressão depende do conjunto, do convite e do aluno, não da ordem', () => {
+      expect(impressaoRetorno(convite.id, conta.id, ['sessao-b', 'sessao-a'])).toBe(impressao);
+      expect(impressaoRetorno('outro', conta.id, ['sessao-a', 'sessao-b'])).not.toBe(impressao);
+      expect(impressaoRetorno(convite.id, 'outro', ['sessao-a', 'sessao-b'])).not.toBe(impressao);
+      expect(impressaoRetorno(convite.id, conta.id, ['sessao-a'])).not.toBe(impressao);
+    });
+
+    it('concede o conjunto confirmado no mesmo commit que cria o vínculo', async () => {
+      const { service, tx } = fixture();
+      tx.sessaoPrescrita.findMany.mockResolvedValue(sessoes);
+      await expect(service.aceitar(conta.id, token, { compartilhar: true, impressao }))
+        .resolves.toEqual({ estado: 'aceito', vinculoId: 'vinculo' });
+      expect(tx.retornoSessoes.create).toHaveBeenCalledWith({ data: {
+        vinculoId: 'vinculo', concedidoEm: expect.any(Date),
+        sessoes: { createMany: { data: [{ sessaoId: 'sessao-b' }, { sessaoId: 'sessao-a' }] } },
+      } });
+    });
+
+    it('não concede sem a escolha, nem quando o par já está ativo', async () => {
+      const { service, tx } = fixture();
+      tx.sessaoPrescrita.findMany.mockResolvedValue(sessoes);
+      await service.aceitar(conta.id, token);
+      await service.aceitar(conta.id, token, { compartilhar: false, impressao });
+      tx.vinculoAcompanhamento.findFirst.mockResolvedValueOnce({ id: 'ativo' });
+      await expect(service.aceitar(conta.id, token, { compartilhar: true, impressao }))
+        .resolves.toEqual({ estado: 'aceito', vinculoId: 'ativo' });
+      expect(tx.retornoSessoes.create).not.toHaveBeenCalled();
+    });
+
+    it('não concede quando o vínculo já existia apesar do insert concorrente', async () => {
+      const { service, tx } = fixture();
+      tx.sessaoPrescrita.findMany.mockResolvedValue(sessoes);
+      tx.$executeRaw.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+      await service.aceitar(conta.id, token, { compartilhar: true, impressao });
+      expect(tx.retornoSessoes.create).not.toHaveBeenCalled();
+    });
+
+    it('exige nova prévia quando o histórico mudou, sem consumir o convite', async () => {
+      const { service, tx, conviteAcompanhamento } = fixture();
+      tx.sessaoPrescrita.findMany.mockResolvedValue([...sessoes, { id: 'sessao-tardia', concluidaEm: new Date('2025-12-01T10:00:00Z') }]);
+      await expect(service.aceitar(conta.id, token, { compartilhar: true, impressao }))
+        .resolves.toEqual({ estado: 'retorno-alterado' });
+      await expect(service.aceitar(conta.id, token, { compartilhar: true }))
+        .resolves.toEqual({ estado: 'retorno-alterado' });
+      expect(conviteAcompanhamento.update).not.toHaveBeenCalled();
+      expect(tx.vinculoAcompanhamento.findFirstOrThrow).not.toHaveBeenCalled();
+    });
+
+    it('guarda a escolha e o conjunto validado no convite quando o aceite espera vaga', async () => {
+      const { service, tx, conviteAcompanhamento, setLotado } = fixture();
+      setLotado(true);
+      tx.sessaoPrescrita.findMany.mockResolvedValue(sessoes);
+      await service.aceitar(conta.id, token, { compartilhar: true, impressao });
+      expect(conviteAcompanhamento.update.mock.calls[0][0].data).toMatchObject({
+        retornoCompartilharSessoes: true, retornoSessoesIds: ['sessao-b', 'sessao-a'],
+      });
+      expect(tx.retornoSessoes.create).not.toHaveBeenCalled();
+    });
   });
 
   it('rejeita convite pendente emitido antes do último encerramento', async () => {
