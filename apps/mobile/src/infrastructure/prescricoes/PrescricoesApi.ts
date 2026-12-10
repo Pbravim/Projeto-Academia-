@@ -31,6 +31,7 @@ export class PrescricoesApi {
   aprovarCanaisPeca(id: string, dados: AprovarCanaisPecaDivulgacao) {
     return this.requestPeca<PecaDivulgacao>(`/${encodeURIComponent(id)}/aceites`, dados);
   }
+  revogarPecaDivulgacao(id: string) { return this.requestPeca<PecaDivulgacao>(`/${encodeURIComponent(id)}/revogacao`, {}); }
   async baixarPecaDivulgacao(id: string, canal: string): Promise<Uint8Array> {
     return this.comPrazo(`/${encodeURIComponent(id)}/arquivo?canal=${encodeURIComponent(canal)}`, {},
       async (response) => new Uint8Array(await response.arrayBuffer()), 60_000, PECAS);

@@ -14,7 +14,7 @@ import {
   EnviarConviteAcompanhamentoDto,
 } from './convite-acompanhamento.dto';
 import { ConviteAcompanhamentoService } from './convite-acompanhamento.service';
-import { FilaConviteAcompanhamentoService } from './fila-convite-acompanhamento.service';
+import { EVENTOS_AVISO_CONTA, FilaConviteAcompanhamentoService } from './fila-convite-acompanhamento.service';
 
 interface Conta {
   id: string;
@@ -37,7 +37,7 @@ export class ConviteAcompanhamentoController {
   @ApiBearerAuth()
   @ApiUnauthorizedResponse()
   @ApiOkResponse({ schema: { type: 'array', items: { type: 'object', properties: {
-    id: { type: 'string', format: 'uuid' }, evento: { type: 'string', enum: ['vinculo-promovido'] },
+    id: { type: 'string', format: 'uuid' }, evento: { type: 'string', enum: EVENTOS_AVISO_CONTA },
     eventoId: { type: 'string', format: 'uuid' }, criadoEm: { type: 'string', format: 'date-time' },
   }, required: ['id', 'evento', 'eventoId', 'criadoEm'] } } })
   avisos(@CurrentUser() conta: Conta) {

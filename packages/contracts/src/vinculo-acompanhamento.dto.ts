@@ -10,9 +10,12 @@ export interface RegistroVinculoAcompanhamento {
   encerradoPor: PapelNoVinculo | null;
 }
 
+/** Eventos dos avisos privados da conta: o texto é genérico e montado no app a partir do evento. */
+export type EventoAvisoConta = 'vinculo-promovido' | 'peca-divulgacao-revogada';
+
 export interface AvisoContaAcompanhamento {
   id: string;
-  evento: 'vinculo-promovido';
+  evento: EventoAvisoConta;
   eventoId: string;
   criadoEm: string;
 }

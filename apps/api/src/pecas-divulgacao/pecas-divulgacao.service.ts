@@ -13,6 +13,8 @@ type Snapshot = PecaDivulgacao['snapshot'];
 const SVG_ALTURA_MAXIMA = 150;
 const SVG_LARGURA_MAXIMA = 1200;
 const detalhesPeca = { canais: { orderBy: { propostoEm: 'asc' as const } } };
+// Identidade do aviso compartilhada com avisos_conta (#107): destinatário + evento + ID da peça, no máximo uma vez.
+export const EVENTO_PECA_REVOGADA = 'peca-divulgacao-revogada';
 
 // Mesmo limite das colunas VARCHAR(80): conferido DEPOIS do NFKC, que pode expandir o texto.
 export const LIMITE_ROTULO = 80;
@@ -173,6 +175,30 @@ export class PecasDivulgacaoService {
       const agora = new Date();
       for (const canal of ids) {
         if (canal!.aceitoEm === null) await tx.canalPecaDivulgacao.update({ where: { id: canal!.id }, data: { aceitoEm: agora, aceitoPorId: alunoId } });
+      }
+      return serializar(await tx.pecaDivulgacao.findUniqueOrThrow({ where: { id: pecaId }, include: detalhesPeca }));
+    }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  // Só o aluno titular revoga, com ou sem vínculo ativo. A primeira chamada fixa autoria e instante; replays devolvem o mesmo estado.
+  async revogar(alunoId: string, pecaId: string): Promise<PecaDivulgacao> {
+    return this.prisma.$transaction(async (tx) => {
+      const [ref] = await tx.$queryRaw<{ vinculoId: string; personalId: string }[]>`
+        SELECT vinculo_id AS "vinculoId", personal_id AS "personalId" FROM pecas_divulgacao WHERE id = ${pecaId} AND aluno_id = ${alunoId}`;
+      if (!ref) throw new NotFoundException('Peça não encontrada.');
+      // Mesma ordem de locks do aceite (vínculo FOR SHARE, depois peça FOR UPDATE), sem exigir vínculo ativo.
+      await tx.$queryRaw`SELECT id FROM vinculos_acompanhamento WHERE id = ${ref.vinculoId} FOR SHARE`;
+      const [travada] = await tx.$queryRaw<{ revogadaEm: Date | null }[]>`
+        SELECT revogada_em AS "revogadaEm" FROM pecas_divulgacao WHERE id = ${pecaId} AND aluno_id = ${alunoId} FOR UPDATE`;
+      if (!travada) throw new NotFoundException('Peça não encontrada.');
+      if (!travada.revogadaEm) {
+        await tx.$executeRaw`
+          UPDATE pecas_divulgacao SET revogada_em = clock_timestamp(), revogada_por_id = ${alunoId}
+          WHERE id = ${pecaId} AND revogada_em IS NULL`;
+        await tx.$executeRaw`
+          INSERT INTO avisos_conta (id, destinatario_id, evento, evento_id)
+          VALUES (${randomUUID()}, ${ref.personalId}, ${EVENTO_PECA_REVOGADA}, ${pecaId})
+          ON CONFLICT (destinatario_id, evento, evento_id) DO NOTHING`;
       }
       return serializar(await tx.pecaDivulgacao.findUniqueOrThrow({ where: { id: pecaId }, include: detalhesPeca }));
     }, { isolationLevel: 'ReadCommitted' });

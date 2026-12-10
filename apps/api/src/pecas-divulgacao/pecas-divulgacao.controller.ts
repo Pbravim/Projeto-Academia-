@@ -63,6 +63,16 @@ export class PecasDivulgacaoController {
     return this.pecas.aprovar(conta.id, id, dados);
   }
 
+  @Post(':id/revogacao')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: PecaDivulgacaoDto, description: 'Revogação idempotente pelo aluno titular; repetir preserva o primeiro instante.' })
+  @ApiBadRequestResponse(erro)
+  @ApiNotFoundResponse(erro)
+  revogar(@CurrentUser() conta: { id: string }, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.pecas.revogar(conta.id, id);
+  }
+
   @Get(':id/arquivo')
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')

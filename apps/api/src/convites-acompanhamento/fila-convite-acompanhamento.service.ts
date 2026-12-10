@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import type { AvisoContaAcompanhamento } from '@academia/contracts';
+import type { AvisoContaAcompanhamento, EventoAvisoConta } from '@academia/contracts';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
@@ -11,6 +11,7 @@ import { bloquearParDoVinculo } from '../vinculos-acompanhamento/vinculo-acompan
 
 const janelaEsperaMs = 7 * 24 * 60 * 60 * 1_000;
 const limitePorPassagem = 100;
+export const EVENTOS_AVISO_CONTA: EventoAvisoConta[] = ['vinculo-promovido', 'peca-divulgacao-revogada'];
 // Toda saída da espera descarta a escolha de retorno; só `promover` a transforma em concessão.
 const encerrarEspera = {
   aceiteAguardandoVagaEm: null, alunoAguardandoVagaId: null, retornoCompartilharSessoes: null, retornoSessoesIds: [] as string[],
@@ -125,12 +126,12 @@ export class FilaConviteAcompanhamentoService {
 
   async avisos(destinatarioId: string): Promise<AvisoContaAcompanhamento[]> {
     const registros = await this.prisma.avisoConta.findMany({
-      where: { destinatarioId, evento: 'vinculo-promovido' },
+      where: { destinatarioId, evento: { in: EVENTOS_AVISO_CONTA } },
       orderBy: [{ criadoEm: 'desc' }, { id: 'asc' }],
       take: 50,
       select: { id: true, evento: true, eventoId: true, criadoEm: true },
     });
-    return registros.map((aviso) => ({ ...aviso, evento: 'vinculo-promovido', criadoEm: aviso.criadoEm.toISOString() }));
+    return registros.map((aviso) => ({ ...aviso, evento: aviso.evento as EventoAvisoConta, criadoEm: aviso.criadoEm.toISOString() }));
   }
 
   /** Associates one wait to the pair's active link; never creates a link nor consumes a slot. */

@@ -2,13 +2,14 @@ import type { PecaDivulgacao } from '@academia/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import type { PrescricoesApi } from '../../infrastructure/prescricoes/PrescricoesApi';
+import { type PrescricoesApi, PrescricoesApiError } from '../../infrastructure/prescricoes/PrescricoesApi';
+import { DangerButton } from '../shared/components/DangerButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
 
 export type PecasDivulgacaoClient = Pick<PrescricoesApi,
-  'listarPecasDivulgacao' | 'aprovarCanaisPeca' | 'baixarPecaDivulgacao' | 'criarPecaDivulgacao' | 'proporCanaisPeca'>;
+  'listarPecasDivulgacao' | 'aprovarCanaisPeca' | 'baixarPecaDivulgacao' | 'criarPecaDivulgacao' | 'proporCanaisPeca' | 'revogarPecaDivulgacao'>;
 
 type Papel = 'aluno' | 'personal';
 interface Props { api: PecasDivulgacaoClient; papel: Papel }
@@ -23,6 +24,11 @@ const textos = {
     falhaBaixar: 'Download indisponível. Tente novamente.', propor: 'Propor outros canais (separados por vírgula)',
     novosCanais: 'Novos canais', enviarProposta: 'Enviar proposta de canal', propostaEnviada: 'Nova proposta de canal enviada.',
     falhaEnviar: 'Não foi possível enviar. Tente novamente.', enviando: 'Enviando…', revogada: 'Autorização revogada.',
+    revogar: 'Revogar autorização', cancelar: 'Cancelar', confirmarRevogar: 'Confirmar revogação', revogando: 'Revogando…',
+    efeitoRevogar: 'Revogar fecha todos os canais desta peça: o personal não poderá mais baixá-la pelo app e será avisado. '
+      + 'Cópias baixadas antes podem continuar fora do app. Seus treinos e as outras peças não mudam.',
+    revogacaoRegistrada: 'Autorização revogada. O personal foi avisado.', falhaRevogar: 'Não foi possível revogar. Tente novamente.',
+    downloadRevogado: 'Esta peça não está mais autorizada para download.',
   },
   'en-US': {
     abrir: 'Open', fechar: 'Close', paraAprovar: 'Artwork awaiting my approval', minhas: 'My promotional artwork',
@@ -33,6 +39,11 @@ const textos = {
     falhaBaixar: 'Download unavailable. Try again.', propor: 'Propose additional channels (comma separated)',
     novosCanais: 'Additional channels', enviarProposta: 'Send channel proposal', propostaEnviada: 'New channel request sent.',
     falhaEnviar: 'Could not send. Try again.', enviando: 'Sending…', revogada: 'Authorization revoked.',
+    revogar: 'Revoke authorization', cancelar: 'Cancel', confirmarRevogar: 'Confirm revocation', revogando: 'Revoking…',
+    efeitoRevogar: 'Revoking closes every channel of this artwork: your trainer can no longer download it in the app and will be notified. '
+      + 'Copies downloaded before may remain outside the app. Your workouts and other artwork stay unchanged.',
+    revogacaoRegistrada: 'Authorization revoked. Your trainer was notified.', falhaRevogar: 'Could not revoke. Try again.',
+    downloadRevogado: 'This artwork is no longer authorized for download.',
   },
 };
 type Textos = typeof textos['pt-BR'];
@@ -56,7 +67,7 @@ export function PecasDivulgacaoAcompanhamento({ api, papel }: Props) {
 function ListaPecas({ api, papel }: Props) {
   const [pecas, setPecas] = useState<PecaDivulgacao[]>([]);
   const [estado, setEstado] = useState<'carregando' | 'consultado' | 'erro'>('carregando');
-  const [mensagem, setMensagem] = useState('');
+  const [mensagem, setMensagem] = useState<Mensagem | null>(null);
   const { texto, styles } = usePecasUi();
   const carregar = useCallback(async () => {
     setEstado('carregando');
@@ -75,15 +86,24 @@ function ListaPecas({ api, papel }: Props) {
     {estado === 'erro' ? <SecondaryButton label={texto.tentar} onPress={() => { void carregar(); }} /> : null}
     {estado === 'consultado' ? <SecondaryButton label={texto.atualizar} onPress={() => { void carregar(); }} /> : null}
     {estado === 'consultado' && !pecas.length ? <Text style={styles.body}>{texto.vazio}</Text> : null}
-    {pecas.map((peca) => <Card key={peca.id} api={api} peca={peca} avisar={setMensagem} recarregar={carregar} />)}
-    {mensagem ? <Text accessibilityLiveRegion="polite" style={styles.body}>{mensagem}</Text> : null}
+    {pecas.map((peca) => <Card key={peca.id} api={api} peca={peca} avisar={(conteudo, erro = false) => setMensagem({ texto: conteudo, erro })} recarregar={carregar} />)}
+    {mensagem ? <MensagemPecas {...mensagem} /> : null}
   </View>;
+}
+
+interface Mensagem { texto: string; erro: boolean }
+
+// Falhas viram alerta assertivo; confirmações são anunciadas sem interromper o leitor de tela.
+function MensagemPecas({ texto, erro }: Mensagem) {
+  const { styles } = usePecasUi();
+  if (erro) return <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.erro}>{texto}</Text>;
+  return <Text accessibilityLiveRegion="polite" style={styles.body}>{texto}</Text>;
 }
 
 interface CardProps {
   api: PecasDivulgacaoClient;
   peca: PecaDivulgacao;
-  avisar: (mensagem: string) => void;
+  avisar: (mensagem: string, erro?: boolean) => void;
   recarregar: () => Promise<void>;
 }
 
@@ -120,7 +140,7 @@ function CardPecaAluno({ api, peca, avisar, recarregar }: CardProps) {
       setSelecionados([]);
       avisar(texto.aceiteRegistrado);
       await recarregar();
-    } catch { avisar(texto.falhaSalvar); }
+    } catch { avisar(texto.falhaSalvar, true); }
   });
 
   return <View style={styles.card}>
@@ -137,6 +157,28 @@ function CardPecaAluno({ api, peca, avisar, recarregar }: CardProps) {
       label={enviando ? texto.enviando : texto.aprovar} onPress={() => { void aprovar(); }} /> : null}
     {peca.canais.filter(({ estado }) => estado === 'aceito').map(({ nome }) =>
       <Text key={nome} style={styles.body}>{nome} · {texto.aceito}</Text>)}
+    {peca.revogadaEm ? null : <RevogarPeca api={api} peca={peca} avisar={avisar} recarregar={recarregar} />}
+  </View>;
+}
+
+// Revogação em dois passos: o primeiro toque só explica o efeito; a peça muda quando o servidor confirma.
+function RevogarPeca({ api, peca, avisar, recarregar }: CardProps) {
+  const { texto, styles } = usePecasUi();
+  const [confirmando, setConfirmando] = useState(false);
+  const { enviando, enviar } = useEnvio();
+  const revogar = () => enviar(async () => {
+    try {
+      await api.revogarPecaDivulgacao(peca.id);
+      setConfirmando(false);
+      avisar(texto.revogacaoRegistrada);
+      await recarregar();
+    } catch { avisar(texto.falhaRevogar, true); }
+  });
+  if (!confirmando) return <DangerButton label={texto.revogar} onPress={() => setConfirmando(true)} />;
+  return <View style={styles.confirmacao}>
+    <Text accessibilityLiveRegion="polite" style={styles.body}>{texto.efeitoRevogar}</Text>
+    <SecondaryButton disabled={enviando} label={texto.cancelar} onPress={() => setConfirmando(false)} />
+    <DangerButton disabled={enviando} label={enviando ? texto.revogando : texto.confirmarRevogar} onPress={() => { void revogar(); }} />
   </View>;
 }
 
@@ -152,7 +194,13 @@ function CardPecaPersonal({ api, peca, avisar, recarregar }: CardProps) {
       // Import tardio: expo-file-system só carrega quando há um download de fato.
       const { compartilharArquivoSvg } = await import('../../infrastructure/treinos/compartilharArquivoSvg');
       await compartilharArquivoSvg('evolucao-carga.svg', new TextDecoder().decode(bytes), texto.salvarArquivo);
-    } catch { avisar(texto.falhaBaixar); }
+    } catch (erro) {
+      // 404 é o estado confirmado pelo servidor (revogada ou sem aceite): recarrega para tirar o botão.
+      if (erro instanceof PrescricoesApiError && erro.status === 404) {
+        avisar(texto.downloadRevogado, true);
+        await recarregar();
+      } else avisar(texto.falhaBaixar, true);
+    }
   });
   const propor = () => enviar(async () => {
     try {
@@ -160,7 +208,7 @@ function CardPecaPersonal({ api, peca, avisar, recarregar }: CardProps) {
       setNovos('');
       avisar(texto.propostaEnviada);
       await recarregar();
-    } catch { avisar(texto.falhaEnviar); }
+    } catch { avisar(texto.falhaEnviar, true); }
   });
 
   return <View style={styles.card}>
@@ -182,6 +230,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     section: { gap: 10 }, card: { backgroundColor: c.cardAlt, borderRadius: 12, padding: 12, gap: 8 },
     heading: { color: c.textPrimary, fontSize: 16, fontWeight: '700' },
     body: { color: c.textSecondary, fontSize: 15 },
+    erro: { color: c.error, fontSize: 15, fontWeight: '600' },
+    confirmacao: { gap: 8 },
     checkbox: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 },
     input: {
       minHeight: 48, fontSize: 16, paddingHorizontal: 12, color: c.inputText,

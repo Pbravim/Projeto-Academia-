@@ -82,6 +82,7 @@ describe('OpenAPI (e2e)', () => {
       '/api/v1/pecas-divulgacao/{id}/aceites',
       '/api/v1/pecas-divulgacao/{id}/arquivo',
       '/api/v1/pecas-divulgacao/{id}/canais',
+      '/api/v1/pecas-divulgacao/{id}/revogacao',
       '/api/v1/piloto-profissional',
       '/api/v1/piloto-profissional/equipe/{userId}',
       '/api/v1/prescricoes',
@@ -331,7 +332,7 @@ describe('OpenAPI (e2e)', () => {
                 items: {
                   type: 'object', required: ['id', 'evento', 'eventoId', 'criadoEm'], properties: {
                     id: { type: 'string', format: 'uuid' },
-                    evento: { type: 'string', enum: ['vinculo-promovido'] },
+                    evento: { type: 'string', enum: ['vinculo-promovido', 'peca-divulgacao-revogada'] },
                     eventoId: { type: 'string', format: 'uuid' },
                     criadoEm: { type: 'string', format: 'date-time' },
                   },

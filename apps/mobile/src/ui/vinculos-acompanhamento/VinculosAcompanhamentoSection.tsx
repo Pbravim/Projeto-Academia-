@@ -1,4 +1,4 @@
-import type { AvisoContaAcompanhamento, PapelNoVinculo, RegistroVinculoAcompanhamento } from '@academia/contracts';
+import type { AvisoContaAcompanhamento, EventoAvisoConta, PapelNoVinculo, RegistroVinculoAcompanhamento } from '@academia/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -25,6 +25,16 @@ function clienteItens(api: VinculosClient): ItensClient | undefined {
     && api.lerAvaliacaoCompartilhada && api.abrirFotoCompartilhada ? api as ItensClient : undefined;
 }
 const papeis = ['aluno', 'personal'] satisfies PapelNoVinculo[];
+
+// Record exaustivo: evento novo no contrato não compila sem texto. Evento que o app não conhece
+// (servidor mais novo que o build) não é exibido, em vez de herdar o texto de outro evento.
+function textoDoAviso(text: { avisoPromocao: string; avisoPecaRevogada: string }, evento: string): string | undefined {
+  const textos: Record<EventoAvisoConta, string> = {
+    'vinculo-promovido': text.avisoPromocao,
+    'peca-divulgacao-revogada': text.avisoPecaRevogada,
+  };
+  return Object.hasOwn(textos, evento) ? textos[evento as EventoAvisoConta] : undefined;
+}
 
 interface Props {
   api: VinculosClient;
@@ -94,6 +104,10 @@ function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat, pecasDivulgac
     }
   }
 
+  const avisosVisiveis = notificacoes.flatMap((aviso) => {
+    const conteudo = textoDoAviso(text, aviso.evento);
+    return conteudo ? [{ id: aviso.id, texto: conteudo }] : [];
+  });
   if (consulta.estado === 'carregando') {
     return <Text accessibilityLiveRegion="polite" style={styles.text}>{text.carregando}</Text>;
   }
@@ -102,8 +116,8 @@ function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat, pecasDivulgac
       {consulta.estado === 'erro' ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.text}>{text.erroConsulta}</Text>
       ) : <VinculosLista vinculos={consulta.vinculos} api={api} onEncerrar={encerrar} resumo={resumo} avaliacoes={avaliacoes} chat={chat} pecasDivulgacao={pecasDivulgacao} />}
-      {notificacoes.length ? <View accessibilityLiveRegion="polite" style={styles.noticeList}>
-        {notificacoes.map((aviso) => <Text key={aviso.id} style={styles.notice}>{text.avisoPromocao}</Text>)}
+      {avisosVisiveis.length ? <View accessibilityLiveRegion="polite" style={styles.noticeList}>
+        {avisosVisiveis.map((aviso) => <Text key={aviso.id} style={styles.notice}>{aviso.texto}</Text>)}
       </View> : null}
       <SecondaryButton disabled={encerramentosPendentes > 0} label={text.atualizar} onPress={() => { void consultar(); }} />
       {chat ? <HistoricosPreservados api={chat} /> : null}
