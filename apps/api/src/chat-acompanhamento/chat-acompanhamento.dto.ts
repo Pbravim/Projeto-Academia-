@@ -1,7 +1,7 @@
 import type { EnviarMensagemAcompanhamento, HistoricoConversaAcompanhamento, MensagemAcompanhamento, PaginaConversaAcompanhamento, PapelNoVinculo } from '@academia/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, IsUUID, Length, NotContains } from 'class-validator';
+import { IsOptional, IsString, IsUUID, Length, Matches, NotContains } from 'class-validator';
 
 export const papeis = { aluno: 'aluno', personal: 'personal' } as const;
 
@@ -25,11 +25,20 @@ export class ConsultaConversaDto {
   anterior?: string;
 }
 
+export class RegistrarDispositivoPushDto {
+  @ApiProperty({ minLength: 20, maxLength: 255, pattern: '^ExponentPushToken\\[.+\\]$|^ExpoPushToken\\[.+\\]$' })
+  @IsString()
+  @Length(20, 255)
+  @Matches(/^ExponentPushToken\[[A-Za-z0-9_-]+\]$|^ExpoPushToken\[[A-Za-z0-9_-]+\]$/)
+  token!: string;
+}
+
 export class MensagemAcompanhamentoDto implements MensagemAcompanhamento {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ enum: papeis }) autor!: PapelNoVinculo;
   @ApiProperty() texto!: string;
   @ApiProperty({ format: 'date-time' }) enviadaEm!: string;
+  @ApiPropertyOptional({ type: String, format: 'date-time', nullable: true }) removidaEm?: string | null;
 }
 
 export class PaginaConversaDto implements PaginaConversaAcompanhamento {

@@ -67,6 +67,7 @@ const databaseClient = vi.hoisted(() => {
 vi.mock('./databaseClient', () => ({ databaseClient }));
 
 vi.mock('react-native', () => ({
+  Platform: { OS: 'android' },
   AppState: {
     addEventListener: vi.fn((event: string, handler: (s: string) => void) => {
       state.appStateHandlers.push({ event, handler });
@@ -83,6 +84,13 @@ vi.mock('expo-secure-store', () => ({
   deleteItemAsync: vi.fn(async (key: string) => {
     state.secure.delete(key);
   }),
+}));
+vi.mock('expo-constants', () => ({ default: { easConfig: { projectId: 'project-fixture' } } }));
+vi.mock('expo-notifications', () => ({
+  addNotificationResponseReceivedListener: vi.fn(() => ({ remove: vi.fn() })),
+  getLastNotificationResponseAsync: vi.fn(async () => null),
+  getPermissionsAsync: vi.fn(async () => ({ status: 'denied' })),
+  AndroidImportance: { DEFAULT: 3 },
 }));
 
 vi.mock('expo-sqlite', () => ({ openDatabaseAsync: vi.fn() }));

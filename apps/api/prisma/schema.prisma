@@ -33,6 +33,8 @@ model User {
   midiasPrescritas MidiaExercicioPrescrito[]
   conversasComoAluno ConversaAcompanhamento[]
   leiturasAvaliacao LeituraAvaliacao[]
+  dispositivosPush PushDispositivo[]
+  notificacoesPush PushEvento[]
 
   @@map("users")
 }
@@ -280,10 +282,66 @@ model MensagemAcompanhamento {
   tentativaId String  @map("tentativa_id")
   texto       String  @db.VarChar(2000)
   enviadaEm   DateTime @default(dbgenerated("clock_timestamp()")) @map("enviada_em") @db.Timestamptz(3)
+  removidaEm  DateTime? @map("removida_em") @db.Timestamptz(3)
+  eventoPush  PushEvento?
 
   @@unique([vinculoId, autor, tentativaId])
   @@index([vinculoId, enviadaEm, id])
   @@map("mensagens_acompanhamento")
+}
+
+model PushDispositivo {
+  instalacaoId String @id @map("instalacao_id")
+  contaId String @map("conta_id")
+  conta User @relation(fields: [contaId], references: [id], onDelete: Cascade)
+  token String @unique @db.VarChar(255)
+  versao String @default(uuid()) @db.Uuid
+  expiraEm DateTime @map("expira_em") @db.Timestamptz
+  atualizadoEm DateTime @updatedAt @map("atualizado_em") @db.Timestamptz
+  tentativas PushTentativa[]
+
+  @@index([contaId, expiraEm])
+  @@map("push_dispositivos")
+}
+
+model PushEvento {
+  id String @id @default(uuid())
+  mensagemId String @unique @map("mensagem_id")
+  mensagem MensagemAcompanhamento @relation(fields: [mensagemId], references: [id], onDelete: Cascade)
+  destinatarioId String @map("destinatario_id")
+  destinatario User @relation(fields: [destinatarioId], references: [id], onDelete: Cascade)
+  criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz
+  tentativas PushTentativa[]
+
+  @@index([criadoEm])
+  @@map("push_eventos")
+}
+
+enum EstadoTentativaPush {
+  enviando
+  aceito
+  confirmado
+  retentar
+  incerto
+  dispositivo_invalido
+}
+
+model PushTentativa {
+  eventoId String @map("evento_id")
+  evento PushEvento @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  instalacaoId String @map("instalacao_id")
+  dispositivo PushDispositivo @relation(fields: [instalacaoId], references: [instalacaoId], onDelete: Cascade)
+  estado EstadoTentativaPush
+  ticketId String? @map("ticket_id")
+  tokenHash String? @map("token_hash") @db.VarChar(64)
+  versaoDispositivo String? @map("versao_dispositivo") @db.Uuid
+  tentativas Int @default(1)
+  tentarApos DateTime? @map("tentar_apos") @db.Timestamptz
+  atualizadoEm DateTime @updatedAt @map("atualizado_em") @db.Timestamptz
+
+  @@id([eventoId, instalacaoId])
+  @@index([estado, tentarApos])
+  @@map("push_tentativas")
 }
 
 model Prescricao {

@@ -148,4 +148,59 @@ describe('Conversa de acompanhamento (HTTP e PostgreSQL)', () => {
     expect(await prisma.conversaAcompanhamento.count({ where: { alunoId: aluno.id } })).toBe(0);
     await get(aluno, rotaAluno).expect(401);
   });
+
+  it('remove o conteúdo para as duas partes, preserva cursor e recusa autor alheio e mensagem vencida', async () => {
+    const rotaAluno = `/aluno/${vinculo}`;
+    const rotaPersonal = `/personal/${vinculo}`;
+    const conteudo = 'Conteúdo privado de teste';
+    const tentativa = randomUUID();
+    const enviada = await post(aluno, rotaAluno, { tentativaId: tentativa, texto: conteudo }).expect(200);
+    const path = `/aluno/${vinculo}/mensagens/${enviada.body.id}`;
+    const removida = await request(app.getHttpServer()).delete(`${rota}${path}`).auth(aluno.token, { type: 'bearer' })
+      .expect('Cache-Control', 'no-store').expect(200);
+    expect(removida.body).toMatchObject({ id: enviada.body.id, texto: 'Mensagem removida', removidaEm: expect.any(String) });
+    await request(app.getHttpServer()).delete(`${rota}${path}`).auth(aluno.token, { type: 'bearer' }).expect(200, removida.body);
+    expect(await prisma.mensagemAcompanhamento.findUniqueOrThrow({ where: { id: enviada.body.id } })).toMatchObject({ texto: '', removidaEm: expect.any(Date) });
+    await get(aluno, rotaAluno).expect(200).expect(({ body }) => {
+      expect(body.mensagens).toContainEqual(removida.body);
+      expect(JSON.stringify(body)).not.toContain(conteudo);
+    });
+    await get(personal, rotaPersonal).expect(200).expect(({ body }) => expect(body.mensagens).toContainEqual(removida.body));
+    await post(aluno, rotaAluno, { tentativaId: tentativa, texto: conteudo }).expect(200).expect(removida.body);
+    await request(app.getHttpServer()).delete(`${rota}/personal/${vinculo}/mensagens/${enviada.body.id}`)
+      .auth(personal.token, { type: 'bearer' }).expect(404);
+    await get(aluno, `${rotaAluno}?anterior=${enviada.body.id}`).expect(200).expect(({ body }) => expect(body.mensagens).toEqual([]));
+
+    const enviadaPeloPersonal = await post(personal, rotaPersonal, { tentativaId: randomUUID(), texto: 'Texto privado inventado pelo personal' }).expect(200);
+    await request(app.getHttpServer()).delete(`${rota}/personal/${vinculo}/mensagens/${enviadaPeloPersonal.body.id}`)
+      .auth(personal.token, { type: 'bearer' }).expect(200).expect(({ body }) => {
+        expect(body.texto).toBe('Mensagem removida');
+        expect(JSON.stringify(body)).not.toContain('Texto privado inventado pelo personal');
+      });
+    await get(aluno, rotaAluno).expect(200).expect(({ body }) => expect(body.mensagens).toContainEqual(expect.objectContaining({ id: enviadaPeloPersonal.body.id, texto: 'Mensagem removida' })));
+
+    const vencida = await post(aluno, rotaAluno, { tentativaId: randomUUID(), texto: 'Outra mensagem de teste' }).expect(200);
+    await prisma.mensagemAcompanhamento.update({ where: { id: vencida.body.id }, data: { enviadaEm: new Date(Date.now() - 16 * 60_000) } });
+    await request(app.getHttpServer()).delete(`${rota}/aluno/${vinculo}/mensagens/${vencida.body.id}`)
+      .auth(aluno.token, { type: 'bearer' }).expect(409).expect(({ body }) => expect(body.code).toBe('JANELA_REMOVER_EXPIRADA'));
+
+    const encerrado = await post(aluno, rotaAluno, { tentativaId: randomUUID(), texto: 'Mensagem de vínculo ativo' }).expect(200);
+    await encerrar(aluno, 'aluno', vinculo).expect(200);
+    await request(app.getHttpServer()).delete(`${rota}/aluno/${vinculo}/mensagens/${encerrado.body.id}`)
+      .auth(aluno.token, { type: 'bearer' }).expect(409).expect(({ body }) => expect(body.code).toBe('VINCULO_ENCERRADO'));
+  });
+
+  it('reassocia a instalação à conta autenticada seguinte e protege revogação por titular', async () => {
+    const instalacaoId = randomUUID();
+    const token = `ExponentPushToken[${randomUUID().replaceAll('-', '')}]`;
+    const rotaDispositivo = `/dispositivos/${instalacaoId}`;
+    await request(app.getHttpServer()).put(`${rota}${rotaDispositivo}`).auth(aluno.token, { type: 'bearer' }).send({ token: 'valor inventado inválido' }).expect(400);
+    await request(app.getHttpServer()).put(`${rota}${rotaDispositivo}`).auth(aluno.token, { type: 'bearer' }).send({ token }).expect(204);
+    await request(app.getHttpServer()).put(`${rota}${rotaDispositivo}`).auth(personal.token, { type: 'bearer' }).send({ token }).expect(204);
+    await expect(prisma.pushDispositivo.findUniqueOrThrow({ where: { instalacaoId } })).resolves.toMatchObject({ contaId: personal.id, token });
+    await request(app.getHttpServer()).delete(`${rota}${rotaDispositivo}`).auth(aluno.token, { type: 'bearer' }).expect(204);
+    await expect(prisma.pushDispositivo.findUniqueOrThrow({ where: { instalacaoId } })).resolves.toMatchObject({ contaId: personal.id });
+    await request(app.getHttpServer()).delete(`${rota}${rotaDispositivo}`).auth(personal.token, { type: 'bearer' }).expect(204);
+    await expect(prisma.pushDispositivo.findUnique({ where: { instalacaoId } })).resolves.toBeNull();
+  });
 });

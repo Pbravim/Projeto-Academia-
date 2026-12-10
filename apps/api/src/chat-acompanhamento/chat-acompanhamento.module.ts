@@ -7,10 +7,16 @@ import { VinculoAcompanhamentoModule } from '../vinculos-acompanhamento/vinculo-
 
 import { ChatAcompanhamentoController } from './chat-acompanhamento.controller';
 import { ChatAcompanhamentoService } from './chat-acompanhamento.service';
+import { ExpoPushTransport, PUSH_TRANSPORT, PushNotificacoesService } from './push-notificacoes.service';
 
 @Module({
   imports: [AuthModule, PrismaModule, VinculoAcompanhamentoModule, PilotoProfissionalModule],
   controllers: [ChatAcompanhamentoController],
-  providers: [ChatAcompanhamentoService],
+  providers: [
+    ChatAcompanhamentoService,
+    PushNotificacoesService,
+    ExpoPushTransport,
+    { provide: PUSH_TRANSPORT, useExisting: ExpoPushTransport },
+  ],
 })
 export class ChatAcompanhamentoModule {}

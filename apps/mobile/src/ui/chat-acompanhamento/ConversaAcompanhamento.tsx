@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ConversaEncerradaError, ConversaIndisponivelError, PrazoRemocaoExpiradoError } from '../../infrastructure/chat-acompanhamento/ChatAcompanhamentoApi';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { formatShortDate, formatTime } from '../shared/i18n/formatters';
@@ -22,11 +23,16 @@ interface Props {
 export function ConversaAcompanhamento(props: Props) {
   const text = chatText[useLocale()];
   const [aberta, setAberta] = useState(false);
-  const [rascunho, editar] = useState<Rascunho>(rascunhoVazio);
+  const [avisoNotificacao, setAvisoNotificacao] = useState(false);
+  const [rascunhoAtual, editar] = useState<Rascunho>(rascunhoVazio);
   return (
     <>
-      <SecondaryButton label={`${props.historico ? text.historico : text.abrir} · ${props.nome}`} onPress={() => setAberta(true)} />
-      {aberta ? <ConversaModal {...props} {...{ rascunho, editar }} fechar={() => setAberta(false)} /> : null}
+      <SecondaryButton label={`${props.historico ? text.historico : text.abrir} · ${props.nome}`} onPress={() => {
+        setAberta(true);
+        void props.api.habilitarNotificacoes().then((habilitada) => setAvisoNotificacao(!habilitada)).catch(() => setAvisoNotificacao(true));
+      }} />
+      {avisoNotificacao ? <Text accessibilityLiveRegion="polite">{text.notificacoesDesativadas}</Text> : null}
+      {aberta ? <ConversaModal {...props} rascunho={rascunhoAtual} editar={editar} fechar={() => setAberta(false)} /> : null}
     </>
   );
 }
@@ -39,7 +45,9 @@ function ConversaModal({ api, id, papel, nome, fechar, rascunho, editar }: Props
   const locale = useLocale();
   const text = chatText[locale];
   const styles = makeStyles(useTheme());
-  const { consulta, consultar, paginacao, enviar } = useConversaAcompanhamento({ api, id, papel, rascunho, editar });
+  const [confirmando, setConfirmando] = useState<string | null>(null);
+  const [erroRemocao, setErroRemocao] = useState<'falha' | 'vencido' | null>(null);
+  const { consulta, consultar, paginacao, enviar, remover } = useConversaAcompanhamento({ api, id, papel, rascunho, editar });
   const pagina = consulta.estado === 'consultado' ? consulta.pagina : null;
   const anterior = pagina?.anterior;
 
@@ -76,7 +84,22 @@ function ConversaModal({ api, id, papel, nome, fechar, rascunho, editar }: Props
                   renderItem={({ item }) => (
                     <View style={[styles.balao, item.autor === papel ? styles.meuBalao : null]}>
                       <Text style={styles.meta}>{item.autor === papel ? text.voce : text[item.autor]} · {formatShortDate(item.enviadaEm, locale)} · {formatTime(item.enviadaEm, locale)}</Text>
-                      <Text selectable style={styles.texto}>{item.texto}</Text>
+                      <Text selectable style={styles.texto}>{item.removidaEm ? text.removida : item.texto}</Text>
+                      {item.autor === papel && !item.removidaEm && Date.now() <= Date.parse(item.enviadaEm) + 15 * 60_000 ? (
+                        confirmando === item.id ? (
+                          <View style={styles.acoes}>
+                            <Text style={styles.meta}>{text.confirmarRemocao}</Text>
+                            <View style={styles.acao}><SecondaryButton label={text.confirmar} onPress={() => {
+                              void remover(item).then(() => { setConfirmando(null); setErroRemocao(null); }).catch((erro: unknown) => {
+                                setConfirmando(null);
+                                setErroRemocao(erro instanceof PrazoRemocaoExpiradoError ? 'vencido' : 'falha');
+                                if (erro instanceof ConversaEncerradaError || erro instanceof ConversaIndisponivelError) void consultar();
+                              });
+                            }} /></View>
+                            <View style={styles.acao}><SecondaryButton label={text.cancelar} onPress={() => setConfirmando(null)} /></View>
+                          </View>
+                      ) : <SecondaryButton label={text.remover} onPress={() => { setConfirmando(item.id); setErroRemocao(null); }} />
+                      ) : null}
                     </View>
                   )}
                 />
@@ -85,6 +108,7 @@ function ConversaModal({ api, id, papel, nome, fechar, rascunho, editar }: Props
                 )}
               </>
             ) : null}
+            {erroRemocao ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{erroRemocao === 'vencido' ? text.prazoRemocaoVencido : text.erroRemocao}</Text> : null}
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>

@@ -6,7 +6,7 @@ import { NotAuthenticatedError } from '../../application/auth/AuthSession';
 import { type ChatAcompanhamentoApi, ConversaEncerradaError, ConversaIndisponivelError } from '../../infrastructure/chat-acompanhamento/ChatAcompanhamentoApi';
 import { generateId } from '../../shared/utils/generateId';
 
-export type ChatClient = Pick<ChatAcompanhamentoApi, 'consultar' | 'enviar' | 'historicos'>;
+export type ChatClient = Pick<ChatAcompanhamentoApi, 'consultar' | 'enviar' | 'historicos' | 'remover' | 'habilitarNotificacoes'>;
 
 export type Rascunho =
   | { estado: 'editando'; texto: string }
@@ -38,6 +38,7 @@ export function useConversaAcompanhamento({ api, id, papel, rascunho, editar }: 
   const [paginacao, setPaginacao] = useState<'livre' | 'carregando' | 'falhou'>('livre');
   const requisicao = useRef(0);
   const enviando = useRef(false);
+  const removidas = useRef(new Map<string, MensagemAcompanhamento>());
 
   const consultar = useCallback(async (anterior?: string) => {
     const sequencia = ++requisicao.current;
@@ -47,7 +48,8 @@ export function useConversaAcompanhamento({ api, id, papel, rascunho, editar }: 
       setConsulta({ estado: 'carregando' });
     }
     try {
-      const pagina = await api.consultar(papel, id, anterior);
+      const resposta = await api.consultar(papel, id, anterior);
+      const pagina = { ...resposta, mensagens: resposta.mensagens.map((mensagem) => removidas.current.get(mensagem.id) ?? mensagem) };
       if (sequencia !== requisicao.current) return;
       setConsulta((atual) => ({
         estado: 'consultado',
@@ -105,5 +107,15 @@ export function useConversaAcompanhamento({ api, id, papel, rascunho, editar }: 
     }
   }
 
-  return { consulta, consultar, paginacao, enviar };
+  async function remover(mensagem: MensagemAcompanhamento) {
+    if (mensagem.autor !== papel || mensagem.removidaEm || Date.now() > Date.parse(mensagem.enviadaEm) + 15 * 60_000) return;
+    const removida = await api.remover(papel, id, mensagem.id);
+    removidas.current.set(mensagem.id, removida);
+    requisicao.current += 1;
+    setConsulta((atual) => atual.estado === 'consultado' ? {
+      ...atual, pagina: { ...atual.pagina, mensagens: juntarMensagens(atual.pagina.mensagens, [removida]) },
+    } : atual);
+  }
+
+  return { consulta, consultar, paginacao, enviar, remover };
 }

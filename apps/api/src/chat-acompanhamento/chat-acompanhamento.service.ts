@@ -7,9 +7,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
 const tamanhoPagina = 50;
+const textoRemovido = 'Mensagem removida';
 
-function registro({ id, autor, texto, enviadaEm }: MensagemPersistida): MensagemAcompanhamento {
-  return { id, autor, texto, enviadaEm: enviadaEm.toISOString() };
+function registro({ id, autor, texto, enviadaEm, removidaEm }: MensagemPersistida): MensagemAcompanhamento {
+  return { id, autor, texto: removidaEm ? textoRemovido : texto, enviadaEm: enviadaEm.toISOString(), removidaEm: removidaEm?.toISOString() ?? null };
 }
 
 @Injectable()
@@ -53,20 +54,66 @@ export class ChatAcompanhamentoService {
 
   enviar(contaId: string, papel: PapelNoVinculo, vinculoId: string, dados: EnviarMensagemAcompanhamento): Promise<MensagemAcompanhamento> {
     return this.prisma.$transaction(async (tx) => {
+      let destinatarioId: string;
       if (papel === 'personal') {
-        await this.vinculos.exigirAcompanhamentoDoPersonal(tx, contaId, vinculoId, 'atendimento');
-      } else if (await this.estadoComoAluno(tx, contaId, vinculoId) === 'encerrado') {
-        throw new ConflictException({ code: 'VINCULO_ENCERRADO', message: 'Vínculo encerrado. O histórico está disponível para leitura.' });
+        destinatarioId = (await this.vinculos.exigirAcompanhamentoDoPersonal(tx, contaId, vinculoId, 'atendimento')).alunoId;
+      } else {
+        if (await this.estadoComoAluno(tx, contaId, vinculoId) === 'encerrado') {
+          throw new ConflictException({ code: 'VINCULO_ENCERRADO', message: 'Vínculo encerrado. O histórico está disponível para leitura.' });
+        }
+        const vinculo = await tx.vinculoAcompanhamento.findFirst({
+          where: { id: vinculoId, alunoId: contaId, encerradoEm: null }, select: { personalId: true },
+        });
+        if (!vinculo) throw new NotFoundException('Conversa não encontrada.');
+        destinatarioId = vinculo.personalId;
       }
 
       await this.garantirConversa(tx, vinculoId);
       const tentativa = { vinculoId, autor: papel, tentativaId: dados.tentativaId.toLowerCase() };
       // A constraint serializa envios concorrentes com a mesma tentativa.
-      await tx.mensagemAcompanhamento.createMany({ data: { ...tentativa, texto: dados.texto }, skipDuplicates: true });
+      const inserida = await tx.mensagemAcompanhamento.createMany({ data: { ...tentativa, texto: dados.texto }, skipDuplicates: true });
       const mensagem = await tx.mensagemAcompanhamento.findUniqueOrThrow({
         where: { vinculoId_autor_tentativaId: tentativa },
       });
+      if (inserida.count === 1) {
+        await tx.pushEvento.create({ data: { mensagemId: mensagem.id, destinatarioId } });
+      }
+      if (mensagem.removidaEm) return registro(mensagem);
       if (mensagem.texto !== dados.texto) throw new ConflictException('Tentativa já usada com outro texto.');
+      return registro(mensagem);
+    }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  remover(contaId: string, papel: PapelNoVinculo, vinculoId: string, mensagemId: string): Promise<MensagemAcompanhamento> {
+    return this.prisma.$transaction(async (tx) => {
+      if (papel === 'personal') {
+        await this.vinculos.exigirAcompanhamentoDoPersonal(tx, contaId, vinculoId, 'atendimento');
+      } else {
+        const estado = await this.estadoComoAluno(tx, contaId, vinculoId);
+        if (estado === 'encerrado') throw new ConflictException({ code: 'VINCULO_ENCERRADO', message: 'Vínculo encerrado.' });
+      }
+
+      const [mensagem] = await tx.$queryRaw<MensagemPersistida[]>`
+        SELECT id, vinculo_id AS "vinculoId", autor, tentativa_id AS "tentativaId", texto,
+          enviada_em AS "enviadaEm", removida_em AS "removidaEm"
+        FROM mensagens_acompanhamento
+        WHERE id = ${mensagemId} AND vinculo_id = ${vinculoId} AND autor = ${papel}::"AutorMensagemAcompanhamento"
+        FOR UPDATE`;
+      if (!mensagem) throw new NotFoundException('Mensagem não encontrada.');
+
+      const [janela] = await tx.$queryRaw<{ vigente: boolean }[]>`
+        SELECT clock_timestamp() <= ${mensagem.enviadaEm} + interval '15 minutes' AS vigente`;
+      if (!janela?.vigente) throw new ConflictException({ code: 'JANELA_REMOVER_EXPIRADA', message: 'O prazo para remover a mensagem terminou.' });
+
+      if (!mensagem.removidaEm) {
+        const [atualizada] = await tx.$queryRaw<MensagemPersistida[]>`
+          UPDATE mensagens_acompanhamento
+          SET texto = '', removida_em = clock_timestamp()
+          WHERE id = ${mensagemId}
+          RETURNING id, vinculo_id AS "vinculoId", autor, tentativa_id AS "tentativaId", texto,
+            enviada_em AS "enviadaEm", removida_em AS "removidaEm"`;
+        return registro(atualizada);
+      }
       return registro(mensagem);
     }, { isolationLevel: 'ReadCommitted' });
   }

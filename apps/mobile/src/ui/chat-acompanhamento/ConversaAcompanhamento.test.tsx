@@ -131,6 +131,39 @@ describe('Conversa de acompanhamento no Perfil', () => {
     expect(botao('Enviar mensagem')).toBeUndefined();
   });
 
+  it('confirma a remoção própria e substitui o texto preservando a mensagem', async () => {
+    const enviadaEm = new Date(Date.now() - 60_000).toISOString();
+    const mensagem: MensagemAcompanhamento = { id: 'mensagem-propria', autor: 'aluno', texto: 'Texto privado inventado', enviadaEm };
+    const removida: MensagemAcompanhamento = { ...mensagem, texto: 'Mensagem removida', removidaEm: new Date().toISOString() };
+    const fetchFn = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(resposta({ estado: 'ativo', podeEnviar: true, mensagens: [mensagem], anterior: null }))
+      .mockResolvedValueOnce(resposta(removida));
+    await render(fetchFn);
+    await tocar('Abrir conversa · Ana');
+    await tocar('Remover para todos');
+    expect(texto()).toContain('Remover esta mensagem para todos?');
+    await tocar('Remover mensagem');
+    expect(fetchFn.mock.calls[1][0]).toBe(`${baseUrl}/chat-acompanhamento/aluno/${vinculo.id}/mensagens/${mensagem.id}`);
+    expect(fetchFn.mock.calls[1][1]?.method).toBe('DELETE');
+    expect(texto()).toContain('Mensagem removida');
+    expect(texto()).not.toContain('Texto privado inventado');
+  });
+
+  it('preserva a mensagem e informa quando o servidor recusa por prazo vencido', async () => {
+    const enviadaEm = new Date(Date.now() - 60_000).toISOString();
+    const mensagem: MensagemAcompanhamento = { id: 'mensagem-vencida', autor: 'aluno', texto: 'Texto privado inventado', enviadaEm };
+    const fetchFn = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(resposta({ estado: 'ativo', podeEnviar: true, mensagens: [mensagem], anterior: null }))
+      .mockResolvedValueOnce(resposta({ code: 'JANELA_REMOVER_EXPIRADA' }, 409));
+    await render(fetchFn);
+    await tocar('Abrir conversa · Ana');
+    await tocar('Remover para todos');
+    await tocar('Remover mensagem');
+
+    expect(texto()).toContain('O prazo para remover esta mensagem terminou.');
+    expect(texto()).toContain('Texto privado inventado');
+  });
+
   it('oferece acesso ao histórico preservado quando o registro do vínculo já não existe', async () => {
     const fetchFn = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(resposta([{ vinculoId: vinculo.id, nomePersonal: 'Ana', iniciadoEm: vinculo.iniciadoEm }]))

@@ -63,8 +63,10 @@ describe('OpenAPI (e2e)', () => {
       '/api/v1/cadastro-profissional/revisao/revalidacoes',
       '/api/v1/cadastro-profissional/revisao/{id}',
       '/api/v1/cadastro-profissional/{id}/cip',
+      '/api/v1/chat-acompanhamento/dispositivos/{instalacaoId}',
       '/api/v1/chat-acompanhamento/historicos',
       '/api/v1/chat-acompanhamento/{papel}/{id}',
+      '/api/v1/chat-acompanhamento/{papel}/{id}/mensagens/{mensagemId}',
       '/api/v1/convites-acompanhamento',
       '/api/v1/convites-acompanhamento/abrir',
       '/api/v1/convites-acompanhamento/aceitar',
@@ -150,6 +152,7 @@ describe('OpenAPI (e2e)', () => {
       'RecomendacaoPrescritaDto',
       'RefreshDto',
       'RegisterDto',
+      'RegistrarDispositivoPushDto',
       'RegistroCompartilhadoDto',
       'RegistroExercicioPrescritoDto',
       'RegistroVinculoDto',
@@ -231,6 +234,27 @@ describe('OpenAPI (e2e)', () => {
         },
         ultimaLiberacao: { nullable: true },
       },
+    });
+  });
+
+  it('documenta remoÃ§Ã£o de mensagem e registro autenticado de instalaÃ§Ã£o push', () => {
+    const mensagens = '/api/v1/chat-acompanhamento/{papel}/{id}/mensagens/{mensagemId}';
+    const dispositivos = '/api/v1/chat-acompanhamento/dispositivos/{instalacaoId}';
+    expect(doc.paths[mensagens].delete).toMatchObject({
+      security: [{ bearer: [] }],
+      responses: { '200': { content: { 'application/json': { schema: { $ref: '#/components/schemas/MensagemAcompanhamentoDto' } } } } },
+    });
+    expect(doc.paths[dispositivos].put).toMatchObject({
+      security: [{ bearer: [] }],
+      requestBody: { content: { 'application/json': { schema: { $ref: '#/components/schemas/RegistrarDispositivoPushDto' } } } },
+      responses: { '204': {} },
+    });
+    expect(doc.paths[dispositivos].delete).toMatchObject({ security: [{ bearer: [] }], responses: { '204': {} } });
+    expect(doc.components?.schemas?.MensagemAcompanhamentoDto).toMatchObject({
+      properties: { removidaEm: { type: 'string', format: 'date-time', nullable: true } },
+    });
+    expect(doc.components?.schemas?.RegistrarDispositivoPushDto).toMatchObject({
+      properties: { token: { type: 'string', minLength: 20, maxLength: 255 } },
     });
   });
 

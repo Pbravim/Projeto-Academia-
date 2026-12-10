@@ -79,6 +79,12 @@ function AppContent() {
 
   const activeModuleRef = useRef(activeModule);
   useEffect(() => { activeModuleRef.current = activeModule; }, [activeModule]);
+  useEffect(() => {
+    mobileDependencies.backup.chat.aoAbrirNotificacao(() => {
+      if (activeModuleRef.current !== 'perfil') lastTabRef.current = activeModuleRef.current;
+      setActiveModule('perfil');
+    });
+  }, []);
 
   // Registrado UMA vez no mount: BackHandler é LIFO, então este handler fica no
   // FUNDO da pilha e subtelas registradas depois têm prioridade. Re-registrar a

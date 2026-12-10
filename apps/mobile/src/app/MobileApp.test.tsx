@@ -16,7 +16,10 @@ const state = vi.hoisted(() => ({
   removeBack: vi.fn(),
   storage: new Map<string, string>(),
   isDev: true,
-  backup: { convites: undefined as object | undefined },
+  backup: {
+    convites: undefined as object | undefined,
+    chat: { aoAbrirNotificacao: vi.fn<(abrirPerfil: () => void) => void>() },
+  },
 }));
 
 /**
@@ -186,6 +189,16 @@ describe('MobileApp — boot', () => {
 
     expect(registerGlobalErrorHandler).toHaveBeenCalledTimes(1);
     expect(registerGlobalErrorHandler).toHaveBeenCalledWith(logger);
+  });
+
+  it('abre o Perfil ao tocar na notificação genérica de chat', async () => {
+    await render();
+    expect(state.backup.chat.aoAbrirNotificacao).toHaveBeenCalledTimes(1);
+    const [[abrirPerfil]] = state.backup.chat.aoAbrirNotificacao.mock.calls;
+
+    await act(async () => { abrirPerfil(); });
+
+    expect(visibleFeatures()).toEqual(['perfil']);
   });
 
   it('adia o download de mídias em 3500ms (não compete com o boot)', async () => {

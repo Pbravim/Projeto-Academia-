@@ -71,6 +71,7 @@ import { SecureTokenStore } from '../infrastructure/auth/SecureTokenStore';
 import { AvaliacoesApi } from '../infrastructure/avaliacoes/AvaliacoesApi';
 import { CadastroProfissionalApi } from '../infrastructure/cadastro-profissional/CadastroProfissionalApi';
 import { ChatAcompanhamentoApi } from '../infrastructure/chat-acompanhamento/ChatAcompanhamentoApi';
+import { ChatPushNotifications } from '../infrastructure/chat-acompanhamento/ChatPushNotifications';
 import { ConviteAcompanhamentoApi } from '../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
 import { SqliteDashboardRepository } from '../infrastructure/dashboard/SqliteDashboardRepository';
 import { SqliteHistoricoExportRepository } from '../infrastructure/dashboard/SqliteHistoricoExportRepository';
@@ -222,6 +223,8 @@ const SYNC_DIRTY_TABLES = [
   'exercises', 'treinos', 'treino_exercicios', 'sessao_treinos',
   'sessao_exercicios', 'series_registradas', 'serie_segmentos', 'registros_peso', 'exercise_alternatives',
 ] as const;
+const chatPushRef: { current?: ChatPushNotifications } = {};
+let sincronizarPushAoRetomar = () => {};
 const authSession = new AuthSession(
   new AuthApiClient(API_BASE_URL),
   // Keychain/keystore; migra a sessão legada da tabela settings na 1ª leitura.
@@ -231,6 +234,7 @@ const authSession = new AuthSession(
   // Logout: cursor de sync não pode sobreviver à sessão — stale, esconderia o
   // histórico da próxima conta no primeiro pull ('' = ausente, convenção settings).
   () => syncStorage.setItem(SYNC_CURSOR_KEY, ''),
+  () => chatPushRef.current?.revogarAntesDoLogout() ?? Promise.resolve(),
 );
 const syncEngine = new SyncEngine(
   new SyncApiClient(API_BASE_URL, () => authSession.getAccessToken()),
@@ -262,6 +266,9 @@ const syncEngine = new SyncEngine(
 const backupSync = new BackupSyncService(authSession, syncEngine);
 const onTreinosSincronizados = (listener: () => void) => syncEngine.subscribeTreinos(listener);
 const contaAtual = () => authSession.accountId;
+chatPushRef.current = new ChatPushNotifications(API_BASE_URL, () => authSession.getAccessToken(), contaAtual);
+sincronizarPushAoRetomar = () => { void chatPushRef.current?.sincronizarSePermitido(); };
+authSession.subscribe(() => { void chatPushRef.current?.sincronizarSePermitido(); });
 const prescricoesDaConta = (contaId: string) => new PrescricoesApi(API_BASE_URL, async () => {
   if (contaAtual() !== contaId) throw new NotAuthenticatedError();
   const token = await authSession.getAccessToken();
@@ -309,6 +316,7 @@ void authSession.restore().catch((e) =>
 AppState.addEventListener('change', (next) => {
   if (next === 'active' && authSession.isAuthenticated()) {
     void backupSync.syncNow();
+    sincronizarPushAoRetomar();
   }
 });
 
@@ -356,7 +364,7 @@ export const mobileDependencies = {
     convites: new ConviteAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     vinculos: new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     avaliacoes: new AvaliacoesApi(API_BASE_URL, () => authSession.getAccessToken()),
-    chat: new ChatAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
+    chat: new ChatAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), fetch, chatPushRef.current),
     prescricoes: new PrescricoesApi(API_BASE_URL, () => authSession.getAccessToken(), undefined, async (exercicioId) => {
       const exercicio = (await exerciseRepository.findById(exercicioId))?.toPrimitives();
       return exercicio?.isCustom ? localizarMidiaPropria(exercicio.mediaLocal) : undefined;

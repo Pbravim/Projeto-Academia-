@@ -43,6 +43,7 @@ export class AuthSession {
      * would hide the next account's history on the first pull.
      */
     private readonly onLogout?: () => Promise<void>,
+    private readonly onBeforeLogout?: () => Promise<void>,
   ) {}
 
   /** Rehydrate a previously-saved session at app start. */
@@ -82,7 +83,15 @@ export class AuthSession {
     await this.persist(email, tokens);
   }
 
-  async logout(): Promise<void> {
+  async logout(notifyServer = true): Promise<void> {
+    if (notifyServer) {
+      try {
+        await Promise.race([
+          this.onBeforeLogout?.() ?? Promise.resolve(),
+          new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+        ]);
+      } catch { /* logout must still clear local credentials */ }
+    }
     this.tokens = null;
     try {
       await this.store.clear();
@@ -124,7 +133,7 @@ export class AuthSession {
     } catch (err) {
       if (err instanceof AuthApiError && (err.status === 401 || err.status === 403)
         && this.tokens?.refreshToken === current.refreshToken) {
-        await this.logout();
+        await this.logout(false);
       }
       throw err;
     }

@@ -10,6 +10,7 @@ export interface MensagemAcompanhamento {
   autor: PapelNoVinculo;
   texto: string;
   enviadaEm: string;
+  removidaEm?: string | null;
 }
 
 export interface PaginaConversaAcompanhamento {
