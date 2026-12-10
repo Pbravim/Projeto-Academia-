@@ -7,6 +7,7 @@ import { ChatAcompanhamentoModule } from './chat-acompanhamento/chat-acompanhame
 import { ConviteAcompanhamentoModule } from './convites-acompanhamento/convite-acompanhamento.module';
 import { EmailVerificationModule } from './email-verification/email-verification.module';
 import { ExercisesModule } from './exercises/exercises.module';
+import { PecasDivulgacaoModule } from './pecas-divulgacao/pecas-divulgacao.module';
 import { PilotoProfissionalModule } from './piloto-profissional/piloto-profissional.module';
 import { PrescricoesModule } from './prescricoes/prescricoes.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -24,6 +25,7 @@ import { VinculoAcompanhamentoModule } from './vinculos-acompanhamento/vinculo-a
     ChatAcompanhamentoModule,
     ConviteAcompanhamentoModule,
     EmailVerificationModule,
+    PecasDivulgacaoModule,
     PilotoProfissionalModule,
     PrescricoesModule,
     UsersModule,

@@ -10,3 +10,4 @@ export type * from './prescricao.dto';
 export type * from './proposta-plano-semanal.dto';
 export type * from './sync.dto';
 export type * from './vinculo-acompanhamento.dto';
+export type * from './peca-divulgacao.dto';

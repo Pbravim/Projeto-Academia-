@@ -7,6 +7,7 @@ import type { VinculoAcompanhamentoApi } from '../../infrastructure/vinculos-aco
 import { HistoricosPreservados } from '../chat-acompanhamento/HistoricosPreservados';
 import type { ChatClient } from '../chat-acompanhamento/useConversaAcompanhamento';
 import type { ResumoAcompanhamentoClient } from '../prescricoes/ConsultarResumoAcompanhamento';
+import { PecasDivulgacaoAcompanhamento, type PecasDivulgacaoClient } from '../prescricoes/PecasDivulgacaoAcompanhamento';
 import { ContentCard } from '../shared/components/ContentCard';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
@@ -24,9 +25,10 @@ interface Props {
   resumo?: ResumoAcompanhamentoClient;
   avaliacoes?: AvaliacoesClient;
   chat?: ChatClient;
+  pecasDivulgacao?: PecasDivulgacaoClient;
 }
 
-export function VinculosAcompanhamentoSection({ api, avisos, resumo, avaliacoes, chat }: Props) {
+export function VinculosAcompanhamentoSection({ api, avisos, resumo, avaliacoes, chat, pecasDivulgacao }: Props) {
   const [aberto, setAberto] = useState(false);
   const text = vinculoText[useLocale()];
   const c = useTheme();
@@ -42,7 +44,7 @@ export function VinculosAcompanhamentoSection({ api, avisos, resumo, avaliacoes,
       >
         <Text style={styles.toggleText}>{aberto ? text.fechar : text.abrir}</Text>
       </Pressable>
-      {aberto ? <VinculosConteudo api={api} avisos={avisos} resumo={resumo} avaliacoes={avaliacoes} chat={chat} /> : null}
+      {aberto ? <VinculosConteudo api={api} avisos={avisos} resumo={resumo} avaliacoes={avaliacoes} chat={chat} pecasDivulgacao={pecasDivulgacao} /> : null}
     </ContentCard>
   );
 }
@@ -52,7 +54,7 @@ type Consulta =
   | { estado: 'erro' }
   | { estado: 'consultado'; vinculos: RegistroVinculoAcompanhamento[] };
 
-function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat }: Props) {
+function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat, pecasDivulgacao }: Props) {
   const text = vinculoText[useLocale()];
   const styles = makeStyles(useTheme());
   const [consulta, setConsulta] = useState<Consulta>({ estado: 'carregando' });
@@ -92,7 +94,7 @@ function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat }: Props) {
     <>
       {consulta.estado === 'erro' ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.text}>{text.erroConsulta}</Text>
-      ) : <VinculosLista vinculos={consulta.vinculos} api={api} onEncerrar={encerrar} resumo={resumo} avaliacoes={avaliacoes} chat={chat} />}
+      ) : <VinculosLista vinculos={consulta.vinculos} api={api} onEncerrar={encerrar} resumo={resumo} avaliacoes={avaliacoes} chat={chat} pecasDivulgacao={pecasDivulgacao} />}
       {notificacoes.length ? <View accessibilityLiveRegion="polite" style={styles.noticeList}>
         {notificacoes.map((aviso) => <Text key={aviso.id} style={styles.notice}>{text.avisoPromocao}</Text>)}
       </View> : null}
@@ -102,13 +104,14 @@ function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat }: Props) {
   );
 }
 
-function VinculosLista({ vinculos, api, onEncerrar, resumo, avaliacoes, chat }: {
+function VinculosLista({ vinculos, api, onEncerrar, resumo, avaliacoes, chat, pecasDivulgacao }: {
   vinculos: RegistroVinculoAcompanhamento[];
   api: VinculosClient;
   onEncerrar: (vinculo: RegistroVinculoAcompanhamento) => Promise<void>;
   resumo?: ResumoAcompanhamentoClient;
   avaliacoes?: AvaliacoesClient;
   chat?: ChatClient;
+  pecasDivulgacao?: PecasDivulgacaoClient;
 }) {
   const text = vinculoText[useLocale()];
   const styles = makeStyles(useTheme());
@@ -122,7 +125,8 @@ function VinculosLista({ vinculos, api, onEncerrar, resumo, avaliacoes, chat }: 
         <Text accessibilityRole="header" style={styles.title}>{text[papel]}</Text>
         {lista.map((registro) => <VinculoAcompanhamentoCard key={registro.id} {...{ registro, onEncerrar, resumo, avaliacoes, chat }}
           compartilhamento={api.consultarCompartilhamento && api.concederCompartilhamento && api.revogarCompartilhamento && api.listarSessoesCompartilhadas
-            ? api as VinculoAcompanhamentoApi : undefined} />)}
+            ? api as VinculoAcompanhamentoApi : undefined} pecasDivulgacao={pecasDivulgacao} />)}
+        {pecasDivulgacao ? <PecasDivulgacaoAcompanhamento api={pecasDivulgacao} papel={papel} /> : null}
       </View>
     );
   });

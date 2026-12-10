@@ -1,10 +1,14 @@
 import type {
-  AtualizarPrescricao, DetalhesExercicioPrescrito, DiaDaSemana, DiaPlanoAplicado, EnviarPropostaPlanoSemanal, ExercicioDePrescricao,
-  IniciarSessaoPrescrita, PrescricaoRecebida, PropostaPlanoSemanalRecebida, PublicarPrescricao, RegistroExercicioPrescrito,
+  AprovarCanaisPecaDivulgacao, AtualizarPrescricao, CriarPecaDivulgacao, DetalhesExercicioPrescrito, DiaDaSemana,
+  DiaPlanoAplicado, EnviarPropostaPlanoSemanal, ExercicioDePrescricao, IniciarSessaoPrescrita, PecaDivulgacao,
+  PrescricaoRecebida, PropostaPlanoSemanalRecebida, PublicarPrescricao, RegistroExercicioPrescrito,
   ResumoDoAcompanhamento, SessaoPrescritaRecebida, SincronizarSessaoPrescrita, VinculoPublicavel,
 } from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
+
+const PRESCRICOES = '/prescricoes';
+const PECAS = '/pecas-divulgacao';
 
 interface AnexoMidia { uri: string; name: string; type: string }
 export type MidiaRecebida = { url: string } | { tipo: string; bytes: Uint8Array };
@@ -21,6 +25,16 @@ export class PrescricoesApi {
   vinculosPublicaveis() { return this.request<VinculoPublicavel[]>('/vinculos-publicaveis'); }
   doVinculo(id: string) { return this.request<PrescricaoRecebida[]>(`/vinculos/${encodeURIComponent(id)}`); }
   resumoDoVinculo(id: string) { return this.request<ResumoDoAcompanhamento>(`/vinculos/${encodeURIComponent(id)}/resumo`); }
+  listarPecasDivulgacao(papel: 'aluno' | 'personal') { return this.requestPeca<PecaDivulgacao[]>(`/${papel}`); }
+  criarPecaDivulgacao(dados: CriarPecaDivulgacao) { return this.requestPeca<PecaDivulgacao>('', dados); }
+  proporCanaisPeca(id: string, canais: string[]) { return this.requestPeca<PecaDivulgacao>(`/${encodeURIComponent(id)}/canais`, { canais }); }
+  aprovarCanaisPeca(id: string, dados: AprovarCanaisPecaDivulgacao) {
+    return this.requestPeca<PecaDivulgacao>(`/${encodeURIComponent(id)}/aceites`, dados);
+  }
+  async baixarPecaDivulgacao(id: string, canal: string): Promise<Uint8Array> {
+    return this.comPrazo(`/${encodeURIComponent(id)}/arquivo?canal=${encodeURIComponent(canal)}`, {},
+      async (response) => new Uint8Array(await response.arrayBuffer()), 60_000, PECAS);
+  }
   enviarProposta(dados: EnviarPropostaPlanoSemanal) {
     const path = dados.substituiPrescricaoId ? '/propostas-plano/substituicoes' : '/propostas-plano';
     return this.request<PropostaPlanoSemanalRecebida>(path, dados);
@@ -86,14 +100,20 @@ export class PrescricoesApi {
     return detalhes.size ? { ...dados, detalhesExercicios: [...detalhes.values()] } : dados;
   }
 
-  private request<T>(path: string, dados?: object) {
+  private request<T>(path: string, dados?: object, prefixo = PRESCRICOES) {
     const opcoes: RequestInit = dados ? {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados),
     } : {};
-    return this.comPrazo(path, opcoes, async (resposta) => await resposta.json() as T);
+    return this.comPrazo(path, opcoes, async (resposta) => await resposta.json() as T, 8_000, prefixo);
   }
 
-  private async comPrazo<T>(path: string, opcoes: RequestInit, ler: (resposta: Response) => Promise<T>, ms = 8_000): Promise<T> {
+  private requestPeca<T>(path: string, dados?: object) {
+    return this.request<T>(path, dados, PECAS);
+  }
+
+  private async comPrazo<T>(
+    path: string, opcoes: RequestInit, ler: (resposta: Response) => Promise<T>, ms = 8_000, prefixo = PRESCRICOES,
+  ): Promise<T> {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limite = new Promise<never>((_, reject) => {
@@ -103,7 +123,7 @@ export class PrescricoesApi {
       }, ms);
     });
     try {
-      return await Promise.race([this.enviar(path, opcoes, controller.signal).then(ler), limite]);
+      return await Promise.race([this.enviar(`${prefixo}${path}`, opcoes, controller.signal).then(ler), limite]);
     } finally {
       clearTimeout(timer);
     }
@@ -112,7 +132,7 @@ export class PrescricoesApi {
   private async enviar(path: string, opcoes: RequestInit, signal: AbortSignal) {
     const authorization = `Bearer ${await this.getAccessToken()}`;
     if (signal.aborted) throw new PrescricoesApiError(408);
-    const response = await this.fetchFn(`${this.baseUrl}/prescricoes${path}`, {
+    const response = await this.fetchFn(`${this.baseUrl}${path}`, {
       ...opcoes, headers: { ...opcoes.headers, Authorization: authorization }, signal,
     });
     if (response.status === 401) throw new NotAuthenticatedError();

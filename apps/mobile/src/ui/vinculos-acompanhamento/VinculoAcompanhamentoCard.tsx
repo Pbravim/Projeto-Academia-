@@ -8,6 +8,7 @@ import { AvaliacoesVinculo } from '../avaliacoes/AvaliacoesVinculo';
 import { ConversaAcompanhamento } from '../chat-acompanhamento/ConversaAcompanhamento';
 import type { ChatClient } from '../chat-acompanhamento/useConversaAcompanhamento';
 import { ConsultarResumoAcompanhamento, type ResumoAcompanhamentoClient } from '../prescricoes/ConsultarResumoAcompanhamento';
+import type { PecasDivulgacaoClient } from '../prescricoes/PecasDivulgacaoAcompanhamento';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { formatFullDate } from '../shared/i18n/formatters';
@@ -18,13 +19,14 @@ import { vinculoText } from './translations';
 
 type Encerrar = (registro: RegistroVinculoAcompanhamento) => Promise<void>;
 
-export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avaliacoes, chat, compartilhamento }: {
+export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avaliacoes, chat, compartilhamento, pecasDivulgacao }: {
   registro: RegistroVinculoAcompanhamento;
   onEncerrar: Encerrar;
   resumo?: ResumoAcompanhamentoClient;
   avaliacoes?: AvaliacoesClient;
   chat?: ChatClient;
   compartilhamento?: Pick<VinculoAcompanhamentoApi, 'consultarCompartilhamento' | 'concederCompartilhamento' | 'revogarCompartilhamento' | 'listarSessoesCompartilhadas'>;
+  pecasDivulgacao?: PecasDivulgacaoClient;
 }) {
   const locale = useLocale();
   const text = vinculoText[locale];
@@ -43,7 +45,7 @@ export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avalia
         <Text style={styles.detail}>{text[registro.encerradoPor === 'aluno' ? 'porAluno' : 'porPersonal']}</Text>
       ) : null}
       {registro.estado === 'ativo' && registro.papel === 'personal' && resumo ? (
-        <ConsultarResumoAcompanhamento api={resumo} vinculoId={registro.id} nome={nome} />
+        <ConsultarResumoAcompanhamento api={resumo} vinculoId={registro.id} nome={nome} pecasDivulgacao={pecasDivulgacao} />
       ) : null}
       {registro.estado === 'ativo' && compartilhamento ? (
         <CompartilhamentoSessoesVinculo api={compartilhamento} vinculoId={registro.id} nome={nome} papel={registro.papel} />

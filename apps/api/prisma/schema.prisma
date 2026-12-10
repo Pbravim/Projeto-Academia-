@@ -36,6 +36,7 @@ model User {
   leiturasAvaliacao LeituraAvaliacao[]
   dispositivosPush PushDispositivo[]
   notificacoesPush PushEvento[]
+  pecasRevogadas PecaDivulgacao[] @relation("RevogadorPecaDivulgacao")
 
   @@map("users")
 }
@@ -172,11 +173,51 @@ model VinculoAcompanhamento {
   avaliacoes  Avaliacao[]
   conversa    ConversaAcompanhamento?
   compartilhamentoSessoes CompartilhamentoSessoes?
+  pecasDivulgacao PecaDivulgacao[]
 
   @@unique([id, personalId])
+  @@unique([id, personalId, alunoId])
   @@index([personalId])
   @@index([alunoId])
   @@map("vinculos_acompanhamento")
+}
+
+model PecaDivulgacao {
+  id        String   @id
+  vinculoId String   @map("vinculo_id")
+  vinculo   VinculoAcompanhamento @relation(fields: [vinculoId, personalId, alunoId], references: [id, personalId, alunoId], onDelete: Cascade)
+  personalId String @map("personal_id")
+  alunoId    String @map("aluno_id")
+  snapshot   Json
+  criadaEm   DateTime @default(now()) @map("criada_em") @db.Timestamptz
+  revogadaEm DateTime? @map("revogada_em") @db.Timestamptz
+  revogadaPorId String? @map("revogada_por_id")
+  revogadaPor User? @relation("RevogadorPecaDivulgacao", fields: [revogadaPorId], references: [id], onDelete: Cascade)
+  canais     CanalPecaDivulgacao[]
+  // Aceites só podem ser do aluno da própria peça (FK composta em CanalPecaDivulgacao).
+  aceitesDoAluno CanalPecaDivulgacao[] @relation("AceiteDoAlunoDaPeca")
+
+  @@unique([id, alunoId])
+  @@index([personalId, criadaEm])
+  @@index([alunoId, criadaEm])
+  @@map("pecas_divulgacao")
+}
+
+model CanalPecaDivulgacao {
+  id          String   @id
+  pecaId      String   @map("peca_id")
+  peca        PecaDivulgacao @relation(fields: [pecaId], references: [id], onDelete: Cascade)
+  nome        String   @db.VarChar(80)
+  chave       String   @db.VarChar(80)
+  propostoEm  DateTime @default(now()) @map("proposto_em") @db.Timestamptz
+  aceitoEm    DateTime? @map("aceito_em") @db.Timestamptz
+  aceitoPorId String?  @map("aceito_por_id")
+  // MATCH SIMPLE: canal pendente (aceito_por_id nulo) não é conferido; aceito exige aceito_por_id = aluno da peça.
+  aceitePeca  PecaDivulgacao? @relation("AceiteDoAlunoDaPeca", fields: [pecaId, aceitoPorId], references: [id, alunoId], onDelete: Cascade)
+
+  @@unique([pecaId, chave])
+  @@index([pecaId, aceitoEm])
+  @@map("canais_peca_divulgacao")
 }
 
 model PropostaPlanoSemanal {
