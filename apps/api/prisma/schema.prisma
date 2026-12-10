@@ -32,6 +32,7 @@ model User {
   vinculosComoAluno VinculoAcompanhamento[] @relation("AlunoDoVinculo")
   midiasPrescritas MidiaExercicioPrescrito[]
   conversasComoAluno ConversaAcompanhamento[]
+  leiturasAvaliacao LeituraAvaliacao[]
 
   @@map("users")
 }
@@ -192,9 +193,50 @@ model Avaliacao {
   testes          Json                   @default("[]")
   publicadaEm     DateTime?              @map("publicada_em") @db.Timestamptz
   fotos           FotoAvaliacao[]
+  revisaoAtual    Int                    @default(1) @map("revisao_atual")
+  revisoes        RevisaoAvaliacao[]
+  leituras        LeituraAvaliacao[]
 
   @@index([vinculoId, data])
   @@map("avaliacoes")
+}
+
+model RevisaoAvaliacao {
+  id                String    @id @default(uuid())
+  avaliacaoId       String    @map("avaliacao_id")
+  avaliacao         Avaliacao @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
+  revisao           Int
+  revisaoResultante Int       @map("revisao_resultante")
+  tentativaId       String    @map("tentativa_id")
+  impressao         Json
+  data              DateTime  @db.Date
+  objetivos         String?
+  experiencia       String?
+  limitacoes        String?
+  observacoes       String?
+  pesoKg            Float?    @map("peso_kg")
+  alturaCm          Float?    @map("altura_cm")
+  circunferencias   Json
+  testes            Json
+  fotosIds          Json      @map("fotos_ids")
+  publicadaEm       DateTime  @map("publicada_em") @db.Timestamptz
+  corrigidaEm       DateTime  @map("corrigida_em") @db.Timestamptz
+
+  @@unique([avaliacaoId, revisao])
+  @@unique([avaliacaoId, tentativaId])
+  @@index([avaliacaoId, revisao])
+  @@map("revisoes_avaliacao")
+}
+
+model LeituraAvaliacao {
+  avaliacaoId String    @map("avaliacao_id")
+  avaliacao   Avaliacao @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
+  contaId     String    @map("conta_id")
+  conta       User      @relation(fields: [contaId], references: [id], onDelete: Cascade)
+  vistoRevisao Int      @default(1) @map("visto_revisao")
+
+  @@id([avaliacaoId, contaId])
+  @@map("leituras_avaliacao")
 }
 
 model FotoAvaliacao {

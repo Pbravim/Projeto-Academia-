@@ -16,12 +16,14 @@ import { type CamposAvaliacao as Campos, iniciarFormulario, montarDados } from '
 import { CamposAvaliacao } from './CamposAvaliacao';
 import { avaliacaoText } from './translations';
 
-type Estado = 'pronto' | 'salvando' | 'salvo' | 'erroSalvar' | 'anexando' | 'erroFoto' | 'publicando' | 'erroPublicar';
+type Estado = 'pronto' | 'salvando' | 'salvo' | 'erroSalvar' | 'erroCorrigir' | 'erroConflitoCorrigir'
+  | 'erroRecarregarConflito' | 'anexando' | 'erroFoto' | 'publicando' | 'erroPublicar';
 
-export function EditarAvaliacao({ api, vinculoId, avaliacao, onSalvar, onPublicar, onVoltar }: {
+export function EditarAvaliacao({ api, vinculoId, avaliacao, modoCorrecao = false, onSalvar, onPublicar, onVoltar }: {
   api: AvaliacoesClient;
   vinculoId: string;
   avaliacao?: Avaliacao;
+  modoCorrecao?: boolean;
   onSalvar: (atualizada: Avaliacao) => void;
   onPublicar: (atualizada: Avaliacao) => void;
   onVoltar: () => void;
@@ -30,6 +32,7 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, onSalvar, onPublica
   const styles = estilos(useTheme());
   const [id] = useState(() => avaliacao?.id ?? generateId());
   const [registroSalvo, setRegistroSalvo] = useState(avaliacao);
+  const [revisaoBase, setRevisaoBase] = useState(avaliacao?.revisao ?? 1);
   const [campos, setCampos] = useState(() => iniciarFormulario(avaliacao));
   const [persistido, setPersistido] = useState(Boolean(avaliacao));
   const [fotos, setFotos] = useState(avaliacao?.fotos ?? []);
@@ -37,10 +40,12 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, onSalvar, onPublica
   const [confirmar, setConfirmar] = useState(false);
   const [estado, setEstado] = useState<Estado>('pronto');
   const emCurso = useRef(false);
+  const tentativaId = useRef(generateId());
   const ocupado = estado === 'salvando' || estado === 'anexando' || estado === 'publicando';
 
   function trocar<K extends keyof Campos>(campo: K, valor: Campos[K]) {
     if (emCurso.current) return;
+    if (modoCorrecao) tentativaId.current = generateId();
     setCampos((atual) => ({ ...atual, [campo]: valor }));
     setPersistido(false);
     setEstado('pronto');
@@ -51,9 +56,18 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, onSalvar, onPublica
     setValidar(true);
     const dados = montarDados(campos);
     if (!dados) return;
+    if (modoCorrecao && !confirmar) { setConfirmar(true); return; }
     emCurso.current = true;
     setEstado('salvando');
     try {
+      if (modoCorrecao && avaliacao) {
+        const { data: _dataOriginal, ...camposEditaveis } = dados;
+        const corrigida = await api.corrigir(vinculoId, avaliacao.id, {
+          ...camposEditaveis, revisaoBase, tentativaId: tentativaId.current,
+        });
+        onPublicar(corrigida);
+        return;
+      }
       const salva = await api.salvar(vinculoId, id, dados);
       onSalvar(salva);
       setRegistroSalvo(salva);
@@ -61,8 +75,30 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, onSalvar, onPublica
       setPersistido(true);
       setEstado('salvo');
       setValidar(false);
-    } catch {
-      setEstado('erroSalvar');
+    } catch (erro) {
+      if (modoCorrecao) {
+        if (erro instanceof AvaliacoesApiError && erro.status === 409) {
+          try {
+            const atualizada = (await api.listar(vinculoId, 'personal')).find((item) => item.id === id);
+            if (atualizada) {
+              setRevisaoBase(atualizada.revisao);
+              setCampos(iniciarFormulario(atualizada));
+              setRegistroSalvo(atualizada);
+              setFotos(atualizada.fotos ?? []);
+              tentativaId.current = generateId();
+              setConfirmar(false);
+              setEstado('erroConflitoCorrigir');
+              return;
+            }
+          } catch { /* Abaixo mantemos os dados e evitamos tratar o conflito como sucesso. */ }
+          setConfirmar(false);
+          setEstado('erroRecarregarConflito');
+          return;
+        }
+        setEstado('erroCorrigir');
+      } else {
+        setEstado('erroSalvar');
+      }
     } finally {
       emCurso.current = false;
     }
@@ -135,12 +171,13 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, onSalvar, onPublica
     }
   }
 
-  const erro = estado === 'erroSalvar' || estado === 'erroFoto' || estado === 'erroPublicar';
+  const erro = estado === 'erroSalvar' || estado === 'erroCorrigir' || estado === 'erroConflitoCorrigir'
+    || estado === 'erroRecarregarConflito' || estado === 'erroFoto' || estado === 'erroPublicar';
   return (
     <View style={styles.formulario}>
-      <Text accessibilityRole="header" style={styles.titulo}>{avaliacao ? text.rascunho : text.nova}</Text>
-      <Text style={styles.texto}>{text.privacidade}</Text>
-      <CamposAvaliacao {...{ campos, trocar, validar }} bloqueado={ocupado || confirmar} />
+      <Text accessibilityRole="header" style={styles.titulo}>{modoCorrecao ? text.corrigir : avaliacao ? text.rascunho : text.nova}</Text>
+      {modoCorrecao ? <Text style={styles.texto}>{text.dataOriginal}{campos.data}</Text> : <Text style={styles.texto}>{text.privacidade}</Text>}
+      <CamposAvaliacao {...{ campos, trocar, validar }} ocultarData={modoCorrecao} bloqueado={ocupado || confirmar} />
       {erro ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text[estado]}</Text> : null}
       {estado === 'salvo' ? <Text accessibilityLiveRegion="polite" style={styles.texto}>{text.salvo}</Text> : null}
       {persistido && !avaliacao?.publicadaEm ? (
@@ -152,14 +189,17 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, onSalvar, onPublica
       ) : null}
       {confirmar ? (
         <View style={styles.formulario}>
-          <Text accessibilityLiveRegion="polite" style={styles.texto}>{text.avisoPublicacao}</Text>
-          <PrimaryButton label={ocupado ? text.publicando : text.confirma} disabled={ocupado} onPress={() => { void publicar(); }} />
+          <Text accessibilityLiveRegion="polite" style={styles.texto}>{modoCorrecao ? text.avisoCorrecao : text.avisoPublicacao}</Text>
+          <PrimaryButton label={ocupado ? (modoCorrecao ? text.salvando : text.publicando)
+            : modoCorrecao ? text.confirmaCorrecao : text.confirma}
+            disabled={ocupado} onPress={() => { if (modoCorrecao) void salvar(); else void publicar(); }} />
           <SecondaryButton label={text.cancela} disabled={ocupado} onPress={() => { setConfirmar(false); setEstado('pronto'); }} />
         </View>
       ) : (
         <>
-          <PrimaryButton label={ocupado ? text.salvando : text.salvar} disabled={ocupado} onPress={() => { void salvar(); }} />
-          {persistido ? <SecondaryButton label={text.publicar} disabled={ocupado} onPress={() => setConfirmar(true)} /> : null}
+          {!modoCorrecao ? <PrimaryButton label={ocupado ? text.salvando : text.salvar} disabled={ocupado} onPress={() => { void salvar(); }} /> : null}
+          {!modoCorrecao && persistido ? <SecondaryButton label={text.publicar} disabled={ocupado} onPress={() => setConfirmar(true)} /> : null}
+          {modoCorrecao ? <PrimaryButton label={text.corrigir} disabled={ocupado} onPress={() => { void salvar(); }} /> : null}
         </>
       )}
       <SecondaryButton label={text.voltar} disabled={ocupado} onPress={onVoltar} />

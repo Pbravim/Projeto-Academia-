@@ -1,4 +1,4 @@
-import type { Avaliacao, PapelNoVinculo, SalvarAvaliacao } from '@academia/contracts';
+import type { Avaliacao, CorrigirAvaliacao, PapelNoVinculo, RevisaoAvaliacao, SalvarAvaliacao } from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
 
@@ -11,6 +11,18 @@ export class AvaliacoesApi {
 
   listar(vinculoId: string, papel: PapelNoVinculo) {
     return this.request<Avaliacao[]>(vinculoId, `/consulta/${papel}`, 'GET');
+  }
+
+  historico(vinculoId: string, papel: PapelNoVinculo, id: string) {
+    return this.request<RevisaoAvaliacao[]>(vinculoId, `/consulta/${papel}/${encodeURIComponent(id)}/historico`, 'GET');
+  }
+
+  marcarVista(vinculoId: string, id: string, revisao: number) {
+    return this.request<{ revisao: number }>(vinculoId, `/${encodeURIComponent(id)}/vista`, 'POST', { revisao });
+  }
+
+  corrigir(vinculoId: string, id: string, dados: CorrigirAvaliacao) {
+    return this.request<Avaliacao>(vinculoId, `/${encodeURIComponent(id)}/corrigir`, 'POST', dados);
   }
 
   salvar(vinculoId: string, id: string, dados: SalvarAvaliacao) {
@@ -38,7 +50,7 @@ export class AvaliacoesApi {
   }
 
   private async request<T>(vinculoId: string, path: string, method: 'GET' | 'PUT' | 'POST',
-    dados?: SalvarAvaliacao | FormData,
+    dados?: SalvarAvaliacao | CorrigirAvaliacao | { revisao: number } | FormData,
     ler: (response: Response) => Promise<T> = async (response) => await response.json() as T) {
     const json = dados !== undefined && !(dados instanceof FormData);
     const response = await this.fetchFn(`${this.baseUrl}/avaliacoes/vinculos/${encodeURIComponent(vinculoId)}${path}`, {
@@ -62,4 +74,4 @@ export class AvaliacoesApiError extends Error {
 }
 
 export interface FotoAvaliacaoParaEnvio { uri: string; name: string; type: 'image/jpeg' | 'image/png' }
-export type AvaliacoesClient = Pick<AvaliacoesApi, 'listar' | 'salvar' | 'publicar' | 'anexarFoto' | 'abrirFoto'>;
+export type AvaliacoesClient = Pick<AvaliacoesApi, 'listar' | 'salvar' | 'publicar' | 'corrigir' | 'historico' | 'marcarVista' | 'anexarFoto' | 'abrirFoto'>;

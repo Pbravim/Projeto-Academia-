@@ -61,6 +61,7 @@ describe('Avaliações do personal (PostgreSQL)', () => {
   const get = (token: string, path: string) => auth(request(app.getHttpServer()).get(path), token);
   const put = (token: string, path: string, body: object) => auth(request(app.getHttpServer()).put(path), token).send(body);
   const post = (token: string, path: string) => auth(request(app.getHttpServer()).post(path), token);
+  const postBody = (token: string, path: string, body: object) => auth(request(app.getHttpServer()).post(path), token).send(body);
   const foto = (token: string, path: string, conteudo = pngInventado, tipo = 'image/png') =>
     auth(request(app.getHttpServer()).post(path), token).attach('foto', conteudo, { filename: 'inventada.png', contentType: tipo });
 
@@ -102,12 +103,13 @@ describe('Avaliações do personal (PostgreSQL)', () => {
     expect(primeira.body).toMatchObject({ ...campos, id: rascunho.id, publicadaEm: expect.any(String) });
     expect(segunda.body).toEqual(primeira.body);
     await put(personal.token, item, { data, objetivos: 'Alteração' }).expect(409);
-    await get(aluno.token, `${base}/consulta/aluno`).expect(200, [primeira.body]);
+    await get(aluno.token, `${base}/consulta/aluno`).expect(200).expect(({ body }) => expect(body[0]).toMatchObject(primeira.body));
     await post(aluno.token, `/api/v1/vinculos-acompanhamento/aluno/${idVinculo}/encerrar`).expect(200);
     await put(personal.token, privado, campos).expect(404);
     await post(personal.token, `${privado}/publicar`).expect(404);
     await get(personal.token, `${base}/consulta/personal`).expect(404);
-    await get(aluno.token, `${base}/consulta/aluno`).expect(200, [primeira.body]).expect('Cache-Control', 'no-store');
+    await get(aluno.token, `${base}/consulta/aluno`).expect(200).expect('Cache-Control', 'no-store')
+      .expect(({ body }) => expect(body[0]).toMatchObject(primeira.body));
     const novoVinculo = await vinculo(personal.id, aluno.id);
     await get(personal.token, `${rota}/${novoVinculo}/consulta/personal`).expect(200, []);
     await get(aluno.token, `${rota}/${novoVinculo}/consulta/aluno`).expect(200, []);
@@ -210,6 +212,129 @@ describe('Avaliações do personal (PostgreSQL)', () => {
     await get(aluno.token, `${base}/consulta/aluno`).expect(200, []);
   });
 
+  it('preserva snapshots e fotos, serializa correções, deduplica reenvio e mantém aviso por revisão', async () => {
+    const [personal, aluno, terceiro] = await Promise.all([conta('Personal revisora', true), conta('Aluna da revisão'), conta('Terceira conta')]);
+    const idVinculo = await vinculo(personal.id, aluno.id);
+    const base = `${rota}/${idVinculo}`;
+    const id = randomUUID();
+    const item = `${base}/${id}`;
+    const campos = { data, objetivos: 'Força geral', pesoKg: 71.4, circunferencias: [{ nome: 'Cintura', valorCm: 75 }] };
+    await put(personal.token, item, campos).expect(200);
+    const anexada = await foto(personal.token, `${item}/fotos`).expect(200);
+    const original = await post(personal.token, `${item}/publicar`).expect(200);
+    const tentativaA = randomUUID();
+    const correcaoA = { revisaoBase: 1, tentativaId: tentativaA, objetivos: 'Força e mobilidade', pesoKg: 70.8,
+      circunferencias: [{ nome: 'Cintura', valorCm: 74 }] };
+    const primeiraCorrida = await Promise.all([
+      postBody(personal.token, `${item}/corrigir`, correcaoA), postBody(personal.token, `${item}/corrigir`, correcaoA),
+    ]);
+    expect(primeiraCorrida.map(({ status }) => status)).toEqual([200, 200]);
+    expect(primeiraCorrida[0].body).toMatchObject({ id, data, publicadaEm: original.body.publicadaEm, revisao: 2,
+      objetivos: 'Força e mobilidade', fotos: [{ id: anexada.body.id }] });
+    expect(primeiraCorrida[1].body).toEqual(primeiraCorrida[0].body);
+
+    const concorrentes = await Promise.all([
+      postBody(personal.token, `${item}/corrigir`, { revisaoBase: 2, tentativaId: randomUUID(), objetivos: 'Correção B' }),
+      postBody(personal.token, `${item}/corrigir`, { revisaoBase: 2, tentativaId: randomUUID(), objetivos: 'Correção C' }),
+    ]);
+    expect(concorrentes.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const vencedor = concorrentes.find(({ status }) => status === 200)!.body as { revisao: number; objetivos: string };
+    expect(vencedor.revisao).toBe(3);
+    const reenvioA = await postBody(personal.token, `${item}/corrigir`, correcaoA).expect(200);
+    expect(reenvioA.body.revisao).toBe(2);
+    expect(reenvioA.body.objetivos).toBe('Força e mobilidade');
+
+    const alunoConsulta = `${base}/consulta/aluno`;
+    await get(aluno.token, alunoConsulta).expect(200).expect(({ body }) => {
+      expect(body[0]).toMatchObject({ id, revisao: 3, correcaoNaoVista: true, data, fotos: [{ id: anexada.body.id }] });
+    });
+    await get(personal.token, `${base}/consulta/personal`).expect(200).expect(({ body }) => {
+      expect(body[0]).toMatchObject({ id, revisao: 3 });
+      expect(body[0]).not.toHaveProperty('correcaoNaoVista');
+    });
+    await get(terceiro.token, `${base}/consulta/aluno/${id}/historico`).expect(404);
+    const historico = await get(aluno.token, `${base}/consulta/aluno/${id}/historico`).expect(200)
+      .expect('Cache-Control', 'no-store');
+    expect(historico.body).toHaveLength(2);
+    expect(historico.body[1]).toMatchObject({ revisao: 1, data, objetivos: 'Força geral', fotos: [{ id: anexada.body.id }] });
+    await postBody(aluno.token, `${base}/${id}/vista`, { revisao: 2 }).expect(409);
+    await postBody(aluno.token, `${base}/${id}/vista`, { revisao: 3 }).expect(200);
+    await get(aluno.token, alunoConsulta).expect(200).expect(({ body }) => expect(body[0].correcaoNaoVista).toBe(false));
+    await postBody(personal.token, `${item}/corrigir`, { revisaoBase: 3, tentativaId: randomUUID(), objetivos: 'Correção após leitura' }).expect(200);
+    await get(aluno.token, alunoConsulta).expect(200).expect(({ body }) => expect(body[0]).toMatchObject({ revisao: 4, correcaoNaoVista: true }));
+    await postBody(aluno.token, `${base}/${id}/vista`, { revisao: 3 }).expect(409);
+    await postBody(personal.token, `${base}/${id}/vista`, { revisao: 3 }).expect(404);
+
+    const novaId = randomUUID();
+    await put(personal.token, `${base}/${novaId}`, { data: '2026-12-01', objetivos: 'Nova medição' }).expect(200);
+    await post(personal.token, `${base}/${novaId}/publicar`).expect(200).expect(({ body }) => expect(body.id).toBe(novaId));
+    expect(novaId).not.toBe(id);
+    await post(aluno.token, `/api/v1/vinculos-acompanhamento/aluno/${idVinculo}/encerrar`).expect(200);
+    await get(aluno.token, alunoConsulta).expect(200);
+    await get(aluno.token, `${base}/consulta/aluno/${id}/historico`).expect(200);
+    await get(personal.token, `${base}/consulta/personal/${id}/historico`).expect(404);
+    await get(aluno.token, `${base}/consulta/aluno/${id}/fotos/${anexada.body.id}`).expect(200);
+  });
+
+  it('mantém o marcador monotônico quando as confirmações de leitura fazem commit em ordem inversa', async () => {
+    const personal = await conta('Personal com marcador concorrente', true);
+    const aluno = await conta('Aluna com marcador concorrente');
+    const idVinculo = await vinculo(personal.id, aluno.id);
+    const base = `${rota}/${idVinculo}`;
+    const id = randomUUID();
+    const item = `${base}/${id}`;
+    await put(personal.token, item, { data, objetivos: 'Medição inicial' }).expect(200);
+    await post(personal.token, `${item}/publicar`).expect(200);
+    const corrigir = (revisaoBase: number, objetivos: string) => postBody(personal.token, `${item}/corrigir`, {
+      revisaoBase, tentativaId: randomUUID(), objetivos,
+    });
+    await corrigir(1, 'Correção 2').expect(200);
+
+    let validarLeituraAntiga!: () => void;
+    let continuarLeituraAntiga!: () => void;
+    const leituraAntigaValidada = new Promise<void>((resolve) => { validarLeituraAntiga = resolve; });
+    const liberarLeituraAntiga = new Promise<void>((resolve) => { continuarLeituraAntiga = resolve; });
+    const confirmacaoAntiga = prisma.$transaction(async (tx) => {
+      const atual = await tx.avaliacao.findFirst({ where: { id, vinculoId: idVinculo, publicadaEm: { not: null } }, select: { revisaoAtual: true } });
+      expect(atual?.revisaoAtual).toBe(2);
+      validarLeituraAntiga();
+      await liberarLeituraAntiga;
+      await tx.$executeRaw`
+        INSERT INTO leituras_avaliacao (avaliacao_id, conta_id, visto_revisao)
+        VALUES (${id}, ${aluno.id}, 2)
+        ON CONFLICT (avaliacao_id, conta_id) DO UPDATE
+        SET visto_revisao = GREATEST(leituras_avaliacao.visto_revisao, EXCLUDED.visto_revisao)
+      `;
+    }, { timeout: 20000 });
+    try {
+      await leituraAntigaValidada;
+      // A revisão nova e sua confirmação são gravadas enquanto a transação antiga ainda aguarda.
+      await corrigir(2, 'Correção 3').expect(200);
+      await prisma.$executeRaw`
+        INSERT INTO leituras_avaliacao (avaliacao_id, conta_id, visto_revisao)
+        VALUES (${id}, ${aluno.id}, 3)
+        ON CONFLICT (avaliacao_id, conta_id) DO UPDATE
+        SET visto_revisao = GREATEST(leituras_avaliacao.visto_revisao, EXCLUDED.visto_revisao)
+      `;
+      continuarLeituraAntiga();
+      await confirmacaoAntiga;
+      expect((await prisma.leituraAvaliacao.findUniqueOrThrow({ where: { avaliacaoId_contaId: { avaliacaoId: id, contaId: aluno.id } } })).vistoRevisao).toBe(3);
+
+      await corrigir(3, 'Correção ainda não lida').expect(200);
+      await get(aluno.token, `${base}/consulta/aluno`).expect(200).expect(({ body }) => {
+        expect(body[0]).toMatchObject({ id, revisao: 4, correcaoNaoVista: true });
+      });
+      await postBody(personal.token, `${base}/${id}/vista`, { revisao: 4 }).expect(404);
+      await post(aluno.token, `/api/v1/vinculos-acompanhamento/aluno/${idVinculo}/encerrar`).expect(200);
+      await get(aluno.token, `${base}/consulta/aluno`).expect(200).expect(({ body }) => {
+        expect(body[0]).toMatchObject({ id, revisao: 4, correcaoNaoVista: true });
+      });
+    } finally {
+      continuarLeituraAntiga();
+      await Promise.allSettled([confirmacaoAntiga]);
+    }
+  });
+
   it('expõe o contrato OpenAPI das rotas autenticadas', () => {
     const { paths, components } = SwaggerModule.createDocument(app, new DocumentBuilder().addBearerAuth().build());
     expect(paths[`${rota}/{vinculoId}/{id}`].put).toMatchObject({
@@ -233,6 +358,15 @@ describe('Avaliações do personal (PostgreSQL)', () => {
         '409': { content: { 'application/json': { schema: { required: ['statusCode', 'message'] } } } },
         '413': { content: { 'application/json': { schema: { required: ['statusCode', 'message'] } } } },
       },
+    });
+    expect(paths[`${rota}/{vinculoId}/{id}/corrigir`].post).toMatchObject({
+      security: [{ bearer: [] }],
+      requestBody: { content: { 'application/json': { schema: { $ref: '#/components/schemas/CorrigirAvaliacaoDto' } } } },
+    });
+    expect(paths[`${rota}/{vinculoId}/consulta/{papel}/{id}/historico`].get).toMatchObject({
+      security: [{ bearer: [] }], responses: { '200': { content: { 'application/json': { schema: {
+        type: 'array', items: { $ref: '#/components/schemas/RevisaoAvaliacaoDto' },
+      } } } } },
     });
     expect(paths[`${rota}/{vinculoId}/consulta/{papel}/{id}/fotos/{fotoId}`].get).toMatchObject({
       security: [{ bearer: [] }],

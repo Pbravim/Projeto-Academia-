@@ -33,6 +33,20 @@ export interface Avaliacao extends SalvarAvaliacao {
   id: string;
   vinculoId: string;
   publicadaEm: string | null;
+  revisao: number;
+  correcaoNaoVista?: boolean;
   /** Opcional para compatibilidade com APIs anteriores à #92. */
   fotos?: FotoAvaliacao[];
+}
+
+export interface CorrigirAvaliacao extends Omit<SalvarAvaliacao, 'data'> {
+  revisaoBase: number;
+  tentativaId: string;
+}
+
+export interface RevisaoAvaliacao extends SalvarAvaliacao {
+  revisao: number;
+  publicadaEm: string;
+  corrigidaEm: string;
+  fotos: FotoAvaliacao[];
 }

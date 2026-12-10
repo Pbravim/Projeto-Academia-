@@ -12,7 +12,10 @@ import {
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
-import { AvaliacaoDto, erroAvaliacaoSchema, FotoAvaliacaoRecebidaDto, SalvarAvaliacaoDto } from './avaliacoes.dto';
+import {
+  AvaliacaoDto, CorrigirAvaliacaoDto, erroAvaliacaoSchema, FotoAvaliacaoRecebidaDto, MarcarAvaliacaoVistaDto,
+  RevisaoAvaliacaoDto, SalvarAvaliacaoDto,
+} from './avaliacoes.dto';
 import { AvaliacoesService, LIMITE_FOTO_AVALIACAO } from './avaliacoes.service';
 
 const erro = { schema: erroAvaliacaoSchema };
@@ -44,6 +47,29 @@ export class AvaliacoesController {
     return this.avaliacoes.listar(conta.id, vinculoId, papel);
   }
 
+  @Get('consulta/:papel/:id/historico')
+  @Header('Cache-Control', 'no-store')
+  @ApiParam({ name: 'vinculoId', format: 'uuid' })
+  @ApiParam({ name: 'papel', enum: papeis })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: [RevisaoAvaliacaoDto] })
+  historico(@CurrentUser() conta: Conta, @Param('vinculoId', uuid) vinculoId: string,
+    @Param('papel', new ParseEnumPipe(papeis)) papel: PapelNoVinculo, @Param('id', uuid) id: string) {
+    return this.avaliacoes.historico(conta.id, vinculoId, id, papel);
+  }
+
+  @Post(':id/vista')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiParam({ name: 'vinculoId', format: 'uuid' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ schema: { type: 'object', required: ['revisao'], properties: { revisao: { type: 'integer', minimum: 1 } } } })
+  @ApiConflictResponse(erro)
+  marcarVista(@CurrentUser() conta: Conta, @Param('vinculoId', uuid) vinculoId: string, @Param('id', uuid) id: string,
+    @Body() dados: MarcarAvaliacaoVistaDto) {
+    return this.avaliacoes.marcarVista(conta.id, vinculoId, id, dados.revisao);
+  }
+
   @Put(':id')
   @Header('Cache-Control', 'no-store')
   @ApiParam({ name: 'vinculoId', format: 'uuid' })
@@ -57,6 +83,19 @@ export class AvaliacoesController {
     @Body() dados: SalvarAvaliacaoDto,
   ) {
     return this.avaliacoes.salvar(conta.id, vinculoId, id, dados);
+  }
+
+  @Post(':id/corrigir')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiParam({ name: 'vinculoId', format: 'uuid' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: AvaliacaoDto })
+  @ApiConflictResponse(erro)
+  @ApiNotFoundResponse(erro)
+  corrigir(@CurrentUser() conta: Conta, @Param('vinculoId', uuid) vinculoId: string,
+    @Param('id', uuid) id: string, @Body() dados: CorrigirAvaliacaoDto) {
+    return this.avaliacoes.corrigir(conta.id, vinculoId, id, dados);
   }
 
   @Post(':id/publicar')

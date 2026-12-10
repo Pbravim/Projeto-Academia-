@@ -14,15 +14,16 @@ interface Props {
   trocar: <K extends keyof Campos>(campo: K, valor: Campos[K]) => void;
   validar: boolean;
   bloqueado: boolean;
+  ocultarData?: boolean;
 }
 
-export function CamposAvaliacao({ campos, trocar, validar, bloqueado }: Props) {
+export function CamposAvaliacao({ campos, trocar, validar, bloqueado, ocultarData }: Props) {
   const text = avaliacaoText[useLocale()];
   const styles = estilos(useTheme());
   return (
     <>
-      <Campo label={text.data} valor={campos.data} mudar={(valor) => trocar('data', valor)} max={10}
-        erro={dataValida(campos.data.trim()) ? undefined : text.dataInvalida} {...{ validar, bloqueado }} />
+      {!ocultarData ? <Campo label={text.data} valor={campos.data} mudar={(valor) => trocar('data', valor)} max={10}
+        erro={dataValida(campos.data.trim()) ? undefined : text.dataInvalida} {...{ validar, bloqueado }} /> : null}
       <Text accessibilityRole="header" style={styles.titulo}>{text.opcional}</Text>
       {camposTexto.map((campo) => (
         <Campo key={campo} label={text[campo]} valor={campos[campo]} mudar={(valor) => trocar(campo, valor)}
