@@ -1,9 +1,11 @@
+import { Image } from 'expo-image';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import { type ExerciseQueryFields, matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
 import { ChipPicker, Field, MultiChipPicker } from '../../exercises/components/ExerciseFormFields';
+import { resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 
@@ -118,10 +120,20 @@ export function EscolherExercicioModal({
                   key={exercise.id}
                   onPress={() => onSelect(exercise.id)}
                   accessibilityRole="button"
-                  style={({ pressed }) => [styles.item, pressed ? styles.itemPressed : null]}
+                  accessibilityLabel={exercise.name}
+                  style={({ pressed }) => [styles.item, styles.itemLinha, pressed ? styles.itemPressed : null]}
                 >
-                  <Text style={styles.itemName}>{exercise.name}</Text>
-                  {exercise.equipment ? <Text style={styles.itemMeta}>{exercise.equipment}</Text> : null}
+                  {/* #119: miniatura para distinguir variações; sem mídia, placeholder. */}
+                  <Image
+                    source={resolveThumbSourceOrPlaceholder(exercise.mediaLocal, exercise.id)}
+                    style={styles.itemThumb}
+                    contentFit="cover"
+                    autoplay={false}
+                  />
+                  <View style={styles.itemTexto}>
+                    <Text style={styles.itemName}>{exercise.name}</Text>
+                    {exercise.equipment ? <Text style={styles.itemMeta}>{exercise.equipment}</Text> : null}
+                  </View>
                 </Pressable>
               ))}
               {resultados.length === 0 ? (
@@ -218,6 +230,9 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       backgroundColor: c.cardAlt,
     },
     itemPressed: { opacity: 0.75 },
+    itemLinha: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    itemThumb: { width: 44, height: 44, borderRadius: 8, backgroundColor: c.cardAlt },
+    itemTexto: { flex: 1 },
     itemName: { color: c.textPrimary, fontSize: 14, fontWeight: '700' },
     itemMeta: { color: c.textSecondary, fontSize: 12, marginTop: 2 },
     empty: { color: c.textSecondary, fontSize: 14, textAlign: 'center', paddingVertical: 48 },
