@@ -78,6 +78,8 @@ export function CompartilhamentoSessoesVinculo(props: Props) {
   </View>;
 }
 
+type Estilos = ReturnType<typeof makeStyles>;
+
 function EditorAluno({ api, vinculoId, nome, text }: Props & { text: Texto }) {
   const c = useTheme(); const styles = makeStyles(c); const locale = useLocale();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -85,7 +87,7 @@ function EditorAluno({ api, vinculoId, nome, text }: Props & { text: Texto }) {
   const [config, setConfig] = useState<ConfiguracaoCompartilhamentoSessoes | null>(null);
   const [loaded, setLoaded] = useState(false); const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState(false); const [confirmar, setConfirmar] = useState(false);
-  const [campo, setCampo] = useState<'inicio' | 'fim' | null>(null); const generation = useRef(0);
+  const generation = useRef(0);
 
   const consultar = useCallback(async () => {
     const atual = ++generation.current; setBusy(true); setErro(false);
@@ -108,11 +110,35 @@ function EditorAluno({ api, vinculoId, nome, text }: Props & { text: Texto }) {
     finally { setBusy(false); }
   }
 
+  const vigente = Boolean(config && !config.revogadoEm);
   return <View style={styles.group}>
     <Text style={styles.body}>{nome} · {text.descricao}</Text>
     {busy ? <Text accessibilityLiveRegion="polite" style={styles.muted}>{loaded ? text.processando : text.carregando}</Text> : null}
-    {config?.revogadoEm ? <Text style={styles.muted}>{text.semAutorizacao}</Text> : null}
-    {config && !config.revogadoEm ? <Text style={styles.body}>{text.inicio}: {formatDate(config.inicio, locale)} · {text.fim}: {formatDate(config.fim, locale)} · {config.fuso}</Text> : null}
+    <PeriodoConcedido config={config} locale={locale} text={text} styles={styles} />
+    <CamposPeriodo {...{ inicio, fim, setInicio, setFim, busy, locale, zone, text, styles }} />
+    {erro ? <Text accessibilityRole="alert" style={styles.error}>{text.erro}</Text> : null}
+    {erro ? <SecondaryButton disabled={busy} label={text.atualizar} onPress={() => { void consultar(); }} /> : null}
+    <SecondaryButton disabled={busy || !loaded} label={vigente ? text.salvar : text.conceder} onPress={() => { void conceder(); }} />
+    {vigente ? <RevogarPeriodo {...{ nome, busy, confirmar, setConfirmar, text }} onRevogar={() => { void revogar(); }} /> : null}
+  </View>;
+}
+
+/** Período salvo no servidor: revogado ou vigente, com o fuso em que foi concedido. */
+function PeriodoConcedido({ config, locale, text, styles }: {
+  config: ConfiguracaoCompartilhamentoSessoes | null; locale: string; text: Texto; styles: Estilos;
+}) {
+  if (!config) return null;
+  if (config.revogadoEm) return <Text style={styles.muted}>{text.semAutorizacao}</Text>;
+  return <Text style={styles.body}>{text.inicio}: {formatDate(config.inicio, locale)} · {text.fim}: {formatDate(config.fim, locale)} · {config.fuso}</Text>;
+}
+
+/** Datas inicial e final do período em edição, com o seletor nativo de data. */
+function CamposPeriodo({ inicio, fim, setInicio, setFim, busy, locale, zone, text, styles }: {
+  inicio: string; fim: string; setInicio: (value: string) => void; setFim: (value: string) => void;
+  busy: boolean; locale: string; zone: string; text: Texto; styles: Estilos;
+}) {
+  const [campo, setCampo] = useState<'inicio' | 'fim' | null>(null);
+  return <>
     <View style={styles.row}>
       <View style={styles.dateField}>
         <Text style={styles.muted}>{text.inicio}</Text>
@@ -127,17 +153,20 @@ function EditorAluno({ api, vinculoId, nome, text }: Props & { text: Texto }) {
     {campo ? <DateTimePicker value={new Date(`${campo === 'inicio' ? inicio : fim}T12:00:00`)} mode="date" display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={(_, date) => {
       setCampo(null); if (!date) return; const value = isoDate(date); if (campo === 'inicio') setInicio(value); else setFim(value);
     }} /> : null}
-    {erro ? <Text accessibilityRole="alert" style={styles.error}>{text.erro}</Text> : null}
-    {erro ? <SecondaryButton disabled={busy} label={text.atualizar} onPress={() => { void consultar(); }} /> : null}
-    <SecondaryButton disabled={busy || !loaded} label={config && !config.revogadoEm ? text.salvar : text.conceder} onPress={() => { void conceder(); }} />
-    {config && !config.revogadoEm ? <>
-      {confirmar ? <>
-        <Text accessibilityLiveRegion="polite" style={styles.body}>{text.confirmarRevogar} · {nome}</Text>
-        <SecondaryButton disabled={busy} label={text.cancelar} onPress={() => setConfirmar(false)} />
-        <SecondaryButton disabled={busy} label={text.confirmarRevogar} onPress={() => { void revogar(); }} />
-      </> : <SecondaryButton disabled={busy} label={`${text.revogar} · ${nome}`} onPress={() => setConfirmar(true)} />}
-    </> : null}
-  </View>;
+  </>;
+}
+
+/** Revogação do período vigente, com confirmação. */
+function RevogarPeriodo({ nome, busy, confirmar, setConfirmar, text, onRevogar }: {
+  nome: string; busy: boolean; confirmar: boolean; setConfirmar: (value: boolean) => void; text: Texto; onRevogar: () => void;
+}) {
+  const styles = makeStyles(useTheme());
+  if (!confirmar) return <SecondaryButton disabled={busy} label={`${text.revogar} · ${nome}`} onPress={() => setConfirmar(true)} />;
+  return <>
+    <Text accessibilityLiveRegion="polite" style={styles.body}>{text.confirmarRevogar} · {nome}</Text>
+    <SecondaryButton disabled={busy} label={text.cancelar} onPress={() => setConfirmar(false)} />
+    <SecondaryButton disabled={busy} label={text.confirmarRevogar} onPress={onRevogar} />
+  </>;
 }
 
 /** Autorização de retorno concedida no aceite: o aluno só pode consultá-la e revogá-la. */
