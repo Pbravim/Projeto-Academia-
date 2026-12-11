@@ -1,5 +1,5 @@
 {
-  "catalog_version": 1,
+  "catalog_version": 2,
   "exercises": [
     {
       "id": "seed-ex-017",
@@ -152,7 +152,9 @@
         "Reverse Pec Deck",
         "Crucifixo Invertido na Maquina",
         "Machine Reverse Fly",
-        "Voador Inverso"
+        "Voador Inverso",
+        "Crucifixo Inverso no Fly",
+        "Crucifixo Invertido no Fly"
       ],
       "group_muscles": [
         "Ombros",
