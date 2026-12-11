@@ -54,6 +54,14 @@ export class ExpoPushTransport implements PushTransport {
   }
 }
 
+interface AlvoEntrega { eventoId: string; instalacaoId: string; destinatarioId: string }
+interface ReservaEntrega { token: string; tokenHash: string; versaoDispositivo: string | null }
+
+/** Só uma tentativa em `retentar`, já vencida e com menos de 3 tentativas, volta a ser enviada. */
+function retentativaVencida(tentativa: { estado: string; tentarApos: Date | null; tentativas: number }) {
+  return tentativa.estado === 'retentar' && !!tentativa.tentarApos && tentativa.tentarApos <= new Date() && tentativa.tentativas < 3;
+}
+
 @Injectable()
 export class PushNotificacoesService implements OnModuleInit, OnModuleDestroy {
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -138,64 +146,85 @@ export class PushNotificacoesService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async entregar(eventoId: string, mensagemId: string, vinculoId: string, destinatarioId: string, instalacaoId: string) {
-    const chave = { eventoId_instalacaoId: { eventoId, instalacaoId } };
-    const anterior = await this.prisma.pushTentativa.findUnique({ where: chave });
-    if (anterior && (anterior.estado !== 'retentar' || !anterior.tentarApos || anterior.tentarApos > new Date() || anterior.tentativas >= 3)) return;
+    const alvo: AlvoEntrega = { eventoId, instalacaoId, destinatarioId };
+    const reserva = await this.reservarTentativa(alvo);
+    if (!reserva) return;
+    try {
+      if (!(await this.entregaAindaValida(alvo, reserva, mensagemId, vinculoId))) return;
+      const ticket = await this.transporte.enviar(reserva.token, {
+        body: TEXTO_NOTIFICACAO, data: { type: 'chat-message' }, ttl: TTL_SEGUNDOS, channelId: 'chat-message',
+      });
+      await this.registrarTicket(alvo, reserva, ticket);
+    } catch (erro) {
+      if (erro instanceof PushTransportError && erro.retryable) await this.agendarRetentativa(eventoId, instalacaoId);
+      else await this.marcarIncerta(alvo);
+    }
+  }
+
+  /**
+   * Cria a tentativa (primeira vez) ou a move de `retentar` para `enviando` (retentativa vencida), gravando o hash e a versão
+   * do dispositivo vigente. Devolve undefined quando não há o que enviar ou quando outro processo reservou antes.
+   */
+  private async reservarTentativa({ eventoId, instalacaoId, destinatarioId }: AlvoEntrega): Promise<ReservaEntrega | undefined> {
+    const anterior = await this.prisma.pushTentativa.findUnique({ where: { eventoId_instalacaoId: { eventoId, instalacaoId } } });
+    if (anterior && !retentativaVencida(anterior)) return undefined;
 
     const dispositivosAtuais = await this.prisma.pushDispositivo.findMany({
       where: { instalacaoId, contaId: destinatarioId, expiraEm: { gt: new Date() } }, take: 20,
     });
     const dispositivo = dispositivosAtuais.find((item) => item.instalacaoId === instalacaoId);
-    if (!dispositivo) return;
-    const token = dispositivo.token;
-    const tokenHash = hashToken(token);
-    const versaoDispositivo = dispositivo.versao;
+    if (!dispositivo) return undefined;
+    const reserva: ReservaEntrega = { token: dispositivo.token, tokenHash: hashToken(dispositivo.token), versaoDispositivo: dispositivo.versao };
+    const { tokenHash, versaoDispositivo } = reserva;
 
-    if (!anterior) {
-      const criada = await this.prisma.pushTentativa.createMany({
-        data: { eventoId, instalacaoId, estado: 'enviando', tokenHash, versaoDispositivo }, skipDuplicates: true,
-      });
-      if (criada.count !== 1) return;
-    } else {
-      const reservada = await this.prisma.pushTentativa.updateMany({
+    const gravadas = anterior
+      ? await this.prisma.pushTentativa.updateMany({
         where: { eventoId, instalacaoId, estado: 'retentar', tentarApos: { lte: new Date() }, tentativas: { lt: 3 } },
         data: { estado: 'enviando', tentarApos: null, tentativas: { increment: 1 }, tokenHash, versaoDispositivo },
+      })
+      : await this.prisma.pushTentativa.createMany({
+        data: { eventoId, instalacaoId, estado: 'enviando', tokenHash, versaoDispositivo }, skipDuplicates: true,
       });
-      if (reservada.count !== 1) return;
-    }
+    return gravadas.count === 1 ? reserva : undefined;
+  }
 
-    try {
-      const mensagemVigente = await this.prisma.mensagemAcompanhamento.findFirst({ where: { id: mensagemId, removidaEm: null }, select: { id: true } });
-      if (!mensagemVigente || !(await this.destinatarioPodeConsultar(vinculoId, destinatarioId))) {
-        await this.prisma.pushTentativa.update({ where: chave, data: { estado: 'incerto' } });
-        return;
-      }
-      const associacoesVigentes = await this.prisma.pushDispositivo.findMany({
-        where: { instalacaoId, contaId: destinatarioId, token, expiraEm: { gt: new Date() } }, take: 20,
-      });
-      const associacaoVigente = associacoesVigentes.some((item) => item.instalacaoId === instalacaoId && item.token === token);
-      if (!associacaoVigente) {
-        await this.prisma.pushTentativa.updateMany({
-          where: { eventoId, instalacaoId, estado: 'enviando', tokenHash },
-          data: { estado: 'retentar', tentarApos: new Date(Date.now() + 60_000) },
-        });
-        return;
-      }
-      const ticket = await this.transporte.enviar(token, {
-        body: TEXTO_NOTIFICACAO, data: { type: 'chat-message' }, ttl: TTL_SEGUNDOS, channelId: 'chat-message',
-      });
-      if (ticket.status === 'ok' && ticket.ticketId) {
-        await this.prisma.pushTentativa.update({ where: chave, data: { estado: 'aceito', ticketId: ticket.ticketId } });
-      } else if (ticket.code === 'DeviceNotRegistered') {
-        await this.prisma.pushTentativa.update({ where: chave, data: { estado: 'dispositivo_invalido' } });
-        await this.invalidarDispositivoSeVersao(instalacaoId, destinatarioId, versaoDispositivo);
-      } else if (ticket.code === 'MessageRateExceeded' || ticket.code === 'ExpoServerError') {
-        await this.agendarRetentativa(eventoId, instalacaoId);
-      } else await this.prisma.pushTentativa.update({ where: chave, data: { estado: 'incerto' } });
-    } catch (erro) {
-      if (erro instanceof PushTransportError && erro.retryable) await this.agendarRetentativa(eventoId, instalacaoId);
-      else await this.prisma.pushTentativa.update({ where: chave, data: { estado: 'incerto' } });
+  /**
+   * Revalida depois da reserva: a mensagem segue vigente, o destinatário ainda consulta o vínculo e a instalação continua
+   * associada ao mesmo token. Quando não, já deixa a tentativa no estado certo e devolve false.
+   */
+  private async entregaAindaValida(alvo: AlvoEntrega, { token, tokenHash }: ReservaEntrega, mensagemId: string, vinculoId: string) {
+    const { eventoId, instalacaoId, destinatarioId } = alvo;
+    const mensagemVigente = await this.prisma.mensagemAcompanhamento.findFirst({ where: { id: mensagemId, removidaEm: null }, select: { id: true } });
+    if (!mensagemVigente || !(await this.destinatarioPodeConsultar(vinculoId, destinatarioId))) {
+      await this.marcarIncerta(alvo);
+      return false;
     }
+    const associacoesVigentes = await this.prisma.pushDispositivo.findMany({
+      where: { instalacaoId, contaId: destinatarioId, token, expiraEm: { gt: new Date() } }, take: 20,
+    });
+    if (associacoesVigentes.some((item) => item.instalacaoId === instalacaoId && item.token === token)) return true;
+    await this.prisma.pushTentativa.updateMany({
+      where: { eventoId, instalacaoId, estado: 'enviando', tokenHash },
+      data: { estado: 'retentar', tentarApos: new Date(Date.now() + 60_000) },
+    });
+    return false;
+  }
+
+  private async registrarTicket(alvo: AlvoEntrega, { versaoDispositivo }: ReservaEntrega, ticket: PushTicket) {
+    const { eventoId, instalacaoId, destinatarioId } = alvo;
+    const chave = { eventoId_instalacaoId: { eventoId, instalacaoId } };
+    if (ticket.status === 'ok' && ticket.ticketId) {
+      await this.prisma.pushTentativa.update({ where: chave, data: { estado: 'aceito', ticketId: ticket.ticketId } });
+    } else if (ticket.code === 'DeviceNotRegistered') {
+      await this.prisma.pushTentativa.update({ where: chave, data: { estado: 'dispositivo_invalido' } });
+      await this.invalidarDispositivoSeVersao(instalacaoId, destinatarioId, versaoDispositivo);
+    } else if (ticket.code === 'MessageRateExceeded' || ticket.code === 'ExpoServerError') {
+      await this.agendarRetentativa(eventoId, instalacaoId);
+    } else await this.marcarIncerta(alvo);
+  }
+
+  private async marcarIncerta({ eventoId, instalacaoId }: AlvoEntrega) {
+    await this.prisma.pushTentativa.update({ where: { eventoId_instalacaoId: { eventoId, instalacaoId } }, data: { estado: 'incerto' } });
   }
 
   private async invalidarDispositivoSeVersao(instalacaoId: string, contaId: string, versaoDispositivo: string | null) {

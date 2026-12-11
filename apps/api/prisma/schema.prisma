@@ -143,6 +143,12 @@ model ConviteAcompanhamento {
   @@index([personalId])
   @@index([vinculoId])
   @@index([alunoAguardandoVagaId])
+  // Fora do schema de propósito: o índice parcial "convites_fila_pendente_idx" (personal_id, aceite_aguardando_vaga_em, id)
+  // WHERE aceite_aguardando_vaga_em IS NOT NULL, criado em SQL por 20261205164000_promocao_fila_convites, serve a fila de
+  // espera (#107). O Prisma 5 não expressa índice parcial. Medido em 2026-12-10 com o 5.22: o `migrate diff` entre o
+  // banco migrado e este schema sai vazio, porque o Prisma ignora o índice parcial em vez de propor um DROP. Se uma
+  // versão futura passar a propor o DROP INDEX, apague essa linha da migração gerada. O E2E
+  // schema-indices-sql.e2e-spec.ts falha se o índice sumir.
   @@map("convites_acompanhamento")
 }
 
@@ -389,7 +395,7 @@ model PushDispositivo {
   token String @unique @db.VarChar(255)
   versao String @default(uuid()) @db.Uuid
   expiraEm DateTime @map("expira_em") @db.Timestamptz
-  atualizadoEm DateTime @updatedAt @map("atualizado_em") @db.Timestamptz
+  atualizadoEm DateTime @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz
   tentativas PushTentativa[]
 
   @@index([contaId, expiraEm])
@@ -429,7 +435,7 @@ model PushTentativa {
   versaoDispositivo String? @map("versao_dispositivo") @db.Uuid
   tentativas Int @default(1)
   tentarApos DateTime? @map("tentar_apos") @db.Timestamptz
-  atualizadoEm DateTime @updatedAt @map("atualizado_em") @db.Timestamptz
+  atualizadoEm DateTime @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz
 
   @@id([eventoId, instalacaoId])
   @@index([estado, tentarApos])
@@ -645,6 +651,7 @@ model Exercise {
   userId          String?   @map("user_id")
   user            User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([serverUpdatedAt])
   @@map("exercises")
 }
 
@@ -668,6 +675,7 @@ model Treino {
   treinoExercicios TreinoExercicio[]
   sessaoTreinos    SessaoTreino[]
 
+  @@index([serverUpdatedAt])
   @@map("treinos")
 }
 
@@ -692,6 +700,7 @@ model TreinoExercicio {
   serverRev             String?   @map("server_rev")
   serverUpdatedAt       DateTime? @map("server_updated_at") @db.Timestamptz
 
+  @@index([serverUpdatedAt])
   @@map("treino_exercicios")
 }
 
@@ -715,6 +724,7 @@ model SessaoTreino {
 
   sessaoExercicios SessaoExercicio[]
 
+  @@index([serverUpdatedAt])
   @@map("sessao_treinos")
 }
 
@@ -753,6 +763,7 @@ model SessaoExercicio {
 
   seriesRegistradas SerieRegistrada[]
 
+  @@index([serverUpdatedAt])
   @@map("sessao_exercicios")
 }
 
@@ -777,6 +788,7 @@ model SerieRegistrada {
 
   segmentos SerieSegmento[]
 
+  @@index([serverUpdatedAt])
   @@map("series_registradas")
 }
 
@@ -814,6 +826,7 @@ model RegistroPeso {
   userId          String    @map("user_id")
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([serverUpdatedAt])
   @@map("registros_peso")
 }
 
@@ -828,6 +841,7 @@ model ExerciseAlternative {
   serverUpdatedAt DateTime? @map("server_updated_at") @db.Timestamptz
 
   @@id([userId, exercicioId, alternativaId])
+  @@index([serverUpdatedAt])
   @@map("exercise_alternatives")
 }
 
@@ -843,6 +857,7 @@ model UserSetting {
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([userId, key])
+  @@index([serverUpdatedAt])
   @@map("user_settings")
 }
 

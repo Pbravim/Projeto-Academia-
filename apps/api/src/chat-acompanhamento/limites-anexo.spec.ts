@@ -8,6 +8,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import request = require('supertest');
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { TransferenciasBinariasModule } from '../transferencias-binarias/transferencias-binarias.module';
 
 import { ChatAcompanhamentoController } from './chat-acompanhamento.controller';
 import { ChatAcompanhamentoModule } from './chat-acompanhamento.module';
@@ -189,9 +190,13 @@ describe('Limites de anexos do chat', () => {
   });
 
   it('registra o semáforo no módulo de produção e lê a capacidade do ambiente (padrão 6)', () => {
-    const providers: unknown[] = Reflect.getMetadata('providers', ChatAcompanhamentoModule) ?? [];
+    // Decisão do usuário (2026-12-11, macro de dezembro): chat e fotos dividem um semáforo único, registrado no
+    // módulo compartilhado que o chat importa, em vez de uma instância própria do chat.
+    expect(Reflect.getMetadata('imports', ChatAcompanhamentoModule) ?? []).toContain(TransferenciasBinariasModule);
+    const providers: unknown[] = Reflect.getMetadata('providers', TransferenciasBinariasModule) ?? [];
     expect(providers).toContain(SemaforoAnexos);
     expect(providers).toContainEqual(expect.objectContaining({ provide: ANEXOS_SIMULTANEOS }));
+    expect(Reflect.getMetadata('providers', ChatAcompanhamentoModule) ?? []).not.toContain(SemaforoAnexos);
     expect(anexosSimultaneosDoAmbiente(undefined)).toBe(6);
     expect(anexosSimultaneosDoAmbiente('')).toBe(6);
     expect(anexosSimultaneosDoAmbiente('4')).toBe(4);

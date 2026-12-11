@@ -6,11 +6,16 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiConflictResponse, ApiConsumes, ApiForbiddenResponse,
-  ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiProduces, ApiResponse, ApiTags, ApiUnauthorizedResponse,
+  ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiProduces, ApiResponse, ApiServiceUnavailableResponse, ApiTags,
+  ApiTooManyRequestsResponse, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import {
+  LIMITE_DOWNLOADS_FOTO_POR_MINUTO, LIMITE_ENVIOS_FOTO_POR_MINUTO, SemaforoAnexosInterceptor, ThrottlePorContaGuard,
+} from '../transferencias-binarias/limites-transferencia';
 
 import {
   AvaliacaoDto, CorrigirAvaliacaoDto, erroAvaliacaoSchema, FotoAvaliacaoRecebidaDto, MarcarAvaliacaoVistaDto,
@@ -111,7 +116,10 @@ export class AvaliacoesController {
   @Post(':id/fotos')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')
-  @UseInterceptors(FileInterceptor('foto', {
+  @UseGuards(ThrottlePorContaGuard)
+  @Throttle({ default: { limit: LIMITE_ENVIOS_FOTO_POR_MINUTO, ttl: 60_000 } })
+  // O semáforo vem antes do multer: pedido recusado não chega a bufferizar o arquivo.
+  @UseInterceptors(SemaforoAnexosInterceptor, FileInterceptor('foto', {
     limits: { files: 1, fields: 0, fileSize: LIMITE_FOTO_AVALIACAO + 2 },
   }))
   @ApiParam({ name: 'vinculoId', format: 'uuid' })
@@ -123,18 +131,25 @@ export class AvaliacoesController {
   @ApiOkResponse({ type: FotoAvaliacaoRecebidaDto })
   @ApiConflictResponse(erro)
   @ApiResponse({ status: 413, schema: erroAvaliacaoSchema, description: 'Arquivo excede o limite de processamento multipart.' })
+  @ApiTooManyRequestsResponse({ description: 'Limite de envios de foto por conta excedido, ou já há um arquivo em transferência nesta conta.' })
+  @ApiServiceUnavailableResponse({ description: 'Limite de arquivos em transferência no servidor. Repita após Retry-After.' })
   anexarFoto(@CurrentUser() conta: Conta, @Param('vinculoId', uuid) vinculoId: string,
     @Param('id', uuid) id: string, @UploadedFile() foto?: { buffer: Buffer; mimetype?: string }) {
     return this.avaliacoes.anexarFoto(conta.id, vinculoId, id, foto);
   }
 
   @Get('consulta/:papel/:id/fotos/:fotoId')
+  @UseGuards(ThrottlePorContaGuard)
+  @Throttle({ default: { limit: LIMITE_DOWNLOADS_FOTO_POR_MINUTO, ttl: 60_000 } })
+  @UseInterceptors(SemaforoAnexosInterceptor)
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   @ApiParam({ name: 'vinculoId', format: 'uuid' })
   @ApiParam({ name: 'papel', enum: papeis })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiParam({ name: 'fotoId', format: 'uuid' })
+  @ApiTooManyRequestsResponse({ description: 'Limite de downloads de foto por conta excedido, ou já há um arquivo em transferência nesta conta.' })
+  @ApiServiceUnavailableResponse({ description: 'Limite de arquivos em transferência no servidor. Repita após Retry-After.' })
   @ApiProduces('image/jpeg', 'image/png')
   @ApiOkResponse({ description: 'Conteúdo binário privado.', schema: { type: 'string', format: 'binary' } })
   async abrirFoto(@CurrentUser() conta: Conta, @Param('vinculoId', uuid) vinculoId: string,

@@ -1,14 +1,17 @@
 import type { TipoItemCompartilhavel } from '@academia/contracts';
 import {
   Body, Controller, Delete, Get, Header, HttpCode, Param, ParseEnumPipe, ParseUUIDPipe, Put, Query, StreamableFile, UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiForbiddenResponse, ApiNotFoundResponse, ApiOkResponse,
-  ApiParam, ApiProduces, ApiQuery, ApiTags, ApiUnauthorizedResponse,
+  ApiParam, ApiProduces, ApiQuery, ApiServiceUnavailableResponse, ApiTags, ApiTooManyRequestsResponse, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { LIMITE_DOWNLOADS_FOTO_POR_MINUTO, SemaforoAnexosInterceptor, ThrottlePorContaGuard } from '../transferencias-binarias/limites-transferencia';
 
 import {
   AvaliacaoCompartilhadaDto, ConcederItemDto, EstadoItemCompartilhadoDto, PaginaItensCompartilhadosDto,
@@ -87,11 +90,16 @@ export class CompartilhamentoItensController {
   }
 
   @Get('personal/:id/compartilhamentos/itens/fotos/:fotoId')
+  @UseGuards(ThrottlePorContaGuard)
+  @Throttle({ default: { limit: LIMITE_DOWNLOADS_FOTO_POR_MINUTO, ttl: 60_000 } })
+  @UseInterceptors(SemaforoAnexosInterceptor)
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiParam({ name: 'fotoId', format: 'uuid' })
   @ApiProduces('image/jpeg', 'image/png')
+  @ApiTooManyRequestsResponse({ description: 'Limite de downloads de foto por conta excedido, ou já há um arquivo em transferência nesta conta.' })
+  @ApiServiceUnavailableResponse({ description: 'Limite de arquivos em transferência no servidor. Repita após Retry-After.' })
   @ApiOkResponse({ description: 'Somente o binário da foto concedida.', schema: { type: 'string', format: 'binary' } })
   @ApiForbiddenResponse(erro)
   async abrirFoto(@CurrentUser() conta: Conta, @Param('id', uuid) id: string, @Param('fotoId', uuid) fotoId: string) {

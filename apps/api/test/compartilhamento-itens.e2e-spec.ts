@@ -290,10 +290,13 @@ describe('Compartilhamento de fotos e avaliações por item (PostgreSQL descart�
       revogar(aluno, vinculoDestino, 'foto', fotoA),
       abrirFoto(outroPersonal, vinculoDestino, fotoA),
     ]);
+    // Duas leituras simultâneas da mesma conta: o limite de 1 transferência por conta (macro de dezembro, achado 1)
+    // pode recusar uma delas com 429, nunca as duas.
     for (const resposta of [disputa[0], disputa[2]]) {
-      expect([200, 404]).toContain(resposta.status);
+      expect([200, 404, 429]).toContain(resposta.status);
       if (resposta.status === 200) expect(resposta.body).toEqual(pngA);
     }
+    expect([disputa[0].status, disputa[2].status].filter((status) => status === 429).length).toBeLessThan(2);
     expect(disputa[1].status).toBe(200);
     await abrirFoto(outroPersonal, vinculoDestino, fotoA).expect(404);
 
