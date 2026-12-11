@@ -225,6 +225,12 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
   Node ≥ 24.9, mas só com `--experimental-vm-modules` — flag de processo, que não
   cabe no `jest.config` e não é portável via `NODE_OPTIONS=` inline no Windows. Daí o
   lançador em `scripts/api-jest.mjs`.
+- **"Exit 127" do jest no Windows não é o watchman** (#124). Com vm-modules, o
+  Node 24.15 cai em cerca de 1 rodada em 3 com o fail-fast nativo **0xC0000409**,
+  nos primeiros segundos e sem saída; o Git Bash mostra 127. Para ver o código
+  real, rode via `spawnSync` e imprima `status` em hex. O lançador agora repete uma
+  vez nesse código (`scripts/api-jest-lib.mjs`, testes com
+  `node --test scripts/api-jest.test.mjs`). A causa no Node segue aberta.
 - **`@nestjs/throttler` não tem release `^12`.** Sem `overrides`, o npm instala uma
   cópia ANINHADA do Nest 10 só para ele e a app roda com **duas instâncias do
   framework** — o `DynamicModule` do `ThrottlerModule` deixa de ser atribuível e nem
