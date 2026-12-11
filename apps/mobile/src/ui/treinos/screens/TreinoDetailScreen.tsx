@@ -16,6 +16,25 @@ import type { TreinoDetailControllerState } from '../hooks/useTreinoDetailContro
 import { buildTreinoDetailViewModel } from '../presenters/buildTreinoDetailViewModel';
 import { groupExercisesByMuscle } from '../presenters/groupExercisesByMuscle';
 
+interface Recs { series: string; execucoes: string; carga: string; descanso: string }
+type Recomendacoes = Pick<TreinoDetailControllerState['treinoExercicios'][number],
+  'seriesRecomendadas' | 'execucoesRecomendadas' | 'cargaPadrao' | 'tempoDescansoSegundos'>;
+
+const comoTexto = (valor: number | null) => (valor != null ? String(valor) : '');
+
+function recsIniciais(te: Recomendacoes): Recs {
+  return {
+    series: comoTexto(te.seriesRecomendadas),
+    execucoes: comoTexto(te.execucoesRecomendadas),
+    carga: comoTexto(te.cargaPadrao),
+    descanso: comoTexto(te.tempoDescansoSegundos),
+  };
+}
+
+function recsIguais(a: Recs, b: Recs): boolean {
+  return a.series === b.series && a.execucoes === b.execucoes && a.carga === b.carga && a.descanso === b.descanso;
+}
+
 function grupoLabel(n: number, t: (key: string) => string): string {
   if (n === 2) return t('treinos.detail.grupoLabel.biSet');
   if (n === 3) return t('treinos.detail.grupoLabel.triSet');
@@ -65,7 +84,7 @@ export function TreinoDetailScreen({
   const t = useT();
   const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
-  useAndroidBack(() => { void handleSaveAll(); });
+  useAndroidBack(() => { handleVoltar(); });
 
   const viewModel = useMemo(
     () => buildTreinoDetailViewModel(treino, treinoExercicios, exercisesById, locale),
@@ -82,19 +101,17 @@ export function TreinoDetailScreen({
   const [substitutoPickerFor, setSubstitutoPickerFor] = useState<{ exercicioId: string } | null>(null);
   const [mediaViewerInfo, setMediaViewerInfo] = useState<{ name: string; mediaLocal: string | null; mediaOnline: string | null } | null>(null);
 
-  const recsRef = useRef<Map<string, { series: string; execucoes: string; carga: string; descanso: string }>>(new Map());
+  const recsRef = useRef<Map<string, Recs>>(new Map());
   useEffect(() => {
     for (const te of treinoExercicios) {
-      if (!recsRef.current.has(te.id)) {
-        recsRef.current.set(te.id, {
-          series: te.seriesRecomendadas != null ? String(te.seriesRecomendadas) : '',
-          execucoes: te.execucoesRecomendadas != null ? String(te.execucoesRecomendadas) : '',
-          carga: te.cargaPadrao != null ? String(te.cargaPadrao) : '',
-          descanso: te.tempoDescansoSegundos != null ? String(te.tempoDescansoSegundos) : '',
-        });
-      }
+      if (!recsRef.current.has(te.id)) recsRef.current.set(te.id, recsIniciais(te));
     }
   }, [treinoExercicios]);
+  // #121: só há o que salvar se alguma recomendação mudou desde a abertura.
+  const temAlteracoes = () => treinoExercicios.some((te) => {
+    const atual = recsRef.current.get(te.id);
+    return atual !== undefined && !recsIguais(atual, recsIniciais(te));
+  });
 
   const [isSaving, setIsSaving] = useState(false);
 
@@ -121,20 +138,23 @@ export function TreinoDetailScreen({
     onBack();
   };
 
-  const [sessaoConflito, setSessaoConflito] = useState<{ id: string; nome: string } | null>(null);
+  const [sessaoConflito, setSessaoConflito] = useState<{ id: string; nome: string; aoVoltar: boolean } | null>(null);
 
-  const handleSaveAll = async () => {
+  const handleSaveAll = async (aoVoltar = false) => {
     if (isSaving) return;
     if (treinoExercicios.length === 0) { onBack(); return; }
 
     const sessaoAtiva = await getSessaoAtiva();
     if (sessaoAtiva) {
-      setSessaoConflito({ id: sessaoAtiva.id, nome: sessaoAtiva.treinoNomeSnapshot });
+      // #121: voltar sem alterações não mexe na sessão; com alterações, dá para descartá-las.
+      if (aoVoltar && !temAlteracoes()) { onBack(); return; }
+      setSessaoConflito({ id: sessaoAtiva.id, nome: sessaoAtiva.treinoNomeSnapshot, aoVoltar });
       return;
     }
 
     await performSave();
   };
+  const handleVoltar = () => { void handleSaveAll(true); };
 
   const filteredExercises = useMemo(() => {
     const normalizedSearch = normalizeText(search);
@@ -227,7 +247,7 @@ export function TreinoDetailScreen({
         objetivo={treino.objetivo ?? ''}
         isSaving={isSaving}
         isExporting={isExporting}
-        onSaveAll={() => { void handleSaveAll(); }}
+        onSaveAll={handleVoltar}
         onUpdateNome={onUpdateNome}
         onUpdateObjetivo={onUpdateObjetivo}
         onExportar={() => { void onExportar(); }}
@@ -500,7 +520,9 @@ export function TreinoDetailScreen({
         title={t('treinos.detail.sessaoConflito.title')}
         message={t('treinos.detail.sessaoConflito.message', { nome: sessaoConflito?.nome ?? '' })}
         confirmLabel={t('treinos.detail.sessaoConflito.confirmLabel')}
-        cancelLabel={t('treinos.detail.sessaoConflito.cancelLabel')}
+        cancelLabel={t(sessaoConflito?.aoVoltar
+          ? 'treinos.detail.sessaoConflito.descartarLabel'
+          : 'treinos.detail.sessaoConflito.cancelLabel')}
         destructive
         onConfirm={() => {
           const conflito = sessaoConflito;
@@ -513,8 +535,10 @@ export function TreinoDetailScreen({
           }
         }}
         onCancel={() => {
+          const aoVoltar = sessaoConflito?.aoVoltar;
           setSessaoConflito(null);
-          onGoToSessao();
+          if (aoVoltar) onBack();
+          else onGoToSessao();
         }}
       />
     </ScrollView>
