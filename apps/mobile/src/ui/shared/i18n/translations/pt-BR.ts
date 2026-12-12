@@ -488,6 +488,7 @@ export const ptBR = {
         message: 'Há uma sessão de "%{nome}" em andamento. Salvar o treino agora vai cancelar essa sessão e perder todo o progresso.',
         confirmLabel: 'Salvar e cancelar sessão',
         cancelLabel: 'Continuar sessão',
+        descartarLabel: 'Descartar alterações',
       },
       objetivoField: {
         placeholder: 'Definir objetivo...',

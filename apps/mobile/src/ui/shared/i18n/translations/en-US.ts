@@ -487,6 +487,7 @@ export const enUS = {
         message: 'There is a session for "%{nome}" in progress. Saving the workout now will cancel that session and lose all progress.',
         confirmLabel: 'Save and cancel session',
         cancelLabel: 'Continue session',
+        descartarLabel: 'Discard changes',
       },
       objetivoField: {
         placeholder: 'Set goal...',
