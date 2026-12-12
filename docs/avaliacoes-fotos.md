@@ -17,16 +17,23 @@ O envio e a leitura de foto de avaliação, e a leitura da foto concedida por it
   - O e2e `test/transferencias-binarias.e2e-spec.ts` falha se uma área ganhar instância própria.
 - **Troca de protocolo:** uma rota que passe a enviar direto ao armazenamento (URL pré-assinada, tus) deixa de usar o `SemaforoAnexosInterceptor`. Uma que passe a usar streaming sem buffer deve reavaliar a capacidade padrão.
 
-### Memória medida e armazenamento em partes (adiado)
+### Armazenamento em partes (#122)
 
-A foto fica num BYTEA só. Medição de 2026-12-10 com PostgreSQL 16, Prisma 5.22 e fotos de 20 MiB: delta de RSS só da camada Prisma, sem os ~20 MB do multer por envio.
+O binário fica em `partes_foto_avaliacao`, em partes de 1 MiB (até 20 por foto), como os anexos do chat (#100). A linha de `fotos_avaliacao` guarda só ID, tipo, tamanho e hash.
 
-| operação | simultâneas | BYTEA (atual) | partes de 1 MiB (como a #100) |
+- **Gravação:** na mesma transação que trava a avaliação. Só a primeira gravação de um conteúdo leva as partes; o reenvio devolve o mesmo ID sem regravar.
+- **Leitura:** parte a parte, na mesma transação da autorização. A remontagem é conferida contra o hash do envio: parte ausente responde 404, bytes divergentes nunca são servidos. A foto concedida por item (#95) usa a mesma leitura.
+- **Migração:** `20261211150000_fotos_avaliacao_em_partes` fatia as fotos existentes e remove a coluna antiga. IDs e bytes ficam iguais; o e2e `test/fotos-avaliacao-partes.e2e-spec.ts` cobre o upgrade e o `migrate diff` vazio.
+
+Medição com PostgreSQL 16, Prisma 5.22 e fotos de 20 MiB: delta de RSS só da camada Prisma, sem os ~20 MB do multer por envio. A coluna "BYTEA" é de 2026-12-10; a de partes é de 2026-12-11, com o código da #122 (script `mem-fotos-122.cjs`, mesmo método).
+
+| operação | simultâneas | BYTEA (antes) | partes (#122) |
 |---|---|---|---|
-| gravar | 1 | 200 MB | 55 MB |
-| gravar | 6 | 887 MB | 243 MB |
-| gravar | 12 (sem limite) | 1722 MB | 323 MB |
-| ler | 1 | 101 MB | 48 MB |
-| ler | 6 | 538 MB | 78 MB |
+| gravar | 1 | 200 MB | 30 MB |
+| gravar | 6 | 887 MB | 137 MB |
+| ler | 1 | 101 MB | 47 MB |
+| ler | 6 | 538 MB | 281 MB |
 
-Com o limite de 6, o pior caso de gravações simultâneas fica em ~1 GB, contra 1,7 GB ou mais sem limite. O armazenamento em partes reduziria isso cerca de 3,6 vezes na gravação e 7 vezes na leitura. Ele foi deixado para a issue #122, por decisão do usuário: exige uma tabela nova, a migração das fotos existentes e mudanças na gravação e na leitura.
+A leitura inclui o buffer remontado de 20 MiB por foto, que a resposta precisa.
+
+**Capacidade do semáforo reavaliada:** o padrão de `CHAT_ANEXOS_SIMULTANEOS` continua 6. O pior caso com 6 transferências de foto caiu de ~1 GB para ~0,3 GB, buffers do multer incluídos, e o limite é compartilhado com o chat, que já tinha esse custo. Subir o padrão só faz sentido com medição do processo inteiro no ambiente de produção.

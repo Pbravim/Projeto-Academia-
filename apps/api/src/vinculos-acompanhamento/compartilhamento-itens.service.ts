@@ -8,6 +8,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { Prisma } from '@prisma/client';
 
 import { projetarRevisaoPublicada } from '../avaliacoes/avaliacoes.service';
+import { lerPartesFoto } from '../avaliacoes/partes-foto';
 import { PrismaService } from '../prisma/prisma.service';
 
 import { VinculoAcompanhamentoPolicy } from './vinculo-acompanhamento.policy';
@@ -214,10 +215,11 @@ export class CompartilhamentoItensService {
       if (!concessao) throw new NotFoundException(naoEncontrado);
       const foto = await tx.fotoAvaliacao.findFirst({
         where: { id: fotoId, avaliacaoId: concessao.avaliacaoId, avaliacao: { publicadaEm: { not: null } } },
-        select: { tipo: true, tamanho: true, conteudo: true },
+        select: { id: true, tipo: true, tamanho: true, hash: true },
       });
       if (!foto) throw new NotFoundException(naoEncontrado);
-      return { tipo: formato(foto.tipo), tamanho: foto.tamanho, conteudo: foto.conteudo };
+      const tipo = formato(foto.tipo);
+      return { tipo, tamanho: foto.tamanho, conteudo: await lerPartesFoto(tx, foto, naoEncontrado) };
     }, isolamento);
   }
 

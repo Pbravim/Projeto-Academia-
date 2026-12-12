@@ -19,7 +19,7 @@ export const ESPERA_ANEXOS_OCUPADOS_S = 5;
  * Limites das transferências de arquivo binário (anexos do chat, fotos de avaliação e foto concedida por item).
  *
  * Cada upload ou download de 20 MB de anexo do chat custa ~40–55 MB de pico de RSS (multer + partes no Prisma, medido em
- * 2026-12-10); a foto de avaliação, gravada num BYTEA só, custa mais (ver docs/avaliacoes-fotos.md).
+ * 2026-12-10); a foto de avaliação usa as mesmas partes desde a #122 (ver docs/avaliacoes-fotos.md).
  * `CHAT_ANEXOS_SIMULTANEOS` limita quantas rodam ao mesmo tempo no processo, somando chat e fotos (padrão 6). O nome da
  * variável ficou o da #100, que a criou.
  *
