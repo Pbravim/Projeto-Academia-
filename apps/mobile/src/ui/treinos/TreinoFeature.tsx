@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { BackHandler } from 'react-native';
 
 import type { TreinoPrimitives } from '../../domain/treinos/entities/Treino';
@@ -25,9 +25,11 @@ export interface TreinoFeatureDependencies {
 interface Props {
   dependencies: TreinoFeatureDependencies;
   onGoToSessao: () => void;
+  fichasRecebidas?: ReactNode;
+  onAbrirFichaPlanejada?: (id: string) => void;
 }
 
-export function TreinoFeature({ dependencies, onGoToSessao }: Props) {
+export function TreinoFeature({ dependencies, onGoToSessao, fichasRecebidas, onAbrirFichaPlanejada }: Props) {
   const [selectedTreino, setSelectedTreino] = useState<TreinoPrimitives | null>(null);
   const [importando, setImportando] = useState(false);
 
@@ -94,7 +96,8 @@ export function TreinoFeature({ dependencies, onGoToSessao }: Props) {
     );
   }
 
-  return <TreinoListScreen {...listController} plano={planoController} onImportar={() => setImportando(true)} />;
+  return <TreinoListScreen {...listController} plano={planoController} fichasRecebidas={fichasRecebidas}
+    onAbrirFichaPlanejada={onAbrirFichaPlanejada} onImportar={() => setImportando(true)} />;
 }
 
 interface ImportarTreinoViewProps {

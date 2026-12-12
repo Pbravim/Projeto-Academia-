@@ -1,6 +1,6 @@
 import { AppState } from 'react-native';
 
-import { AuthSession } from '../application/auth/AuthSession';
+import { AuthSession, NotAuthenticatedError } from '../application/auth/AuthSession';
 import { ArquivarSessaoUseCase } from '../application/dashboard/use-cases/ArquivarSessaoUseCase';
 import { DeletarSessaoUseCase } from '../application/dashboard/use-cases/DeletarSessaoUseCase';
 import { DesarquivarSessaoUseCase } from '../application/dashboard/use-cases/DesarquivarSessaoUseCase';
@@ -24,8 +24,10 @@ import { GetUltimasExecucoesValidasUseCase } from '../application/historico/use-
 import { DeleteRegistroPesoUseCase } from '../application/peso/use-cases/DeleteRegistroPesoUseCase';
 import { ListRegistrosPesoUseCase } from '../application/peso/use-cases/ListRegistrosPesoUseCase';
 import { RegistrarPesoUseCase } from '../application/peso/use-cases/RegistrarPesoUseCase';
+import { PropostasPlano } from '../application/plano/PropostasPlano';
 import { GetPlanoSemanalUseCase } from '../application/plano/use-cases/GetPlanoSemanalUseCase';
 import { SetDiaPlanoUseCase } from '../application/plano/use-cases/SetDiaPlanoUseCase';
+import { ModelosPrescricao } from '../application/prescricoes/ModelosPrescricao';
 import { AddExercicioASessaoUseCase } from '../application/sessoes/use-cases/AddExercicioASessaoUseCase';
 import { AdicionarExerciciosAoTreinoUseCase } from '../application/sessoes/use-cases/AdicionarExerciciosAoTreinoUseCase';
 import { CancelarSessaoUseCase } from '../application/sessoes/use-cases/CancelarSessaoUseCase';
@@ -58,12 +60,20 @@ import { ListTreinoExerciciosUseCase } from '../application/treinos/use-cases/Li
 import { ListTreinosUseCase } from '../application/treinos/use-cases/ListTreinosUseCase';
 import { RemoveExercicioDoTreinoUseCase } from '../application/treinos/use-cases/RemoveExercicioDoTreinoUseCase';
 import { ReordenarExerciciosUseCase } from '../application/treinos/use-cases/ReordenarExerciciosUseCase';
+import { SetTreinoArquivadoUseCase } from '../application/treinos/use-cases/SetTreinoArquivadoUseCase';
 import { UpdateTreinoUseCase } from '../application/treinos/use-cases/UpdateTreinoUseCase';
 import { API_BASE_URL } from '../config/apiConfig';
 import type { SessaoExercicioPrimitives } from '../domain/sessoes/entities/SessaoExercicio';
 import type { MetodoExercicio } from '../domain/treinos/entities/TreinoExercicio';
 import { AuthApiClient } from '../infrastructure/auth/AuthApiClient';
+import { EmailVerificationApiClient } from '../infrastructure/auth/EmailVerificationApiClient';
 import { SecureTokenStore } from '../infrastructure/auth/SecureTokenStore';
+import { AvaliacoesApi } from '../infrastructure/avaliacoes/AvaliacoesApi';
+import { CadastroProfissionalApi } from '../infrastructure/cadastro-profissional/CadastroProfissionalApi';
+import { ChatAcompanhamentoApi } from '../infrastructure/chat-acompanhamento/ChatAcompanhamentoApi';
+import { ChatPushNotifications } from '../infrastructure/chat-acompanhamento/ChatPushNotifications';
+import { ExpoAnexosChatLocais, iniciarLimpezaAnexosChat } from '../infrastructure/chat-acompanhamento/ExpoAnexosChatLocais';
+import { ConviteAcompanhamentoApi } from '../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
 import { SqliteDashboardRepository } from '../infrastructure/dashboard/SqliteDashboardRepository';
 import { SqliteHistoricoExportRepository } from '../infrastructure/dashboard/SqliteHistoricoExportRepository';
 import { ExerciseSeedLoader, type SeedFile } from '../infrastructure/exercises/ExerciseSeedLoader';
@@ -102,6 +112,10 @@ import { SQLiteHistoricoRepository } from '../infrastructure/historico/SQLiteHis
 import { ConsoleAppLogger } from '../infrastructure/logging/AppLogger';
 import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegistroPesoRepository';
 import { SQLitePlanoSemanalRepository } from '../infrastructure/plano/SQLitePlanoSemanalRepository';
+import { localizarMidiaPropria } from '../infrastructure/prescricoes/midiaPrescritaLocal';
+import { PrescricoesApi } from '../infrastructure/prescricoes/PrescricoesApi';
+import { PrescricoesOffline } from '../infrastructure/prescricoes/PrescricoesOffline';
+import { SQLitePrescricoesLocais } from '../infrastructure/prescricoes/SQLitePrescricoesLocais';
 import { SQLiteSerieRegistradaRepository } from '../infrastructure/sessoes/SQLiteSerieRegistradaRepository';
 import { SQLiteSerieSegmentoRepository } from '../infrastructure/sessoes/SQLiteSerieSegmentoRepository';
 import { SQLiteSessaoExercicioRepository } from '../infrastructure/sessoes/SQLiteSessaoExercicioRepository';
@@ -113,6 +127,7 @@ import { compartilharArquivoTexto } from '../infrastructure/treinos/compartilhar
 import { lerArquivoTexto } from '../infrastructure/treinos/lerArquivoTexto';
 import { SQLiteTreinoExercicioRepository } from '../infrastructure/treinos/SQLiteTreinoExercicioRepository';
 import { SQLiteTreinoRepository } from '../infrastructure/treinos/SQLiteTreinoRepository';
+import { VinculoAcompanhamentoApi } from '../infrastructure/vinculos-acompanhamento/VinculoAcompanhamentoApi';
 import { generateId } from '../shared/utils/generateId';
 
 import { databaseClient } from './databaseClient';
@@ -209,6 +224,8 @@ const SYNC_DIRTY_TABLES = [
   'exercises', 'treinos', 'treino_exercicios', 'sessao_treinos',
   'sessao_exercicios', 'series_registradas', 'serie_segmentos', 'registros_peso', 'exercise_alternatives',
 ] as const;
+const chatPushRef: { current?: ChatPushNotifications } = {};
+let sincronizarPushAoRetomar = () => {};
 const authSession = new AuthSession(
   new AuthApiClient(API_BASE_URL),
   // Keychain/keystore; migra a sessão legada da tabela settings na 1ª leitura.
@@ -218,6 +235,7 @@ const authSession = new AuthSession(
   // Logout: cursor de sync não pode sobreviver à sessão — stale, esconderia o
   // histórico da próxima conta no primeiro pull ('' = ausente, convenção settings).
   () => syncStorage.setItem(SYNC_CURSOR_KEY, ''),
+  () => chatPushRef.current?.revogarAntesDoLogout() ?? Promise.resolve(),
 );
 const syncEngine = new SyncEngine(
   new SyncApiClient(API_BASE_URL, () => authSession.getAccessToken()),
@@ -242,10 +260,56 @@ const syncEngine = new SyncEngine(
         for (const table of SYNC_DIRTY_TABLES) {
           await databaseClient.run(`UPDATE ${table} SET dirty = 0 WHERE dirty = 1`);
         }
+        await databaseClient.run('UPDATE treinos SET arquivado_dirty = 0 WHERE arquivado_dirty = 1');
       }),
   },
 );
 const backupSync = new BackupSyncService(authSession, syncEngine);
+const onTreinosSincronizados = (listener: () => void) => syncEngine.subscribeTreinos(listener);
+const contaAtual = () => authSession.accountId;
+chatPushRef.current = new ChatPushNotifications(API_BASE_URL, () => authSession.getAccessToken(), contaAtual);
+sincronizarPushAoRetomar = () => { void chatPushRef.current?.sincronizarSePermitido(); };
+authSession.subscribe(() => { void chatPushRef.current?.sincronizarSePermitido(); });
+const anexosChat = new ExpoAnexosChatLocais(contaAtual);
+// Anexos temporários pertencem à conta e à conversa: a partida apaga os órfãos de execuções
+// interrompidas; troca de conta ou logout descarta os das outras contas.
+iniciarLimpezaAnexosChat(anexosChat, authSession, (erro) => logger.error('chat.anexos_limpeza_failed', erro));
+const prescricoesDaConta = (contaId: string) => new PrescricoesApi(API_BASE_URL, async () => {
+  if (contaAtual() !== contaId) throw new NotAuthenticatedError();
+  const token = await authSession.getAccessToken();
+  if (contaAtual() !== contaId) throw new NotAuthenticatedError();
+  return token;
+});
+const prescricoesRecebidas = new PrescricoesOffline(
+  new SQLitePrescricoesLocais(databaseClient),
+  contaAtual,
+  prescricoesDaConta,
+  Date.now,
+  (erro) => logger.error('prescricoes.sincronizacao_failed', erro instanceof Error ? erro : new Error(String(erro))),
+);
+
+function iniciarSyncPrescricoes() {
+  const sincronizar = () => {
+    if (AppState.currentState === 'active') void prescricoesRecebidas.sincronizar();
+  };
+  const atualizar = () => {
+    if (AppState.currentState === 'active') void prescricoesRecebidas.verificarAvisos();
+  };
+  const retomar = () => { sincronizar(); atualizar(); };
+  retomar();
+  const cancelarConta = authSession.subscribe(retomar);
+  const cancelarPlano = planoSemanalRepository.acompanharAplicacoes(atualizar);
+  const appState = AppState.addEventListener('change', retomar);
+  const timer = setInterval(sincronizar, 15_000);
+  const timerAvisos = setInterval(atualizar, 60_000);
+  return () => {
+    cancelarConta();
+    cancelarPlano();
+    appState.remove();
+    clearInterval(timer);
+    clearInterval(timerAvisos);
+  };
+}
 // Rehydrate any saved session at startup (fire-and-forget; UI also awaits via restore()).
 void authSession.restore().catch((e) =>
   logger.error('AuthSession.restore failed', e instanceof Error ? e : new Error(String(e))),
@@ -257,6 +321,7 @@ void authSession.restore().catch((e) =>
 AppState.addEventListener('change', (next) => {
   if (next === 'active' && authSession.isAuthenticated()) {
     void backupSync.syncNow();
+    sincronizarPushAoRetomar();
   }
 });
 
@@ -277,7 +342,21 @@ const baixarTodasMidias = new BaixarTodasMidiasUseCase({
   baixarMidia: baixarMidiaExercicio,
 });
 const listTreinos = new ListTreinosUseCase(treinoRepository);
-const planoSemanalRepository = new SQLitePlanoSemanalRepository(databaseClient);
+const planoSemanalRepository = new SQLitePlanoSemanalRepository(databaseClient, contaAtual);
+const propostasPlano = new PropostasPlano(contaAtual, prescricoesDaConta, planoSemanalRepository);
+
+function acompanharDiasConectados(ouvinte: (contaMudou?: boolean) => void) {
+  const cancelarAplicacoes = planoSemanalRepository.acompanharAplicacoes(ouvinte);
+  const cancelarFichas = prescricoesRecebidas.acompanharFichas(ouvinte);
+  let contaId = contaAtual();
+  const cancelarConta = authSession.subscribe(() => {
+    const atual = contaAtual();
+    if (atual === contaId) return;
+    contaId = atual;
+    ouvinte(true);
+  });
+  return () => { cancelarAplicacoes(); cancelarFichas(); cancelarConta(); };
+}
 
 export const mobileDependencies = {
   logger,
@@ -285,6 +364,20 @@ export const mobileDependencies = {
 
   backup: {
     session: authSession,
+    cadastroProfissional: new CadastroProfissionalApi(API_BASE_URL, authSession),
+    emailVerification: new EmailVerificationApiClient(API_BASE_URL, () => authSession.getAccessToken()),
+    convites: new ConviteAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
+    vinculos: new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
+    avaliacoes: new AvaliacoesApi(API_BASE_URL, () => authSession.getAccessToken()),
+    chat: new ChatAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), fetch, chatPushRef.current, anexosChat),
+    prescricoes: new PrescricoesApi(API_BASE_URL, () => authSession.getAccessToken(), undefined, async (exercicioId) => {
+      const exercicio = (await exerciseRepository.findById(exercicioId))?.toPrimitives();
+      return exercicio?.isCustom ? localizarMidiaPropria(exercicio.mediaLocal) : undefined;
+    }),
+    modelosPrescricao: new ModelosPrescricao(listTreinos, new ListTreinoExerciciosUseCase(treinoExercicioRepository), exerciseRepository),
+    prescricoesRecebidas,
+    propostasPlano,
+    iniciarSyncPrescricoes,
     syncNow: () => backupSync.syncNow(),
     getLastResult: () => backupSync.getLastResult(),
     restore: () => authSession.restore(),
@@ -323,6 +416,12 @@ export const mobileDependencies = {
     plano: {
       getPlanoSemanal: new GetPlanoSemanalUseCase(planoSemanalRepository),
       setDiaPlano: new SetDiaPlanoUseCase(planoSemanalRepository),
+      getDiasConectados: () => planoSemanalRepository.getDiasConectados(),
+      acompanharDiasConectados,
+      substituicoes: {
+        propostas: propostasPlano, fichas: () => prescricoesRecebidas.recebidas(),
+        porTreinoLocal: planoSemanalRepository.substituirPorTreinoLocal.bind(planoSemanalRepository),
+      },
     },
     list: {
       createTreino: new CreateTreinoUseCase({
@@ -331,6 +430,8 @@ export const mobileDependencies = {
         now: () => new Date(),
       }),
       listTreinos,
+      setTreinoArquivado: new SetTreinoArquivadoUseCase(treinoRepository),
+      onTreinosSincronizados,
       deleteTreino: new DeleteTreinoUseCase({
         treinoRepository,
         treinoExercicioRepository,
@@ -429,6 +530,7 @@ export const mobileDependencies = {
       }),
       listTreinos,
       listTreinoExercicios: new ListTreinoExerciciosUseCase(treinoExercicioRepository),
+      onTreinosSincronizados,
       logger,
     },
     ativa: {
@@ -552,7 +654,10 @@ export const mobileDependencies = {
     resetHistorico: new ResetHistoricoUseCase({ database: databaseClient }),
     exportarHistorico: new ExportarHistoricoUseCase({ historicoExportRepository }),
     exportarBanco: new ExportarBancoUseCase({ databaseClient }),
-    importarBanco: new ImportarBancoUseCase({ databaseClient }),
+    importarBanco: new ImportarBancoUseCase({
+      databaseClient,
+      reidentificarArquivamentoImportado: () => treinoRepository.reidentificarArquivamentoImportado(),
+    }),
     arquivarSessao: new ArquivarSessaoUseCase({ dashboardRepository }),
     desarquivarSessao: new DesarquivarSessaoUseCase({ dashboardRepository }),
     deletarSessao: new DeletarSessaoUseCase({ dashboardRepository }),

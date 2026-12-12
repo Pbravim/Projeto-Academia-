@@ -1,4 +1,7 @@
+import { cadastroProfissionalPtBR } from '../../../cadastro-profissional/cadastroProfissionalTranslations';
+
 export const ptBR = {
+  cadastroProfissional: cadastroProfissionalPtBR,
   progressao: {
     newPR: 'PR · Novo recorde pessoal', dayPRs: 'PRs do dia',
     last: 'Último: %{serie}', previous: 'Anterior: %{serie}',
@@ -392,6 +395,18 @@ export const ptBR = {
     },
     list: {
       emptyStateMessage: 'Nenhum treino criado ainda. Crie o primeiro para começar.',
+      arquivo: {
+        ativos: 'Ativos',
+        arquivados: 'Arquivados',
+        arquivar: 'Arquivar',
+        restaurar: 'Restaurar',
+        arquivado: 'Treino arquivado.',
+        restaurado: 'Treino restaurado.',
+        semAtivos: 'Nenhum treino ativo.',
+        semArquivados: 'Nenhum treino arquivado.',
+        erro: 'Não foi possível atualizar o arquivamento do treino.',
+        salvando: 'Salvando…',
+      },
       emptyStateTitle: 'Nenhum treino ainda',
       emptyStateBody: 'Crie seu primeiro treino para começar a registrar sessões.',
       emptyStateCta: 'Criar primeiro treino',
@@ -509,6 +524,10 @@ export const ptBR = {
       title: 'Plano da Semana',
       descanso: 'Descanso',
       descansoAbrev: 'Desc.',
+      abrirFichaHoje: 'Abrir ficha prescrita de hoje',
+      aguardandoSubstituicao: 'Aguardando substituição',
+      aguardandoSubstituicaoAbrev: 'Aguardando troca',
+      substituirFichaHoje: 'Substituir ficha de hoje',
       adicioneExerciciosPrimeiro: 'Adicione exercícios primeiro',
       dia: { seg: 'SEG', ter: 'TER', qua: 'QUA', qui: 'QUI', sex: 'SEX', sab: 'SÁB', dom: 'DOM' },
       errors: {

@@ -1,19 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { GetPlanoSemanalUseCase } from '../../../application/plano/use-cases/GetPlanoSemanalUseCase';
 import type { SetDiaPlanoUseCase } from '../../../application/plano/use-cases/SetDiaPlanoUseCase';
 import type { DiaSemana } from '../../../domain/plano/entities/DiaSemana';
 import { DIAS_SEMANA } from '../../../domain/plano/entities/DiaSemana';
-import type { PlanoSemanal } from '../../../domain/plano/repositories/PlanoSemanalRepository';
+import type { DiasConectados, PlanoSemanal } from '../../../domain/plano/repositories/PlanoSemanalRepository';
+import type { AcoesSubstituicaoPlano } from '../../prescricoes/SubstituirFichaPlanejada';
 import { translate, useLocale } from '../../shared/i18n';
 
 export interface PlanoControllerDependencies {
   getPlanoSemanal: GetPlanoSemanalUseCase;
   setDiaPlano: SetDiaPlanoUseCase;
+  getDiasConectados?: () => Promise<DiasConectados>;
+  acompanharDiasConectados?: (ouvinte: (contaMudou?: boolean) => void) => () => void;
+  substituicoes?: AcoesSubstituicaoPlano;
 }
 
 export interface PlanoControllerState {
   plano: PlanoSemanal;
+  diasConectados?: DiasConectados;
+  substituicoes?: AcoesSubstituicaoPlano;
   diaSelecionado: DiaSemana | null;
   isLoading: boolean;
   errorMessage: string | null;
@@ -28,25 +34,40 @@ const emptyPlano: PlanoSemanal = Object.fromEntries(DIAS_SEMANA.map((d) => [d, n
 export function usePlanoController(deps: PlanoControllerDependencies): PlanoControllerState {
   const locale = useLocale();
   const [plano, setPlano] = useState<PlanoSemanal>(emptyPlano);
+  const [diasConectados, setDiasConectados] = useState<DiasConectados>({});
   const [diaSelecionado, setDiaSelecionado] = useState<DiaSemana | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const reload = async () => {
+  const carregamento = useRef(0);
+  const { getPlanoSemanal, getDiasConectados, acompanharDiasConectados } = deps;
+  const reload = useCallback(async () => {
+    const atual = ++carregamento.current;
     setIsLoading(true);
     setErrorMessage(null); // erro antigo não pode ficar na tela para sempre (P3 rodada 3)
     try {
-      const result = await deps.getPlanoSemanal.execute();
+      const [result, conectados] = await Promise.all([getPlanoSemanal.execute(), getDiasConectados?.()]);
+      if (atual !== carregamento.current) return;
       setPlano(result);
+      setDiasConectados(conectados ?? {});
     } catch {
-      setErrorMessage(translate(locale, 'treinos.plano.errors.load'));
+      if (atual === carregamento.current) setErrorMessage(translate(locale, 'treinos.plano.errors.load'));
     } finally {
-      setIsLoading(false);
+      if (atual === carregamento.current) setIsLoading(false);
     }
-  };
+  }, [getPlanoSemanal, getDiasConectados, locale]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- reload é recriada a cada render; este efeito é só de montagem (roda 1x)
-  useEffect(() => { void reload(); }, []);
+  useEffect(() => {
+    void reload();
+    const cancelar = acompanharDiasConectados?.((contaMudou) => {
+      if (contaMudou) {
+        setDiasConectados({});
+        setDiaSelecionado(null);
+      }
+      void reload();
+    });
+    return () => { carregamento.current += 1; cancelar?.(); };
+  }, [acompanharDiasConectados, reload]);
 
   const onSelectDia = (dia: DiaSemana) => setDiaSelecionado(dia);
 
@@ -58,6 +79,7 @@ export function usePlanoController(deps: PlanoControllerDependencies): PlanoCont
     setErrorMessage(null);
     try {
       await deps.setDiaPlano.execute(diaSelecionado, treinoId);
+      if (getDiasConectados) await reload();
     } catch {
       setPlano(prev);
       setErrorMessage(translate(locale, 'treinos.plano.errors.save'));
@@ -66,5 +88,5 @@ export function usePlanoController(deps: PlanoControllerDependencies): PlanoCont
 
   const onClosePicker = () => setDiaSelecionado(null);
 
-  return { plano, diaSelecionado, isLoading, errorMessage, onSelectDia, onSetTreino, onClosePicker, reload };
+  return { plano, diasConectados, substituicoes: deps.substituicoes, diaSelecionado, isLoading, errorMessage, onSelectDia, onSetTreino, onClosePicker, reload };
 }

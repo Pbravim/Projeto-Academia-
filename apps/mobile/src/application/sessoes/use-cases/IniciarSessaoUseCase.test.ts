@@ -12,6 +12,7 @@ import { UpdateExerciseUseCase } from '../../exercises/use-cases/UpdateExerciseU
 import { TreinoNotFoundError } from '../../treinos/errors/TreinoNotFoundError';
 import { SessaoJaAtivaError } from '../errors/SessaoJaAtivaError';
 
+import { FinalizarSessaoUseCase } from './FinalizarSessaoUseCase';
 import { IniciarSessaoUseCase } from './IniciarSessaoUseCase';
 
 function makeRepos() {
@@ -69,6 +70,22 @@ async function seedTreinoComExercicio(repos: ReturnType<typeof makeRepos>) {
 }
 
 describe('IniciarSessaoUseCase', () => {
+  it('permite finalizar a sessão iniciada e recusa novo início enquanto a ficha estiver arquivada', async () => {
+    const repos = makeRepos();
+    await seedTreinoComExercicio(repos);
+    const iniciar = makeUseCase(repos);
+    const sessao = await iniciar.execute('treino_1');
+    const agora = new Date('2026-05-02T11:00:00.000Z');
+    await repos.treinoRepository.setArquivado('treino_1', true);
+
+    const finalizar = new FinalizarSessaoUseCase({ ...repos, now: () => agora });
+    const finalizada = await finalizar.execute(sessao.id);
+    expect(finalizada).toMatchObject({ status: 'finalizada', treinoNomeSnapshot: 'Treino A' });
+    expect(await repos.sessaoExercicioRepository.listBySessaoId(sessao.id)).toHaveLength(1);
+    await expect(iniciar.execute('treino_1')).rejects.toBeInstanceOf(TreinoNotFoundError);
+    expect(await repos.sessaoTreinoRepository.findAtiva()).toBeNull();
+  });
+
   it('creates a session with snapshots from the treino exercises', async () => {
     counter = 0;
     const repos = makeRepos();

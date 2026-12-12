@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createTestDatabase, createTestDatabaseAtVersion } from '../../../test/db-setup';
 
-import { migrations } from './migrations';
+import { migrations, splitSqlStatements } from './migrations';
 
 /**
  * Replay v0→vN das migrações REAIS no CI (P2/F rodada 3: nunca eram testadas
@@ -11,6 +11,22 @@ import { migrations } from './migrations';
  * user_version final correto.
  */
 describe('replay das migrações de produção', () => {
+  it('conserva fichas recebidas ao atualizar a v26 que ainda não tinha o arquivamento de treinos', async () => {
+    const db = createTestDatabaseAtVersion(25);
+    await db.exec(`CREATE TABLE fichas_recebidas_locais (
+      conta_id TEXT NOT NULL, id TEXT NOT NULL, versao INTEGER NOT NULL, ficha TEXT NOT NULL, PRIMARY KEY (conta_id, id)
+    ); PRAGMA user_version = 26;`);
+    await db.run('INSERT INTO fichas_recebidas_locais VALUES (?, ?, ?, ?)', ['aluno', 'ficha', 1, '{}']);
+    await db.run('INSERT INTO settings (key, value) VALUES (?, ?)', ['@sync/cursor', '42']);
+    for (const migration of migrations.slice(26)) {
+      for (const statement of splitSqlStatements(migration)) await db.exec(statement);
+    }
+    await expect(db.getFirst('SELECT id, estado_rev FROM fichas_recebidas_locais')).resolves.toEqual({ id: 'ficha', estado_rev: 0 });
+    await expect(db.getFirst("SELECT key FROM settings WHERE key = '@sync/cursor'")).resolves.toBeNull();
+    const treino = await db.getAll<{ name: string }>('PRAGMA table_info(treinos)');
+    expect(treino.map(({ name }) => name)).toContain('arquivamento_versao');
+  });
+
   it('aplica v0→vN sem erro, FKs íntegras e user_version final correto', async () => {
     const db = createTestDatabase(); // roda TODAS as migrações reais com FK ON
 

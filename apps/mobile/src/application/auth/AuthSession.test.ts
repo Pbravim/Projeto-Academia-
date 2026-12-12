@@ -59,6 +59,23 @@ describe('AuthSession', () => {
     expect(session.email).toBe('a@b.com');
   });
 
+  it('shows persisted account changes to subscribers shared by profile and invitations', async () => {
+    const stored = { email: 'a@b.com', accessToken: jwtWithExp(2_000), refreshToken: 'ref' };
+    store.current = stored;
+    const session = new AuthSession(makeClient(vi.fn()), store);
+    const listener = vi.fn(() => ({ email: session.email, persisted: store.current }));
+    const unsubscribe = session.subscribe(listener);
+    await session.restore();
+    await session.logout();
+    expect(listener.mock.results.map(({ value }) => value)).toEqual([
+      { email: stored.email, persisted: stored },
+      { email: null, persisted: null },
+    ]);
+    unsubscribe();
+    await session.restore();
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
   it('refreshes the access token when the current one is expired', async () => {
     const expired = jwtWithExp(10); // exp = 10s
     const fresh = jwtWithExp(10_000);
@@ -85,6 +102,33 @@ describe('AuthSession', () => {
     await expect(session.getAccessToken()).rejects.toBeInstanceOf(AuthApiError);
     expect(session.isAuthenticated()).toBe(false);
     expect(store.clear).toHaveBeenCalled();
+  });
+
+  it('shares a token rotation between concurrent clients', async () => {
+    const fresh = jwtWithExp(10_000);
+    store.current = { email: 'a@b.com', accessToken: jwtWithExp(10), refreshToken: 'ref-1' };
+    const fetchFn = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ accessToken: fresh, refreshToken: 'ref-2' }) });
+    const session = new AuthSession(makeClient(fetchFn), store, () => 1_000_000);
+    await session.restore();
+
+    await expect(Promise.all([session.getAccessToken(), session.getAccessToken()])).resolves.toEqual([fresh, fresh]);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(store.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores an in-flight token rotation after logout', async () => {
+    store.current = { email: 'a@b.com', accessToken: jwtWithExp(10), refreshToken: 'ref-1' };
+    let respond!: (response: Response) => void;
+    const fetchFn = vi.fn(() => new Promise<Response>((resolve) => { respond = resolve; }));
+    const session = new AuthSession(makeClient(fetchFn), store, () => 1_000_000);
+    await session.restore();
+    const pending = session.getAccessToken();
+    await session.logout();
+    respond(new Response(JSON.stringify({ accessToken: jwtWithExp(10_000), refreshToken: 'ref-2' })));
+
+    await expect(pending).rejects.toBeInstanceOf(NotAuthenticatedError);
+    expect(store.save).not.toHaveBeenCalled();
+    expect(session.isAuthenticated()).toBe(false);
   });
 
   it('logout clears tokens and the store', async () => {

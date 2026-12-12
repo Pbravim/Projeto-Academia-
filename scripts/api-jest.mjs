@@ -9,20 +9,15 @@
  * do package.json não é portável para o shell do Windows. Daí este wrapper.
  *
  * Repassa argv e propaga o exit code, então `node ../../scripts/api-jest.mjs --config X`
- * se comporta como `jest --config X`.
+ * se comporta como `jest --config X`. Um crash nativo do Node no Windows é
+ * repetido uma vez (#124, ver `api-jest-lib.mjs`).
  */
-import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+
+import { executarJest } from './api-jest-lib.mjs';
 
 // subpath sem extensão: é o único que o `exports` do jest 30 expõe.
 const jestBin = createRequire(import.meta.url).resolve('jest/bin/jest');
 
-const result = spawnSync(
-  process.execPath,
-  ['--experimental-vm-modules', jestBin, ...process.argv.slice(2)],
-  { stdio: 'inherit' },
-);
-
-if (result.error) throw result.error;
 // exitCode (e não process.exit) para propagar a falha sem cortar o flush do stdio.
-process.exitCode = result.status ?? 1;
+process.exitCode = executarJest({ execPath: process.execPath, jestBin, argv: process.argv.slice(2) });

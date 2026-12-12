@@ -14,6 +14,7 @@ model User {
   name      String?
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
+  emailVerifiedAt DateTime? @map("email_verified_at")
 
   exercises      Exercise[]
   treinos        Treino[]
@@ -22,8 +23,592 @@ model User {
   settings       UserSetting[]
   refreshTokens  RefreshToken[]
   exerciseAlternatives ExerciseAlternative[]
+  cadastroProfissional CadastroProfissional?
+  emailVerification EmailVerificationChallenge?
+  liberacoesPilotoProfissional LiberacaoPilotoProfissional[]
+  convitesEnviados ConviteAcompanhamento[]
+  convitesAguardandoVaga ConviteAcompanhamento[] @relation("AlunoAguardandoVaga")
+  avisosConta AvisoConta[]
+  vinculosComoPersonal VinculoAcompanhamento[] @relation("PersonalDoVinculo")
+  vinculosComoAluno VinculoAcompanhamento[] @relation("AlunoDoVinculo")
+  midiasPrescritas MidiaExercicioPrescrito[]
+  conversasComoAluno ConversaAcompanhamento[]
+  leiturasAvaliacao LeituraAvaliacao[]
+  dispositivosPush PushDispositivo[]
+  notificacoesPush PushEvento[]
+  pecasRevogadas PecaDivulgacao[] @relation("RevogadorPecaDivulgacao")
 
   @@map("users")
+}
+
+enum EstadoCadastroProfissional {
+  PENDENTE
+  APROVADO
+  RECUSADO
+  DEVOLVIDO
+  CIP_SOLICITADA
+  ENCERRADO
+}
+
+model CadastroProfissional {
+  id               String                     @id @default(uuid())
+  userId           String                     @unique @map("user_id")
+  user             User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nome             String                     @db.VarChar(160)
+  numeroRegistro   String                     @map("numero_registro") @db.VarChar(40)
+  conselhoRegional String                    @map("conselho_regional") @db.VarChar(100)
+  estado           EstadoCadastroProfissional @default(PENDENTE)
+  solicitadoEm     DateTime                   @default(now()) @map("solicitado_em") @db.Timestamptz
+  revisadoEm       DateTime?                  @map("revisado_em") @db.Timestamptz
+  revisorId        String?                    @map("revisor_id")
+  rodada           Int                        @default(1)
+  motivo           String?                    @db.VarChar(500)
+  encerradoEm      DateTime?                  @map("encerrado_em") @db.Timestamptz
+  aprovadoEm       DateTime?                  @map("aprovado_em") @db.Timestamptz
+  validadeCip      DateTime?                  @map("validade_cip") @db.Date
+  revisaoAnualEm   DateTime?                  @map("revisao_anual_em") @db.Date
+  validadeAnalisada DateTime?                 @map("validade_analisada") @db.Date
+  limiteAlunosAtivos Int                      @default(10) @map("limite_alunos_ativos")
+  cip              CipCadastroProfissional?
+  revisoes         RevisaoCadastroProfissional[]
+
+  @@index([estado, solicitadoEm, id])
+  @@map("cadastros_profissionais")
+}
+
+enum EmailVerificationDelivery {
+  SENDING
+  SENT
+  FAILED
+}
+
+model EmailVerificationChallenge {
+  userId    String                    @id @map("user_id")
+  user      User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email     String
+  codeHash  String                    @map("code_hash")
+  createdAt DateTime                  @map("created_at")
+  expiresAt DateTime                  @map("expires_at")
+  attempts  Int                       @default(0)
+  delivery  EmailVerificationDelivery
+
+  @@map("email_verification_challenges")
+}
+
+model CipCadastroProfissional {
+  cadastroId String               @id @map("cadastro_id")
+  cadastro   CadastroProfissional @relation(fields: [cadastroId], references: [id], onDelete: Cascade)
+  tipo       String               @db.VarChar(10)
+  conteudo   Bytes
+
+  @@map("cips_cadastro_profissional")
+}
+
+model RevisaoCadastroProfissional {
+  cadastroId       String                     @map("cadastro_id")
+  cadastro         CadastroProfissional       @relation(fields: [cadastroId], references: [id], onDelete: Cascade)
+  rodada           Int
+  resultado        EstadoCadastroProfissional
+  motivo           String?                    @db.VarChar(500)
+  nome             String                     @db.VarChar(160)
+  numeroRegistro   String                     @map("numero_registro") @db.VarChar(40)
+  conselhoRegional String                     @map("conselho_regional") @db.VarChar(100)
+  solicitadoEm     DateTime                   @map("solicitado_em") @db.Timestamptz
+  revisadoEm       DateTime                   @map("revisado_em") @db.Timestamptz
+  revisorId        String                     @map("revisor_id")
+  validadeCip      DateTime?                  @map("validade_cip") @db.Date
+
+  @@id([cadastroId, rodada])
+  @@map("revisoes_cadastro_profissional")
+}
+
+model ConviteAcompanhamento {
+  id          String  @id @default(uuid())
+  personalId  String  @map("personal_id")
+  personal    User    @relation(fields: [personalId], references: [id], onDelete: Cascade)
+  email       String
+  tokenHash   String  @unique @map("token_hash")
+  criadoEm    DateTime @map("criado_em") @db.Timestamptz
+  expiraEm    DateTime @map("expira_em") @db.Timestamptz
+  aceitoEm    DateTime? @map("aceito_em") @db.Timestamptz
+  aceiteAguardandoVagaEm DateTime? @map("aceite_aguardando_vaga_em") @db.Timestamptz
+  alunoAguardandoVagaId String? @map("aluno_aguardando_vaga_id")
+  alunoAguardandoVaga User? @relation("AlunoAguardandoVaga", fields: [alunoAguardandoVagaId], references: [id], onDelete: Cascade)
+  vinculoId   String? @map("vinculo_id")
+  vinculo     VinculoAcompanhamento? @relation(fields: [vinculoId, personalId], references: [id, personalId], onDelete: Cascade)
+  /// Escolha de retorno confirmada enquanto o aceite espera vaga; consumida só na ativação de um vínculo novo.
+  retornoCompartilharSessoes Boolean? @map("retorno_compartilhar_sessoes")
+  retornoSessoesIds String[] @default([]) @map("retorno_sessoes_ids")
+
+  @@index([personalId])
+  @@index([vinculoId])
+  @@index([alunoAguardandoVagaId])
+  // Fora do schema de propósito: o índice parcial "convites_fila_pendente_idx" (personal_id, aceite_aguardando_vaga_em, id)
+  // WHERE aceite_aguardando_vaga_em IS NOT NULL, criado em SQL por 20261205164000_promocao_fila_convites, serve a fila de
+  // espera (#107). O Prisma 5 não expressa índice parcial. Medido em 2026-12-10 com o 5.22: o `migrate diff` entre o
+  // banco migrado e este schema sai vazio, porque o Prisma ignora o índice parcial em vez de propor um DROP. Se uma
+  // versão futura passar a propor o DROP INDEX, apague essa linha da migração gerada. O E2E
+  // schema-indices-sql.e2e-spec.ts falha se o índice sumir.
+  @@map("convites_acompanhamento")
+}
+
+model AvisoConta {
+  id          String   @id @default(uuid())
+  destinatarioId String @map("destinatario_id")
+  destinatario User    @relation(fields: [destinatarioId], references: [id], onDelete: Cascade)
+  evento       String
+  eventoId     String   @map("evento_id")
+  criadoEm     DateTime @default(dbgenerated("clock_timestamp()")) @map("criado_em") @db.Timestamptz(3)
+
+  @@unique([destinatarioId, evento, eventoId], map: "avisos_conta_destinatario_evento_idx")
+  @@index([destinatarioId, criadoEm], map: "avisos_conta_destinatario_criado_idx")
+  @@map("avisos_conta")
+}
+
+model VinculoAcompanhamento {
+  id          String  @id @default(uuid())
+  personalId  String  @map("personal_id")
+  personal    User    @relation("PersonalDoVinculo", fields: [personalId], references: [id], onDelete: Cascade)
+  alunoId     String  @map("aluno_id")
+  aluno       User    @relation("AlunoDoVinculo", fields: [alunoId], references: [id], onDelete: Cascade)
+  iniciadoEm  DateTime @map("iniciado_em") @db.Timestamptz
+  encerradoEm DateTime? @map("encerrado_em") @db.Timestamptz
+  encerradoPorId String? @map("encerrado_por_id")
+  nomePersonalAoEncerrar String? @map("nome_personal_ao_encerrar")
+  nomeAlunoAoEncerrar String? @map("nome_aluno_ao_encerrar")
+  convites    ConviteAcompanhamento[]
+  prescricoes Prescricao[]
+  propostasPlano PropostaPlanoSemanal[]
+  avaliacoes  Avaliacao[]
+  conversa    ConversaAcompanhamento?
+  compartilhamentoSessoes CompartilhamentoSessoes?
+  retornoSessoes RetornoSessoes?
+  pecasDivulgacao PecaDivulgacao[]
+  avaliacoesCompartilhadas CompartilhamentoAvaliacao[] @relation("DestinoCompartilhamentoAvaliacao")
+  avaliacoesCompartilhadasDaOrigem CompartilhamentoAvaliacao[] @relation("OrigemCompartilhamentoAvaliacao")
+  fotosCompartilhadas CompartilhamentoFoto[] @relation("DestinoCompartilhamentoFoto")
+  fotosCompartilhadasDaOrigem CompartilhamentoFoto[] @relation("OrigemCompartilhamentoFoto")
+
+  @@unique([id, personalId])
+  @@unique([id, personalId, alunoId])
+  @@unique([id, alunoId])
+  @@index([personalId])
+  @@index([alunoId])
+  @@map("vinculos_acompanhamento")
+}
+
+model PecaDivulgacao {
+  id        String   @id
+  vinculoId String   @map("vinculo_id")
+  vinculo   VinculoAcompanhamento @relation(fields: [vinculoId, personalId, alunoId], references: [id, personalId, alunoId], onDelete: Cascade)
+  personalId String @map("personal_id")
+  alunoId    String @map("aluno_id")
+  snapshot   Json
+  criadaEm   DateTime @default(now()) @map("criada_em") @db.Timestamptz
+  revogadaEm DateTime? @map("revogada_em") @db.Timestamptz
+  revogadaPorId String? @map("revogada_por_id")
+  revogadaPor User? @relation("RevogadorPecaDivulgacao", fields: [revogadaPorId], references: [id], onDelete: Cascade)
+  canais     CanalPecaDivulgacao[]
+  // Aceites só podem ser do aluno da própria peça (FK composta em CanalPecaDivulgacao).
+  aceitesDoAluno CanalPecaDivulgacao[] @relation("AceiteDoAlunoDaPeca")
+
+  @@unique([id, alunoId])
+  @@index([personalId, criadaEm])
+  @@index([alunoId, criadaEm])
+  @@map("pecas_divulgacao")
+}
+
+model CanalPecaDivulgacao {
+  id          String   @id
+  pecaId      String   @map("peca_id")
+  peca        PecaDivulgacao @relation(fields: [pecaId], references: [id], onDelete: Cascade)
+  nome        String   @db.VarChar(80)
+  chave       String   @db.VarChar(80)
+  propostoEm  DateTime @default(now()) @map("proposto_em") @db.Timestamptz
+  aceitoEm    DateTime? @map("aceito_em") @db.Timestamptz
+  aceitoPorId String?  @map("aceito_por_id")
+  // MATCH SIMPLE: canal pendente (aceito_por_id nulo) não é conferido; aceito exige aceito_por_id = aluno da peça.
+  aceitePeca  PecaDivulgacao? @relation("AceiteDoAlunoDaPeca", fields: [pecaId, aceitoPorId], references: [id, alunoId], onDelete: Cascade)
+
+  @@unique([pecaId, chave])
+  @@index([pecaId, aceitoEm])
+  @@map("canais_peca_divulgacao")
+}
+
+model PropostaPlanoSemanal {
+  id           String @id
+  vinculoId    String @map("vinculo_id")
+  vinculo      VinculoAcompanhamento @relation(fields: [vinculoId], references: [id], onDelete: Cascade)
+  nomePersonal String @map("nome_personal")
+  enviadaEm    DateTime @default(now()) @map("enviada_em") @db.Timestamptz
+  dias         Json
+  substituiPrescricaoId String? @map("substitui_prescricao_id")
+  diaSubstituicao String? @map("dia_substituicao")
+
+  @@index([vinculoId, enviadaEm])
+  @@index([vinculoId, substituiPrescricaoId, diaSubstituicao, enviadaEm], map: "propostas_plano_substituicao_idx")
+  @@map("propostas_plano_semanal")
+}
+
+model Avaliacao {
+  id              String                 @id
+  vinculoId       String                 @map("vinculo_id")
+  vinculo         VinculoAcompanhamento  @relation(fields: [vinculoId], references: [id], onDelete: Cascade)
+  data            DateTime               @db.Date
+  objetivos       String?
+  experiencia     String?
+  limitacoes      String?
+  observacoes     String?
+  pesoKg          Float?                 @map("peso_kg")
+  alturaCm        Float?                 @map("altura_cm")
+  circunferencias Json                   @default("[]")
+  testes          Json                   @default("[]")
+  publicadaEm     DateTime?              @map("publicada_em") @db.Timestamptz
+  fotos           FotoAvaliacao[]
+  revisaoAtual    Int                    @default(1) @map("revisao_atual")
+  revisoes        RevisaoAvaliacao[]
+  leituras        LeituraAvaliacao[]
+  compartilhamentos CompartilhamentoAvaliacao[]
+  compartilhamentosFotos CompartilhamentoFoto[]
+
+  @@unique([id, vinculoId])
+  @@index([vinculoId, data])
+  @@map("avaliacoes")
+}
+
+model RevisaoAvaliacao {
+  id                String    @id @default(uuid())
+  avaliacaoId       String    @map("avaliacao_id")
+  avaliacao         Avaliacao @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
+  revisao           Int
+  revisaoResultante Int       @map("revisao_resultante")
+  tentativaId       String    @map("tentativa_id")
+  impressao         Json
+  data              DateTime  @db.Date
+  objetivos         String?
+  experiencia       String?
+  limitacoes        String?
+  observacoes       String?
+  pesoKg            Float?    @map("peso_kg")
+  alturaCm          Float?    @map("altura_cm")
+  circunferencias   Json
+  testes            Json
+  fotosIds          Json      @map("fotos_ids")
+  publicadaEm       DateTime  @map("publicada_em") @db.Timestamptz
+  corrigidaEm       DateTime  @map("corrigida_em") @db.Timestamptz
+
+  @@unique([avaliacaoId, revisao])
+  @@unique([avaliacaoId, tentativaId])
+  @@index([avaliacaoId, revisao])
+  @@map("revisoes_avaliacao")
+}
+
+model LeituraAvaliacao {
+  avaliacaoId String    @map("avaliacao_id")
+  avaliacao   Avaliacao @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
+  contaId     String    @map("conta_id")
+  conta       User      @relation(fields: [contaId], references: [id], onDelete: Cascade)
+  vistoRevisao Int      @default(1) @map("visto_revisao")
+
+  @@id([avaliacaoId, contaId])
+  @@map("leituras_avaliacao")
+}
+
+model FotoAvaliacao {
+  id           String    @id @default(uuid())
+  avaliacaoId  String    @map("avaliacao_id")
+  avaliacao    Avaliacao @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
+  tipo         String
+  tamanho      Int
+  hash         String
+  conteudo     Bytes
+  compartilhamentos CompartilhamentoFoto[]
+
+  @@unique([avaliacaoId, hash])
+  @@unique([id, avaliacaoId])
+  @@index([avaliacaoId])
+  @@map("fotos_avaliacao")
+}
+
+model ConversaAcompanhamento {
+  vinculoId       String  @id @map("vinculo_id")
+  vinculoAtualId  String? @unique @map("vinculo_atual_id")
+  vinculo         VinculoAcompanhamento? @relation(fields: [vinculoAtualId], references: [id], onDelete: SetNull)
+  alunoId         String  @map("aluno_id")
+  aluno           User    @relation(fields: [alunoId], references: [id], onDelete: Cascade)
+  nomePersonal    String? @map("nome_personal")
+  iniciadoEm      DateTime @map("iniciado_em") @db.Timestamptz
+  mensagens       MensagemAcompanhamento[]
+
+  @@index([alunoId, vinculoAtualId])
+  @@map("conversas_acompanhamento")
+}
+
+enum AutorMensagemAcompanhamento {
+  aluno
+  personal
+}
+
+model MensagemAcompanhamento {
+  id          String  @id @default(uuid())
+  vinculoId   String  @map("vinculo_id")
+  conversa    ConversaAcompanhamento @relation(fields: [vinculoId], references: [vinculoId], onDelete: Cascade)
+  autor       AutorMensagemAcompanhamento
+  tentativaId String  @map("tentativa_id")
+  texto       String  @db.VarChar(2000)
+  enviadaEm   DateTime @default(dbgenerated("clock_timestamp()")) @map("enviada_em") @db.Timestamptz(3)
+  removidaEm  DateTime? @map("removida_em") @db.Timestamptz(3)
+  eventoPush  PushEvento?
+  anexo       AnexoMensagemAcompanhamento?
+
+  @@unique([vinculoId, autor, tentativaId])
+  @@index([vinculoId, enviadaEm, id])
+  @@map("mensagens_acompanhamento")
+}
+
+model AnexoMensagemAcompanhamento {
+  id         String @id @default(uuid())
+  mensagemId String @unique @map("mensagem_id")
+  mensagem   MensagemAcompanhamento @relation(fields: [mensagemId], references: [id], onDelete: Cascade)
+  tipo       String
+  tamanho    Int
+  hash       String @db.Char(64)
+  partes     ParteAnexoMensagemAcompanhamento[]
+
+  @@map("anexos_mensagem_acompanhamento")
+}
+
+model ParteAnexoMensagemAcompanhamento {
+  anexoId  String @map("anexo_id")
+  anexo    AnexoMensagemAcompanhamento @relation(fields: [anexoId], references: [id], onDelete: Cascade)
+  ordem    Int
+  conteudo Bytes
+
+  @@id([anexoId, ordem])
+  @@map("partes_anexo_mensagem_acompanhamento")
+}
+
+model PushDispositivo {
+  instalacaoId String @id @map("instalacao_id")
+  contaId String @map("conta_id")
+  conta User @relation(fields: [contaId], references: [id], onDelete: Cascade)
+  token String @unique @db.VarChar(255)
+  versao String @default(uuid()) @db.Uuid
+  expiraEm DateTime @map("expira_em") @db.Timestamptz
+  atualizadoEm DateTime @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz
+  tentativas PushTentativa[]
+
+  @@index([contaId, expiraEm])
+  @@map("push_dispositivos")
+}
+
+model PushEvento {
+  id String @id @default(uuid())
+  mensagemId String @unique @map("mensagem_id")
+  mensagem MensagemAcompanhamento @relation(fields: [mensagemId], references: [id], onDelete: Cascade)
+  destinatarioId String @map("destinatario_id")
+  destinatario User @relation(fields: [destinatarioId], references: [id], onDelete: Cascade)
+  criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz
+  tentativas PushTentativa[]
+
+  @@index([criadoEm])
+  @@map("push_eventos")
+}
+
+enum EstadoTentativaPush {
+  enviando
+  aceito
+  confirmado
+  retentar
+  incerto
+  dispositivo_invalido
+}
+
+model PushTentativa {
+  eventoId String @map("evento_id")
+  evento PushEvento @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  instalacaoId String @map("instalacao_id")
+  dispositivo PushDispositivo @relation(fields: [instalacaoId], references: [instalacaoId], onDelete: Cascade)
+  estado EstadoTentativaPush
+  ticketId String? @map("ticket_id")
+  tokenHash String? @map("token_hash") @db.VarChar(64)
+  versaoDispositivo String? @map("versao_dispositivo") @db.Uuid
+  tentativas Int @default(1)
+  tentarApos DateTime? @map("tentar_apos") @db.Timestamptz
+  atualizadoEm DateTime @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz
+
+  @@id([eventoId, instalacaoId])
+  @@index([estado, tentarApos])
+  @@map("push_tentativas")
+}
+
+model Prescricao {
+  id        String @id
+  vinculoId String @map("vinculo_id")
+  vinculo   VinculoAcompanhamento @relation(fields: [vinculoId], references: [id], onDelete: Cascade)
+  nomeAutor String @map("nome_autor")
+  arquivada Boolean @default(false)
+  estadoRev Int @default(0) @map("estado_rev")
+  retiradaEm DateTime? @map("retirada_em") @db.Timestamptz
+  versoes   VersaoPrescricao[]
+
+  @@index([vinculoId])
+  @@map("prescricoes")
+}
+
+model VersaoPrescricao {
+  prescricaoId String @map("prescricao_id")
+  prescricao   Prescricao @relation(fields: [prescricaoId], references: [id], onDelete: Cascade)
+  numero       Int
+  nome         String @db.VarChar(120)
+  publicadaEm  DateTime @default(now()) @map("publicada_em") @db.Timestamptz
+  exercicios   ExercicioPrescrito[]
+  sessoes      SessaoPrescrita[]
+
+  @@id([prescricaoId, numero])
+  @@map("versoes_prescricao")
+}
+
+model ExercicioPrescrito {
+  prescricaoId String @map("prescricao_id")
+  versao       Int
+  ficha        VersaoPrescricao @relation(fields: [prescricaoId, versao], references: [prescricaoId, numero], onDelete: Cascade)
+  exercicioId  String @map("exercicio_id")
+  ordem        Int
+  nome         String
+  tipo         String
+  recomendacao Json?
+  proprio      Boolean @default(false)
+  instrucoes   String? @db.VarChar(2000)
+  midiaUrl     String? @map("midia_url")
+  midiaId      String? @map("midia_id")
+  midia        MidiaExercicioPrescrito? @relation(fields: [midiaId], references: [id], onDelete: SetNull)
+
+  @@id([prescricaoId, versao, exercicioId])
+  @@unique([prescricaoId, versao, ordem])
+  @@map("exercicios_prescritos")
+}
+
+model MidiaExercicioPrescrito {
+  id          String @id @default(uuid())
+  personalId  String @map("personal_id")
+  personal    User   @relation(fields: [personalId], references: [id], onDelete: Cascade)
+  exercicioId String @map("exercicio_id")
+  hash        String
+  tipo        String
+  conteudo    Bytes
+  exercicios  ExercicioPrescrito[]
+
+  @@unique([personalId, exercicioId, hash])
+  @@map("midias_exercicio_prescrito")
+}
+
+model SessaoPrescrita {
+  id           String @id
+  prescricaoId String @map("prescricao_id")
+  versao       Int
+  ficha        VersaoPrescricao @relation(fields: [prescricaoId, versao], references: [prescricaoId, numero], onDelete: Cascade)
+  iniciadaEm   DateTime @default(now()) @map("iniciada_em") @db.Timestamptz
+  concluidaEm  DateTime? @map("concluida_em") @db.Timestamptz
+  registros    RegistroSessaoPrescrita[]
+  retornos     RetornoSessaoPrescrita[]
+
+  @@index([prescricaoId, iniciadaEm])
+  @@map("sessoes_prescritas")
+}
+
+model CompartilhamentoSessoes {
+  id          String @id @default(uuid())
+  vinculoId   String @unique @map("vinculo_id")
+  vinculo     VinculoAcompanhamento @relation(fields: [vinculoId], references: [id], onDelete: Cascade)
+  inicio      DateTime @db.Date
+  fim         DateTime @db.Date
+  fuso        String @db.VarChar(100)
+  inicioUtc   DateTime @map("inicio_utc") @db.Timestamptz
+  fimUtc      DateTime @map("fim_utc") @db.Timestamptz
+  revogadoEm  DateTime? @map("revogado_em") @db.Timestamptz
+
+  @@map("compartilhamentos_sessoes")
+}
+
+// #95: concessão revogável de uma avaliação publicada (revisão fixada) a um vínculo destinatário.
+model CompartilhamentoAvaliacao {
+  id              String    @id
+  vinculoId       String    @map("vinculo_id")
+  alunoId         String    @map("aluno_id")
+  vinculoOrigemId String    @map("vinculo_origem_id")
+  avaliacaoId     String    @map("avaliacao_id")
+  revisao         Int
+  concedidoEm     DateTime  @map("concedido_em") @db.Timestamptz
+  revogadoEm      DateTime? @map("revogado_em") @db.Timestamptz
+  vinculo         VinculoAcompanhamento @relation("DestinoCompartilhamentoAvaliacao", fields: [vinculoId, alunoId], references: [id, alunoId], onDelete: Cascade)
+  vinculoOrigem   VinculoAcompanhamento @relation("OrigemCompartilhamentoAvaliacao", fields: [vinculoOrigemId, alunoId], references: [id, alunoId], onDelete: Cascade)
+  avaliacao       Avaliacao @relation(fields: [avaliacaoId, vinculoOrigemId], references: [id, vinculoId], onDelete: Cascade)
+
+  @@unique([vinculoId, avaliacaoId])
+  @@index([vinculoId, concedidoEm])
+  @@index([avaliacaoId, vinculoOrigemId])
+  @@index([vinculoOrigemId, alunoId])
+  @@map("compartilhamentos_avaliacoes")
+}
+
+// #95: concessão revogável de um único binário de foto a um vínculo destinatário.
+model CompartilhamentoFoto {
+  id              String    @id
+  vinculoId       String    @map("vinculo_id")
+  alunoId         String    @map("aluno_id")
+  vinculoOrigemId String    @map("vinculo_origem_id")
+  avaliacaoId     String    @map("avaliacao_id")
+  fotoId          String    @map("foto_id")
+  concedidoEm     DateTime  @map("concedido_em") @db.Timestamptz
+  revogadoEm      DateTime? @map("revogado_em") @db.Timestamptz
+  vinculo         VinculoAcompanhamento @relation("DestinoCompartilhamentoFoto", fields: [vinculoId, alunoId], references: [id, alunoId], onDelete: Cascade)
+  vinculoOrigem   VinculoAcompanhamento @relation("OrigemCompartilhamentoFoto", fields: [vinculoOrigemId, alunoId], references: [id, alunoId], onDelete: Cascade)
+  avaliacao       Avaliacao @relation(fields: [avaliacaoId, vinculoOrigemId], references: [id, vinculoId], onDelete: Cascade)
+  foto            FotoAvaliacao @relation(fields: [fotoId, avaliacaoId], references: [id, avaliacaoId], onDelete: Cascade)
+
+  @@unique([vinculoId, fotoId])
+  @@index([vinculoId, concedidoEm])
+  @@index([fotoId, avaliacaoId])
+  @@index([avaliacaoId, vinculoOrigemId])
+  @@index([vinculoOrigemId, alunoId])
+  @@map("compartilhamentos_fotos")
+}
+
+/// Concessão de retorno: conjunto congelado de sessões anteriores do mesmo par, própria do vínculo novo.
+model RetornoSessoes {
+  id          String @id @default(uuid())
+  vinculoId   String @unique @map("vinculo_id")
+  vinculo     VinculoAcompanhamento @relation(fields: [vinculoId], references: [id], onDelete: Cascade)
+  concedidoEm DateTime @map("concedido_em") @db.Timestamptz
+  revogadoEm  DateTime? @map("revogado_em") @db.Timestamptz
+  sessoes     RetornoSessaoPrescrita[]
+
+  @@map("retornos_sessoes")
+}
+
+model RetornoSessaoPrescrita {
+  retornoId String @map("retorno_id")
+  retorno   RetornoSessoes @relation(fields: [retornoId], references: [id], onDelete: Cascade)
+  sessaoId  String @map("sessao_id")
+  sessao    SessaoPrescrita @relation(fields: [sessaoId], references: [id], onDelete: Cascade)
+
+  @@id([retornoId, sessaoId])
+  @@index([sessaoId])
+  @@map("retornos_sessoes_prescritas")
+}
+
+model RegistroSessaoPrescrita {
+  sessaoId     String @map("sessao_id")
+  sessao       SessaoPrescrita @relation(fields: [sessaoId], references: [id], onDelete: Cascade)
+  exercicioId  String @map("exercicio_id")
+  ordem        Int
+  repeticoes   Int?
+  cargaKg      Float? @map("carga_kg")
+  duracaoSegundos Int? @map("duracao_segundos")
+
+  @@id([sessaoId, exercicioId, ordem])
+  @@map("registros_sessao_prescrita")
 }
 
 model RefreshToken {
@@ -66,6 +651,7 @@ model Exercise {
   userId          String?   @map("user_id")
   user            User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([serverUpdatedAt])
   @@map("exercises")
 }
 
@@ -73,6 +659,10 @@ model Treino {
   id              String    @id
   name            String
   objetivo        String?
+  arquivado       Boolean   @default(false)
+  arquivamentoVersao Int   @default(0) @map("arquivamento_versao")
+  arquivamentoOrigem String? @map("arquivamento_origem")
+  arquivamentoNumero Int? @map("arquivamento_numero")
   createdAt       String    @map("created_at")
   updatedAt       String    @map("updated_at")
   deletedAt       String?   @map("deleted_at")
@@ -85,6 +675,7 @@ model Treino {
   treinoExercicios TreinoExercicio[]
   sessaoTreinos    SessaoTreino[]
 
+  @@index([serverUpdatedAt])
   @@map("treinos")
 }
 
@@ -109,6 +700,7 @@ model TreinoExercicio {
   serverRev             String?   @map("server_rev")
   serverUpdatedAt       DateTime? @map("server_updated_at") @db.Timestamptz
 
+  @@index([serverUpdatedAt])
   @@map("treino_exercicios")
 }
 
@@ -132,6 +724,7 @@ model SessaoTreino {
 
   sessaoExercicios SessaoExercicio[]
 
+  @@index([serverUpdatedAt])
   @@map("sessao_treinos")
 }
 
@@ -170,6 +763,7 @@ model SessaoExercicio {
 
   seriesRegistradas SerieRegistrada[]
 
+  @@index([serverUpdatedAt])
   @@map("sessao_exercicios")
 }
 
@@ -194,6 +788,7 @@ model SerieRegistrada {
 
   segmentos SerieSegmento[]
 
+  @@index([serverUpdatedAt])
   @@map("series_registradas")
 }
 
@@ -231,6 +826,7 @@ model RegistroPeso {
   userId          String    @map("user_id")
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([serverUpdatedAt])
   @@map("registros_peso")
 }
 
@@ -245,6 +841,7 @@ model ExerciseAlternative {
   serverUpdatedAt DateTime? @map("server_updated_at") @db.Timestamptz
 
   @@id([userId, exercicioId, alternativaId])
+  @@index([serverUpdatedAt])
   @@map("exercise_alternatives")
 }
 
@@ -260,5 +857,19 @@ model UserSetting {
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([userId, key])
+  @@index([serverUpdatedAt])
   @@map("user_settings")
+}
+
+model LiberacaoPilotoProfissional {
+  id           Int       @id @default(autoincrement())
+  userId       String    @map("user_id")
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  concedidoPor String    @map("concedido_por")
+  concedidoEm  DateTime  @map("concedido_em") @db.Timestamptz(3)
+  revogadoPor  String?   @map("revogado_por")
+  revogadoEm   DateTime? @map("revogado_em") @db.Timestamptz(3)
+
+  @@index([userId, id])
+  @@map("liberacoes_piloto_profissional")
 }

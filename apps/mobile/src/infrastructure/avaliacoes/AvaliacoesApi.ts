@@ -1,0 +1,77 @@
+import type { Avaliacao, CorrigirAvaliacao, PapelNoVinculo, RevisaoAvaliacao, SalvarAvaliacao } from '@academia/contracts';
+
+import { NotAuthenticatedError } from '../../application/auth/AuthSession';
+
+export class AvaliacoesApi {
+  constructor(
+    private readonly baseUrl: string,
+    private readonly getAccessToken: () => Promise<string>,
+    private readonly fetchFn: typeof fetch = fetch,
+  ) {}
+
+  listar(vinculoId: string, papel: PapelNoVinculo) {
+    return this.request<Avaliacao[]>(vinculoId, `/consulta/${papel}`, 'GET');
+  }
+
+  historico(vinculoId: string, papel: PapelNoVinculo, id: string) {
+    return this.request<RevisaoAvaliacao[]>(vinculoId, `/consulta/${papel}/${encodeURIComponent(id)}/historico`, 'GET');
+  }
+
+  marcarVista(vinculoId: string, id: string, revisao: number) {
+    return this.request<{ revisao: number }>(vinculoId, `/${encodeURIComponent(id)}/vista`, 'POST', { revisao });
+  }
+
+  corrigir(vinculoId: string, id: string, dados: CorrigirAvaliacao) {
+    return this.request<Avaliacao>(vinculoId, `/${encodeURIComponent(id)}/corrigir`, 'POST', dados);
+  }
+
+  salvar(vinculoId: string, id: string, dados: SalvarAvaliacao) {
+    return this.request<Avaliacao>(vinculoId, `/${encodeURIComponent(id)}`, 'PUT', dados);
+  }
+
+  publicar(vinculoId: string, id: string) {
+    return this.request<Avaliacao>(vinculoId, `/${encodeURIComponent(id)}/publicar`, 'POST');
+  }
+
+  async anexarFoto(vinculoId: string, id: string, foto: FotoAvaliacaoParaEnvio) {
+    const corpo = new FormData();
+    corpo.append('foto', foto as unknown as Blob);
+    return await this.request<{ id: string }>(vinculoId, `/${encodeURIComponent(id)}/fotos`, 'POST', corpo);
+  }
+
+  async abrirFoto(vinculoId: string, papel: PapelNoVinculo, id: string, fotoId: string) {
+    const path = `/consulta/${papel}/${encodeURIComponent(id)}/fotos/${encodeURIComponent(fotoId)}`;
+    return await this.request<{ tipo: 'image/jpeg' | 'image/png'; bytes: Uint8Array }>(
+      vinculoId, path, 'GET', undefined, async (response) => ({
+        tipo: response.headers.get('Content-Type')?.split(';')[0] as 'image/jpeg' | 'image/png',
+        bytes: new Uint8Array(await response.arrayBuffer()),
+      }),
+    );
+  }
+
+  private async request<T>(vinculoId: string, path: string, method: 'GET' | 'PUT' | 'POST',
+    dados?: SalvarAvaliacao | CorrigirAvaliacao | { revisao: number } | FormData,
+    ler: (response: Response) => Promise<T> = async (response) => await response.json() as T) {
+    const json = dados !== undefined && !(dados instanceof FormData);
+    const response = await this.fetchFn(`${this.baseUrl}/avaliacoes/vinculos/${encodeURIComponent(vinculoId)}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${await this.getAccessToken()}`,
+        ...(json ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: json ? JSON.stringify(dados) : dados as FormData | undefined,
+    });
+    if (response.status === 401) throw new NotAuthenticatedError();
+    if (!response.ok) throw new AvaliacoesApiError(response.status);
+    return await ler(response);
+  }
+}
+
+export class AvaliacoesApiError extends Error {
+  constructor(readonly status: number) {
+    super('Avaliação indisponível');
+  }
+}
+
+export interface FotoAvaliacaoParaEnvio { uri: string; name: string; type: 'image/jpeg' | 'image/png' }
+export type AvaliacoesClient = Pick<AvaliacoesApi, 'listar' | 'salvar' | 'publicar' | 'corrigir' | 'historico' | 'marcarVista' | 'anexarFoto' | 'abrirFoto'>;

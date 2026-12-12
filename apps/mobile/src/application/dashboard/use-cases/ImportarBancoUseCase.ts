@@ -1,10 +1,14 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
 
-import type { ExpoSQLiteDatabaseClient } from '../../../infrastructure/persistence/sqlite/ExpoSQLiteDatabaseClient';
+import type { DatabaseExportPort } from '../../../domain/dashboard/ports/DatabaseExportPort';
 
 interface ImportarBancoDependencies {
-  databaseClient: ExpoSQLiteDatabaseClient;
+  databaseClient: DatabaseExportPort & {
+    close(): Promise<void>;
+    readonly supportedSchemaVersion: number;
+  };
+  reidentificarArquivamentoImportado(): Promise<void>;
 }
 
 export type ImportarBancoResult = { status: 'imported' } | { status: 'cancelled' };
@@ -72,15 +76,21 @@ export class ImportarBancoUseCase {
       dest.delete();
     }
 
-    // Remove restos de WAL/SHM do banco antigo para evitar corrupção.
-    for (const suffix of ['-wal', '-shm']) {
-      const sidecar = new File(sqliteDir, `${dbName}${suffix}`);
-      if (sidecar.exists) sidecar.delete();
-    }
+    const removerSidecars = () => {
+      for (const suffix of ['-wal', '-shm']) {
+        const sidecar = new File(sqliteDir, `${dbName}${suffix}`);
+        if (sidecar.exists) sidecar.delete();
+      }
+    };
 
     try {
+      removerSidecars();
       await pickedFile.copy(dest);
+      await this.deps.reidentificarArquivamentoImportado();
     } catch (err) {
+      await this.deps.databaseClient.close();
+      if (dest.exists) dest.delete();
+      removerSidecars();
       if (backupFile?.exists) {
         await backupFile.copy(dest);
       }

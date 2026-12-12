@@ -43,7 +43,7 @@ export class IniciarSessaoUseCase {
     if (sessaoAtiva) throw new SessaoJaAtivaError();
 
     const treino = await this.dependencies.treinoRepository.findById(treinoId);
-    if (!treino) throw new TreinoNotFoundError(treinoId);
+    if (!treino || treino.toPrimitives().arquivado) throw new TreinoNotFoundError(treinoId);
 
     const treinoExercicios = await this.dependencies.treinoExercicioRepository.listByTreinoId(treinoId);
     if (treinoExercicios.length === 0) throw new TreinoSemExerciciosError();

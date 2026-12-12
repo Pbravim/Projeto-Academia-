@@ -1,2 +1,14 @@
-export * from './auth.dto';
-export * from './sync.dto';
+export type * from './auth.dto';
+export type * from './avaliacao.dto';
+export type * from './cadastro-profissional.dto';
+export type * from './chat-acompanhamento.dto';
+export type * from './compartilhamento-itens.dto';
+export type * from './compartilhamento-sessoes.dto';
+export type * from './convite-acompanhamento.dto';
+export type * from './email-verification.dto';
+export type * from './piloto-profissional.dto';
+export type * from './prescricao.dto';
+export type * from './proposta-plano-semanal.dto';
+export type * from './sync.dto';
+export type * from './vinculo-acompanhamento.dto';
+export type * from './peca-divulgacao.dto';

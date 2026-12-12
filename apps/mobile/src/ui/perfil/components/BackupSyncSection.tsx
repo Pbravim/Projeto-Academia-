@@ -1,29 +1,38 @@
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import type { ModelosPrescricao } from '../../../application/prescricoes/ModelosPrescricao';
+import type { AvaliacoesClient } from '../../../infrastructure/avaliacoes/AvaliacoesApi';
+import type { ConviteAcompanhamentoApi } from '../../../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
+import type { PrescricoesApi } from '../../../infrastructure/prescricoes/PrescricoesApi';
+import { type CadastroProfissionalClient, CadastroProfissionalSection } from '../../cadastro-profissional/CadastroProfissionalSection';
+import type { ChatClient } from '../../chat-acompanhamento/useConversaAcompanhamento';
+import { EnviarConviteNoPiloto } from '../../convites-acompanhamento/EnviarConviteForm';
+import { type EmailVerificationActions, EmailVerificationSection } from '../../email-verification/EmailVerificationSection';
+import { PublicarPrescricao } from '../../prescricoes/PublicarPrescricao';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
-import { type BackupSyncDependencies,useBackupSync } from '../hooks/useBackupSync';
+import { VinculosAcompanhamentoSection, type VinculosClient } from '../../vinculos-acompanhamento/VinculosAcompanhamentoSection';
+import { type BackupSyncDependencies, useBackupSync } from '../hooks/useBackupSync';
 
-export function BackupSyncSection({ backup }: { backup: BackupSyncDependencies }) {
+import { ContaAccessForm } from './ContaAccessForm';
+
+export interface ContaPerfilDependencies extends BackupSyncDependencies {
+  cadastroProfissional?: CadastroProfissionalClient;
+  emailVerification: EmailVerificationActions;
+  convites?: ConviteAcompanhamentoApi;
+  vinculos?: VinculosClient;
+  avaliacoes?: AvaliacoesClient;
+  chat?: ChatClient;
+  prescricoes?: PrescricoesApi;
+  modelosPrescricao?: ModelosPrescricao;
+}
+
+export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies }) {
   const c = useTheme();
   const t = useT();
   const styles = makeStyles(c);
   const { authenticated, email: accountEmail, busy, status, login, register, logout, syncNow } =
     useBackupSync(backup);
-
-  const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
-
-  const canSubmit = email.trim().length > 0 && password.length > 0 && !busy;
-
-  const submit = () => {
-    if (!canSubmit) return;
-    if (mode === 'login') void login(email, password);
-    else void register(email, password, name);
-  };
 
   return (
     <View style={styles.section}>
@@ -32,7 +41,7 @@ export function BackupSyncSection({ backup }: { backup: BackupSyncDependencies }
       {authenticated ? (
         <View style={styles.card}>
           <Text style={styles.connected}>{t('perfil.backup.conectadoComo')}</Text>
-          <Text style={styles.email}>{accountEmail}</Text>
+          <EmailVerificationSection key={accountEmail} accountEmail={accountEmail} actions={backup.emailVerification} />
           {status ? <Text style={styles.status}>{status}</Text> : null}
           <Pressable
             disabled={busy}
@@ -48,65 +57,33 @@ export function BackupSyncSection({ backup }: { backup: BackupSyncDependencies }
       ) : (
         <View style={styles.card}>
           <Text style={styles.help}>{t('perfil.backup.help')}</Text>
-          {mode === 'register' ? (
-            <TextInput
-              style={styles.input}
-              value={name}
-              onChangeText={setName}
-              placeholder={t('perfil.backup.nomePlaceholder')}
-              placeholderTextColor={c.inputPlaceholder}
-              editable={!busy}
-            />
-          ) : null}
-          <TextInput
-            style={styles.input}
-            value={email}
-            onChangeText={setEmail}
-            placeholder={t('perfil.backup.emailPlaceholder')}
-            placeholderTextColor={c.inputPlaceholder}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!busy}
-          />
-          <TextInput
-            style={styles.input}
-            value={password}
-            onChangeText={setPassword}
-            placeholder={t('perfil.backup.senhaPlaceholder')}
-            placeholderTextColor={c.inputPlaceholder}
-            secureTextEntry
-            editable={!busy}
-          />
-          {status ? <Text style={styles.error}>{status}</Text> : null}
-          <Pressable
-            disabled={!canSubmit}
-            onPress={submit}
-            style={({ pressed }) => [styles.primaryBtn, (!canSubmit || pressed) ? { opacity: 0.7 } : null]}
-          >
-            {busy ? (
-              <ActivityIndicator size="small" color={c.accentText} />
-            ) : (
-              <Text style={styles.primaryBtnText}>{mode === 'login' ? t('perfil.backup.entrar') : t('perfil.backup.criarConta')}</Text>
-            )}
-          </Pressable>
-          <Pressable onPress={() => setMode(mode === 'login' ? 'register' : 'login')} style={styles.linkBtn}>
-            <Text style={styles.linkText}>
-              {mode === 'login' ? t('perfil.backup.semConta') : t('perfil.backup.jaTemConta')}
-            </Text>
-          </Pressable>
+          <ContaAccessForm {...{ busy, status, login, register }} />
         </View>
       )}
+      {authenticated && backup.vinculos ? (
+        <VinculosAcompanhamentoSection key={accountEmail} api={backup.vinculos} avisos={backup.convites ? () => backup.convites!.avisos() : undefined} resumo={backup.prescricoes} avaliacoes={backup.avaliacoes} chat={backup.chat} pecasDivulgacao={backup.prescricoes} />
+      ) : null}
+      {backup.cadastroProfissional ? (
+        <CadastroProfissionalSection
+          key={accountEmail ?? ''}
+          client={backup.cadastroProfissional}
+          email={authenticated ? accountEmail : null}
+          atendimentoContent={<>
+            {backup.convites ? <EnviarConviteNoPiloto api={backup.convites} /> : null}
+            {backup.prescricoes ? <PublicarPrescricao api={backup.prescricoes} modelos={backup.modelosPrescricao} /> : null}
+          </>}
+        />
+      ) : null}
     </View>
   );
 }
 
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
-    section: { marginTop: 8 },
+    section: { marginTop: 8, gap: 10 },
     label: {
       fontSize: 13, fontWeight: '700', color: c.textLabel,
-      textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10,
+      textTransform: 'uppercase', letterSpacing: 0.5,
     },
     card: {
       backgroundColor: c.card, borderRadius: 16, borderWidth: 1, borderColor: c.cardBorder,
@@ -114,13 +91,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     },
     help: { fontSize: 13, color: c.textSecondary, lineHeight: 18 },
     connected: { fontSize: 12, color: c.textMeta },
-    email: { fontSize: 16, fontWeight: '700', color: c.textPrimary, marginBottom: 4 },
     status: { fontSize: 13, color: c.textSecondary },
-    error: { fontSize: 13, color: c.error },
-    input: {
-      backgroundColor: c.inputBg, borderWidth: 1, borderColor: c.inputBorder,
-      borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: c.inputText, fontSize: 15,
-    },
     primaryBtn: {
       backgroundColor: c.accent, borderRadius: 12, paddingVertical: 13,
       alignItems: 'center', justifyContent: 'center', marginTop: 2,

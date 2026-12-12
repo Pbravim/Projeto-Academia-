@@ -1,10 +1,11 @@
-import { startTransition, useEffect, useState } from 'react';
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 
 import { DuplicateTreinoError } from '../../../application/treinos/errors/DuplicateTreinoError';
 import type { CreateTreinoUseCase } from '../../../application/treinos/use-cases/CreateTreinoUseCase';
 import type { DeleteTreinoUseCase } from '../../../application/treinos/use-cases/DeleteTreinoUseCase';
 import type { DuplicarTreinoUseCase } from '../../../application/treinos/use-cases/DuplicarTreinoUseCase';
 import type { ListTreinosUseCase } from '../../../application/treinos/use-cases/ListTreinosUseCase';
+import type { SetTreinoArquivadoUseCase } from '../../../application/treinos/use-cases/SetTreinoArquivadoUseCase';
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import { TreinoValidationError } from '../../../domain/treinos/errors/TreinoValidationError';
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
@@ -18,6 +19,8 @@ export interface TreinoDraft {
 export interface TreinoListControllerDependencies {
   createTreino: CreateTreinoUseCase;
   listTreinos: ListTreinosUseCase;
+  setTreinoArquivado: SetTreinoArquivadoUseCase;
+  onTreinosSincronizados: (listener: () => void) => () => void;
   deleteTreino: DeleteTreinoUseCase;
   duplicarTreino: DuplicarTreinoUseCase;
   countExerciciosByTreino: () => Promise<Record<string, number>>;
@@ -34,10 +37,13 @@ export interface TreinoListControllerState {
   isSubmitting: boolean;
   deletingId: string | null;
   duplicandoId: string | null;
+  arquivandoId: string | null;
+  feedbackArquivo: { mensagem: string; erro: boolean } | null;
   onChangeField: (field: keyof TreinoDraft, value: string) => void;
   onSubmit: () => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onDuplicate: (id: string) => Promise<void>;
+  onSetArquivado: (id: string, arquivado: boolean) => Promise<void>;
   onSelectTreino: (treino: TreinoPrimitives) => void;
   reload: () => Promise<void>;
 }
@@ -59,29 +65,34 @@ export function useTreinoListController(
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [duplicandoId, setDuplicandoId] = useState<string | null>(null);
+  const [arquivandoId, setArquivandoId] = useState<string | null>(null);
+  const [feedbackArquivo, setFeedbackArquivo] = useState<TreinoListControllerState['feedbackArquivo']>(null);
+  const leitura = useRef(0);
 
-  const loadTreinos = async () => {
+  const loadTreinos = useCallback(async () => {
+    const atual = ++leitura.current;
     try {
       const [result, counts] = await Promise.all([
         dependencies.listTreinos.execute(),
         dependencies.countExerciciosByTreino(),
       ]);
+      if (atual !== leitura.current) return;
       startTransition(() => {
         setTreinos(result);
         setTreinosVazios(new Set(result.filter((t) => !counts[t.id]).map((t) => t.id)));
       });
     } catch (error) {
       dependencies.logger.error('treino_list.load_failed', error);
-      setErrorMessage(translate(locale, 'treinos.list.errors.load'));
+      if (atual === leitura.current) setErrorMessage(translate(locale, 'treinos.list.errors.load'));
     } finally {
-      setIsLoading(false);
+      if (atual === leitura.current) setIsLoading(false);
     }
-  };
+  }, [dependencies, locale]);
 
   useEffect(() => {
     void loadTreinos();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadTreinos é recriada a cada render; este efeito é só de montagem (roda 1x)
-  }, []);
+    return dependencies.onTreinosSincronizados(() => { void loadTreinos(); });
+  }, [dependencies, loadTreinos]);
 
   const onChangeField = (field: keyof TreinoDraft, value: string) => {
     setDraft((d) => ({ ...d, [field]: value }));
@@ -153,6 +164,25 @@ export function useTreinoListController(
     }
   };
 
+  const onSetArquivado = async (id: string, arquivado: boolean) => {
+    if (arquivandoId) return;
+    setArquivandoId(id);
+    setFeedbackArquivo(null);
+
+    try {
+      await dependencies.setTreinoArquivado.execute(id, arquivado);
+      setTreinos((lista) => lista.map((treino) => treino.id === id ? { ...treino, arquivado } : treino));
+      void loadTreinos();
+      const chave = arquivado ? 'treinos.list.arquivo.arquivado' : 'treinos.list.arquivo.restaurado';
+      setFeedbackArquivo({ mensagem: translate(locale, chave), erro: false });
+    } catch (error) {
+      dependencies.logger.error('treino_list.archive_failed', error, { id });
+      setFeedbackArquivo({ mensagem: translate(locale, 'treinos.list.arquivo.erro'), erro: true });
+    } finally {
+      setArquivandoId(null);
+    }
+  };
+
   return {
     draft,
     treinos,
@@ -163,10 +193,13 @@ export function useTreinoListController(
     isSubmitting,
     deletingId,
     duplicandoId,
+    arquivandoId,
+    feedbackArquivo,
     onChangeField,
     onSubmit,
     onDelete,
     onDuplicate,
+    onSetArquivado,
     onSelectTreino,
     reload: loadTreinos,
   };

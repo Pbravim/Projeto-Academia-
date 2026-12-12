@@ -1,0 +1,129 @@
+import type { ConsultaEquipePilotoProfissional, ConsultaPilotoProfissional } from '@academia/contracts';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { type CadastroProfissional, type LiberacaoPilotoProfissional, Prisma } from '@prisma/client';
+
+import { CadastroProfissionalService } from '../cadastro-profissional/cadastro-profissional.service';
+import { temAprovacao } from '../cadastro-profissional/revalidacao-cref';
+import { PrismaService } from '../prisma/prisma.service';
+
+type Aprovacao = Pick<CadastroProfissional, 'estado' | 'aprovadoEm'>;
+const selecionarAprovacao = { estado: true, aprovadoEm: true } as const;
+
+function podeConsultarPiloto(cadastro: Aprovacao | null | undefined): boolean {
+  return Boolean(cadastro && cadastro.estado !== 'RECUSADO' && temAprovacao(cadastro));
+}
+
+function consultaEquipeDto(
+  userId: string,
+  cadastro: Aprovacao | null,
+  liberacao: LiberacaoPilotoProfissional | null,
+): ConsultaEquipePilotoProfissional {
+  return {
+    userId,
+    estadoCadastro: cadastro?.estado ?? null,
+    acessoLiberado: podeConsultarPiloto(cadastro) && liberacao?.revogadoEm === null,
+    ultimaLiberacao: liberacao && {
+      concedidoPor: liberacao.concedidoPor,
+      concedidoEm: liberacao.concedidoEm.toISOString(),
+      revogadoPor: liberacao.revogadoPor,
+      revogadoEm: liberacao.revogadoEm?.toISOString() ?? null,
+    },
+  };
+}
+
+@Injectable()
+export class PilotoProfissionalService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cadastro: CadastroProfissionalService,
+  ) {}
+
+  async consultar(userId: string, db: Pick<Prisma.TransactionClient, 'user'> = this.prisma): Promise<ConsultaPilotoProfissional> {
+    const conta = await db.user.findFirst({
+      where: {
+        id: userId,
+        liberacoesPilotoProfissional: { some: { revogadoEm: null } },
+      },
+      select: { cadastroProfissional: { select: selecionarAprovacao } },
+    });
+    return { acessoLiberado: podeConsultarPiloto(conta?.cadastroProfissional) };
+  }
+
+  async exigirAcesso(userId: string, tx?: Prisma.TransactionClient): Promise<void> {
+    const liberado = !tx || await this.bloquearHabilitacao(userId, tx);
+    if (!liberado || !(await this.consultar(userId, tx)).acessoLiberado) {
+      throw new ForbiddenException('Esta conta não tem acesso ao piloto profissional.');
+    }
+  }
+
+  async podeAtender(userId: string, tx?: Prisma.TransactionClient): Promise<boolean> {
+    const liberado = tx ? await this.bloquearHabilitacao(userId, tx) : (await this.consultar(userId)).acessoLiberado;
+    return liberado && await this.cadastro.podeAtender(userId, tx);
+  }
+
+  async exigirAtendimento(userId: string, tx: Prisma.TransactionClient): Promise<void> {
+    if (!(await this.podeAtender(userId, tx))) {
+      throw new ForbiddenException('Esta conta não pode realizar novos atendimentos no piloto profissional.');
+    }
+  }
+
+  private async bloquearHabilitacao(userId: string, tx: Prisma.TransactionClient): Promise<boolean> {
+    // A revisão e a revogação da liberação disputam estes locks com a nova ação.
+    await tx.$queryRaw`SELECT id FROM cadastros_profissionais WHERE user_id = ${userId} FOR SHARE`;
+    const [liberacao] = await tx.$queryRaw<{ id: number }[]>`
+      SELECT id FROM liberacoes_piloto_profissional WHERE user_id = ${userId} AND revogado_em IS NULL FOR SHARE
+    `;
+    return Boolean(liberacao);
+  }
+
+  async consultarEquipe(operadorId: string, userId: string): Promise<ConsultaEquipePilotoProfissional> {
+    this.exigirEquipe(operadorId);
+    // As consultas às relações devem observar a mesma versão do cadastro e das liberações.
+    const [conta] = await this.prisma.$transaction([this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        cadastroProfissional: { select: selecionarAprovacao },
+        liberacoesPilotoProfissional: { orderBy: { id: 'desc' }, take: 1 },
+      },
+    })], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    if (!conta) throw new NotFoundException('Conta não encontrada.');
+    return consultaEquipeDto(userId, conta.cadastroProfissional, conta.liberacoesPilotoProfissional[0] ?? null);
+  }
+
+  async definirLiberacao(operadorId: string, userId: string, conceder: boolean): Promise<ConsultaEquipePilotoProfissional> {
+    this.exigirEquipe(operadorId);
+    return this.prisma.$transaction(async (tx) => {
+      // A linha da conta serializa as mudanças mesmo antes da primeira liberação.
+      const [conta] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM users WHERE id = ${userId} FOR NO KEY UPDATE
+      `;
+      if (!conta) throw new NotFoundException('Conta não encontrada.');
+
+      const [cadastro] = await tx.$queryRaw<Aprovacao[]>`
+        SELECT estado::text AS estado, aprovado_em AS "aprovadoEm" FROM cadastros_profissionais WHERE user_id = ${userId} FOR SHARE
+      `;
+      if (conceder && cadastro?.estado !== 'APROVADO') {
+        throw new ForbiddenException('O cadastro profissional precisa estar aprovado.');
+      }
+
+      let liberacao = await tx.liberacaoPilotoProfissional.findFirst({ where: { userId }, orderBy: { id: 'desc' } });
+      if (conceder && liberacao?.revogadoEm !== null) {
+        liberacao = await tx.liberacaoPilotoProfissional.create({
+          data: { userId, concedidoPor: operadorId, concedidoEm: new Date() },
+        });
+      }
+      if (!conceder && liberacao?.revogadoEm === null) {
+        liberacao = await tx.liberacaoPilotoProfissional.update({
+          where: { id: liberacao.id },
+          data: { revogadoPor: operadorId, revogadoEm: new Date() },
+        });
+      }
+      return consultaEquipeDto(userId, cadastro ?? null, liberacao);
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  }
+
+  private exigirEquipe(userId: string): void {
+    const equipe = (process.env.PILOTO_PROFISSIONAL_EQUIPE ?? '').split(',').map((id) => id.trim());
+    if (!equipe.includes(userId)) throw new ForbiddenException('Esta conta não pode administrar o piloto profissional.');
+  }
+}

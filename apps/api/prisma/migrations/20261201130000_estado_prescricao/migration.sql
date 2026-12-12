@@ -1,0 +1,4 @@
+ALTER TABLE "prescricoes"
+  ADD COLUMN "arquivada" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN "estado_rev" INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN "retirada_em" TIMESTAMPTZ;

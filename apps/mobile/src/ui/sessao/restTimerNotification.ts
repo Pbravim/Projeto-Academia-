@@ -111,12 +111,13 @@ async function notifeeCancel(): Promise<void> {
 Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
     const live = notification.request.content.data?.kind === 'rest-live';
+    const chat = notification.request.content.data?.type === 'chat-message';
     return {
       shouldShowAlert: false,
       shouldPlaySound: false,
       shouldSetBadge: false,
-      shouldShowBanner: false,
-      shouldShowList: live,
+      shouldShowBanner: chat,
+      shouldShowList: live || chat,
     };
   },
 });

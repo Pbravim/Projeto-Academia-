@@ -9,13 +9,12 @@ export class NotAuthenticatedError extends Error {
 }
 
 /** Reads the `exp` claim (seconds since epoch) from a JWT without verifying it. */
-function readJwtExpMs(jwt: string): number | null {
+function readJwtClaims(jwt: string): { exp?: number; sub?: string } | null {
   const parts = jwt.split('.');
   if (parts.length < 2) return null;
   try {
     const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const payload = JSON.parse(atob(base64)) as { exp?: number };
-    return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
+    return JSON.parse(atob(base64)) as { exp?: number; sub?: string };
   } catch {
     return null;
   }
@@ -24,11 +23,13 @@ function readJwtExpMs(jwt: string): number | null {
 /**
  * Owns the authenticated session: login / register / logout and minting a fresh
  * access token (refreshing transparently when the current one is near expiry).
- * Offline-first: the app works without a session; this is only exercised when the
- * user opts into backup/sync.
+ * Offline-first: workouts remain available without a session. Online account
+ * features share these credentials and the same in-flight token refresh.
  */
 export class AuthSession {
   private tokens: StoredTokens | null = null;
+  private refreshing: { refreshToken: string; result: Promise<string> } | null = null;
+  private readonly listeners = new Set<() => void>();
 
   constructor(
     private readonly client: AuthApiClient,
@@ -42,11 +43,21 @@ export class AuthSession {
      * would hide the next account's history on the first pull.
      */
     private readonly onLogout?: () => Promise<void>,
+    private readonly onBeforeLogout?: () => Promise<void>,
   ) {}
 
   /** Rehydrate a previously-saved session at app start. */
   async restore(): Promise<void> {
-    this.tokens = await this.store.load();
+    const previous = this.tokens;
+    const stored = await this.store.load();
+    if (this.tokens !== previous) return;
+    this.tokens = stored;
+    this.notify();
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
   }
 
   isAuthenticated(): boolean {
@@ -55,6 +66,11 @@ export class AuthSession {
 
   get email(): string | null {
     return this.tokens?.email ?? null;
+  }
+
+  get accountId(): string | null {
+    const sub = this.tokens && readJwtClaims(this.tokens.accessToken)?.sub;
+    return typeof sub === 'string' && sub.length ? sub : null;
   }
 
   async register(email: string, password: string, name?: string): Promise<void> {
@@ -67,10 +83,22 @@ export class AuthSession {
     await this.persist(email, tokens);
   }
 
-  async logout(): Promise<void> {
+  async logout(notifyServer = true): Promise<void> {
+    if (notifyServer) {
+      try {
+        await Promise.race([
+          this.onBeforeLogout?.() ?? Promise.resolve(),
+          new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+        ]);
+      } catch { /* logout must still clear local credentials */ }
+    }
     this.tokens = null;
-    await this.store.clear();
-    await this.onLogout?.();
+    try {
+      await this.store.clear();
+      await this.onLogout?.();
+    } finally {
+      this.notify();
+    }
   }
 
   /**
@@ -79,19 +107,33 @@ export class AuthSession {
    * out, and clears the session if the refresh token is rejected.
    */
   async getAccessToken(): Promise<string> {
-    if (!this.tokens) throw new NotAuthenticatedError();
+    const current = this.tokens;
+    if (!current) throw new NotAuthenticatedError();
 
-    const expMs = readJwtExpMs(this.tokens.accessToken);
-    const stillValid = expMs === null || this.now() < expMs - this.refreshSkewMs;
-    if (stillValid) return this.tokens.accessToken;
+    const exp = readJwtClaims(current.accessToken)?.exp;
+    const stillValid = typeof exp !== 'number' || this.now() < exp * 1000 - this.refreshSkewMs;
+    if (stillValid) return current.accessToken;
 
+    if (this.refreshing?.refreshToken === current.refreshToken) return this.refreshing.result;
+    const refreshing = { refreshToken: current.refreshToken, result: this.refresh(current) };
+    this.refreshing = refreshing;
     try {
-      const refreshed = await this.client.refresh({ refreshToken: this.tokens.refreshToken });
-      await this.persist(this.tokens.email, refreshed);
+      return await refreshing.result;
+    } finally {
+      if (this.refreshing === refreshing) this.refreshing = null;
+    }
+  }
+
+  private async refresh(current: StoredTokens): Promise<string> {
+    try {
+      const refreshed = await this.client.refresh({ refreshToken: current.refreshToken });
+      if (this.tokens?.refreshToken !== current.refreshToken) throw new NotAuthenticatedError();
+      await this.persist(current.email, refreshed);
       return refreshed.accessToken;
     } catch (err) {
-      if (err instanceof AuthApiError && (err.status === 401 || err.status === 403)) {
-        await this.logout();
+      if (err instanceof AuthApiError && (err.status === 401 || err.status === 403)
+        && this.tokens?.refreshToken === current.refreshToken) {
+        await this.logout(false);
       }
       throw err;
     }
@@ -100,5 +142,10 @@ export class AuthSession {
   private async persist(email: string, tokens: { accessToken: string; refreshToken: string }): Promise<void> {
     this.tokens = { email, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken };
     await this.store.save(this.tokens);
+    this.notify();
+  }
+
+  private notify(): void {
+    for (const listener of this.listeners) listener();
   }
 }

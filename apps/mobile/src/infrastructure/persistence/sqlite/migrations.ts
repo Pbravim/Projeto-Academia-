@@ -1,3 +1,5 @@
+import { migracoesFichas } from './migracoesFichas';
+
 // Each entry is one migration step. The index+1 equals the PRAGMA user_version stored in the DB
 // after that step runs. Never edit a past migration — add a new one at the end instead.
 export const migrations: string[] = [
@@ -673,6 +675,30 @@ export const migrations: string[] = [
    CREATE INDEX IF NOT EXISTS idx_sessao_treinos_treino_id ON sessao_treinos (treino_id);
    CREATE INDEX IF NOT EXISTS idx_sessao_treinos_status_data ON sessao_treinos (status, arquivado, data_hora_inicio);
    CREATE INDEX IF NOT EXISTS idx_sessao_treinos_dirty ON sessao_treinos (dirty) WHERE dirty = 1;`,
+
+  ...migracoesFichas,
+
+  `CREATE TABLE dias_plano_conectado (
+    conta_id TEXT NOT NULL,
+    dia_semana TEXT NOT NULL CHECK (dia_semana IN ('seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom')),
+    prescricao_id TEXT,
+    nome TEXT,
+    PRIMARY KEY (conta_id, dia_semana)
+  );`,
+
+  // Uma revisão mais recente invalida a escolha do dia mesmo após restaurar a ficha.
+  `ALTER TABLE dias_plano_conectado ADD COLUMN estado_rev_aplicado INTEGER NOT NULL DEFAULT 0;
+   UPDATE dias_plano_conectado AS d SET estado_rev_aplicado = COALESCE((
+     SELECT f.estado_rev FROM fichas_recebidas_locais f WHERE f.conta_id = d.conta_id AND f.id = d.prescricao_id
+   ), 0);
+   CREATE VIEW dias_plano_conectado_estado AS
+     SELECT d.*, CASE
+       WHEN f.estado_rev < d.estado_rev_aplicado THEN NULL
+       WHEN f.retirada = 1 THEN 'retirada'
+       WHEN json_extract(f.ficha, '$.arquivada') = 1 OR f.estado_rev > d.estado_rev_aplicado THEN 'arquivada'
+     END AS aguardando_substituicao
+     FROM dias_plano_conectado d LEFT JOIN fichas_recebidas_locais f
+       ON f.conta_id = d.conta_id AND f.id = d.prescricao_id;`,
 ];
 
 /**

@@ -1,20 +1,38 @@
 import { Module } from '@nestjs/common';
 
 import { AuthModule } from './auth/auth.module';
+import { AvaliacoesModule } from './avaliacoes/avaliacoes.module';
+import { CadastroProfissionalModule } from './cadastro-profissional/cadastro-profissional.module';
+import { ChatAcompanhamentoModule } from './chat-acompanhamento/chat-acompanhamento.module';
+import { ConviteAcompanhamentoModule } from './convites-acompanhamento/convite-acompanhamento.module';
+import { EmailVerificationModule } from './email-verification/email-verification.module';
 import { ExercisesModule } from './exercises/exercises.module';
+import { PecasDivulgacaoModule } from './pecas-divulgacao/pecas-divulgacao.module';
+import { PilotoProfissionalModule } from './piloto-profissional/piloto-profissional.module';
+import { PrescricoesModule } from './prescricoes/prescricoes.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SyncModule } from './sync/sync.module';
 import { TreinosModule } from './treinos/treinos.module';
 import { UsersModule } from './users/users.module';
+import { VinculoAcompanhamentoModule } from './vinculos-acompanhamento/vinculo-acompanhamento.module';
 
 @Module({
   imports: [
     PrismaModule,
     AuthModule,
+    AvaliacoesModule,
+    CadastroProfissionalModule,
+    ChatAcompanhamentoModule,
+    ConviteAcompanhamentoModule,
+    EmailVerificationModule,
+    PecasDivulgacaoModule,
+    PilotoProfissionalModule,
+    PrescricoesModule,
     UsersModule,
     ExercisesModule,
     TreinosModule,
     SyncModule,
+    VinculoAcompanhamentoModule,
   ],
 })
 export class AppModule {}

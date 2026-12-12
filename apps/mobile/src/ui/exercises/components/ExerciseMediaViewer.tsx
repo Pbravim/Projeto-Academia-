@@ -16,6 +16,8 @@ interface Props {
   mediaOnline: string | null;
   mediaLocal: string | null;
   onClose: () => void;
+  inline?: boolean;
+  temporaria?: boolean;
 }
 
 function fileExists(uri: string): boolean {
@@ -47,7 +49,7 @@ function VideoPlayer({ uri }: { uri: string }) {
   );
 }
 
-export function ExerciseMediaViewer({ visible, exercicioNome, mediaOnline, mediaLocal, onClose }: Props) {
+export function ExerciseMediaViewer({ visible, exercicioNome, mediaOnline, mediaLocal, onClose, inline, temporaria }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -65,9 +67,7 @@ export function ExerciseMediaViewer({ visible, exercicioNome, mediaOnline, media
     if (mediaOnline) void Linking.openURL(mediaOnline);
   };
 
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+  const conteudo = (
         <View style={styles.container}>
           <View style={styles.header}>
             <Text style={styles.title} numberOfLines={1}>{exercicioNome}</Text>
@@ -87,6 +87,7 @@ export function ExerciseMediaViewer({ visible, exercicioNome, mediaOnline, media
                 style={styles.image}
                 contentFit="contain"
                 transition={150}
+                cachePolicy={temporaria ? 'none' : undefined}
               />
             ) : (
               <VideoPlayer uri={activeUri} />
@@ -107,7 +108,7 @@ export function ExerciseMediaViewer({ visible, exercicioNome, mediaOnline, media
             </View>
           )}
 
-          {mediaLocal ? (
+          {!temporaria && mediaLocal ? (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>{t('exercises.mediaViewer.savedOffline')}</Text>
             </View>
@@ -117,7 +118,11 @@ export function ExerciseMediaViewer({ visible, exercicioNome, mediaOnline, media
             </View>
           ) : null}
         </View>
-      </View>
+  );
+  if (inline) return conteudo;
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.overlay}>{conteudo}</View>
     </Modal>
   );
 }

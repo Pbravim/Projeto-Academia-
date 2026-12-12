@@ -21,8 +21,11 @@ export class SugerirTreinoUseCase {
 
   async execute(): Promise<SugestaoTreino | null> {
     if (this.deps.planoRepository) {
+      const hoje = diaSemanaHoje();
+      const conectados = await this.deps.planoRepository.getDiasConectados?.();
+      if (conectados?.[hoje]) return null;
       const plano = await this.deps.planoRepository.getPlano();
-      const treinoIdHoje = plano[diaSemanaHoje()];
+      const treinoIdHoje = plano[hoje];
       if (treinoIdHoje) {
         const row = await this.deps.dashboardRepository.findTreinoComUltimaSessao(treinoIdHoje);
         if (row) {

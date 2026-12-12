@@ -1,4 +1,7 @@
+import { cadastroProfissionalEnUS } from '../../../cadastro-profissional/cadastroProfissionalTranslations';
+
 export const enUS = {
+  cadastroProfissional: cadastroProfissionalEnUS,
   progressao: {
     newPR: 'PR · New personal record', dayPRs: 'Today’s PRs',
     last: 'Last: %{serie}', previous: 'Previous: %{serie}',
@@ -391,6 +394,18 @@ export const enUS = {
     },
     list: {
       emptyStateMessage: 'No workouts created yet. Create the first one to get started.',
+      arquivo: {
+        ativos: 'Active',
+        arquivados: 'Archived',
+        arquivar: 'Archive',
+        restaurar: 'Restore',
+        arquivado: 'Workout archived.',
+        restaurado: 'Workout restored.',
+        semAtivos: 'No active workouts.',
+        semArquivados: 'No archived workouts.',
+        erro: 'Could not update the workout archive status.',
+        salvando: 'Saving…',
+      },
       emptyStateTitle: 'No workouts yet',
       emptyStateBody: 'Create your first workout to start recording sessions.',
       emptyStateCta: 'Create first workout',
@@ -508,6 +523,10 @@ export const enUS = {
       title: 'Weekly Plan',
       descanso: 'Rest',
       descansoAbrev: 'Rest',
+      abrirFichaHoje: 'Open today’s prescribed workout',
+      aguardandoSubstituicao: 'Awaiting replacement',
+      aguardandoSubstituicaoAbrev: 'Awaiting swap',
+      substituirFichaHoje: 'Replace today’s workout',
       adicioneExerciciosPrimeiro: 'Add exercises first',
       dia: { seg: 'MON', ter: 'TUE', qua: 'WED', qui: 'THU', sex: 'FRI', sab: 'SAT', dom: 'SUN' },
       errors: {

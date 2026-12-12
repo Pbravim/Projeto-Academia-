@@ -1,16 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Storage } from 'expo-sqlite/kv-store';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { mobileDependencies } from '../bootstrap/mobileDependencies';
 import { registerGlobalErrorHandler } from '../infrastructure/logging/registerGlobalErrorHandler';
+import { EntradaConvite } from '../ui/convites-acompanhamento/EntradaConvite';
 import { DashboardFeature } from '../ui/dashboard/DashboardFeature';
 import { ExerciseCatalogFeature } from '../ui/exercises/ExerciseCatalogFeature';
 import { PERFIL_FOTO_KEY,PERFIL_NOME_KEY } from '../ui/perfil/hooks/usePerfilController';
 import { PerfilFeature } from '../ui/perfil/PerfilFeature';
+import { PrescricoesRecebidas } from '../ui/prescricoes/PrescricoesRecebidas';
 import { SessaoFeature } from '../ui/sessao/SessaoFeature';
 import { LocaleProvider, useT } from '../ui/shared/i18n';
 import { TabActivityContext } from '../ui/shared/tabActivity';
@@ -45,6 +47,9 @@ export function MobileApp() {
       <LocaleProvider>
         <SafeAreaProvider>
           <AppContent />
+          {mobileDependencies.backup.convites ? (
+            <EntradaConvite backup={mobileDependencies.backup} api={mobileDependencies.backup.convites} />
+          ) : null}
         </SafeAreaProvider>
       </LocaleProvider>
     </ThemeContext.Provider>
@@ -55,6 +60,8 @@ function AppContent() {
   const [activeModule, setActiveModule] = useState<ActiveModule>('sessao');
   const [displayName, setDisplayName] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [fichaPlanejada, setFichaPlanejada] = useState<{ contaId: string; fichaId: string }>();
+  const consumirFichaPlanejada = useCallback(() => setFichaPlanejada(undefined), []);
   const lastTabRef = useRef<TabModule>('sessao');
   const insets = useSafeAreaInsets();
   const c = useTheme();
@@ -62,6 +69,7 @@ function AppContent() {
   const styles = useMemo(() => makeStyles(c), [c]);
 
   useEffect(() => registerGlobalErrorHandler(mobileDependencies.logger), []);
+  useEffect(() => mobileDependencies.backup.iniciarSyncPrescricoes?.(), []);
 
   // Adiado: no boot compete com o primeiro render + seeding pela conexão SQLite.
   useEffect(() => {
@@ -71,6 +79,12 @@ function AppContent() {
 
   const activeModuleRef = useRef(activeModule);
   useEffect(() => { activeModuleRef.current = activeModule; }, [activeModule]);
+  useEffect(() => {
+    mobileDependencies.backup.chat.aoAbrirNotificacao(() => {
+      if (activeModuleRef.current !== 'perfil') lastTabRef.current = activeModuleRef.current;
+      setActiveModule('perfil');
+    });
+  }, []);
 
   // Registrado UMA vez no mount: BackHandler é LIFO, então este handler fica no
   // FUNDO da pilha e subtelas registradas depois têm prioridade. Re-registrar a
@@ -180,6 +194,14 @@ function AppContent() {
               plano: mobileDependencies.treinos.plano,
             }}
             onGoToSessao={() => handleTabPress('sessao')}
+            onAbrirFichaPlanejada={(fichaId) => {
+              const contaId = mobileDependencies.backup.session.accountId;
+              if (contaId) setFichaPlanejada({ contaId, fichaId });
+            }}
+            fichasRecebidas={mobileDependencies.backup.prescricoesRecebidas ? (
+              <PrescricoesRecebidas api={mobileDependencies.backup.prescricoesRecebidas} conta={mobileDependencies.backup.session}
+                propostas={mobileDependencies.backup.propostasPlano} abertura={fichaPlanejada} consumirAbertura={consumirFichaPlanejada} />
+            ) : null}
           />
         ))}
         {tabPage('exercicios', (

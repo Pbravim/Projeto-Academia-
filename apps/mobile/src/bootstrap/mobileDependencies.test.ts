@@ -67,6 +67,7 @@ const databaseClient = vi.hoisted(() => {
 vi.mock('./databaseClient', () => ({ databaseClient }));
 
 vi.mock('react-native', () => ({
+  Platform: { OS: 'android' },
   AppState: {
     addEventListener: vi.fn((event: string, handler: (s: string) => void) => {
       state.appStateHandlers.push({ event, handler });
@@ -84,10 +85,18 @@ vi.mock('expo-secure-store', () => ({
     state.secure.delete(key);
   }),
 }));
+vi.mock('expo-constants', () => ({ default: { easConfig: { projectId: 'project-fixture' } } }));
+vi.mock('expo-notifications', () => ({
+  addNotificationResponseReceivedListener: vi.fn(() => ({ remove: vi.fn() })),
+  getLastNotificationResponseAsync: vi.fn(async () => null),
+  getPermissionsAsync: vi.fn(async () => ({ status: 'denied' })),
+  AndroidImportance: { DEFAULT: 3 },
+}));
 
 vi.mock('expo-sqlite', () => ({ openDatabaseAsync: vi.fn() }));
 vi.mock('expo-sharing', () => ({ isAvailableAsync: vi.fn(async () => false), shareAsync: vi.fn() }));
 vi.mock('expo-document-picker', () => ({ getDocumentAsync: vi.fn() }));
+vi.mock('expo-image-picker', () => ({ launchImageLibraryAsync: vi.fn() }));
 vi.mock('expo-video', () => ({ createVideoPlayer: vi.fn() }));
 vi.mock('expo-image-manipulator', () => ({ ImageManipulator: { manipulate: vi.fn() }, SaveFormat: { JPEG: 'jpeg' } }));
 vi.mock('expo-file-system', () => {

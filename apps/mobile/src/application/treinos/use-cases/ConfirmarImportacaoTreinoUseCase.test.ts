@@ -22,6 +22,7 @@ function treinoRepositoryComLog(log: string[]): TreinoRepository {
     },
     list: () => base.list(),
     findById: (id) => base.findById(id),
+    setArquivado: (id, arquivado) => base.setArquivado(id, arquivado),
     delete: (id) => base.delete(id),
   };
 }

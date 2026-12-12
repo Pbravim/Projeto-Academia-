@@ -2,6 +2,7 @@ import { useEffect,useMemo, useRef } from 'react';
 import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { DiaSemana } from '../../../domain/plano/entities/DiaSemana';
+import type { DiasConectados } from '../../../domain/plano/repositories/PlanoSemanalRepository';
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
@@ -11,11 +12,12 @@ interface Props {
   treinos: TreinoPrimitives[];
   treinosVazios: Set<string>;
   treinoAtualId: string | null;
+  diasConectados?: DiasConectados;
   onSelect: (treinoId: string | null) => Promise<void>;
   onClose: () => void;
 }
 
-export function PlanoPickerModal({ dia, treinos, treinosVazios, treinoAtualId, onSelect, onClose }: Props) {
+export function PlanoPickerModal({ dia, treinos, treinosVazios, treinoAtualId, diasConectados, onSelect, onClose }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -51,6 +53,8 @@ export function PlanoPickerModal({ dia, treinos, treinosVazios, treinoAtualId, o
   ).current;
 
   if (!dia) return null;
+  const diaConectado = diasConectados?.[dia];
+  const descansoAtivo = diaConectado ? !diaConectado.prescricaoId : treinoAtualId === null;
 
   return (
     <Modal visible animationType="slide" transparent onRequestClose={onClose}>
@@ -63,18 +67,22 @@ export function PlanoPickerModal({ dia, treinos, treinosVazios, treinoAtualId, o
           </Pressable>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
+            {diaConectado?.nome ? <View style={styles.row}>
+              <Text style={[styles.rowText, styles.rowTextActive]}>{diaConectado.nome}</Text>
+              <Text style={styles.check}>✓</Text>
+            </View> : null}
             <Pressable
               onPress={() => { void onSelect(null); }}
               style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]}
             >
-              <Text style={[styles.rowText, treinoAtualId === null ? styles.rowTextActive : null]}>
+              <Text style={[styles.rowText, descansoAtivo ? styles.rowTextActive : null]}>
                 {t('treinos.plano.descanso')}
               </Text>
-              {treinoAtualId === null ? <Text style={styles.check}>✓</Text> : null}
+              {descansoAtivo ? <Text style={styles.check}>✓</Text> : null}
             </Pressable>
 
             {treinos.map((treino) => {
-              const active = treinoAtualId === treino.id;
+              const active = !diaConectado && treinoAtualId === treino.id;
               const vazio = treinosVazios.has(treino.id);
               return (
                 <Pressable
