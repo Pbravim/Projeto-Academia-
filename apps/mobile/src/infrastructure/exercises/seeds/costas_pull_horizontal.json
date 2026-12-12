@@ -1,5 +1,5 @@
 {
-  "catalog_version": 1,
+  "catalog_version": 2,
   "exercises": [
     {
       "id": "seed-ex-011",
@@ -243,7 +243,11 @@
         "Machine Row",
         "Remada Sentada na Maquina",
         "Seated Machine Row",
-        "Hammer Strength Row"
+        "Hammer Strength Row",
+        "Remada Horizontal Articulada",
+        "Remada Articulada com Apoio de Peito",
+        "Remada Articulada Peito Apoiado",
+        "Chest Supported Machine Row"
       ],
       "group_muscles": [
         "Costas",

@@ -1,5 +1,5 @@
 {
-  "catalog_version": 1,
+  "catalog_version": 2,
   "exercises": [
     {
       "id": "seed-ex-025",
@@ -121,8 +121,29 @@
       "musculo_alvo": ["triceps_cabeca_longa"],
       "stabilizers": ["deltoide_anterior", "core", "flexores_antebraco"],
       "execution_type": "Unilateral",
-      "equivalent_alternatives": ["seed-ex-025", "gif-ex-091", "gif-ex-109"],
+      "equivalent_alternatives": ["seed-ex-025", "gif-ex-091", "gif-ex-109", "seed-ex-411"],
       "muscle_group_alternatives": ["seed-ex-026", "gif-ex-097"]
+    },
+    {
+      "id": "seed-ex-411",
+      "name": "Triceps Testa na Polia",
+      "name_variations": [
+        "Cable Lying Triceps Extension",
+        "Cable Skull Crusher",
+        "Triceps Testa no Cabo",
+        "Triceps Testa na Polia com Barra"
+      ],
+      "group_muscles": ["Triceps"],
+      "category": "Isolado",
+      "equipment": "Cabo",
+      "primary_equipment": "Cable",
+      "secondary_equipment": "Banco",
+      "movement_pattern": "Elbow Extension",
+      "musculo_alvo": ["triceps_cabeca_longa"],
+      "stabilizers": ["deltoide_anterior", "core", "flexores_antebraco"],
+      "execution_type": "Bilateral",
+      "equivalent_alternatives": ["seed-ex-025", "gif-ex-092", "gif-ex-109"],
+      "muscle_group_alternatives": ["seed-ex-026", "gif-ex-097", "seed-ex-028"]
     },
     {
       "id": "gif-ex-098",

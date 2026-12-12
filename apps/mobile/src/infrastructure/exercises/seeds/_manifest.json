@@ -791,7 +791,7 @@
     },
     "triceps_overhead": {
       "status": "complete",
-      "exercise_count": 11,
+      "exercise_count": 12,
       "researched_at": "2026-06-13",
       "catalog_version": 1,
       "completed_at": "2026-06-13",
@@ -849,6 +849,7 @@
         "gif-ex-090",
         "gif-ex-091",
         "gif-ex-092",
+        "seed-ex-411",
         "gif-ex-098",
         "gif-ex-109",
         "gif-ex-110"
