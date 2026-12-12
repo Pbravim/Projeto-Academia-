@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { normalizeText } from '../../../shared/utils/normalizeText';
 import { parseDecimalInput } from '../../../shared/utils/parseDecimalInput';
@@ -58,6 +58,7 @@ export function TreinoDetailScreen({
   exercisesById,
   errorMessage,
   feedbackMessage,
+  isLoading = false,
   isReordering,
   onAddExercicio,
   onAddMultiplosExercicios,
@@ -259,7 +260,12 @@ export function TreinoDetailScreen({
         {errorMessage ? <Text style={styles.errorMessage}>{errorMessage}</Text> : null}
         {feedbackMessage ? <Text style={styles.successMessage}>{feedbackMessage}</Text> : null}
 
-        {viewModel.emptyStateMessage ? (
+        {isLoading ? (
+          <View style={styles.carregando} accessibilityLiveRegion="polite">
+            <ActivityIndicator color={c.accent} />
+            <Text style={styles.emptyState}>{t('treinos.detail.carregandoExercicios')}</Text>
+          </View>
+        ) : viewModel.emptyStateMessage ? (
           <Text style={styles.emptyState}>{viewModel.emptyStateMessage}</Text>
         ) : (
           blocos.map((bloco, bi) => {
@@ -564,6 +570,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     sectionTitle: { color: c.textPrimary, fontSize: 20, fontWeight: '800' },
     helperText: { color: c.textSecondary, fontSize: 13, lineHeight: 18 },
     emptyState: { color: c.textSecondary, fontSize: 14, lineHeight: 20 },
+    carregando: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
     errorMessage: { color: c.error, fontSize: 14, fontWeight: '600' },
     successMessage: { color: c.success, fontSize: 14, fontWeight: '600' },
     searchInput: { height: 44, borderRadius: 14, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg, paddingHorizontal: 14, color: c.inputText, fontSize: 14 },

@@ -453,6 +453,7 @@ export const ptBR = {
     },
     detail: {
       emptyStateMessage: 'Nenhum exercício adicionado. Adicione exercícios do seu catálogo.',
+      carregandoExercicios: 'Carregando exercícios...',
       salvando: 'Salvando...',
       eyebrow: 'Treino',
       exerciciosDoTreino: 'Exercícios do treino',

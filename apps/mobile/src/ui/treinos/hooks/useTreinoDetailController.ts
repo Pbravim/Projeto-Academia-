@@ -40,6 +40,8 @@ export interface TreinoDetailControllerState {
   exercisesById: Map<string, ExercisePrimitives>;
   errorMessage: string | null;
   feedbackMessage: string | null;
+  /** True até a ficha do treino chegar (#115); a tela mostra o indicador e não o estado vazio. */
+  isLoading?: boolean;
   /** True enquanto um reorder está pendente — a tela desabilita as setas ↑/↓. */
   isReordering: boolean;
   onAddExercicio: (exercicioId: string) => Promise<void>;
@@ -81,24 +83,39 @@ export function useTreinoDetailController(
   const [alternativasByExercicioId, setAlternativasByExercicioId] = useState<Map<string, ExercisePrimitives[]>>(new Map());
   const [isExporting, setIsExporting] = useState(false);
 
+  const [isLoading, setIsLoading] = useState(true);
+
+  // #115: a ficha e o catálogo aparecem assim que chegam; as alternativas (1 consulta
+  // por exercício) completam depois, sem segurar a lista nem o fim do carregamento.
   const loadData = async () => {
+    let exercicios: TreinoExercicioPrimitives[];
     try {
-      const [exercicios, exercises] = await Promise.all([
+      const [ficha, exercises] = await Promise.all([
         dependencies.listTreinoExercicios.execute(treino.id),
         dependencies.listExercises.execute(),
       ]);
+      exercicios = ficha;
+      startTransition(() => {
+        setTreinoExercicios(ficha);
+        setAvailableExercises(exercises);
+        setExercisesById(new Map(exercises.map((e) => [e.id, e])));
+      });
+    } catch (error) {
+      dependencies.logger.error('treino_detail.load_failed', error);
+      setErrorMessage(translate(locale, 'treinos.detail.errors.load'));
+      return;
+    } finally {
+      setIsLoading(false);
+    }
 
+    try {
       const alternativasEntries = await Promise.all(
         exercicios.map(async (te) => {
           const alts = await dependencies.listAlternativas(te.exercicioId);
           return [te.exercicioId, alts] as const;
         })
       );
-
       startTransition(() => {
-        setTreinoExercicios(exercicios);
-        setAvailableExercises(exercises);
-        setExercisesById(new Map(exercises.map((e) => [e.id, e])));
         setAlternativasByExercicioId(new Map(alternativasEntries));
       });
     } catch (error) {
@@ -108,6 +125,7 @@ export function useTreinoDetailController(
   };
 
   useEffect(() => {
+    setIsLoading(true);
     void loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadData é recriada a cada render; este efeito deve recarregar só quando o treino muda
   }, [treino.id]);
@@ -201,15 +219,19 @@ export function useTreinoDetailController(
     if (reorderInFlight.current) return;
     reorderInFlight.current = true;
     setIsReordering(true);
+    // #118: a nova ordem aparece já no toque; gravar não recarrega catálogo nem
+    // alternativas. Se a gravação falhar, a lista volta à ordem salva.
+    const posicao = new Map(newIds.map((id, i) => [id, i + 1]));
+    setTreinoExercicios((prev) => prev.map((te) => ({ ...te, ordem: posicao.get(te.id) ?? te.ordem })));
     try {
       await dependencies.reordenarExercicios.execute({
         treinoId: treino.id,
         treinoExercicioIds: newIds,
       });
-      await loadData();
     } catch (error) {
       dependencies.logger.error('treino_detail.reorder_failed', error);
       setErrorMessage(translate(locale, 'treinos.detail.errors.reorder'));
+      await loadData();
     } finally {
       reorderInFlight.current = false;
       setIsReordering(false);
@@ -380,6 +402,7 @@ export function useTreinoDetailController(
   return {
     treino: localTreino,
     treinoExercicios,
+    isLoading,
     availableExercises,
     exercisesById,
     errorMessage,

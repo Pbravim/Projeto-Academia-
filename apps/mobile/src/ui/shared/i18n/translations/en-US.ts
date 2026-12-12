@@ -452,6 +452,7 @@ export const enUS = {
     },
     detail: {
       emptyStateMessage: 'No exercise added. Add exercises from your catalog.',
+      carregandoExercicios: 'Loading exercises...',
       salvando: 'Saving...',
       eyebrow: 'Workout',
       exerciciosDoTreino: 'Workout exercises',
