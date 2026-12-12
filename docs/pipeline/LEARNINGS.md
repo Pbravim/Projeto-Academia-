@@ -225,12 +225,18 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
   Node ≥ 24.9, mas só com `--experimental-vm-modules` — flag de processo, que não
   cabe no `jest.config` e não é portável via `NODE_OPTIONS=` inline no Windows. Daí o
   lançador em `scripts/api-jest.mjs`.
-- **"Exit 127" do jest no Windows não é o watchman** (#124). Com vm-modules, o
-  Node 24.15 cai em cerca de 1 rodada em 3 com o fail-fast nativo **0xC0000409**,
-  nos primeiros segundos e sem saída; o Git Bash mostra 127. Para ver o código
-  real, rode via `spawnSync` e imprima `status` em hex. O lançador agora repete uma
-  vez nesse código (`scripts/api-jest-lib.mjs`, testes com
-  `node --test scripts/api-jest.test.mjs`). A causa no Node segue aberta.
+- **"Exit 127" do jest no Windows é o libuv do Node 24.15** (#124). O fail-fast
+  **0xC0000409** (código 2, cookie /GS) cai dentro de `uv__tcp_connect`: o libuv
+  1.51.0 passa a `RtlGetVersion` um OSVERSIONINFOW sem `dwOSVersionInfoSize`, que
+  pode ser escrito além do fim (libuv #5106/#5107, #5394). Cada requisição do
+  supertest faz um connect, por isso o e2e de convites cai em ~1 rodada em 3 e o
+  unitário quase nunca. Corrigido no **Node 24.16+** (`engines` na raiz). O
+  lançador ainda repete uma vez nesse código e, no Node afetado, diz a causa
+  (`scripts/api-jest-lib.mjs`, testes `node --test scripts/api-jest*.test.mjs`).
+  Não é o engine do Prisma: com o engine binário passou 15/15, mas o fail-fast está
+  no `node.exe`; o binário só muda o resíduo da pilha. Para achar o
+  módulo de um fail-fast sem WER, um depurador mínimo via `WaitForDebugEvent`
+  (ctypes) basta: endereço, código e retornos na pilha.
 - **`@nestjs/throttler` não tem release `^12`.** Sem `overrides`, o npm instala uma
   cópia ANINHADA do Nest 10 só para ele e a app roda com **duas instâncias do
   framework** — o `DynamicModule` do `ThrottlerModule` deixa de ser atribuível e nem
