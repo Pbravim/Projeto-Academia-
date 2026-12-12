@@ -12,6 +12,11 @@ const migracaoConvites = '20261125120000_convites_acompanhamento';
 const prismaDir = join(__dirname, '../prisma');
 const migracoesDir = join(prismaDir, 'migrations');
 const camposVinculo = { id: true, personalId: true, alunoId: true, iniciadoEm: true, encerradoEm: true } as const;
+// Só as colunas que a migração dos convites cria: as posteriores (fila de vaga, retorno de sessões) nascem com
+// default no upgrade e não fazem parte do convite legado comparado no fim.
+const camposConvite = {
+  id: true, personalId: true, email: true, tokenHash: true, criadoEm: true, expiraEm: true, aceitoEm: true, vinculoId: true,
+} as const;
 
 describe('Migração da revalidação do CREF', () => {
   it('preserva aprovação e auditoria antigas e coloca a carteira sem validade na fila', async () => {
@@ -66,11 +71,21 @@ describe('Migração da revalidação do CREF', () => {
         data: { personalId: titular, alunoId: aluno, iniciadoEm: aprovadoEm },
         select: camposVinculo,
       });
-      const convite = await prisma.conviteAcompanhamento.create({ data: {
-        personalId: titular, email: emailAluno, tokenHash: randomUUID(), criadoEm: aprovadoEm,
+      // INSERT em SQL: o client atual mandaria o default de `retorno_sessoes_ids`, coluna que este banco ainda não tem.
+      const convite = {
+        id: randomUUID(), personalId: titular, email: emailAluno, tokenHash: randomUUID(), criadoEm: aprovadoEm,
         expiraEm: new Date(aprovadoEm.getTime() + 72 * 3_600_000), aceitoEm: aprovadoEm, vinculoId: vinculo.id,
-      } });
+      };
+      await prisma.$executeRaw`
+        INSERT INTO "convites_acompanhamento"
+          ("id", "personal_id", "email", "token_hash", "criado_em", "expira_em", "aceito_em", "vinculo_id")
+        VALUES (${convite.id}, ${convite.personalId}, ${convite.email}, ${convite.tokenHash}, ${convite.criadoEm},
+          ${convite.expiraEm}, ${convite.aceitoEm}, ${convite.vinculoId})
+      `;
       cpSync(join(prismaDir, 'migrations', migracao), join(pasta, 'migrations', migracao), { recursive: true });
+      aplicarMigracoes();
+      // Termina o upgrade como no deploy: o client e o serviço atuais leem colunas de migrações posteriores.
+      cpSync(migracoesDir, join(pasta, 'migrations'), { recursive: true });
       aplicarMigracoes();
 
       process.env.CADASTRO_PROFISSIONAL_REVISORES = revisor;
@@ -81,7 +96,7 @@ describe('Migração da revalidação do CREF', () => {
       expect(await prisma.cipCadastroProfissional.findUnique({ where: { cadastroId: cadastro } })).toMatchObject({ conteudo: cip });
       expect(await prisma.liberacaoPilotoProfissional.findUnique({ where: { id: liberacao.id } })).toEqual(liberacao);
       expect(await prisma.conviteAcompanhamento.findUnique({
-        where: { id: convite.id }, include: { vinculo: { select: camposVinculo } },
+        where: { id: convite.id }, select: { ...camposConvite, vinculo: { select: camposVinculo } },
       })).toEqual({ ...convite, vinculo });
       expect(await prisma.revisaoCadastroProfissional.findMany()).toEqual([
         expect.objectContaining({ rodada: 1, resultado: 'APROVADO', revisadoEm: aprovadoEm, revisorId: revisor, validadeCip: null }),
