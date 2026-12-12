@@ -1,6 +1,16 @@
+import Module from 'node:module';
+
 import { vi } from 'vitest';
 
 process.env.TZ = 'UTC';
+
+// Metro resolve `require('x.png')` para um id de asset; no Node, o require nativo tentaria
+// executar a imagem. Assim módulos de mídia (exerciseMedia, gifAssets, thumbAssets) carregam
+// em qualquer teste, sem mock local (#119).
+const extensoes = (Module as unknown as { _extensions: Record<string, (m: { exports: unknown }, f: string) => void> })._extensions;
+for (const ext of ['.png', '.jpg', '.jpeg', '.gif', '.webp']) {
+  extensoes[ext] = (modulo, arquivo) => { modulo.exports = arquivo; };
+}
 
 // Node cannot load these native bindings when a test imports the relationship card.
 vi.mock('@react-native-community/datetimepicker', () => ({ default: () => null }));
