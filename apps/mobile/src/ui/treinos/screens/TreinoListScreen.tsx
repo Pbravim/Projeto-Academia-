@@ -71,6 +71,26 @@ export function TreinoListScreen({
   // Excluir é destrutivo (leva a configuração de exercícios junto) — 1 toque
   // acidental não pode deletar; reset/import/deletar sessão já confirmam.
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  // #116: o formulário de criação só aparece sob demanda; rascunho digitado, envio e o retorno dele ficam visíveis.
+  const [formAberto, setFormAberto] = useState(false);
+  const focarAoAbrir = useRef(false);
+  const mostrarFormulario = formAberto || draft.name.length > 0 || isSubmitting || Boolean(errorMessage || feedbackMessage);
+  const abrirFormulario = () => {
+    focarAoAbrir.current = true;
+    setFormAberto(true);
+  };
+  useEffect(() => {
+    if (mostrarFormulario && focarAoAbrir.current) {
+      focarAoAbrir.current = false;
+      nameInputRef.current?.focus();
+    }
+  }, [mostrarFormulario]);
+  // Fecha quando o treino criado entra na lista.
+  const totalTreinos = useRef(treinos.length);
+  useEffect(() => {
+    if (treinos.length > totalTreinos.current) setFormAberto(false);
+    totalTreinos.current = treinos.length;
+  }, [treinos.length]);
 
   useEffect(() => {
     if (feedbackArquivo && Platform.OS === 'ios') {
@@ -94,22 +114,6 @@ export function TreinoListScreen({
         <Text style={styles.errorMessage}>{plano.errorMessage}</Text>
       ) : null}
 
-      {treinos.length === 0 && !isLoading ? (
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyStateTitle}>{t('treinos.list.emptyStateTitle')}</Text>
-          <Text style={styles.emptyStateBody}>
-            {t('treinos.list.emptyStateBody')}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => nameInputRef.current?.focus()}
-            style={({ pressed }) => [styles.emptyStateCta, pressed ? { opacity: 0.85 } : null]}
-          >
-            <Text style={styles.emptyStateCtaText}>{t('treinos.list.emptyStateCta')}</Text>
-          </Pressable>
-        </View>
-      ) : null}
-
       <View style={styles.heroCard}>
         <Text style={styles.eyebrow}>{t('treinos.list.eyebrow')}</Text>
         <Text style={styles.title}>{t('treinos.list.title')}</Text>
@@ -118,60 +122,86 @@ export function TreinoListScreen({
         </Text>
       </View>
 
-      <View style={styles.formCard}>
+      {treinos.length === 0 && !isLoading ? (
+        <View testID="treinos-vazio" style={styles.emptyState}>
+          <Text style={styles.emptyStateTitle}>{t('treinos.list.emptyStateTitle')}</Text>
+          <Text style={styles.emptyStateBody}>
+            {t('treinos.list.emptyStateBody')}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={abrirFormulario}
+            style={({ pressed }) => [styles.emptyStateCta, pressed ? { opacity: 0.85 } : null]}
+          >
+            <Text style={styles.emptyStateCtaText}>{t('treinos.list.emptyStateCta')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      <View testID="treinos-formulario" style={styles.formCard}>
         <View style={styles.formCardHeader}>
-          <Text style={styles.sectionTitle}>{t('treinos.list.novoTreino')}</Text>
+          {mostrarFormulario ? (
+            <Text style={styles.sectionTitle}>{t('treinos.list.novoTreino')}</Text>
+          ) : (
+            <Pressable accessibilityRole="button" onPress={abrirFormulario} style={({ pressed }) => [styles.emptyStateCta, styles.novoTreinoButton, pressed ? { opacity: 0.85 } : null]}>
+              <Text style={styles.emptyStateCtaText}>{t('treinos.list.novoTreino')}</Text>
+            </Pressable>
+          )}
           <Pressable accessibilityRole="button" onPress={onImportar} style={({ pressed }) => [styles.importarButton, pressed ? { opacity: 0.85 } : null]}>
             <Text style={styles.importarButtonText}>{t('treinos.list.importarTreino')}</Text>
           </Pressable>
         </View>
 
-        <Field
-          ref={nameInputRef}
-          label={t('treinos.list.nameLabel')}
-          placeholder={t('treinos.list.namePlaceholder')}
-          value={draft.name}
-          onChangeText={(v) => onChangeField('name', v)}
-          onSubmitEditing={() => {
-            if (canSubmit) void onSubmit();
-          }}
-          editable={!isSubmitting}
-          required
-          styles={styles}
-          placeholderTextColor={c.inputPlaceholder}
-        />
+        {mostrarFormulario ? (
+          <>
+          <Field
+            ref={nameInputRef}
+            label={t('treinos.list.nameLabel')}
+            placeholder={t('treinos.list.namePlaceholder')}
+            value={draft.name}
+            onChangeText={(v) => onChangeField('name', v)}
+            onSubmitEditing={() => {
+              if (canSubmit) void onSubmit();
+            }}
+            editable={!isSubmitting}
+            required
+            styles={styles}
+            placeholderTextColor={c.inputPlaceholder}
+          />
 
-        <ObjetivoPicker
-          value={draft.objetivo}
-          onChange={(v) => onChangeField('objetivo', v)}
-          editable={!isSubmitting}
-          styles={styles}
-          placeholderTextColor={c.inputPlaceholder}
-        />
+          <ObjetivoPicker
+            value={draft.objetivo}
+            onChange={(v) => onChangeField('objetivo', v)}
+            editable={!isSubmitting}
+            styles={styles}
+            placeholderTextColor={c.inputPlaceholder}
+          />
 
-        {errorMessage ? (
-          <Text style={styles.errorMessage}>{errorMessage}</Text>
+          {errorMessage ? (
+            <Text style={styles.errorMessage}>{errorMessage}</Text>
+          ) : null}
+          {feedbackMessage ? (
+            <Text style={styles.successMessage}>{feedbackMessage}</Text>
+          ) : null}
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              void onSubmit();
+            }}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              pressed ? styles.primaryButtonPressed : null,
+              !canSubmit ? styles.primaryButtonDisabled : null,
+            ]}
+            disabled={!canSubmit}
+          >
+            <Text style={styles.primaryButtonText}>
+              {isSubmitting ? t('treinos.list.criando') : t('treinos.list.criarTreino')}
+            </Text>
+          </Pressable>
+          </>
         ) : null}
-        {feedbackMessage ? (
-          <Text style={styles.successMessage}>{feedbackMessage}</Text>
-        ) : null}
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            void onSubmit();
-          }}
-          style={({ pressed }) => [
-            styles.primaryButton,
-            pressed ? styles.primaryButtonPressed : null,
-            !canSubmit ? styles.primaryButtonDisabled : null,
-          ]}
-          disabled={!canSubmit}
-        >
-          <Text style={styles.primaryButtonText}>
-            {isSubmitting ? t('treinos.list.criando') : t('treinos.list.criarTreino')}
-          </Text>
-        </Pressable>
       </View>
 
       <View style={styles.listCard}>
@@ -531,6 +561,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     sectionTitle: { color: c.textPrimary, fontSize: 20, fontWeight: '800' },
     formCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
     importarButton: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, backgroundColor: c.cardAlt, borderWidth: 1, borderColor: c.cardBorder },
+    novoTreinoButton: { marginTop: 0 },
     importarButtonText: { color: c.accentInk, fontSize: 13, fontWeight: '700' },
     field: { gap: 6 },
     fieldLabel: { color: c.textLabel, fontSize: 13, fontWeight: '700' },
@@ -656,7 +687,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     emptyStateBody: { color: c.textSecondary, fontSize: 14, lineHeight: 20, textAlign: 'center' },
     emptyStateCta: {
       marginTop: 8,
-      alignSelf: 'flex-start',
+      alignSelf: 'center',
       backgroundColor: c.accent,
       borderRadius: 12,
       paddingHorizontal: 18,
