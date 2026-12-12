@@ -123,6 +123,14 @@ function textInputWithPlaceholder(renderer: ReactTestRenderer, placeholder: stri
     .find((n) => (n.props as { placeholder?: string }).placeholder === placeholder)!;
 }
 
+/** #116: o formulário de criação só aparece depois da ação de criar. */
+async function abrirFormulario(renderer: ReactTestRenderer) {
+  const cta = pressableWithText(renderer, 'treinos.list.emptyStateCta')!;
+  await act(async () => {
+    (cta.props as { onPress: () => void }).onPress();
+  });
+}
+
 async function render(el: ReturnType<typeof createElement>): Promise<ReactTestRenderer> {
   let renderer!: ReactTestRenderer;
   await act(async () => {
@@ -250,6 +258,7 @@ describe('TreinoListScreen — criar', () => {
   it('digitar no campo nome chama onChangeField("name", valor)', async () => {
     const onChangeField = vi.fn();
     const renderer = await render(createElement(TreinoListScreen, baseProps({ onChangeField })));
+    await abrirFormulario(renderer);
     const nameInput = textInputWithPlaceholder(renderer, 'treinos.list.namePlaceholder');
     await act(async () => {
       nameInput.props.onChangeText('Peito');
@@ -291,6 +300,7 @@ describe('TreinoListScreen — criar', () => {
     let renderer = await render(
       createElement(TreinoListScreen, baseProps({ draft: { name: '', objetivo: '' }, onSubmit })),
     );
+    await abrirFormulario(renderer);
     let nameInput = textInputWithPlaceholder(renderer, 'treinos.list.namePlaceholder');
     await act(async () => {
       nameInput.props.onSubmitEditing();
@@ -312,6 +322,7 @@ describe('TreinoListScreen — objetivo (ObjetivoPicker)', () => {
   it('o trigger abre o sheet e escolher uma opcao chama onChangeField', async () => {
     const onChangeField = vi.fn();
     const renderer = await render(createElement(TreinoListScreen, baseProps({ onChangeField })));
+    await abrirFormulario(renderer);
     const trigger = pressableWithText(renderer, 'treinos.list.objetivoPicker.selecionar')!;
     await act(async () => {
       (trigger.props as { onPress: () => void }).onPress();
@@ -331,6 +342,7 @@ describe('TreinoListScreen — objetivo (ObjetivoPicker)', () => {
   it('custom: digitar com espacos + OK chama onChangeField ja aparado e limpa o input', async () => {
     const onChangeField = vi.fn();
     const renderer = await render(createElement(TreinoListScreen, baseProps({ onChangeField })));
+    await abrirFormulario(renderer);
     const trigger = pressableWithText(renderer, 'treinos.list.objetivoPicker.selecionar')!;
     await act(async () => {
       (trigger.props as { onPress: () => void }).onPress();
@@ -362,6 +374,7 @@ describe('TreinoListScreen — objetivo (ObjetivoPicker)', () => {
   it('custom vazio nao chama onChangeField', async () => {
     const onChangeField = vi.fn();
     const renderer = await render(createElement(TreinoListScreen, baseProps({ onChangeField })));
+    await abrirFormulario(renderer);
     const trigger = pressableWithText(renderer, 'treinos.list.objetivoPicker.selecionar')!;
     await act(async () => {
       (trigger.props as { onPress: () => void }).onPress();
@@ -387,6 +400,7 @@ describe('TreinoListScreen — objetivo (ObjetivoPicker)', () => {
     const onChangeField = vi.fn();
     const props = baseProps({ onChangeField });
     const renderer = await render(createElement(TreinoListScreen, props));
+    await abrirFormulario(renderer);
     const trigger = pressableWithText(renderer, 'treinos.list.objetivoPicker.selecionar')!;
     await act(async () => {
       (trigger.props as { onPress: () => void }).onPress();
@@ -407,6 +421,7 @@ describe('TreinoListScreen — objetivo (ObjetivoPicker)', () => {
     const renderer = await render(
       createElement(TreinoListScreen, baseProps({ draft: { name: '', objetivo: '__outro__' } })),
     );
+    await abrirFormulario(renderer);
     const trigger = pressableWithText(renderer, 'treinos.list.objetivoPicker.selecionar');
     expect(trigger).toBeDefined();
     const texts = renderer.root.findAllByType('Text' as never).map((n) => extractText(n.props.children));
@@ -417,6 +432,7 @@ describe('TreinoListScreen — objetivo (ObjetivoPicker)', () => {
     const renderer = await render(
       createElement(TreinoListScreen, baseProps({ draft: { name: '', objetivo: 'Personalizado' } })),
     );
+    await abrirFormulario(renderer);
     const trigger = pressableWithText(renderer, 'Personalizado')!;
     await act(async () => {
       (trigger.props as { onPress: () => void }).onPress();
