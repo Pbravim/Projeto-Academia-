@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 
 import type { PrismaService } from '../prisma/prisma.service';
@@ -27,6 +29,7 @@ function criarTx() {
       createMany: jest.fn(), updateMany: jest.fn(), update: jest.fn(),
     },
     fotoAvaliacao: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn(), createMany: jest.fn(), findUniqueOrThrow: jest.fn() },
+    parteFotoAvaliacao: { create: jest.fn(), findUnique: jest.fn() },
     revisaoAvaliacao: { findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), create: jest.fn() },
     vinculoAcompanhamento: { findUnique: jest.fn(), findFirst: jest.fn() },
     $queryRaw: jest.fn(),
@@ -248,15 +251,17 @@ describe('AvaliacoesService (unitário, Prisma falso)', () => {
   describe('fotos', () => {
     it('grava a foto do rascunho travado, deduplicando pelo hash', async () => {
       tx.$queryRaw.mockResolvedValue([{ id: 'av-1', publicadaEm: null }]);
+      tx.fotoAvaliacao.createMany.mockResolvedValue({ count: 1 });
       tx.fotoAvaliacao.findUniqueOrThrow.mockResolvedValue({ id: 'f-1' });
 
       await expect(service.anexarFoto('personal-1', 'v-1', 'av-1', { buffer: png, mimetype: 'IMAGE/PNG' })).resolves.toEqual({ id: 'f-1' });
 
       expect(politica.exigirAcompanhamentoDoPersonal).toHaveBeenCalledWith(tx, 'personal-1', 'v-1', 'atendimento');
       expect(tx.fotoAvaliacao.createMany).toHaveBeenCalledWith({
-        data: { avaliacaoId: 'av-1', hash: expect.stringMatching(/^[0-9a-f]{64}$/), tipo: 'image/png', tamanho: png.length, conteudo: png },
+        data: { avaliacaoId: 'av-1', hash: expect.stringMatching(/^[0-9a-f]{64}$/), tipo: 'image/png', tamanho: png.length },
         skipDuplicates: true,
       });
+      expect(tx.parteFotoAvaliacao.create).toHaveBeenCalledWith({ data: { fotoId: 'f-1', ordem: 0, conteudo: png }, select: { ordem: true } });
     });
 
     it('recusa arquivo vazio, grande demais, inválido ou com MIME divergente, antes de travar a avaliação', async () => {
@@ -283,7 +288,8 @@ describe('AvaliacoesService (unitário, Prisma falso)', () => {
     });
 
     it('abre a foto para o personal pela política, incluindo rascunho', async () => {
-      tx.fotoAvaliacao.findFirst.mockResolvedValue({ tipo: 'image/png', tamanho: png.length, conteudo: png });
+      tx.fotoAvaliacao.findFirst.mockResolvedValue({ id: 'f-1', tipo: 'image/png', tamanho: png.length, hash: createHash('sha256').update(png).digest('hex') });
+      tx.parteFotoAvaliacao.findUnique.mockResolvedValue({ conteudo: png });
 
       await expect(service.abrirFoto('personal-1', 'v-1', 'personal', 'av-1', 'f-1')).resolves.toMatchObject({ tipo: 'image/png' });
 

@@ -8,6 +8,8 @@ import { reconhecerImagem, type TipoImagem } from '../arquivos/assinatura-arquiv
 import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
+import { gravarPartesFoto, lerPartesFoto } from './partes-foto';
+
 const isolamento = { isolationLevel: 'ReadCommitted' } as const;
 const ordem = [{ data: 'desc' }, { id: 'asc' }] satisfies Prisma.AvaliacaoOrderByWithRelationInput[];
 export const LIMITE_FOTO_AVALIACAO = 20 * 1024 * 1024;
@@ -296,13 +298,15 @@ export class AvaliacoesService {
       if (!avaliacao) throw new NotFoundException('Avaliação não encontrada.');
       if (avaliacao.publicadaEm) throw new ConflictException('A avaliação já foi publicada.');
       const chave = { avaliacaoId: id, hash };
-      await tx.fotoAvaliacao.createMany({
-        data: { ...chave, tipo, tamanho: arquivo.buffer.length, conteudo: arquivo.buffer },
+      const inserida = await tx.fotoAvaliacao.createMany({
+        data: { ...chave, tipo, tamanho: arquivo.buffer.length },
         skipDuplicates: true,
       });
       const foto = await tx.fotoAvaliacao.findUniqueOrThrow({
         where: { avaliacaoId_hash: chave }, select: { id: true },
       });
+      // Só a primeira gravação deste conteúdo leva o binário; a repetição devolve o mesmo ID (#122).
+      if (inserida.count === 1) await gravarPartesFoto(tx, foto.id, arquivo.buffer);
       return foto;
     }, isolamento);
   }
@@ -323,10 +327,12 @@ export class AvaliacoesService {
           avaliacaoId: id,
           avaliacao: { vinculoId, ...(papel === 'aluno' ? { publicadaEm: { not: null } } : {}) },
         },
-        select: { tipo: true, tamanho: true, conteudo: true },
+        select: { id: true, tipo: true, tamanho: true, hash: true },
       });
-      if (!foto) throw new NotFoundException('Foto da avaliação não encontrada.');
-      return foto;
+      const naoEncontrada = 'Foto da avaliação não encontrada.';
+      if (!foto) throw new NotFoundException(naoEncontrada);
+      const conteudo = await lerPartesFoto(tx, foto, naoEncontrada);
+      return { tipo: foto.tipo, tamanho: foto.tamanho, conteudo };
     }, isolamento);
   }
 }

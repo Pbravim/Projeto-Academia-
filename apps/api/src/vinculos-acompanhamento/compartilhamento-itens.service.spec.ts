@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 
 import type { PrismaService } from '../prisma/prisma.service';
@@ -15,6 +17,7 @@ function criarTx() {
     $queryRaw: jest.fn().mockResolvedValue([{ id: 'destino' }]),
     avaliacao: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn() },
     fotoAvaliacao: { findFirst: jest.fn() },
+    parteFotoAvaliacao: { findUnique: jest.fn() },
     revisaoAvaliacao: { findUnique: jest.fn() },
     compartilhamentoFoto: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn(), findFirst: jest.fn() },
     compartilhamentoAvaliacao: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn(), findFirst: jest.fn() },
@@ -208,8 +211,10 @@ describe('CompartilhamentoItensService (unitário, Prisma falso)', () => {
 
     it('abre só a foto concedida de avaliação publicada', async () => {
       const conteudo = Buffer.from('bytes');
+      const hash = createHash('sha256').update(conteudo).digest('hex');
+      tx.parteFotoAvaliacao.findUnique.mockResolvedValue({ conteudo });
       tx.compartilhamentoFoto.findFirst.mockResolvedValueOnce({ avaliacaoId });
-      tx.fotoAvaliacao.findFirst.mockResolvedValueOnce({ tipo: 'image/png', tamanho: 5, conteudo });
+      tx.fotoAvaliacao.findFirst.mockResolvedValueOnce({ id: fotoId, tipo: 'image/png', tamanho: 5, hash });
       await expect(service.abrirFoto('personal-1', 'destino', fotoId)).resolves.toEqual({ tipo: 'image/png', tamanho: 5, conteudo });
       expect(tx.fotoAvaliacao.findFirst).toHaveBeenCalledWith(expect.objectContaining({
         where: { id: fotoId, avaliacaoId, avaliacao: { publicadaEm: { not: null } } },
@@ -223,7 +228,7 @@ describe('CompartilhamentoItensService (unitário, Prisma falso)', () => {
       await expect(service.abrirFoto('personal-1', 'destino', fotoId)).rejects.toBeInstanceOf(NotFoundException);
 
       tx.compartilhamentoFoto.findFirst.mockResolvedValueOnce({ avaliacaoId });
-      tx.fotoAvaliacao.findFirst.mockResolvedValueOnce({ tipo: 'image/gif', tamanho: 5, conteudo });
+      tx.fotoAvaliacao.findFirst.mockResolvedValueOnce({ id: fotoId, tipo: 'image/gif', tamanho: 5, hash });
       await expect(service.abrirFoto('personal-1', 'destino', fotoId)).rejects.toThrow('Tipo de foto de avaliação inválido');
     });
   });

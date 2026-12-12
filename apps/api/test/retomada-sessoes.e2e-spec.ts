@@ -113,7 +113,7 @@ describe('Retomada com sessões anteriores (PostgreSQL descartável)', () => {
     } });
     await prisma.avaliacao.create({ data: {
       id: randomUUID(), vinculoId: anterior, data: new Date('2026-01-05'), publicadaEm: new Date(),
-      fotos: { create: [{ tipo: 'image/png', tamanho: 1, hash: 'h'.repeat(64), conteudo: Buffer.from([1]) }] },
+      fotos: { create: [{ tipo: 'image/png', tamanho: 1, hash: 'h'.repeat(64), partes: { create: [{ ordem: 0, conteudo: Buffer.from([1]) }] } }] },
     } });
     await prisma.conversaAcompanhamento.create({ data: { vinculoId: anterior, alunoId: aluna.id, iniciadoEm: new Date() } });
 

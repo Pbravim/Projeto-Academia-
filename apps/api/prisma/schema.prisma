@@ -321,13 +321,24 @@ model FotoAvaliacao {
   tipo         String
   tamanho      Int
   hash         String
-  conteudo     Bytes
+  partes       ParteFotoAvaliacao[]
   compartilhamentos CompartilhamentoFoto[]
 
   @@unique([avaliacaoId, hash])
   @@unique([id, avaliacaoId])
   @@index([avaliacaoId])
   @@map("fotos_avaliacao")
+}
+
+/// Binário da foto em partes de 1 MiB (#122), como os anexos do chat (#100).
+model ParteFotoAvaliacao {
+  fotoId   String        @map("foto_id")
+  foto     FotoAvaliacao @relation(fields: [fotoId], references: [id], onDelete: Cascade)
+  ordem    Int
+  conteudo Bytes
+
+  @@id([fotoId, ordem])
+  @@map("partes_foto_avaliacao")
 }
 
 model ConversaAcompanhamento {
