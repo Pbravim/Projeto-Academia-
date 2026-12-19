@@ -14,3 +14,10 @@ export const OFERTA_ASSINATURA_PROFISSIONAL: OfertaAssinaturaProfissional = {
   assinatura: { precoCentavos: 4990, vagas: 10 },
   blocoAdicional: { precoCentavos: 1990, vagas: 5 },
 };
+
+/**
+ * Cota profissional de IA (#134): Créditos de IA que a assinatura vigente concede a cada período
+ * de vigência (a cada renovação). Para mudar a cota, altere SOMENTE este número: o servidor decide
+ * o saldo e o app lê o valor em `GET /assinatura-profissional/cota-ia`.
+ */
+export const COTA_PROFISSIONAL_IA = { creditosPorPeriodo: 60 } as const;

@@ -6,6 +6,7 @@ import { AvaliacoesModule } from './avaliacoes/avaliacoes.module';
 import { CadastroProfissionalModule } from './cadastro-profissional/cadastro-profissional.module';
 import { ChatAcompanhamentoModule } from './chat-acompanhamento/chat-acompanhamento.module';
 import { ConviteAcompanhamentoModule } from './convites-acompanhamento/convite-acompanhamento.module';
+import { CotaProfissionalIaModule } from './cota-profissional-ia/cota-profissional-ia.module';
 import { EmailVerificationModule } from './email-verification/email-verification.module';
 import { ExercisesModule } from './exercises/exercises.module';
 import { PecasDivulgacaoModule } from './pecas-divulgacao/pecas-divulgacao.module';
@@ -26,6 +27,7 @@ import { VinculoAcompanhamentoModule } from './vinculos-acompanhamento/vinculo-a
     CadastroProfissionalModule,
     ChatAcompanhamentoModule,
     ConviteAcompanhamentoModule,
+    CotaProfissionalIaModule,
     EmailVerificationModule,
     PecasDivulgacaoModule,
     PilotoProfissionalModule,

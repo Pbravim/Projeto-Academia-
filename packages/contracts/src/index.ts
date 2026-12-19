@@ -6,6 +6,7 @@ export type * from './chat-acompanhamento.dto';
 export type * from './compartilhamento-itens.dto';
 export type * from './compartilhamento-sessoes.dto';
 export type * from './convite-acompanhamento.dto';
+export type * from './cota-profissional-ia.dto';
 export type * from './email-verification.dto';
 export type * from './piloto-profissional.dto';
 export type * from './prescricao.dto';

@@ -29,6 +29,7 @@ model User {
   convitesEnviados ConviteAcompanhamento[]
   convitesAguardandoVaga ConviteAcompanhamento[] @relation("AlunoAguardandoVaga")
   avisosConta AvisoConta[]
+  usosCotaProfissionalIa UsoCotaProfissionalIa[]
   vinculosComoPersonal VinculoAcompanhamento[] @relation("PersonalDoVinculo")
   vinculosComoAluno VinculoAcompanhamento[] @relation("AlunoDoVinculo")
   midiasPrescritas MidiaExercicioPrescrito[]
@@ -885,6 +886,46 @@ model LiberacaoPilotoProfissional {
 
   @@index([userId, id])
   @@map("liberacoes_piloto_profissional")
+}
+
+enum OperacaoCotaProfissionalIa {
+  GERACAO_TREINO
+  AVALIACAO_TREINO
+}
+
+enum EstadoUsoCotaProfissionalIa {
+  RESERVADO
+  CONFIRMADO
+  LIBERADO
+}
+
+enum MotivoLiberacaoCotaProfissionalIa {
+  FALHA
+  INFORMACAO_INSUFICIENTE
+}
+
+/// Um uso da Cota profissional de IA (#134): uma linha por operação de IA do personal, identificada
+/// pela chave de idempotência da operação. Só CONFIRMADO consome um Crédito de IA; RESERVADO segura
+/// o crédito até `expiraEm` (reserva abandonada deixa de contar sozinha) e LIBERADO não consome.
+model UsoCotaProfissionalIa {
+  id                String    @id @default(uuid())
+  userId            String    @map("user_id")
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Chave de idempotência da operação, escolhida por quem chama; única por conta.
+  chaveIdempotencia String    @map("chave_idempotencia") @db.VarChar(200)
+  operacao          OperacaoCotaProfissionalIa
+  estado            EstadoUsoCotaProfissionalIa
+  /// Início da vigência da assinatura no momento da reserva: identifica o período da cota.
+  periodoInicio     DateTime  @map("periodo_inicio") @db.Timestamptz(3)
+  reservadoEm       DateTime  @map("reservado_em") @db.Timestamptz(3)
+  expiraEm          DateTime  @map("expira_em") @db.Timestamptz(3)
+  confirmadoEm      DateTime? @map("confirmado_em") @db.Timestamptz(3)
+  liberadoEm        DateTime? @map("liberado_em") @db.Timestamptz(3)
+  motivoLiberacao   MotivoLiberacaoCotaProfissionalIa? @map("motivo_liberacao")
+
+  @@unique([userId, chaveIdempotencia])
+  @@index([userId, periodoInicio, estado])
+  @@map("usos_cota_profissional_ia")
 }
 
 enum TipoEventoAssinaturaProfissional {
