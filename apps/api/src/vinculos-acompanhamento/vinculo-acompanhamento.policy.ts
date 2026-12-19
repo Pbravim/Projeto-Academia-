@@ -2,6 +2,7 @@ import type { PapelNoVinculo } from '@academia/contracts';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
+import { VinculoEmConsultaException } from '../assinatura-profissional/reducao-capacidade';
 import { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
 
 export interface ParDoVinculo {
@@ -31,12 +32,15 @@ export class VinculoAcompanhamentoPolicy {
     if (operacao === 'consulta') await this.piloto.exigirAcesso(personalId, tx);
     else await this.piloto.exigirAtendimento(personalId, tx);
 
-    const [vinculo] = await tx.$queryRaw<ParDoVinculo[]>`
-      SELECT personal_id AS "personalId", aluno_id AS "alunoId"
+    const [vinculo] = await tx.$queryRaw<(ParDoVinculo & { emConsulta?: boolean })[]>`
+      SELECT personal_id AS "personalId", aluno_id AS "alunoId",
+        EXISTS (SELECT 1 FROM vinculos_em_consulta q WHERE q.vinculo_id = vinculos_acompanhamento.id) AS "emConsulta"
       FROM vinculos_acompanhamento
       WHERE id = ${vinculoId} AND personal_id = ${personalId} AND encerrado_em IS NULL
       FOR SHARE`;
     if (!vinculo) throw new NotFoundException('Vínculo ativo não encontrado.');
-    return vinculo;
+    // Vínculo em Modo de consulta pela redução de capacidade (#111): leitura sim, atendimento não.
+    if (operacao === 'atendimento' && vinculo.emConsulta === true) throw new VinculoEmConsultaException();
+    return { personalId: vinculo.personalId, alunoId: vinculo.alunoId };
   }
 }

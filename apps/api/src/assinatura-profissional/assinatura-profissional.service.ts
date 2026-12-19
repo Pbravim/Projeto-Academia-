@@ -15,6 +15,7 @@ import {
 } from './projecao-assinatura';
 import { capacidadeComBlocos, type EventoBlocoAdicional } from './projecao-blocos-adicionais';
 import { PROVEDOR_COBRANCA, type ProvedorCobranca } from './provedor-cobranca';
+import { ajustarVinculosAoLimite } from './reducao-capacidade';
 
 const CONTAS_POR_VARREDURA = 100;
 
@@ -190,6 +191,9 @@ export class AssinaturaProfissionalService {
     await reduzirLimiteConcedido(tx, userId, capacidade);
     const dados = { ...projecao, capacidade, blocosAdicionais, ...(vigente ? { capacidadeAplicada: capacidade } : {}) };
     await tx.assinaturaProfissional.upsert({ where: { userId }, create: { userId, ...dados }, update: dados });
+    // Com o limite que resulta deste processamento: os excedentes passam à consulta e, se abriu
+    // capacidade, os vínculos em consulta voltam à ativa antes de a fila andar (#111).
+    await ajustarVinculosAoLimite(tx, userId, { capacidadeVigente: vigente ? capacidade : 0 });
     if (!vigente) return false;
     // Guarda, uma única vez, o limite que o cadastro tinha antes de a assinatura elevá-lo (#111 volta a ele).
     await tx.$executeRaw`

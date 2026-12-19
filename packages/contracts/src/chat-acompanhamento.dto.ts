@@ -31,6 +31,11 @@ export interface PaginaConversaAcompanhamento {
   estado: 'ativo' | 'encerrado';
   podeEnviar: boolean;
   /**
+   * Presente só para o PERSONAL quando este vínculo está em Modo de consulta pela redução do limite de
+   * alunos ativos. O aluno recebe apenas o motivo neutro `CONVERSA_SOMENTE_LEITURA`.
+   */
+  vinculoEmConsulta?: true;
+  /**
    * Presente quando a conversa está só para leitura porque a Assinatura profissional do personal
    * entrou em Modo de consulta. O personal recebe `ASSINATURA_EM_CONSULTA`; o aluno recebe o motivo
    * neutro `CONVERSA_SOMENTE_LEITURA`, que não revela a situação da assinatura de outra pessoa.

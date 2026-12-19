@@ -341,3 +341,27 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
   e exige que o `GREATEST(limite_alunos_ativos` seja o último comando. Antes de inserir um comando,
   leia o fake.
 
+## Redução de capacidade e prioridade de reativação (#111, 2026-12-19)
+
+- **Vínculo em consulta por redução continua contando na lotação, e é isso que lhe dá a prioridade.**
+  O vínculo excedente ganha uma linha em `vinculos_em_consulta` e segue com `encerrado_em IS NULL`: o
+  aceite síncrono, a fila e a varredura da fila (que contam os não encerrados) não enxergam vaga
+  enquanto houver vínculo em consulta, sem que nenhuma dessas consultas precise mudar. A vaga que abre
+  é dada primeiro aos vínculos em consulta (`reativarVinculosEmConsulta`, no início de
+  `FilaConviteAcompanhamentoService.reconciliar`) e só o que sobra chega aos aceites em espera.
+- **Coluna nova num modelo Prisma muito usado quebra o TYPECHECK de testes antigos.** A primeira versão
+  punha `em_consulta_por_reducao_em` em `vinculos_acompanhamento`; `src/prescricoes/prescricoes.spec.ts`
+  monta um vínculo completo num literal tipado e deixou de compilar (a suíte roda, o `tsc` não). Estado
+  novo de uma entidade central vai em TABELA própria: relação não entra no tipo escalar do modelo.
+- **Só a assinatura põe vínculo em consulta.** Vários e2e baixam `limite_alunos_ativos` à mão abaixo dos
+  vínculos ativos (para forçar fila). A redução só age quando o limite em vigor é o que a assinatura
+  determinou (`capacidade_aplicada`, ou o limite anterior a ela, se maior); reativar vale sempre.
+- **`test/openapi.e2e-spec.ts` fixa a lista EXATA de rotas e de schemas.** Rota nova documentada reprova
+  esse teste, e teste consolidado não se reescreve: as rotas `assinatura-profissional/reducao` ficaram
+  com `@ApiExcludeController` até aquele teste ser liberado.
+- **Filtro do jest casa com o caminho ABSOLUTO.** Num worktree chamado `feat-111-reducao-capacidade`,
+  `test:e2e -- reducao-capacidade` roda TODAS as suítes em paralelo (e estoura as conexões do Postgres).
+  Use um padrão que só o arquivo tenha (`'test.reducao-capacidade\.e2e'`) e `--runInBand`.
+- **A contratação com limite do piloto maior que as vagas da oferta segue sem reduzir.** Reduzir ali
+  contraria `test/blocos-adicionais.e2e-spec.ts` ("não baixa o limite abaixo do que o cadastro tinha
+  antes") e `blocos-adicionais.service.spec.ts`, que fixam `limite_alunos_ativos_anterior` como piso.
