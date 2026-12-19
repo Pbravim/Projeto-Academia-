@@ -70,7 +70,9 @@ export const light: Colors = {
   textMeta: '#453f3a',
   textLabel: '#3a3530',
   accent: '#f97316',
-  accentText: '#ffffff',
+  // Tinta escura (a mesma do dark): 6,72:1 sobre `accent`. Branco dava só
+  // 2,80:1, abaixo de AA (#67). Só usar sobre `accent`.
+  accentText: '#1a0f05',
   accentLight: '#ffe6d2',
   // ≥4.5:1 sobre background/card/cardAlt/accentLight (WCAG AA texto pequeno) —
   // `accent` dá só ~2,3–2,8:1 nessas superfícies claras (#57).

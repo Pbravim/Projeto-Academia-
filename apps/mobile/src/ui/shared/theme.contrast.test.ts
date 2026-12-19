@@ -49,6 +49,22 @@ describe.each([
   });
 });
 
+// Refs #67 — texto/ícone de botão primário: `accentText` sobre `accent`.
+describe.each([
+  ['light', light],
+  ['dark', dark],
+])('accentText — contraste WCAG AA sobre accent (%s)', (_name, theme) => {
+  it('accentText sobre accent tem contraste ≥4.5:1', () => {
+    expect(contrast(theme.accentText, theme.accent)).toBeGreaterThanOrEqual(AA_SMALL_TEXT);
+  });
+});
+
+describe('mutação — accentText branco no light deve falhar contra accent', () => {
+  it('branco puro NÃO passa 4.5:1 sobre accent claro (prova que o teste detecta regressão)', () => {
+    expect(contrast('#ffffff', light.accent)).toBeLessThan(AA_SMALL_TEXT);
+  });
+});
+
 describe('mutação — accentInk = accent no light deve falhar contra card', () => {
   it('accent puro NÃO passa 4.5:1 sobre card (prova que o teste detecta regressão)', () => {
     expect(contrast(light.accent, light.card)).toBeLessThan(AA_SMALL_TEXT);
