@@ -58,6 +58,13 @@ export interface ConsultaAssinaturaProfissional {
    * contratar. Ausente nos demais casos.
    */
   transicaoPiloto?: true;
+  /**
+   * Capacidade da assinatura: vagas da oferta mais as dos blocos adicionais vigentes. Presente
+   * junto com `acesso`. O limite em vigor continua em `limiteAlunosAtivos`.
+   */
+  capacidadeTotal?: number;
+  /** Blocos adicionais de vagas vigentes; cada um soma `oferta.blocoAdicional.vagas`. Presente junto com `acesso`. */
+  blocosAdicionais?: number;
   /** Limite de alunos ativos em vigor para a conta; `null` sem cadastro profissional. */
   limiteAlunosAtivos: number | null;
   vinculosAtivos: number;

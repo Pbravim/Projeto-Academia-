@@ -5,6 +5,7 @@ import { ConviteAcompanhamentoModule } from '../convites-acompanhamento/convite-
 
 import { AssinaturaProfissionalController } from './assinatura-profissional.controller';
 import { AssinaturaProfissionalService } from './assinatura-profissional.service';
+import { BlocosAdicionaisWorker } from './blocos-adicionais.worker';
 import { PROVEDOR_COBRANCA } from './provedor-cobranca';
 import { ProvedorCobrancaEmMemoria } from './provedor-cobranca-em-memoria';
 import { lancamentoPublicoDoAmbiente } from './transicao-piloto';
@@ -14,6 +15,7 @@ import { lancamentoPublicoDoAmbiente } from './transicao-piloto';
   controllers: [AssinaturaProfissionalController],
   providers: [
     AssinaturaProfissionalService,
+    BlocosAdicionaisWorker,
     ProvedorCobrancaEmMemoria,
     // Trocar por aqui quando o adaptador do canal real existir (#105).
     { provide: PROVEDOR_COBRANCA, useExisting: ProvedorCobrancaEmMemoria },

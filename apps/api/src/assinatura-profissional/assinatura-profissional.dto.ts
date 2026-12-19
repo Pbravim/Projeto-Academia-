@@ -69,6 +69,18 @@ export class ConsultaAssinaturaProfissionalDto implements ConsultaAssinaturaProf
   })
   transicaoPiloto?: true;
 
+  @ApiPropertyOptional({
+    type: 'integer', minimum: 0,
+    description: 'Capacidade da assinatura: vagas da oferta mais as dos blocos adicionais vigentes. Presente junto com `acesso`.',
+  })
+  capacidadeTotal?: number;
+
+  @ApiPropertyOptional({
+    type: 'integer', minimum: 0,
+    description: 'Blocos adicionais de vagas vigentes; cada um soma `oferta.blocoAdicional.vagas`. Presente junto com `acesso`.',
+  })
+  blocosAdicionais?: number;
+
   @ApiProperty({ type: 'integer', nullable: true, description: 'Limite de alunos ativos em vigor; nulo sem cadastro profissional.' })
   limiteAlunosAtivos!: number | null;
 

@@ -322,6 +322,25 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
   migrações só até a de #122 e compara com o `schema.prisma` atual (`migrate diff --exit-code`),
   que já tem a migração da assinatura. Não é timeout nem carga.
 
+## Blocos adicionais de vagas (#110, 2026-12-19)
+
+- **A capacidade conta BLOCOS, não eventos.** Cada bloco (`provedor` + `blocoId`) é dobrado sozinho com a
+  mesma projeção da assinatura; duas confirmações distintas do mesmo bloco continuam sendo um bloco.
+  Idempotência por `eventoId` sozinha não bastaria.
+- **Para baixar um limite é preciso saber quem o concedeu.** `capacidade_aplicada` guarda o que a
+  assinatura pôs no limite do cadastro; o fim de um bloco só baixa o limite quando ele ainda é
+  exatamente esse valor, e nunca abaixo de `limite_alunos_ativos_anterior`. Limite maior do piloto ou
+  ajustado à mão fica intocado. Os vínculos excedentes não são encerrados (isso é #111).
+- **Campo novo na consulta entra pelo que os fakes existentes já devolvem.** O spec da tolerância monta
+  um Prisma sem `$queryRaw` e o do controller só provê `AssinaturaProfissionalService`: ler os blocos por
+  consulta nova ou injetar um serviço novo no controller quebraria os dois. A saída foi gravar
+  `capacidade` e `blocos_adicionais` na própria linha da assinatura e manter a varredura
+  (`BlocosAdicionaisWorker`) para o bloco que vence sem evento.
+- **SQL cru novo num caminho coberto por fake antigo herda o roteamento do fake.** O `$executeRaw` falso
+  do spec da assinatura decide pelo texto (`limite_alunos_ativos_anterior`) e pela ORDEM dos parâmetros,
+  e exige que o `GREATEST(limite_alunos_ativos` seja o último comando. Antes de inserir um comando,
+  leia o fake.
+
 ## Transição do piloto (#112, 2026-12-19)
 
 - **Regra nova sobre gate existente entra como segunda leitura condicionada à configuração.** A

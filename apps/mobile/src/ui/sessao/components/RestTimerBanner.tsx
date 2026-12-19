@@ -159,7 +159,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       elevation: 10,
     },
     cardHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
-    eyebrow: { color: c.accentText, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1, opacity: 0.75 },
+    eyebrow: { color: c.accentText, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1 },
     exercicioLabel: { color: c.accentText, fontSize: 14, fontWeight: '700', marginTop: 2, maxWidth: 220 },
     iconBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
     iconBtnText: { color: c.accentText, fontSize: 20, fontWeight: '300', lineHeight: 22 },

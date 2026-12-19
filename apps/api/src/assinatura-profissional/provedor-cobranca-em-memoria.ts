@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import type { EventoCobranca } from './projecao-assinatura';
+import type { EventoBlocoAdicional } from './projecao-blocos-adicionais';
 import type { ProvedorCobranca } from './provedor-cobranca';
 
 /**
@@ -11,10 +12,15 @@ import type { ProvedorCobranca } from './provedor-cobranca';
 @Injectable()
 export class ProvedorCobrancaEmMemoria implements ProvedorCobranca {
   private readonly eventos: EventoCobranca[] = [];
+  private readonly eventosDeBlocos: EventoBlocoAdicional[] = [];
   private falha: Error | null = null;
 
   publicar(...eventos: EventoCobranca[]): void {
     this.eventos.push(...eventos);
+  }
+
+  publicarDeBlocos(...eventos: EventoBlocoAdicional[]): void {
+    this.eventosDeBlocos.push(...eventos);
   }
 
   /** Faz a próxima consulta falhar, como um provedor fora do ar. */
@@ -24,6 +30,7 @@ export class ProvedorCobrancaEmMemoria implements ProvedorCobranca {
 
   limpar(): void {
     this.eventos.length = 0;
+    this.eventosDeBlocos.length = 0;
     this.falha = null;
   }
 
@@ -34,5 +41,9 @@ export class ProvedorCobrancaEmMemoria implements ProvedorCobranca {
       return Promise.reject(erro);
     }
     return Promise.resolve(this.eventos.filter((evento) => evento.userId === userId));
+  }
+
+  consultarEventosDeBlocos(userId: string): Promise<EventoBlocoAdicional[]> {
+    return Promise.resolve(this.eventosDeBlocos.filter((evento) => evento.userId === userId));
   }
 }

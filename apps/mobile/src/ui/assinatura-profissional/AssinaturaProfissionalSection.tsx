@@ -25,7 +25,7 @@ interface Props {
   onFalha?: (falhou: boolean) => void;
 }
 
-/** Vigência, capacidade e acesso (tolerância ou consulta) da Assinatura profissional, sempre como o servidor os informa. */
+/** Vigência, capacidade, blocos adicionais e acesso (tolerância ou consulta) da Assinatura profissional, sempre como o servidor os informa. */
 export function AssinaturaProfissionalSection({ api, onAcesso, onTransicaoPiloto, onFalha }: Props) {
   const locale = useLocale();
   const text = assinaturaText[locale];
@@ -115,6 +115,8 @@ export function AssinaturaProfissionalSection({ api, onAcesso, onTransicaoPiloto
       {consulta.limiteAlunosAtivos != null ? (
         <Text style={styles.message}>{text.capacidade(consulta.vinculosAtivos, consulta.limiteAlunosAtivos)}</Text>
       ) : null}
+      {consulta.capacidadeTotal != null ? <Text style={styles.message}>{text.capacidadeTotal(consulta.capacidadeTotal)}</Text> : null}
+      {consulta.blocosAdicionais != null ? <Text style={styles.message}>{text.blocosAdicionais(consulta.blocosAdicionais)}</Text> : null}
       <Text style={styles.offer}>{text.ofertaAssinatura(preco(oferta.assinatura.precoCentavos), periodo, oferta.assinatura.vagas)}</Text>
       <Text style={styles.offer}>{text.ofertaAdicional(preco(oferta.blocoAdicional.precoCentavos), periodo, oferta.blocoAdicional.vagas)}</Text>
       {restauracao ? <Text accessibilityLiveRegion="polite" style={styles.message}>{text[restauracao]}</Text> : null}
