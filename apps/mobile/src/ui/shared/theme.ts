@@ -46,7 +46,10 @@ export interface Colors {
   tabBar: string;
   tabActive: string;
   tabText: string;
+  // Tinta do texto/ícone da aba ativa — só usar sobre `tabActive` (#140).
   tabTextActive: string;
+  // Texto direto sobre `tabBar` (saudação do topo, borda do botão de perfil).
+  tabBarText: string;
   // Opacidade do estado pressed de Pressable (mesmo valor nos dois temas)
   pressedOpacity: number;
 }
@@ -91,7 +94,10 @@ export const light: Colors = {
   tabBar: '#221e1a',
   tabActive: '#f97316',
   tabText: '#95908a',
-  tabTextActive: '#ffffff',
+  // Mesma tinta escura de `accentText`: 6,72:1 sobre `tabActive`. Branco dava
+  // só 2,80:1, abaixo de AA (#140).
+  tabTextActive: '#1a0f05',
+  tabBarText: '#ffffff',
   pressedOpacity: 0.7,
 };
 
@@ -132,7 +138,9 @@ export const dark: Colors = {
   tabBar: '#0d0c0b',
   tabActive: '#fb8b3c',
   tabText: '#8a8580',
-  tabTextActive: '#ffffff',
+  // 7,95:1 sobre `tabActive`; branco dava só 2,37:1 (#140).
+  tabTextActive: '#1a0f05',
+  tabBarText: '#ffffff',
   pressedOpacity: 0.7,
 };
 
