@@ -146,7 +146,9 @@ export class ConviteAcompanhamentoService {
     if (await emitidoAntesDoEncerramento(this.prisma, convite, conta.id)) return { estado: 'invalido' };
     if (convite.aceiteAguardandoVagaEm) return situacaoEspera(convite.aceiteAguardandoVagaEm, new Date());
     if (!(await this.piloto.podeAtender(convite.personalId))) return { estado: 'personal-indisponivel' };
-    if (novosVinculosSuspensos(await acessoDaAssinaturaDaConta(this.prisma, convite.personalId))) return { estado: 'personal-indisponivel' };
+    // Mesma regra do aceite: a assinatura só barra o que abriria vínculo NOVO; par já ativo segue disponível.
+    if (novosVinculosSuspensos(await acessoDaAssinaturaDaConta(this.prisma, convite.personalId))
+      && !(await this.parAtivo(convite.personalId, conta.id))) return { estado: 'personal-indisponivel' };
     const { pedido } = await this.profissionais.consultar(convite.personalId);
     if (pedido?.acessoProfissional !== 'ATENDIMENTO') return { estado: 'personal-indisponivel' };
     const retorno = await this.resumoDoRetorno(convite, conta.id);
@@ -157,11 +159,14 @@ export class ConviteAcompanhamentoService {
 
   /** Só há prévia de retorno para o aluno confirmado quando o par não tem vínculo ativo. */
   private async resumoDoRetorno(convite: Convite, alunoId: string) {
-    const ativo = await this.prisma.vinculoAcompanhamento.findFirst({
-      where: { personalId: convite.personalId, alunoId, encerradoEm: null }, select: { id: true },
-    });
-    if (ativo) return undefined;
+    if (await this.parAtivo(convite.personalId, alunoId)) return undefined;
     return resumoRetorno(convite.id, alunoId, await sessoesAnterioresElegiveis(this.prisma, convite.personalId, alunoId));
+  }
+
+  private async parAtivo(personalId: string, alunoId: string): Promise<boolean> {
+    return Boolean(await this.prisma.vinculoAcompanhamento.findFirst({
+      where: { personalId, alunoId, encerradoEm: null }, select: { id: true },
+    }));
   }
 
   aceitar(contaId: string, token: string, escolha: EscolhaRetorno = semRetorno): Promise<AceiteConviteAcompanhamento> {

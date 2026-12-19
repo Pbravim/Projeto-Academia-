@@ -1,3 +1,5 @@
+import { ForbiddenException } from '@nestjs/common';
+
 import { PRAZO_TOLERANCIA_DIAS } from '../assinatura-profissional/oferta-assinatura-profissional';
 import type { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
 import type { PrismaService } from '../prisma/prisma.service';
@@ -17,7 +19,7 @@ function montar({ assinatura = true, personalPodeAtender = true } = {}) {
   const tx = {
     $queryRaw: jest.fn((partes: TemplateStringsArray) => Promise.resolve(
       partes.join('?').includes('assinaturas_profissionais')
-        ? (assinatura ? [{ vigenciaInicio, vigenciaFim }] : [])
+        ? (assinatura ? [{ vigenciaInicio, vigenciaFim, agora: new Date() }] : [])
         : [{ encerradoEm: null }],
     )),
     vinculoAcompanhamento: { findFirst: jest.fn().mockResolvedValue({ personalId: 'personal' }) },
@@ -51,17 +53,37 @@ describe('Chat de acompanhamento com a assinatura do personal', () => {
     expect(tx.mensagemAcompanhamento.createMany).toHaveBeenCalledTimes(1);
   });
 
-  it('em consulta o aluno lê a conversa, vê o motivo e não envia', async () => {
+  it('em consulta o aluno lê a conversa e não envia, com motivo e erro NEUTROS (sem a assinatura do personal)', async () => {
     em(apos(PRAZO_TOLERANCIA_DIAS));
     const { service, tx } = montar();
     await expect(service.consultar('aluno', 'aluno', 'vinculo')).resolves.toMatchObject({
-      estado: 'ativo', podeEnviar: false, motivoSomenteLeitura: 'ASSINATURA_EM_CONSULTA', mensagens: [{ id: 'mensagem' }],
+      estado: 'ativo', podeEnviar: false, motivoSomenteLeitura: 'CONVERSA_SOMENTE_LEITURA', mensagens: [{ id: 'mensagem' }],
     });
-    await expect(service.enviar('aluno', 'aluno', 'vinculo', dados)).rejects.toMatchObject({
-      status: 403, code: 'ASSINATURA_EM_CONSULTA',
-    });
+    const erro = await service.enviar('aluno', 'aluno', 'vinculo', dados).catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(ForbiddenException);
+    const corpo = (erro as ForbiddenException).getResponse();
+    expect(corpo).toEqual({ statusCode: 403, code: 'CONVERSA_SOMENTE_LEITURA', message: 'A conversa está disponível somente para leitura.' });
+    expect(JSON.stringify(corpo)).not.toMatch(/assinatura|toler[aâ]ncia|venc|renov/i);
     expect(tx.mensagemAcompanhamento.createMany).not.toHaveBeenCalled();
     expect(tx.pushEvento.create).not.toHaveBeenCalled();
+  });
+
+  it('em consulta o aluno não remove a própria mensagem: recusa neutra antes de tocar na mensagem', async () => {
+    em(apos(PRAZO_TOLERANCIA_DIAS));
+    const { service, tx } = montar();
+    const erro = await service.remover('aluno', 'aluno', 'vinculo', 'mensagem').catch((e: unknown) => e);
+    expect((erro as ForbiddenException).getResponse()).toMatchObject({ statusCode: 403, code: 'CONVERSA_SOMENTE_LEITURA' });
+    const consultas = tx.$queryRaw.mock.calls.map(([partes]) => (partes as unknown as string[]).join('?'));
+    expect(consultas.some((sql) => sql.includes('mensagens_acompanhamento'))).toBe(false);
+  });
+
+  it('no prazo de tolerância a remoção do aluno passa do gate da assinatura', async () => {
+    em(apos(PRAZO_TOLERANCIA_DIAS, -1));
+    const { service, tx } = montar();
+    // O fake responde a busca da mensagem com uma linha sem `enviadaEm`: basta ver que a busca aconteceu.
+    await service.remover('aluno', 'aluno', 'vinculo', 'mensagem').catch(() => undefined);
+    const consultas = tx.$queryRaw.mock.calls.map(([partes]) => (partes as unknown as string[]).join('?'));
+    expect(consultas.some((sql) => sql.includes('FROM mensagens_acompanhamento'))).toBe(true);
   });
 
   it('em consulta o personal lê a conversa e recebe o motivo da suspensão', async () => {

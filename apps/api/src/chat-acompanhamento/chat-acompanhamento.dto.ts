@@ -60,8 +60,9 @@ export class PaginaConversaDto implements PaginaConversaAcompanhamento {
   @ApiProperty({ enum: ['ativo', 'encerrado'] }) estado!: PaginaConversaAcompanhamento['estado'];
   @ApiProperty() podeEnviar!: boolean;
   @ApiPropertyOptional({
-    enum: ['ASSINATURA_EM_CONSULTA'],
-    description: 'Presente quando o envio está suspenso pelo Modo de consulta da assinatura do personal; a leitura continua.',
+    enum: ['ASSINATURA_EM_CONSULTA', 'CONVERSA_SOMENTE_LEITURA'],
+    description: 'Presente quando a conversa está só para leitura pelo Modo de consulta da assinatura do personal. O personal recebe '
+      + '`ASSINATURA_EM_CONSULTA`; o aluno recebe o motivo neutro `CONVERSA_SOMENTE_LEITURA`, que não revela a assinatura.',
   })
   motivoSomenteLeitura?: PaginaConversaAcompanhamento['motivoSomenteLeitura'];
   @ApiProperty({ type: [MensagemAcompanhamentoDto] }) mensagens!: MensagemAcompanhamento[];

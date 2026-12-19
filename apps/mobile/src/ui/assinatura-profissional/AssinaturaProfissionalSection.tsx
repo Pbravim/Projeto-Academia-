@@ -18,10 +18,12 @@ interface Props {
   api: AssinaturaProfissionalClient;
   /** Avisa o acesso que o servidor informou (ausente para quem nunca teve assinatura) a cada consulta ou restauração. */
   onAcesso?: (acesso: AcessoAssinaturaProfissional | undefined) => void;
+  /** Avisa quando a consulta falha (`true`) e quando volta a responder (`false`): sem resposta, o acesso é desconhecido. */
+  onFalha?: (falhou: boolean) => void;
 }
 
 /** Vigência, capacidade e acesso (tolerância ou consulta) da Assinatura profissional, sempre como o servidor os informa. */
-export function AssinaturaProfissionalSection({ api, onAcesso }: Props) {
+export function AssinaturaProfissionalSection({ api, onAcesso, onFalha }: Props) {
   const locale = useLocale();
   const text = assinaturaText[locale];
   const styles = makeStyles(useTheme());
@@ -33,9 +35,12 @@ export function AssinaturaProfissionalSection({ api, onAcesso }: Props) {
   const geracao = useRef(0);
   const avisarAcesso = useRef(onAcesso);
   avisarAcesso.current = onAcesso;
+  const avisarFalha = useRef(onFalha);
+  avisarFalha.current = onFalha;
   const receber = useCallback((resposta: ConsultaAssinaturaProfissional) => {
     setConsulta(resposta);
     avisarAcesso.current?.(resposta.acesso);
+    avisarFalha.current?.(false);
   }, []);
 
   const consultar = useCallback(async () => {
@@ -45,7 +50,10 @@ export function AssinaturaProfissionalSection({ api, onAcesso }: Props) {
       const resposta = await api.consultar();
       if (geracao.current === minha) receber(resposta);
     } catch {
-      if (geracao.current === minha) setConsulta('erro');
+      if (geracao.current === minha) {
+        setConsulta('erro');
+        avisarFalha.current?.(true);
+      }
     }
   }, [api, receber]);
 

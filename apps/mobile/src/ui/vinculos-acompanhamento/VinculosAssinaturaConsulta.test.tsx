@@ -118,10 +118,12 @@ describe('avaliações do personal sob a assinatura', () => {
 });
 
 describe('conversa sob a assinatura em modo de consulta', () => {
-  const pagina = (motivo: boolean): PaginaConversaAcompanhamento => ({
+  // O servidor manda um motivo por papel: o do aluno é neutro e não fala da assinatura do personal.
+  const motivoDe = { personal: 'ASSINATURA_EM_CONSULTA', aluno: 'CONVERSA_SOMENTE_LEITURA' } as const;
+  const pagina = (papel?: PapelNoVinculo): PaginaConversaAcompanhamento => ({
     estado: 'ativo', podeEnviar: false, anterior: null,
     mensagens: [{ id: 'm-1', autor: 'personal', texto: 'Mensagem anterior', enviadaEm: '2026-12-02T14:00:00Z' }],
-    ...(motivo ? { motivoSomenteLeitura: 'ASSINATURA_EM_CONSULTA' } : {}),
+    ...(papel ? { motivoSomenteLeitura: motivoDe[papel] } : {}),
   });
   const chat = (resposta: PaginaConversaAcompanhamento) => new ChatAcompanhamentoApi(
     baseUrl, async () => 'token-de-teste', vi.fn<typeof fetch>(async () => new Response(JSON.stringify(resposta), { status: 200 })),
@@ -132,7 +134,7 @@ describe('conversa sob a assinatura em modo de consulta', () => {
   ] as const)('em %s mostra a conversa e o motivo próprio de cada parte', async (locale, registro) => {
     idioma.atual = locale;
     const text = chatText[locale];
-    await abrirVinculos({ chat: chat(pagina(true)) }, [registro]);
+    await abrirVinculos({ chat: chat(pagina(registro.papel)) }, [registro]);
     await tocar(`${text.abrir} · ${registro.nome}`);
     expect(textos().join(' ')).toContain('Mensagem anterior');
     expect(textos()).toContain(text.somenteLeituraAssinatura[registro.papel]);
@@ -140,8 +142,12 @@ describe('conversa sob a assinatura em modo de consulta', () => {
     expect(botao(text.enviar)).toBeUndefined();
   });
 
+  it.each(['pt-BR', 'en-US'] as const)('o texto do aluno em %s não menciona assinatura, cobrança nem renovação', (locale) => {
+    expect(chatText[locale].somenteLeituraAssinatura.aluno).not.toMatch(/assinatura|subscription|renov|renew|pagamento|payment|venc|expir/i);
+  });
+
   it('sem motivo de assinatura mantém o aviso genérico de leitura', async () => {
-    await abrirVinculos({ chat: chat(pagina(false)) }, [comoAluno]);
+    await abrirVinculos({ chat: chat(pagina()) }, [comoAluno]);
     await tocar(`${chatText['pt-BR'].abrir} · Ana`);
     expect(textos()).toContain(chatText['pt-BR'].somenteLeitura);
   });

@@ -44,6 +44,9 @@ export const assinaturaText = {
       'em-consulta': 'Convites suspensos: a área profissional está em modo de consulta até a renovação.',
     } satisfies Record<AcessoRestrito, string>,
     motivoFicha: 'Publicação de fichas suspensa: a área profissional está em modo de consulta até a renovação.',
+    acaoPlano: 'Propor plano semanal',
+    motivoPlano: 'Propostas de plano suspensas: a área profissional está em modo de consulta até a renovação.',
+    acessoNaoConfirmado: 'Não foi possível confirmar a situação da assinatura. As ações seguem disponíveis, mas o servidor pode recusá-las; tente consultar de novo.',
   },
   'en-US': {
     titulo: 'Professional subscription',
@@ -83,5 +86,8 @@ export const assinaturaText = {
       'em-consulta': 'Invitations suspended: the professional area is read-only until you renew.',
     } satisfies Record<AcessoRestrito, string>,
     motivoFicha: 'Publishing suspended: the professional area is read-only until you renew.',
+    acaoPlano: 'Propose weekly plan',
+    motivoPlano: 'Plan proposals suspended: the professional area is read-only until you renew.',
+    acessoNaoConfirmado: 'Could not confirm the subscription status. Actions remain available, but the server may refuse them; try checking again.',
   },
 };

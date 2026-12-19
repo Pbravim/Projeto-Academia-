@@ -206,8 +206,6 @@ export class FilaConviteAcompanhamentoService {
 
     await bloquearParDoVinculo(tx, { personalId, alunoId: conta.id });
     if (!(await this.piloto.podeAtender(personalId, tx))) return 'indisponivel';
-    // Promover a espera abre vínculo novo: no Prazo de tolerância ela aguarda a renovação.
-    if (novosVinculosSuspensos(await acessoDaAssinaturaDaConta(tx, personalId))) return 'indisponivel';
     // Horário do banco obtido após os locks de convite, conta, habilitação e par.
     const agora = await this.relogio.agora(tx);
     if (await this.limparSeExpirado(tx, conviteId, aceiteEm, agora)) return 'processado';
@@ -229,6 +227,9 @@ export class FilaConviteAcompanhamentoService {
       WHERE personal_id = ${personalId} AND aluno_id = ${conta.id} AND encerrado_em IS NULL`;
     if (ativo) return this.associarVinculoExistente(tx, personalId, conviteId, aceiteEm, conta, candidato, ativo.id);
 
+    // Só daqui em diante a espera abriria vínculo NOVO (o par já ativo foi associado acima): no
+    // Prazo de tolerância ela aguarda a renovação, como no aceite síncrono.
+    if (novosVinculosSuspensos(await acessoDaAssinaturaDaConta(tx, personalId))) return 'indisponivel';
     if (!permitirNovaVaga || !(await this.temVaga(tx, personalId))) return 'sem-vaga';
 
     const retorno = candidato.retornoCompartilharSessoes ? candidato.retornoSessoesIds : [];

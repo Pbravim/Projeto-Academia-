@@ -13,7 +13,9 @@ const assinatura = { vigenciaInicio, vigenciaFim };
 const apos = (dias: number, ms = 0) => new Date(vigenciaFim.getTime() + dias * DIA + ms);
 
 type Linha = Partial<typeof assinatura> | { vigenciaInicio: null; vigenciaFim: Date };
-function banco(linhas: Linha[]) {
+/** Cliente falso: cada linha sai com `agora`, o relógio do BANCO lido na mesma consulta. */
+function banco(linhasSemRelogio: Linha[], agora: Date = new Date()) {
+  const linhas = linhasSemRelogio.map((linha) => ({ ...linha, agora }));
   const sql: string[] = [];
   const valores: unknown[] = [];
   const $queryRaw = jest.fn((partes: TemplateStringsArray, ...args: unknown[]) => {
@@ -73,25 +75,36 @@ describe('acesso derivado da Assinatura profissional', () => {
 
 describe('leitura da assinatura para os gates', () => {
   it('consulta a assinatura da conta pelo cliente recebido', async () => {
-    const { db, sql, valores } = banco([assinatura]);
-    await expect(acessoDaAssinaturaDaConta(db, 'personal-1', apos(1))).resolves.toBe('em-tolerancia');
+    const { db, sql, valores } = banco([assinatura], apos(1));
+    await expect(acessoDaAssinaturaDaConta(db, 'personal-1')).resolves.toBe('em-tolerancia');
     expect(sql[0]).toContain('FROM assinaturas_profissionais WHERE user_id = ?');
+    // O prazo é contado pelo relógio do banco, lido na mesma consulta.
+    expect(sql[0]).toContain('clock_timestamp() AS agora');
     expect(valores).toEqual(['personal-1']);
   });
 
+  it('ignora o relógio do processo: vale o do banco', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] }).setSystemTime(apos(400));
+    try {
+      await expect(acessoDaAssinaturaDaConta(banco([assinatura], apos(0, -1)).db, 'p')).resolves.toBe('vigente');
+      await expect(acessoDaAssinaturaDoVinculo(banco([assinatura], apos(1)).db, 'v')).resolves.toBe('em-tolerancia');
+    } finally { jest.useRealTimers(); }
+  });
+
   it('conta sem linha de assinatura não é restringida', async () => {
-    await expect(acessoDaAssinaturaDaConta(banco([]).db, 'personal-1', apos(400))).resolves.toBe('sem-assinatura');
+    await expect(acessoDaAssinaturaDaConta(banco([], apos(400)).db, 'personal-1')).resolves.toBe('sem-assinatura');
   });
 
   it('consulta a assinatura do personal a partir do vínculo', async () => {
-    const { db, sql, valores } = banco([assinatura]);
-    await expect(acessoDaAssinaturaDoVinculo(db, 'vinculo-1', apos(8))).resolves.toBe('em-consulta');
+    const { db, sql, valores } = banco([assinatura], apos(8));
+    await expect(acessoDaAssinaturaDoVinculo(db, 'vinculo-1')).resolves.toBe('em-consulta');
     expect(sql[0]).toContain('JOIN assinaturas_profissionais a ON a.user_id = v.personal_id');
     expect(valores).toEqual(['vinculo-1']);
-    await expect(acessoDaAssinaturaDoVinculo(banco([]).db, 'vinculo-1', apos(8))).resolves.toBe('sem-assinatura');
+    expect(sql[0]).toContain('clock_timestamp() AS agora');
+    await expect(acessoDaAssinaturaDoVinculo(banco([], apos(8)).db, 'vinculo-1')).resolves.toBe('sem-assinatura');
   });
 
-  describe('com o relógio do servidor', () => {
+  describe('nas fronteiras do prazo', () => {
     afterEach(() => jest.useRealTimers());
     const em = (agora: Date) => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] }).setSystemTime(agora);
 

@@ -39,16 +39,17 @@ export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avalia
   const text = vinculoText[useLocale()];
   const styles = makeStyles(useTheme());
   const nome = registro.nome || text.semNome;
+  const suspenso = registro.papel === 'personal' && atendimentoSuspenso;
 
   return (
     <View style={styles.card}>
       <CabecalhoVinculo registro={registro} nome={nome} />
       {registro.estado === 'ativo' ? (
-        <FerramentasDoVinculoAtivo {...{ registro, nome, resumo, compartilhamento, itens, pecasDivulgacao }} />
+        <FerramentasDoVinculoAtivo {...{ registro, nome, resumo, compartilhamento, itens, pecasDivulgacao, suspenso }} />
       ) : null}
       {avaliacoes && (registro.papel === 'aluno' || registro.estado === 'ativo') ? (
         <AvaliacoesVinculo api={avaliacoes} vinculoId={registro.id} papel={registro.papel}
-          suspenso={registro.papel === 'personal' && atendimentoSuspenso} />
+          suspenso={suspenso} />
       ) : null}
       {chat && (registro.estado === 'ativo' || registro.papel === 'aluno') ? (
         <ConversaAcompanhamento api={chat} id={registro.id} papel={registro.papel} nome={nome} historico={registro.estado === 'encerrado'} />
@@ -78,18 +79,19 @@ function CabecalhoVinculo({ registro, nome }: { registro: RegistroVinculoAcompan
 }
 
 /** Consultas e autorizações que só existem com o vínculo ativo: resumo (#91), período (#94) e itens (#95); a peça de divulgação (#101) entra pelo resumo. */
-function FerramentasDoVinculoAtivo({ registro, nome, resumo, compartilhamento, itens, pecasDivulgacao }: {
+function FerramentasDoVinculoAtivo({ registro, nome, resumo, compartilhamento, itens, pecasDivulgacao, suspenso }: {
   registro: RegistroVinculoAcompanhamento;
   nome: string;
   resumo?: ResumoAcompanhamentoClient;
   compartilhamento?: ClienteSessoes;
   itens?: ItensClient;
   pecasDivulgacao?: PecasDivulgacaoClient;
+  suspenso?: boolean;
 }) {
   return (
     <>
       {registro.papel === 'personal' && resumo ? (
-        <ConsultarResumoAcompanhamento api={resumo} vinculoId={registro.id} nome={nome} pecasDivulgacao={pecasDivulgacao} />
+        <ConsultarResumoAcompanhamento api={resumo} vinculoId={registro.id} nome={nome} pecasDivulgacao={pecasDivulgacao} suspenso={suspenso} />
       ) : null}
       {compartilhamento ? (
         <CompartilhamentoSessoesVinculo api={compartilhamento} vinculoId={registro.id} nome={nome} papel={registro.papel}

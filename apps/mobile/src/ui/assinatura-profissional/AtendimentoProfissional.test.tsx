@@ -132,6 +132,40 @@ describe('ações da área profissional sob a assinatura', () => {
     expect(botao(r, text.acaoFicha)!.props.onPress()).toBeUndefined();
   });
 
+  it.each(['pt-BR', 'en-US'] as const)('em consulta (%s) a proposta de plano semanal aparece desabilitada com o motivo', async (locale) => {
+    idioma.atual = locale;
+    const text = assinaturaText[locale];
+    const r = await abrir(area(cliente(emConsulta)));
+    expect(botao(r, text.acaoPlano)!.props.disabled).toBe(true);
+    expect(textos(r)).toContain(text.motivoPlano);
+  });
+
+  it('na tolerância a proposta de plano segue com a publicação de fichas, sem bloqueio', async () => {
+    const r = await abrir(area(cliente(emTolerancia)));
+    expect(botao(r, assinaturaText['pt-BR'].acaoPlano)).toBeUndefined();
+    expect(textos(r)).not.toContain(assinaturaText['pt-BR'].motivoPlano);
+  });
+
+  it.each(['pt-BR', 'en-US'] as const)('quando a consulta falha (%s) avisa que o acesso não foi confirmado, sem travar as ações', async (locale) => {
+    idioma.atual = locale;
+    const text = assinaturaText[locale];
+    const api = cliente(emConsulta);
+    api.consultar.mockRejectedValueOnce(new Error('rede'));
+    const r = await abrir(area(api));
+    expect(alertas(r)).toEqual(expect.arrayContaining([text.erro, text.acessoNaoConfirmado]));
+    expect(presentes(r)).toEqual({ convites: true, fichas: true });
+
+    // Tentar de novo: a resposta chega, o aviso some e o acesso informado passa a valer.
+    await act(async () => { await botao(r, text.tentar)!.props.onPress(); });
+    expect(alertas(r)).not.toContain(text.acessoNaoConfirmado);
+    expect(presentes(r)).toEqual({ convites: false, fichas: false });
+  });
+
+  it('com a consulta respondendo não há aviso de acesso não confirmado', async () => {
+    const r = await abrir(area(cliente(vigente)));
+    expect(alertas(r)).not.toContain(assinaturaText['pt-BR'].acessoNaoConfirmado);
+  });
+
   it('a renovação restaurada reabilita as ações', async () => {
     const r = await abrir(area(cliente(emConsulta, vigente)));
     expect(presentes(r)).toEqual({ convites: false, fichas: false });

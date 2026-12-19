@@ -99,7 +99,7 @@ export class ChatAcompanhamentoController {
   @ApiParam({ name: 'papel', enum: papeis })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiParam({ name: 'mensagemId', format: 'uuid' })
-  @ApiForbiddenResponse()
+  @ApiForbiddenResponse(respostaSuspensaoAssinatura)
   @ApiNotFoundResponse()
   @ApiConflictResponse()
   @ApiOkResponse({ type: MensagemAcompanhamentoDto })

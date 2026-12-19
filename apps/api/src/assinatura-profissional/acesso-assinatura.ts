@@ -25,21 +25,29 @@ export class AssinaturaSuspensaException extends ForbiddenException {
   }
 }
 
-export async function acessoDaAssinaturaDaConta(db: Leitor, userId: string, agora: Date = new Date()): Promise<AcessoAssinatura> {
-  const [assinatura] = await db.$queryRaw<VigenciaAssinatura[]>`
-    SELECT vigencia_inicio AS "vigenciaInicio", vigencia_fim AS "vigenciaFim"
+/** A linha traz o relógio do BANCO, a mesma fonte dos demais prazos dos gates (convite, espera, remoção). */
+type AssinaturaLida = VigenciaAssinatura & { agora: Date };
+
+/** Sem linha de assinatura não há prazo a contar; com ela, vale o relógio lido na mesma consulta. */
+function acessoLido(assinatura: AssinaturaLida | undefined): AcessoAssinatura {
+  return assinatura ? acessoDaAssinatura(assinatura, assinatura.agora) : 'sem-assinatura';
+}
+
+export async function acessoDaAssinaturaDaConta(db: Leitor, userId: string): Promise<AcessoAssinatura> {
+  const [assinatura] = await db.$queryRaw<AssinaturaLida[]>`
+    SELECT vigencia_inicio AS "vigenciaInicio", vigencia_fim AS "vigenciaFim", clock_timestamp() AS agora
     FROM assinaturas_profissionais WHERE user_id = ${userId}`;
-  return acessoDaAssinatura(assinatura, agora);
+  return acessoLido(assinatura);
 }
 
 /** Acesso da assinatura do personal de um vínculo, para o lado do aluno (que não conhece a conta do personal). */
-export async function acessoDaAssinaturaDoVinculo(db: Leitor, vinculoId: string, agora: Date = new Date()): Promise<AcessoAssinatura> {
-  const [assinatura] = await db.$queryRaw<VigenciaAssinatura[]>`
-    SELECT a.vigencia_inicio AS "vigenciaInicio", a.vigencia_fim AS "vigenciaFim"
+export async function acessoDaAssinaturaDoVinculo(db: Leitor, vinculoId: string): Promise<AcessoAssinatura> {
+  const [assinatura] = await db.$queryRaw<AssinaturaLida[]>`
+    SELECT a.vigencia_inicio AS "vigenciaInicio", a.vigencia_fim AS "vigenciaFim", clock_timestamp() AS agora
     FROM vinculos_acompanhamento v
     JOIN assinaturas_profissionais a ON a.user_id = v.personal_id
     WHERE v.id = ${vinculoId}`;
-  return acessoDaAssinatura(assinatura, agora);
+  return acessoLido(assinatura);
 }
 
 /** Modo de consulta: o atendimento manual (mensagens, fichas, avaliações) fica suspenso. */

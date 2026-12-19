@@ -20,7 +20,7 @@ const convite = { id: 'convite', personalId: 'personal', email: conta.email, exp
 function fixture({ assinatura = true, parAtivo = false } = {}) {
   const responder = (strings: TemplateStringsArray) => {
     const sql = strings.join('');
-    if (sql.includes('assinaturas_profissionais')) return Promise.resolve(assinatura ? [{ vigenciaInicio, vigenciaFim }] : []);
+    if (sql.includes('assinaturas_profissionais')) return Promise.resolve(assinatura ? [{ vigenciaInicio, vigenciaFim, agora: new Date() }] : []);
     if (sql.includes('pg_advisory_xact_lock')) return Promise.resolve([{ locked: 1 }]);
     if (sql.includes('SELECT id FROM convites_acompanhamento')) return Promise.resolve([{ id: convite.id }]);
     if (sql.includes('email_verified_at')) return Promise.resolve([conta]);
@@ -100,6 +100,8 @@ describe('Convites de acompanhamento com a Assinatura profissional', () => {
   it('no prazo de tolerância, o aceite de um par já ativo só registra o vínculo atual', async () => {
     em(apos(1));
     const { service, conviteAcompanhamento } = fixture({ parAtivo: true });
+    // A prévia concorda com o aceite: par já ativo não abre vínculo novo, então segue disponível.
+    await expect(service.consultar(conta, token)).resolves.toMatchObject({ estado: 'disponivel' });
     await expect(service.aceitar(conta.id, token)).resolves.toEqual({ estado: 'aceito', vinculoId: 'vinculo-ativo' });
     expect(conviteAcompanhamento.update).toHaveBeenCalledWith({
       where: { id: convite.id }, data: { aceitoEm: expect.any(Date), vinculoId: 'vinculo-ativo' },

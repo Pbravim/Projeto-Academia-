@@ -24,14 +24,21 @@ interface Props {
  */
 export function AtendimentoProfissional({ assinatura, convites, fichas }: Props) {
   const text = assinaturaText[useLocale()];
+  const styles = makeStyles(useTheme());
   const [acesso, setAcesso] = useState<AcessoAssinaturaProfissional>();
+  const [falhou, setFalhou] = useState(false);
   const restrito = acesso === 'em-tolerancia' || acesso === 'em-consulta' ? acesso : undefined;
+  const emConsulta = restrito === 'em-consulta';
 
   return (
     <>
-      {assinatura ? <AssinaturaProfissionalSection api={assinatura} onAcesso={setAcesso} /> : null}
+      {assinatura ? <AssinaturaProfissionalSection api={assinatura} onAcesso={setAcesso} onFalha={setFalhou} /> : null}
+      {/* Sem resposta nada é travado (o servidor recusa o que estiver suspenso), mas a incerteza é dita; a seção acima oferece a nova tentativa. */}
+      {falhou && (convites || fichas) ? <Text accessibilityRole="alert" style={styles.motivo}>{text.acessoNaoConfirmado}</Text> : null}
       {convites && restrito ? <AcaoSuspensa acao={text.acaoConvite} motivo={text.motivoConvite[restrito]} /> : convites}
-      {fichas && restrito === 'em-consulta' ? <AcaoSuspensa acao={text.acaoFicha} motivo={text.motivoFicha} /> : fichas}
+      {fichas && emConsulta ? <AcaoSuspensa acao={text.acaoFicha} motivo={text.motivoFicha} /> : fichas}
+      {/* A proposta de plano semanal mora junto da publicação de fichas e é suspensa com ela. */}
+      {fichas && emConsulta ? <AcaoSuspensa acao={text.acaoPlano} motivo={text.motivoPlano} /> : null}
     </>
   );
 }

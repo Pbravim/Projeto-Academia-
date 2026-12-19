@@ -18,9 +18,11 @@ interface Props {
   vinculoId: string;
   nome: string;
   pecasDivulgacao?: PecasDivulgacaoClient;
+  /** Assinatura do personal em Modo de consulta: o resumo segue legível, mas criar peça fica suspenso. */
+  suspenso?: boolean;
 }
 
-export function ConsultarResumoAcompanhamento({ api, vinculoId, nome, pecasDivulgacao }: Props) {
+export function ConsultarResumoAcompanhamento({ api, vinculoId, nome, pecasDivulgacao, suspenso }: Props) {
   const { texto } = usePrescricaoUi();
   const [aberto, setAberto] = useState(false);
   return (
@@ -28,14 +30,14 @@ export function ConsultarResumoAcompanhamento({ api, vinculoId, nome, pecasDivul
       <SecondaryButton label={`${texto.consultarResumo} · ${nome}`} onPress={() => setAberto(true)} />
       {aberto ? (
         <PrescricaoModal titulo={`${texto.resumo} · ${nome}`} onClose={() => setAberto(false)}>
-          <ConsultaResumo api={api} vinculoId={vinculoId} pecasDivulgacao={pecasDivulgacao} />
+          <ConsultaResumo api={api} vinculoId={vinculoId} pecasDivulgacao={pecasDivulgacao} suspenso={suspenso} />
         </PrescricaoModal>
       ) : null}
     </>
   );
 }
 
-function ConsultaResumo({ api, vinculoId, pecasDivulgacao }: Omit<Props, 'nome'>) {
+function ConsultaResumo({ api, vinculoId, pecasDivulgacao, suspenso }: Omit<Props, 'nome'>) {
   const { texto } = usePrescricaoUi();
   const consultar = useCallback(() => api.resumoDoVinculo(vinculoId), [api, vinculoId]);
   const { resultado, recarregar } = useConsultaPrescricao(consultar);
@@ -45,7 +47,7 @@ function ConsultaResumo({ api, vinculoId, pecasDivulgacao }: Omit<Props, 'nome'>
   return (
     <>
       <TotaisDoAcompanhamento resumo={resultado.dados} />
-      <EvolucaoDasCargas evolucao={resultado.dados.evolucao} vinculoId={vinculoId} pecasDivulgacao={pecasDivulgacao} />
+      <EvolucaoDasCargas evolucao={resultado.dados.evolucao} vinculoId={vinculoId} pecasDivulgacao={pecasDivulgacao} suspenso={suspenso} />
       <SecondaryButton label={texto.atualizarResumo} onPress={recarregar} />
     </>
   );
@@ -72,7 +74,9 @@ function TotaisDoAcompanhamento({ resumo }: { resumo: ResumoDoAcompanhamento }) 
   );
 }
 
-function EvolucaoDasCargas({ evolucao, vinculoId, pecasDivulgacao }: { evolucao: EvolucaoDeCarga[]; vinculoId: string; pecasDivulgacao?: PecasDivulgacaoClient }) {
+function EvolucaoDasCargas({ evolucao, vinculoId, pecasDivulgacao, suspenso }: {
+  evolucao: EvolucaoDeCarga[]; vinculoId: string; pecasDivulgacao?: PecasDivulgacaoClient; suspenso?: boolean;
+}) {
   const { texto, estilos } = usePrescricaoUi();
   const locale = useLocale();
   return (
@@ -87,16 +91,16 @@ function EvolucaoDasCargas({ evolucao, vinculoId, pecasDivulgacao }: { evolucao:
               {`${dataDaSessao(concluidaEm, locale)} · ${formatNumber(cargaMaximaKg, locale)} kg`}
             </Text>
           ))}
-          {pecasDivulgacao ? <CriarPeca api={pecasDivulgacao} vinculoId={vinculoId} exercicioId={exercicioId} nome={nome} cargas={cargas} /> : null}
+          {pecasDivulgacao ? <CriarPeca api={pecasDivulgacao} vinculoId={vinculoId} exercicioId={exercicioId} nome={nome} cargas={cargas} suspenso={suspenso} /> : null}
         </ContentCard>
       ))}
     </>
   );
 }
 
-function CriarPeca({ api, vinculoId, exercicioId, nome, cargas }: {
+function CriarPeca({ api, vinculoId, exercicioId, nome, cargas, suspenso }: {
   api: PecasDivulgacaoClient; vinculoId: string; exercicioId: string; nome: string;
-  cargas: EvolucaoDeCarga['cargas'];
+  cargas: EvolucaoDeCarga['cargas']; suspenso?: boolean;
 }) {
   const { texto, estilos } = usePrescricaoUi();
   const locale = useLocale();
@@ -121,7 +125,8 @@ function CriarPeca({ api, vinculoId, exercicioId, nome, cargas }: {
     <CampoPrescricao label={texto.periodoFim} accessibilityHint={texto.dataIso} value={fim} onChangeText={setFim} maxLength={10} />
     <CampoPrescricao label={texto.tituloSeguroOpcional} value={tituloDivulgacao} onChangeText={setTituloDivulgacao} maxLength={80} />
     <CampoPrescricao label={texto.canaisPropostos} accessibilityHint={texto.canaisDica} value={canais} onChangeText={setCanais} />
-    <SecondaryButton disabled={enviando} label={enviando ? texto.enviando : texto.criarPeca} onPress={() => { void enviar(); }} />
+    <SecondaryButton disabled={enviando || suspenso} label={enviando ? texto.enviando : texto.criarPeca} onPress={() => { void enviar(); }} />
+    {suspenso ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.pecaSuspensaAssinatura}</Text> : null}
     {erro ? <FalhaPrescricao repetir={() => { void enviar(); }} mensagem={texto.erroCriarPeca} /> : null}
     {peca ? <ContentCard>
       <Text accessibilityRole="header" style={estilos.titulo}>{texto.previaPeca}: {peca.snapshot.exercicio}</Text>

@@ -310,3 +310,14 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
 - **`npm ci` em dois worktrees ao mesmo tempo levou perto de uma hora** e a
   suíte da API, mais de 10 min. O `initdb` do Postgres descartável também morreu nessa carga
   (`pg_ctl: server does not shut down`) — confira `docker ps` antes de migrar, e recrie.
+- **Motivo de bloqueio que vem de OUTRA conta sai neutro para o terceiro.** Na revisão do PR 145 o
+  aluno recebia `ASSINATURA_EM_CONSULTA` e o texto do vencimento do personal. Regra: código e
+  mensagem por papel (`CONVERSA_SOMENTE_LEITURA` para o aluno), e teste que reprova as palavras
+  `assinatura|renov|venc` no corpo entregue ao terceiro.
+- **Gate de "vínculo novo" entra DEPOIS do desvio de par já ativo**, nos três caminhos (prévia,
+  aceite, fila) — senão a prévia diverge do aceite e a reconciliação para numa espera já atendida.
+- **Prazo de gate lê `clock_timestamp()` na mesma consulta da linha**, como convite/espera/remoção;
+  nos specs, o fake devolve `agora` na linha em vez de depender do relógio do processo.
+- **`test/fotos-avaliacao-partes.e2e-spec.ts` está vermelho na base desde a #108**: aplica as
+  migrações só até a de #122 e compara com o `schema.prisma` atual (`migrate diff --exit-code`),
+  que já tem a migração da assinatura. Não é timeout nem carga.

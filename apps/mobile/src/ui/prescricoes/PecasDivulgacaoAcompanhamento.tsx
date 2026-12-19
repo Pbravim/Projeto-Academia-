@@ -12,7 +12,12 @@ export type PecasDivulgacaoClient = Pick<PrescricoesApi,
   'listarPecasDivulgacao' | 'aprovarCanaisPeca' | 'baixarPecaDivulgacao' | 'criarPecaDivulgacao' | 'proporCanaisPeca' | 'revogarPecaDivulgacao'>;
 
 type Papel = 'aluno' | 'personal';
-interface Props { api: PecasDivulgacaoClient; papel: Papel }
+interface Props {
+  api: PecasDivulgacaoClient;
+  papel: Papel;
+  /** Assinatura do personal em Modo de consulta: propor canais fica suspenso; listar e baixar seguem. */
+  suspenso?: boolean;
+}
 
 const textos = {
   'pt-BR': {
@@ -29,6 +34,7 @@ const textos = {
       + 'Cópias baixadas antes podem continuar fora do app. Seus treinos e as outras peças não mudam.',
     revogacaoRegistrada: 'Autorização revogada. O personal foi avisado.', falhaRevogar: 'Não foi possível revogar. Tente novamente.',
     downloadRevogado: 'Esta peça não está mais autorizada para download.',
+    propostaSuspensa: 'Novas propostas de canal suspensas: a área profissional está em modo de consulta até a renovação da assinatura.',
   },
   'en-US': {
     abrir: 'Open', fechar: 'Close', paraAprovar: 'Artwork awaiting my approval', minhas: 'My promotional artwork',
@@ -44,6 +50,7 @@ const textos = {
       + 'Copies downloaded before may remain outside the app. Your workouts and other artwork stay unchanged.',
     revogacaoRegistrada: 'Authorization revoked. Your trainer was notified.', falhaRevogar: 'Could not revoke. Try again.',
     downloadRevogado: 'This artwork is no longer authorized for download.',
+    propostaSuspensa: 'New channel proposals are suspended: the professional area is read-only until the subscription is renewed.',
   },
 };
 type Textos = typeof textos['pt-BR'];
@@ -54,17 +61,17 @@ function usePecasUi() {
 }
 
 // A lista só é consultada quando aberta: nenhum pedido sai ao montar o Perfil.
-export function PecasDivulgacaoAcompanhamento({ api, papel }: Props) {
+export function PecasDivulgacaoAcompanhamento({ api, papel, suspenso }: Props) {
   const [aberto, setAberto] = useState(false);
   const { texto } = usePecasUi();
   return <>
     <SecondaryButton label={`${aberto ? texto.fechar : texto.abrir} · ${papel === 'aluno' ? texto.paraAprovar : texto.minhas}`}
       onPress={() => setAberto((valor) => !valor)} />
-    {aberto ? <ListaPecas api={api} papel={papel} /> : null}
+    {aberto ? <ListaPecas api={api} papel={papel} suspenso={suspenso} /> : null}
   </>;
 }
 
-function ListaPecas({ api, papel }: Props) {
+function ListaPecas({ api, papel, suspenso }: Props) {
   const [pecas, setPecas] = useState<PecaDivulgacao[]>([]);
   const [estado, setEstado] = useState<'carregando' | 'consultado' | 'erro'>('carregando');
   const [mensagem, setMensagem] = useState<Mensagem | null>(null);
@@ -86,7 +93,7 @@ function ListaPecas({ api, papel }: Props) {
     {estado === 'erro' ? <SecondaryButton label={texto.tentar} onPress={() => { void carregar(); }} /> : null}
     {estado === 'consultado' ? <SecondaryButton label={texto.atualizar} onPress={() => { void carregar(); }} /> : null}
     {estado === 'consultado' && !pecas.length ? <Text style={styles.body}>{texto.vazio}</Text> : null}
-    {pecas.map((peca) => <Card key={peca.id} api={api} peca={peca} avisar={(conteudo, erro = false) => setMensagem({ texto: conteudo, erro })} recarregar={carregar} />)}
+    {pecas.map((peca) => <Card key={peca.id} api={api} peca={peca} suspenso={suspenso} avisar={(conteudo, erro = false) => setMensagem({ texto: conteudo, erro })} recarregar={carregar} />)}
     {mensagem ? <MensagemPecas {...mensagem} /> : null}
   </View>;
 }
@@ -105,6 +112,7 @@ interface CardProps {
   peca: PecaDivulgacao;
   avisar: (mensagem: string, erro?: boolean) => void;
   recarregar: () => Promise<void>;
+  suspenso?: boolean;
 }
 
 // Evita toque duplo: a ação fica desabilitada até a resposta chegar.
@@ -182,7 +190,7 @@ function RevogarPeca({ api, peca, avisar, recarregar }: CardProps) {
   </View>;
 }
 
-function CardPecaPersonal({ api, peca, avisar, recarregar }: CardProps) {
+function CardPecaPersonal({ api, peca, avisar, recarregar, suspenso }: CardProps) {
   const { texto, c, styles } = usePecasUi();
   const [novos, setNovos] = useState('');
   const { enviando, enviar } = useEnvio();
@@ -218,9 +226,10 @@ function CardPecaPersonal({ api, peca, avisar, recarregar }: CardProps) {
     {peca.revogadaEm ? null : <>
       <Text style={styles.body}>{texto.propor}</Text>
       <TextInput accessibilityLabel={texto.novosCanais} value={novos} onChangeText={setNovos}
-        editable={!enviando} selectionColor={c.accentInk} style={styles.input} />
-      <SecondaryButton disabled={enviando || !novos.trim()} label={enviando ? texto.enviando : texto.enviarProposta}
+        editable={!enviando && !suspenso} selectionColor={c.accentInk} style={styles.input} />
+      <SecondaryButton disabled={enviando || suspenso || !novos.trim()} label={enviando ? texto.enviando : texto.enviarProposta}
         onPress={() => { void propor(); }} />
+      {suspenso ? <Text accessibilityLiveRegion="polite" style={styles.body}>{texto.propostaSuspensa}</Text> : null}
     </>}
   </View>;
 }

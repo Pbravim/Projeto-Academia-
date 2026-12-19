@@ -19,7 +19,7 @@ function montar({ assinatura = true, liberado = true, cipVigente = true } = {}) 
     const sql = partes.join('?');
     if (sql.includes('assinaturas_profissionais')) {
       lidas.push('assinatura');
-      return Promise.resolve(assinatura ? [{ vigenciaInicio, vigenciaFim }] : []);
+      return Promise.resolve(assinatura ? [{ vigenciaInicio, vigenciaFim, agora: new Date() }] : []);
     }
     if (sql.includes('liberacoes_piloto_profissional')) return Promise.resolve(liberado ? [{ id: 1 }] : []);
     return Promise.resolve([{ id: 'cadastro' }]);

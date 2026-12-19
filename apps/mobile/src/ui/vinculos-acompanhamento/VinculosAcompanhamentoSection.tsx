@@ -81,6 +81,17 @@ function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat, pecasDivulgac
   const [encerramentosPendentes, setEncerramentosPendentes] = useState(0);
   const [notificacoes, setNotificacoes] = useState<AvisoContaAcompanhamento[]>([]);
   const [atendimentoSuspenso, setAtendimentoSuspenso] = useState(false);
+  const [assinaturaFalhou, setAssinaturaFalhou] = useState(false);
+  // Sem resposta nada é travado (o servidor recusa a operação suspensa), mas a falha fica visível, com nova tentativa.
+  const consultarAssinatura = useCallback(async () => {
+    if (!assinatura) return;
+    try {
+      setAtendimentoSuspenso((await assinatura.consultar()).acesso === 'em-consulta');
+      setAssinaturaFalhou(false);
+    } catch {
+      setAssinaturaFalhou(true);
+    }
+  }, [assinatura]);
   const consultar = useCallback(async () => {
     setConsulta({ estado: 'carregando' });
     let atendeAlguem = false;
@@ -91,14 +102,11 @@ function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat, pecasDivulgac
     } catch {
       setConsulta({ estado: 'erro' });
     }
-    if (assinatura && atendeAlguem) {
-      // Sem resposta, nada é desabilitado aqui: o servidor continua recusando a operação suspensa.
-      try { setAtendimentoSuspenso((await assinatura.consultar()).acesso === 'em-consulta'); } catch { setAtendimentoSuspenso(false); }
-    }
+    if (atendeAlguem) await consultarAssinatura(); else setAssinaturaFalhou(false);
     if (avisos) {
       try { setNotificacoes(await avisos()); } catch { /* O aviso não impede a consulta de vínculos. */ }
     }
-  }, [api, avisos, assinatura]);
+  }, [api, avisos, consultarAssinatura]);
   useEffect(() => { void consultar(); }, [consultar]);
 
   async function encerrar(vinculo: RegistroVinculoAcompanhamento) {
@@ -126,6 +134,10 @@ function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat, pecasDivulgac
       {consulta.estado === 'erro' ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.text}>{text.erroConsulta}</Text>
       ) : <VinculosLista vinculos={consulta.vinculos} api={api} onEncerrar={encerrar} resumo={resumo} avaliacoes={avaliacoes} chat={chat} pecasDivulgacao={pecasDivulgacao} atendimentoSuspenso={atendimentoSuspenso} />}
+      {assinaturaFalhou ? <View style={styles.noticeList}>
+        <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.text}>{text.erroAssinatura}</Text>
+        <SecondaryButton label={text.tentarAssinatura} onPress={() => { void consultarAssinatura(); }} />
+      </View> : null}
       {avisosVisiveis.length ? <View accessibilityLiveRegion="polite" style={styles.noticeList}>
         {avisosVisiveis.map((aviso) => <Text key={aviso.id} style={styles.notice}>{aviso.texto}</Text>)}
       </View> : null}
@@ -158,7 +170,7 @@ function VinculosLista({ vinculos, api, onEncerrar, resumo, avaliacoes, chat, pe
         {lista.map((registro) => <VinculoAcompanhamentoCard key={registro.id} {...{ registro, onEncerrar, resumo, avaliacoes, chat, atendimentoSuspenso }}
           compartilhamento={api.consultarCompartilhamento && api.concederCompartilhamento && api.revogarCompartilhamento && api.listarSessoesCompartilhadas
             ? api as VinculoAcompanhamentoApi : undefined} itens={clienteItens(api)} pecasDivulgacao={pecasDivulgacao} />)}
-        {pecasDivulgacao ? <PecasDivulgacaoAcompanhamento api={pecasDivulgacao} papel={papel} /> : null}
+        {pecasDivulgacao ? <PecasDivulgacaoAcompanhamento api={pecasDivulgacao} papel={papel} suspenso={papel === 'personal' && atendimentoSuspenso} /> : null}
       </View>
     );
   });
