@@ -75,6 +75,7 @@ import { ChatAcompanhamentoApi } from '../infrastructure/chat-acompanhamento/Cha
 import { ChatPushNotifications } from '../infrastructure/chat-acompanhamento/ChatPushNotifications';
 import { ExpoAnexosChatLocais, iniciarLimpezaAnexosChat } from '../infrastructure/chat-acompanhamento/ExpoAnexosChatLocais';
 import { ConviteAcompanhamentoApi } from '../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
+import { CotaProfissionalIaApi } from '../infrastructure/cota-profissional-ia/CotaProfissionalIaApi';
 import { SqliteDashboardRepository } from '../infrastructure/dashboard/SqliteDashboardRepository';
 import { SqliteHistoricoExportRepository } from '../infrastructure/dashboard/SqliteHistoricoExportRepository';
 import { ExerciseSeedLoader, type SeedFile } from '../infrastructure/exercises/ExerciseSeedLoader';
@@ -369,6 +370,7 @@ export const mobileDependencies = {
     emailVerification: new EmailVerificationApiClient(API_BASE_URL, () => authSession.getAccessToken()),
     convites: new ConviteAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     assinaturaProfissional: new AssinaturaProfissionalApi(API_BASE_URL, () => authSession.getAccessToken()),
+    cotaProfissionalIa: new CotaProfissionalIaApi(API_BASE_URL, () => authSession.getAccessToken()),
     vinculos: new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     avaliacoes: new AvaliacoesApi(API_BASE_URL, () => authSession.getAccessToken()),
     chat: new ChatAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), fetch, chatPushRef.current, anexosChat),
