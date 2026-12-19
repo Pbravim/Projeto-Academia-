@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 
 import type { EnviarMensagemAcompanhamento, HistoricoConversaAcompanhamento, MensagemAcompanhamento, PaginaConversaAcompanhamento, PapelNoVinculo } from '@academia/contracts';
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { MensagemAcompanhamento as MensagemPersistida, Prisma } from '@prisma/client';
 
+import { acessoDaAssinaturaDaConta, acessoDaAssinaturaDoVinculo, atendimentoSuspenso } from '../assinatura-profissional/acesso-assinatura';
 import { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
@@ -14,6 +15,16 @@ import {
 
 const tamanhoPagina = 50;
 const textoRemovido = 'Mensagem removida';
+
+/**
+ * Recusa NEUTRA para o aluno quando a conversa está só para leitura pelo Modo de consulta do
+ * personal: nem o código nem o texto revelam a situação da assinatura de outra pessoa.
+ */
+function conversaSomenteLeitura() {
+  return new ForbiddenException({
+    statusCode: 403, code: 'CONVERSA_SOMENTE_LEITURA', message: 'A conversa está disponível somente para leitura.',
+  });
+}
 
 interface AnexoPersistido { tipo: string; tamanho: number }
 type Persistida = MensagemPersistida & { anexo?: AnexoPersistido | null };
@@ -163,6 +174,8 @@ export class ChatAcompanhamentoService {
       where: { id: vinculoId, alunoId: contaId, encerradoEm: null }, select: { personalId: true },
     });
     if (!vinculo) throw new NotFoundException('Conversa não encontrada.');
+    // Modo de consulta pela assinatura do personal: as duas partes só leem a conversa.
+    if (atendimentoSuspenso(await acessoDaAssinaturaDaConta(tx, vinculo.personalId))) throw conversaSomenteLeitura();
     return vinculo.personalId;
   }
 
@@ -173,6 +186,8 @@ export class ChatAcompanhamentoService {
       } else {
         const estado = await this.estadoComoAluno(tx, contaId, vinculoId);
         if (estado === 'encerrado') throw new ConflictException({ code: 'VINCULO_ENCERRADO', message: 'Vínculo encerrado.' });
+        // Em Modo de consulta a conversa não muda para nenhuma das partes: remover também é escrita.
+        if (atendimentoSuspenso(await acessoDaAssinaturaDoVinculo(tx, vinculoId))) throw conversaSomenteLeitura();
       }
 
       const [mensagem] = await tx.$queryRaw<MensagemPersistida[]>`
@@ -224,7 +239,16 @@ export class ChatAcompanhamentoService {
 
   private async acessoDeLeitura(tx: Prisma.TransactionClient, contaId: string, papel: PapelNoVinculo, vinculoId: string) {
     const estado = await this.exigirLeitura(tx, contaId, papel, vinculoId);
-    if (papel === 'personal') return { estado, podeEnviar: await this.piloto.podeAtender(contaId, tx) };
+    if (papel === 'personal') {
+      if (await this.piloto.podeAtender(contaId, tx)) return { estado, podeEnviar: true };
+      // O motivo só aparece quando a suspensão é da assinatura; habilitação ausente segue sem ele.
+      return atendimentoSuspenso(await acessoDaAssinaturaDaConta(tx, contaId))
+        ? { estado, podeEnviar: false, motivoSomenteLeitura: 'ASSINATURA_EM_CONSULTA' as const } : { estado, podeEnviar: false };
+    }
+    // O aluno só fica sabendo que a conversa está para leitura, não o porquê.
+    if (estado === 'ativo' && atendimentoSuspenso(await acessoDaAssinaturaDoVinculo(tx, vinculoId))) {
+      return { estado, podeEnviar: false, motivoSomenteLeitura: 'CONVERSA_SOMENTE_LEITURA' as const };
+    }
     return { estado, podeEnviar: estado === 'ativo' };
   }
 

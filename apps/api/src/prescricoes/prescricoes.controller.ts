@@ -4,6 +4,7 @@ import {
   ApiOkResponse, ApiParam, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { DESCRICAO_SUSPENSAO_ASSINATURA } from '../assinatura-profissional/assinatura-profissional.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
@@ -82,7 +83,7 @@ export class PrescricoesController {
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: PrescricaoRecebidaDto })
   @ApiBadRequestResponse(erro)
-  @ApiForbiddenResponse(erro)
+  @ApiForbiddenResponse({ ...erro, description: DESCRICAO_SUSPENSAO_ASSINATURA })
   @ApiNotFoundResponse(erro)
   @ApiConflictResponse(erro)
   publicar(@CurrentUser() conta: { id: string }, @Body() dados: PublicarPrescricaoDto) {

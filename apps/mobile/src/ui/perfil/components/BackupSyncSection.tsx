@@ -4,7 +4,8 @@ import type { ModelosPrescricao } from '../../../application/prescricoes/Modelos
 import type { AvaliacoesClient } from '../../../infrastructure/avaliacoes/AvaliacoesApi';
 import type { ConviteAcompanhamentoApi } from '../../../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
 import type { PrescricoesApi } from '../../../infrastructure/prescricoes/PrescricoesApi';
-import { type AssinaturaProfissionalClient, AssinaturaProfissionalSection } from '../../assinatura-profissional/AssinaturaProfissionalSection';
+import type { AssinaturaProfissionalClient } from '../../assinatura-profissional/AssinaturaProfissionalSection';
+import { AtendimentoProfissional } from '../../assinatura-profissional/AtendimentoProfissional';
 import { type CadastroProfissionalClient, CadastroProfissionalSection } from '../../cadastro-profissional/CadastroProfissionalSection';
 import type { ChatClient } from '../../chat-acompanhamento/useConversaAcompanhamento';
 import { EnviarConviteNoPiloto } from '../../convites-acompanhamento/EnviarConviteForm';
@@ -63,18 +64,20 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
         </View>
       )}
       {authenticated && backup.vinculos ? (
-        <VinculosAcompanhamentoSection key={accountEmail} api={backup.vinculos} avisos={backup.convites ? () => backup.convites!.avisos() : undefined} resumo={backup.prescricoes} avaliacoes={backup.avaliacoes} chat={backup.chat} pecasDivulgacao={backup.prescricoes} />
+        <VinculosAcompanhamentoSection key={accountEmail} api={backup.vinculos} assinatura={backup.assinaturaProfissional} avisos={backup.convites ? () => backup.convites!.avisos() : undefined} resumo={backup.prescricoes} avaliacoes={backup.avaliacoes} chat={backup.chat} pecasDivulgacao={backup.prescricoes} />
       ) : null}
       {backup.cadastroProfissional ? (
         <CadastroProfissionalSection
           key={accountEmail ?? ''}
           client={backup.cadastroProfissional}
           email={authenticated ? accountEmail : null}
-          atendimentoContent={<>
-            {backup.assinaturaProfissional ? <AssinaturaProfissionalSection api={backup.assinaturaProfissional} /> : null}
-            {backup.convites ? <EnviarConviteNoPiloto api={backup.convites} /> : null}
-            {backup.prescricoes ? <PublicarPrescricao api={backup.prescricoes} modelos={backup.modelosPrescricao} /> : null}
-          </>}
+          atendimentoContent={(
+            <AtendimentoProfissional
+              assinatura={backup.assinaturaProfissional}
+              convites={backup.convites ? <EnviarConviteNoPiloto api={backup.convites} /> : null}
+              fichas={backup.prescricoes ? <PublicarPrescricao api={backup.prescricoes} modelos={backup.modelosPrescricao} /> : null}
+            />
+          )}
         />
       ) : null}
     </View>

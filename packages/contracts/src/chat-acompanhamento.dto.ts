@@ -24,9 +24,18 @@ export interface MensagemAcompanhamento {
   anexo?: AnexoMensagemAcompanhamento;
 }
 
+/** Campo `code` do 403 que o ALUNO recebe ao enviar ou remover mensagem com a conversa só para leitura. */
+export type CodigoConversaSomenteLeitura = 'CONVERSA_SOMENTE_LEITURA';
+
 export interface PaginaConversaAcompanhamento {
   estado: 'ativo' | 'encerrado';
   podeEnviar: boolean;
+  /**
+   * Presente quando a conversa está só para leitura porque a Assinatura profissional do personal
+   * entrou em Modo de consulta. O personal recebe `ASSINATURA_EM_CONSULTA`; o aluno recebe o motivo
+   * neutro `CONVERSA_SOMENTE_LEITURA`, que não revela a situação da assinatura de outra pessoa.
+   */
+  motivoSomenteLeitura?: 'ASSINATURA_EM_CONSULTA' | CodigoConversaSomenteLeitura;
   mensagens: MensagemAcompanhamento[];
   anterior: string | null;
 }

@@ -7,7 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 
 import { OFERTA_ASSINATURA_PROFISSIONAL } from './oferta-assinatura-profissional';
 import {
-  acessoVigente, concedeAcesso, estadoDaAssinatura, type EventoCobranca, projetarAssinatura,
+  acessoDaAssinatura, acessoVigente, concedeAcesso, estadoDaAssinatura, type EventoCobranca, fimDaTolerancia, projetarAssinatura,
 } from './projecao-assinatura';
 import { PROVEDOR_COBRANCA, type ProvedorCobranca } from './provedor-cobranca';
 
@@ -60,10 +60,14 @@ export class AssinaturaProfissionalService {
       this.prisma.cadastroProfissional.findUnique({ where: { userId }, select: { limiteAlunosAtivos: true } }),
       this.prisma.vinculoAcompanhamento.count({ where: { personalId: userId, encerradoEm: null } }),
     ]);
+    const acesso = acessoDaAssinatura(assinatura, agora);
     return {
       estado: estadoDaAssinatura(assinatura, agora),
       vigenciaInicio: assinatura?.vigenciaInicio?.toISOString() ?? null,
       vigenciaFim: assinatura?.vigenciaFim?.toISOString() ?? null,
+      // Quem nunca teve assinatura não recebe estes campos: nada muda para a conta (#112 trata o piloto).
+      ...(acesso !== 'sem-assinatura' && assinatura?.vigenciaFim
+        ? { acesso, toleranciaFim: fimDaTolerancia(assinatura.vigenciaFim).toISOString() } : {}),
       limiteAlunosAtivos: cadastro?.limiteAlunosAtivos ?? null,
       vinculosAtivos,
       oferta: OFERTA_ASSINATURA_PROFISSIONAL,
@@ -115,7 +119,8 @@ export class AssinaturaProfissionalService {
       UPDATE assinaturas_profissionais AS a SET limite_alunos_ativos_anterior = c.limite_alunos_ativos
       FROM cadastros_profissionais AS c
       WHERE a.user_id = ${userId} AND c.user_id = a.user_id AND a.limite_alunos_ativos_anterior IS NULL`;
-    // Só eleva: reduzir o limite (fim de vigência, redução na renovação) é regra de #109 e #111.
+    // Só eleva. O fim da vigência não reduz o limite: tolerância e consulta (#109) suspendem as
+    // operações pelo acesso derivado, e a renovação reencontra a capacidade; reduzir é regra de #111.
     await tx.$executeRaw`
       UPDATE cadastros_profissionais SET limite_alunos_ativos = GREATEST(limite_alunos_ativos, ${capacidade})
       WHERE user_id = ${userId}`;

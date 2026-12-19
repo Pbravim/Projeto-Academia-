@@ -9,6 +9,9 @@ import type {
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import type { ConviteAcompanhamento, Prisma } from '@prisma/client';
 
+import {
+  acessoDaAssinaturaDaConta, exigirAssinaturaParaNovosVinculos, novosVinculosSuspensos,
+} from '../assinatura-profissional/acesso-assinatura';
 import { CadastroProfissionalService } from '../cadastro-profissional/cadastro-profissional.service';
 import { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -120,6 +123,8 @@ export class ConviteAcompanhamentoService {
     const token = randomBytes(32).toString('hex');
     await this.prisma.$transaction(async (tx) => {
       await this.piloto.exigirAtendimento(personalId, tx);
+      // Convite abre vínculo novo: exige assinatura vigente já no Prazo de tolerância.
+      await exigirAssinaturaParaNovosVinculos(tx, personalId);
       await tx.$executeRaw`
         INSERT INTO convites_acompanhamento (id, personal_id, email, token_hash, criado_em, expira_em)
         SELECT ${randomUUID()}, ${personalId}, ${email}, ${hash(token)}, agora,
@@ -141,6 +146,9 @@ export class ConviteAcompanhamentoService {
     if (await emitidoAntesDoEncerramento(this.prisma, convite, conta.id)) return { estado: 'invalido' };
     if (convite.aceiteAguardandoVagaEm) return situacaoEspera(convite.aceiteAguardandoVagaEm, new Date());
     if (!(await this.piloto.podeAtender(convite.personalId))) return { estado: 'personal-indisponivel' };
+    // Mesma regra do aceite: a assinatura só barra o que abriria vínculo NOVO; par já ativo segue disponível.
+    if (novosVinculosSuspensos(await acessoDaAssinaturaDaConta(this.prisma, convite.personalId))
+      && !(await this.parAtivo(convite.personalId, conta.id))) return { estado: 'personal-indisponivel' };
     const { pedido } = await this.profissionais.consultar(convite.personalId);
     if (pedido?.acessoProfissional !== 'ATENDIMENTO') return { estado: 'personal-indisponivel' };
     const retorno = await this.resumoDoRetorno(convite, conta.id);
@@ -151,11 +159,14 @@ export class ConviteAcompanhamentoService {
 
   /** Só há prévia de retorno para o aluno confirmado quando o par não tem vínculo ativo. */
   private async resumoDoRetorno(convite: Convite, alunoId: string) {
-    const ativo = await this.prisma.vinculoAcompanhamento.findFirst({
-      where: { personalId: convite.personalId, alunoId, encerradoEm: null }, select: { id: true },
-    });
-    if (ativo) return undefined;
+    if (await this.parAtivo(convite.personalId, alunoId)) return undefined;
     return resumoRetorno(convite.id, alunoId, await sessoesAnterioresElegiveis(this.prisma, convite.personalId, alunoId));
+  }
+
+  private async parAtivo(personalId: string, alunoId: string): Promise<boolean> {
+    return Boolean(await this.prisma.vinculoAcompanhamento.findFirst({
+      where: { personalId, alunoId, encerradoEm: null }, select: { id: true },
+    }));
   }
 
   aceitar(contaId: string, token: string, escolha: EscolhaRetorno = semRetorno): Promise<AceiteConviteAcompanhamento> {
@@ -229,6 +240,10 @@ export class ConviteAcompanhamentoService {
     if (ativo) {
       await tx.conviteAcompanhamento.update({ where: { id: convite.id }, data: { aceitoEm: agora, vinculoId: ativo.id } });
       return { resultado: { estado: 'aceito', vinculoId: ativo.id }, entrouNaFila: false };
+    }
+    // Daqui em diante o aceite abre (ou enfileira) um vínculo novo: exige assinatura vigente.
+    if (novosVinculosSuspensos(await acessoDaAssinaturaDaConta(tx, convite.personalId))) {
+      return { resultado: { estado: 'personal-indisponivel' }, entrouNaFila: false };
     }
     const retorno = await validarRetorno(tx, convite, conta.id, escolha);
     if (!retorno) return { resultado: { estado: 'retorno-alterado' }, entrouNaFila: false };
