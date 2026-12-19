@@ -4,6 +4,21 @@
  */
 export type EstadoAssinaturaProfissional = 'sem-assinatura' | 'ativa' | 'cancelada' | 'expirada';
 
+/**
+ * Acesso que a Assinatura profissional confere, derivado da vigência e do relógio do servidor.
+ * `em-tolerancia`: Prazo de tolerância após o fim da vigência — o personal ainda atende
+ * manualmente os alunos atuais; novos vínculos e uso de IA exigem renovação.
+ * `em-consulta`: prazo encerrado — a área profissional fica em Modo de consulta até a renovação.
+ */
+export type AcessoAssinaturaProfissional = 'vigente' | 'em-tolerancia' | 'em-consulta';
+
+/**
+ * Campo `code` do erro 403 das operações suspensas pela assinatura.
+ * `ASSINATURA_EM_CONSULTA`: atendimento suspenso (mensagens, fichas, avaliações) pelo Modo de consulta.
+ * `ASSINATURA_EXIGE_RENOVACAO`: novos vínculos exigem renovação, já durante o Prazo de tolerância.
+ */
+export type CodigoSuspensaoAssinaturaProfissional = 'ASSINATURA_EM_CONSULTA' | 'ASSINATURA_EXIGE_RENOVACAO';
+
 export type PeriodicidadeAssinaturaProfissional = 'mensal';
 
 export interface ItemOfertaAssinaturaProfissional {
@@ -26,6 +41,13 @@ export interface ConsultaAssinaturaProfissional {
   estado: EstadoAssinaturaProfissional;
   vigenciaInicio: string | null;
   vigenciaFim: string | null;
+  /**
+   * Ausente para a conta que nunca teve assinatura: sobre ela não incide tolerância nem consulta
+   * (os profissionais do piloto sem assinatura seguem como estão).
+   */
+  acesso?: AcessoAssinaturaProfissional;
+  /** Data-limite do Prazo de tolerância (fim da vigência + prazo da oferta). Presente junto com `acesso`. */
+  toleranciaFim?: string;
   /** Limite de alunos ativos em vigor para a conta; `null` sem cadastro profissional. */
   limiteAlunosAtivos: number | null;
   vinculosAtivos: number;

@@ -59,6 +59,11 @@ export class MensagemAcompanhamentoDto implements MensagemAcompanhamento {
 export class PaginaConversaDto implements PaginaConversaAcompanhamento {
   @ApiProperty({ enum: ['ativo', 'encerrado'] }) estado!: PaginaConversaAcompanhamento['estado'];
   @ApiProperty() podeEnviar!: boolean;
+  @ApiPropertyOptional({
+    enum: ['ASSINATURA_EM_CONSULTA'],
+    description: 'Presente quando o envio está suspenso pelo Modo de consulta da assinatura do personal; a leitura continua.',
+  })
+  motivoSomenteLeitura?: PaginaConversaAcompanhamento['motivoSomenteLeitura'];
   @ApiProperty({ type: [MensagemAcompanhamentoDto] }) mensagens!: MensagemAcompanhamento[];
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) anterior!: string | null;
 }

@@ -4,6 +4,7 @@ import type { AvisoContaAcompanhamento, EventoAvisoConta } from '@academia/contr
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
+import { acessoDaAssinaturaDaConta, novosVinculosSuspensos } from '../assinatura-profissional/acesso-assinatura';
 import { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { concederRetorno } from '../vinculos-acompanhamento/retorno-sessoes';
@@ -205,6 +206,8 @@ export class FilaConviteAcompanhamentoService {
 
     await bloquearParDoVinculo(tx, { personalId, alunoId: conta.id });
     if (!(await this.piloto.podeAtender(personalId, tx))) return 'indisponivel';
+    // Promover a espera abre vínculo novo: no Prazo de tolerância ela aguarda a renovação.
+    if (novosVinculosSuspensos(await acessoDaAssinaturaDaConta(tx, personalId))) return 'indisponivel';
     // Horário do banco obtido após os locks de convite, conta, habilitação e par.
     const agora = await this.relogio.agora(tx);
     if (await this.limparSeExpirado(tx, conviteId, aceiteEm, agora)) return 'processado';

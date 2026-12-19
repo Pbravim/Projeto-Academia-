@@ -291,3 +291,22 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
   não reproduz o contrato (aqui, o significado dos ids). Regra: ao ligar UI a um use case,
   1 `it` de integração leve instancia o use case real com repositórios InMemory e percorre
   o caminho principal; mocks do use case ficam para os ramos de erro/loading.
+
+## Tolerância da assinatura (#109, 2026-12-19)
+
+- **Asserts exatos de testes existentes fixam o FORMATO do contrato.** `toEqual` na consulta
+  "sem assinatura" e `required: [...]` no schema OpenAPI (`toMatchObject` compara array por
+  igualdade) reprovam qualquer campo novo obrigatório. Como teste consolidado não se reescreve,
+  `acesso` e `toleranciaFim` entraram OPCIONAIS e ausentes para quem nunca assinou — o que
+  coincide com a regra (sem assinatura, nada incide). Antes de desenhar um campo novo, rode
+  `grep -n "toEqual\|required:"` nos specs do módulo.
+- **Gate novo em módulo "de baixo" não entra por injeção.** Convites, chat e piloto ficam abaixo
+  do módulo da assinatura (que importa a fila de convites): injetar o serviço fecharia ciclo, e
+  os specs existentes constroem as classes com fakes que não têm o método novo. A saída foi uma
+  função livre que lê a assinatura pelo `$queryRaw` do cliente que o chamador já tem
+  (`assinatura-profissional/acesso-assinatura.ts`).
+- **E-mail de fixture e2e: parte local com mais de 64 caracteres dá 400 no `IsEmail`.**
+  `prefixo-<uuid>-<uuid>@...` estoura; use prefixo curto.
+- **`npm ci` em dois worktrees ao mesmo tempo levou perto de uma hora** e a
+  suíte da API, mais de 10 min. O `initdb` do Postgres descartável também morreu nessa carga
+  (`pg_ctl: server does not shut down`) — confira `docker ps` antes de migrar, e recrie.

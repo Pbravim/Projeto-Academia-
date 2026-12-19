@@ -27,6 +27,11 @@ export interface MensagemAcompanhamento {
 export interface PaginaConversaAcompanhamento {
   estado: 'ativo' | 'encerrado';
   podeEnviar: boolean;
+  /**
+   * Presente quando o envio está suspenso porque a Assinatura profissional do personal entrou em
+   * Modo de consulta; as duas partes seguem lendo a conversa.
+   */
+  motivoSomenteLeitura?: 'ASSINATURA_EM_CONSULTA';
   mensagens: MensagemAcompanhamento[];
   anterior: string | null;
 }

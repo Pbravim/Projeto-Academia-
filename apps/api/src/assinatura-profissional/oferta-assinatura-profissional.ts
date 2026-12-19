@@ -14,3 +14,10 @@ export const OFERTA_ASSINATURA_PROFISSIONAL: OfertaAssinaturaProfissional = {
   assinatura: { precoCentavos: 4990, vagas: 10 },
   blocoAdicional: { precoCentavos: 1990, vagas: 5 },
 };
+
+/**
+ * ÚNICA fonte do Prazo de tolerância: dias, contados do fim da vigência, em que o personal ainda
+ * atende manualmente os alunos atuais. Ao fim deles a área profissional entra em Modo de consulta.
+ * O app não repete este número: lê a data-limite (`toleranciaFim`) em `GET /assinatura-profissional`.
+ */
+export const PRAZO_TOLERANCIA_DIAS = 7;

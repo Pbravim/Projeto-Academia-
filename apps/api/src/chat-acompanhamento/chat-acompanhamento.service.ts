@@ -4,6 +4,9 @@ import type { EnviarMensagemAcompanhamento, HistoricoConversaAcompanhamento, Men
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { MensagemAcompanhamento as MensagemPersistida, Prisma } from '@prisma/client';
 
+import {
+  acessoDaAssinaturaDaConta, acessoDaAssinaturaDoVinculo, atendimentoSuspenso, exigirAssinaturaParaAtender,
+} from '../assinatura-profissional/acesso-assinatura';
 import { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
@@ -163,6 +166,8 @@ export class ChatAcompanhamentoService {
       where: { id: vinculoId, alunoId: contaId, encerradoEm: null }, select: { personalId: true },
     });
     if (!vinculo) throw new NotFoundException('Conversa não encontrada.');
+    // Modo de consulta pela assinatura do personal: as duas partes só leem a conversa.
+    await exigirAssinaturaParaAtender(tx, vinculo.personalId);
     return vinculo.personalId;
   }
 
@@ -224,7 +229,13 @@ export class ChatAcompanhamentoService {
 
   private async acessoDeLeitura(tx: Prisma.TransactionClient, contaId: string, papel: PapelNoVinculo, vinculoId: string) {
     const estado = await this.exigirLeitura(tx, contaId, papel, vinculoId);
-    if (papel === 'personal') return { estado, podeEnviar: await this.piloto.podeAtender(contaId, tx) };
+    const emConsulta = { podeEnviar: false, motivoSomenteLeitura: 'ASSINATURA_EM_CONSULTA' } as const;
+    if (papel === 'personal') {
+      if (await this.piloto.podeAtender(contaId, tx)) return { estado, podeEnviar: true };
+      // O motivo só aparece quando a suspensão é da assinatura; habilitação ausente segue sem ele.
+      return atendimentoSuspenso(await acessoDaAssinaturaDaConta(tx, contaId)) ? { estado, ...emConsulta } : { estado, podeEnviar: false };
+    }
+    if (estado === 'ativo' && atendimentoSuspenso(await acessoDaAssinaturaDoVinculo(tx, vinculoId))) return { estado, ...emConsulta };
     return { estado, podeEnviar: estado === 'ativo' };
   }
 

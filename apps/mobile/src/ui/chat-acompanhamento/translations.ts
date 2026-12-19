@@ -5,6 +5,10 @@ export const chatText = {
     erroConsulta: 'Não foi possível carregar a conversa. Verifique a conexão e tente de novo.',
     indisponivel: 'Esta conversa está indisponível para sua conta.',
     vazia: 'Nenhuma mensagem ainda.', somenteLeitura: 'Histórico disponível somente para leitura.',
+    somenteLeituraAssinatura: {
+      personal: 'Assinatura profissional em modo de consulta: você lê a conversa, e o envio de mensagens volta com a renovação.',
+      aluno: 'Conversa em modo de consulta: o envio de mensagens está suspenso por enquanto. O histórico segue disponível para leitura.',
+    },
     mensagem: 'Mensagem', enviar: 'Enviar mensagem', enviando: 'Enviando mensagem…',
     erroEnvio: 'Não foi possível confirmar o envio.', reenviar: 'Tentar enviar novamente', descartar: 'Descartar tentativa',
     voce: 'Você', aluno: 'Aluno', personal: 'Personal',
@@ -28,6 +32,10 @@ export const chatText = {
     erroConsulta: 'Could not load the conversation. Check your connection and try again.',
     indisponivel: 'This conversation is unavailable for your account.',
     vazia: 'No messages yet.', somenteLeitura: 'Conversation history is read-only.',
+    somenteLeituraAssinatura: {
+      personal: 'Professional subscription is read-only: you can read the conversation, and sending returns when you renew.',
+      aluno: 'Conversation is read-only: sending messages is suspended for now. The history remains available.',
+    },
     mensagem: 'Message', enviar: 'Send message', enviando: 'Sending message…',
     erroEnvio: 'Could not confirm delivery.', reenviar: 'Try sending again', descartar: 'Discard attempt',
     voce: 'You', aluno: 'Student', personal: 'Trainer',

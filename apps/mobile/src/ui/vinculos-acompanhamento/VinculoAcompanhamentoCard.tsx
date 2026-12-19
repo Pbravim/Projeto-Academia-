@@ -23,7 +23,7 @@ type Encerrar = (registro: RegistroVinculoAcompanhamento) => Promise<void>;
 type ClienteSessoes = Pick<VinculoAcompanhamentoApi, 'consultarCompartilhamento' | 'concederCompartilhamento' | 'revogarCompartilhamento' | 'listarSessoesCompartilhadas'>
   & Partial<RetornoApi>;
 
-export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avaliacoes, chat, compartilhamento, itens, pecasDivulgacao }: {
+export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avaliacoes, chat, compartilhamento, itens, pecasDivulgacao, atendimentoSuspenso }: {
   registro: RegistroVinculoAcompanhamento;
   onEncerrar: Encerrar;
   resumo?: ResumoAcompanhamentoClient;
@@ -33,6 +33,8 @@ export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avalia
   /** Concessões por item (#95), independentes do período de sessões. */
   itens?: ItensClient;
   pecasDivulgacao?: PecasDivulgacaoClient;
+  /** Assinatura do personal em Modo de consulta: as ações de atendimento deste vínculo ficam suspensas. */
+  atendimentoSuspenso?: boolean;
 }) {
   const text = vinculoText[useLocale()];
   const styles = makeStyles(useTheme());
@@ -45,7 +47,8 @@ export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avalia
         <FerramentasDoVinculoAtivo {...{ registro, nome, resumo, compartilhamento, itens, pecasDivulgacao }} />
       ) : null}
       {avaliacoes && (registro.papel === 'aluno' || registro.estado === 'ativo') ? (
-        <AvaliacoesVinculo api={avaliacoes} vinculoId={registro.id} papel={registro.papel} />
+        <AvaliacoesVinculo api={avaliacoes} vinculoId={registro.id} papel={registro.papel}
+          suspenso={registro.papel === 'personal' && atendimentoSuspenso} />
       ) : null}
       {chat && (registro.estado === 'ativo' || registro.papel === 'aluno') ? (
         <ConversaAcompanhamento api={chat} id={registro.id} papel={registro.papel} nome={nome} historico={registro.estado === 'encerrado'} />

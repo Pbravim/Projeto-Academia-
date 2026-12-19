@@ -1,4 +1,7 @@
-import type { EstadoAssinaturaProfissional, PeriodicidadeAssinaturaProfissional } from '@academia/contracts';
+import type { AcessoAssinaturaProfissional, EstadoAssinaturaProfissional, PeriodicidadeAssinaturaProfissional } from '@academia/contracts';
+
+/** Estados da assinatura vencida que a área profissional precisa avisar. */
+export type AcessoRestrito = Exclude<AcessoAssinaturaProfissional, 'vigente'>;
 
 // Nenhum preço, prazo ou número de vagas aparece aqui: tudo vem da oferta que o servidor devolve.
 export const assinaturaText = {
@@ -26,6 +29,21 @@ export const assinaturaText = {
     restaurado: 'Acesso restaurado.',
     nadaARestaurar: 'Nenhuma assinatura vigente foi encontrada para esta conta.',
     erroRestaurar: 'Não foi possível restaurar agora. Tente novamente em instantes.',
+    // A data-limite vem do servidor (`toleranciaFim`); o prazo em dias não é repetido aqui.
+    aviso: {
+      'em-tolerancia': (limite: string) =>
+        `Prazo de tolerância: você ainda atende seus alunos atuais até ${limite}. Novos vínculos e uso de IA exigem a renovação.`,
+      'em-consulta': (limite: string) =>
+        `Área profissional em modo de consulta desde ${limite}. Você lê os dados dos seus alunos e as conversas; `
+        + 'mensagens, fichas e avaliações voltam com a renovação.',
+    } satisfies Record<AcessoRestrito, (limite: string) => string>,
+    acaoConvite: 'Convidar aluno',
+    acaoFicha: 'Publicar ficha',
+    motivoConvite: {
+      'em-tolerancia': 'Novos convites exigem a renovação da assinatura.',
+      'em-consulta': 'Convites suspensos: a área profissional está em modo de consulta até a renovação.',
+    } satisfies Record<AcessoRestrito, string>,
+    motivoFicha: 'Publicação de fichas suspensa: a área profissional está em modo de consulta até a renovação.',
   },
   'en-US': {
     titulo: 'Professional subscription',
@@ -51,5 +69,19 @@ export const assinaturaText = {
     restaurado: 'Access restored.',
     nadaARestaurar: 'No current subscription was found for this account.',
     erroRestaurar: 'Could not restore right now. Try again in a moment.',
+    aviso: {
+      'em-tolerancia': (limite: string) =>
+        `Grace period: you can still serve your current students until ${limite}. New students and AI features require renewal.`,
+      'em-consulta': (limite: string) =>
+        `Professional area is read-only since ${limite}. You can read your students' data and conversations; `
+        + 'messages, workout plans and assessments return when you renew.',
+    } satisfies Record<AcessoRestrito, (limite: string) => string>,
+    acaoConvite: 'Invite student',
+    acaoFicha: 'Publish workout plan',
+    motivoConvite: {
+      'em-tolerancia': 'New invitations require renewing the subscription.',
+      'em-consulta': 'Invitations suspended: the professional area is read-only until you renew.',
+    } satisfies Record<AcessoRestrito, string>,
+    motivoFicha: 'Publishing suspended: the professional area is read-only until you renew.',
   },
 };

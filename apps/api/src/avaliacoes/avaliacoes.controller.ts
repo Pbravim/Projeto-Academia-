@@ -11,6 +11,7 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 
+import { DESCRICAO_SUSPENSAO_ASSINATURA } from '../assinatura-profissional/assinatura-profissional.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
@@ -32,7 +33,7 @@ interface Conta { id: string }
 @ApiBearerAuth()
 @ApiUnauthorizedResponse(erro)
 @ApiBadRequestResponse(erro)
-@ApiForbiddenResponse(erro)
+@ApiForbiddenResponse({ ...erro, description: DESCRICAO_SUSPENSAO_ASSINATURA })
 @ApiNotFoundResponse(erro)
 @UseGuards(JwtAuthGuard)
 @Controller('avaliacoes/vinculos/:vinculoId')

@@ -1,4 +1,6 @@
-import type { EstadoAssinaturaProfissional } from '@academia/contracts';
+import type { AcessoAssinaturaProfissional, EstadoAssinaturaProfissional } from '@academia/contracts';
+
+import { PRAZO_TOLERANCIA_DIAS } from './oferta-assinatura-profissional';
 
 export type TipoEventoCobranca = 'ATIVACAO' | 'RENOVACAO' | 'RESTAURACAO' | 'CANCELAMENTO' | 'EXPIRACAO';
 
@@ -96,4 +98,27 @@ export function estadoDaAssinatura(projecao: Pick<ProjecaoAssinatura, 'vigenciaF
 export function acessoVigente(projecao: Pick<ProjecaoAssinatura, 'vigenciaFim' | 'canceladaEm'> | null, agora: Date): boolean {
   const estado = estadoDaAssinatura(projecao, agora);
   return estado === 'ativa' || estado === 'cancelada';
+}
+
+const DIA_EM_MS = 24 * 60 * 60 * 1_000;
+
+/** `sem-assinatura`: a conta nunca teve vigência concedida; tolerância e consulta não incidem sobre ela. */
+export type AcessoAssinatura = AcessoAssinaturaProfissional | 'sem-assinatura';
+export type VigenciaAssinatura = Pick<ProjecaoAssinatura, 'vigenciaInicio' | 'vigenciaFim'>;
+
+/** Data-limite do Prazo de tolerância: o fim da vigência mais os dias configurados na oferta. */
+export function fimDaTolerancia(vigenciaFim: Date): Date {
+  return new Date(vigenciaFim.getTime() + PRAZO_TOLERANCIA_DIAS * DIA_EM_MS);
+}
+
+/**
+ * Acesso conferido pela assinatura. Só quem TEVE vigência concedida entra em tolerância ou em
+ * consulta: sem projeção, ou com projeção que nunca recebeu um evento que concede acesso (só
+ * cancelamento ou expiração avulsos), a conta segue `sem-assinatura` — caso dos profissionais
+ * do piloto, cuja transição é regra de #112.
+ */
+export function acessoDaAssinatura(projecao: Partial<VigenciaAssinatura> | null | undefined, agora: Date): AcessoAssinatura {
+  if (!projecao?.vigenciaInicio || !projecao.vigenciaFim) return 'sem-assinatura';
+  if (agora < projecao.vigenciaFim) return 'vigente';
+  return agora < fimDaTolerancia(projecao.vigenciaFim) ? 'em-tolerancia' : 'em-consulta';
 }
