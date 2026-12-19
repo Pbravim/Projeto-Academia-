@@ -66,9 +66,10 @@ export class PaginaConversaDto implements PaginaConversaAcompanhamento {
   })
   vinculoEmConsulta?: true;
   @ApiPropertyOptional({
-    enum: ['ASSINATURA_EM_CONSULTA', 'CONVERSA_SOMENTE_LEITURA'],
+    enum: ['ASSINATURA_EM_CONSULTA', 'TRANSICAO_PILOTO_EM_CONSULTA', 'CONVERSA_SOMENTE_LEITURA'],
     description: 'Presente quando a conversa está só para leitura pelo Modo de consulta da assinatura do personal. O personal recebe '
-      + '`ASSINATURA_EM_CONSULTA`; o aluno recebe o motivo neutro `CONVERSA_SOMENTE_LEITURA`, que não revela a assinatura.',
+      + '`ASSINATURA_EM_CONSULTA` (assinatura vencida) ou `TRANSICAO_PILOTO_EM_CONSULTA` (participante do piloto que não contratou após o '
+      + 'lançamento público); o aluno recebe o motivo neutro `CONVERSA_SOMENTE_LEITURA`, que não revela a assinatura.',
   })
   motivoSomenteLeitura?: PaginaConversaAcompanhamento['motivoSomenteLeitura'];
   @ApiProperty({ type: [MensagemAcompanhamentoDto] }) mensagens!: MensagemAcompanhamento[];

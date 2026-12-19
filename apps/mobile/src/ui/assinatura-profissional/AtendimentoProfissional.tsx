@@ -7,6 +7,7 @@ import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
 
 import { type AssinaturaProfissionalClient, AssinaturaProfissionalSection } from './AssinaturaProfissionalSection';
+import { transicaoPilotoText } from './transicaoPilotoText';
 import { assinaturaText } from './translations';
 
 interface Props {
@@ -23,22 +24,26 @@ interface Props {
  * Sem assinatura contratada o servidor não informa acesso e nada é suspenso.
  */
 export function AtendimentoProfissional({ assinatura, convites, fichas }: Props) {
-  const text = assinaturaText[useLocale()];
+  const locale = useLocale();
+  const text = assinaturaText[locale];
   const styles = makeStyles(useTheme());
   const [acesso, setAcesso] = useState<AcessoAssinaturaProfissional>();
+  const [transicaoPiloto, setTransicaoPiloto] = useState(false);
+  // Na transição do piloto a suspensão é a mesma; muda o motivo (contratar, não renovar).
+  const motivo = transicaoPiloto ? transicaoPilotoText[locale] : text;
   const [falhou, setFalhou] = useState(false);
   const restrito = acesso === 'em-tolerancia' || acesso === 'em-consulta' ? acesso : undefined;
   const emConsulta = restrito === 'em-consulta';
 
   return (
     <>
-      {assinatura ? <AssinaturaProfissionalSection api={assinatura} onAcesso={setAcesso} onFalha={setFalhou} /> : null}
+      {assinatura ? <AssinaturaProfissionalSection api={assinatura} onAcesso={setAcesso} onTransicaoPiloto={setTransicaoPiloto} onFalha={setFalhou} /> : null}
       {/* Sem resposta nada é travado (o servidor recusa o que estiver suspenso), mas a incerteza é dita; a seção acima oferece a nova tentativa. */}
       {falhou && (convites || fichas) ? <Text accessibilityRole="alert" style={styles.motivo}>{text.acessoNaoConfirmado}</Text> : null}
-      {convites && restrito ? <AcaoSuspensa acao={text.acaoConvite} motivo={text.motivoConvite[restrito]} /> : convites}
-      {fichas && emConsulta ? <AcaoSuspensa acao={text.acaoFicha} motivo={text.motivoFicha} /> : fichas}
+      {convites && restrito ? <AcaoSuspensa acao={text.acaoConvite} motivo={motivo.motivoConvite[restrito]} /> : convites}
+      {fichas && emConsulta ? <AcaoSuspensa acao={text.acaoFicha} motivo={motivo.motivoFicha} /> : fichas}
       {/* A proposta de plano semanal mora junto da publicação de fichas e é suspensa com ela. */}
-      {fichas && emConsulta ? <AcaoSuspensa acao={text.acaoPlano} motivo={text.motivoPlano} /> : null}
+      {fichas && emConsulta ? <AcaoSuspensa acao={text.acaoPlano} motivo={motivo.motivoPlano} /> : null}
     </>
   );
 }

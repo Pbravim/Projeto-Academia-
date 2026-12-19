@@ -1,3 +1,5 @@
+import type { PaginaConversaAcompanhamento, PapelNoVinculo } from '@academia/contracts';
+
 export const chatText = {
   'pt-BR': {
     abrir: 'Abrir conversa', historico: 'Ler histórico', fechar: 'Voltar aos vínculos',
@@ -9,6 +11,8 @@ export const chatText = {
       personal: 'Assinatura profissional em modo de consulta: você lê a conversa, e o envio de mensagens volta com a renovação.',
       aluno: 'Conversa em modo de consulta: o envio de mensagens está suspenso por enquanto. O histórico segue disponível para leitura.',
     },
+    // Participante do piloto que ainda não contratou (#112): fala em contratar, não em renovar. Só o personal recebe.
+    somenteLeituraTransicaoPiloto: 'Área profissional em modo de consulta: você lê a conversa, e o envio de mensagens volta quando você contratar a Assinatura profissional.',
     mensagem: 'Mensagem', enviar: 'Enviar mensagem', enviando: 'Enviando mensagem…',
     erroEnvio: 'Não foi possível confirmar o envio.', reenviar: 'Tentar enviar novamente', descartar: 'Descartar tentativa',
     voce: 'Você', aluno: 'Aluno', personal: 'Personal',
@@ -36,6 +40,7 @@ export const chatText = {
       personal: 'Professional subscription is read-only: you can read the conversation, and sending returns when you renew.',
       aluno: 'Conversation is read-only: sending messages is suspended for now. The history remains available.',
     },
+    somenteLeituraTransicaoPiloto: 'Professional area is read-only: you can read the conversation, and sending returns once you subscribe to the Professional subscription.',
     mensagem: 'Message', enviar: 'Send message', enviando: 'Sending message…',
     erroEnvio: 'Could not confirm delivery.', reenviar: 'Try sending again', descartar: 'Discard attempt',
     voce: 'You', aluno: 'Student', personal: 'Trainer',
@@ -54,3 +59,17 @@ export const chatText = {
     erroAnexo: 'Could not open the attachment. Check your connection and try again.', repetirAnexo: 'Try opening again',
   },
 } as const;
+
+type TextoChat = (typeof chatText)[keyof typeof chatText];
+
+/**
+ * Aviso da conversa só para leitura. O motivo da transição do piloto só chega ao personal; para
+ * qualquer outro motivo vale o texto do papel, e o do aluno é sempre o neutro.
+ */
+export function textoSomenteLeitura(
+  text: TextoChat, papel: PapelNoVinculo, motivo: PaginaConversaAcompanhamento['motivoSomenteLeitura'],
+): string {
+  if (!motivo) return text.somenteLeitura;
+  if (papel === 'personal' && motivo === 'TRANSICAO_PILOTO_EM_CONSULTA') return text.somenteLeituraTransicaoPiloto;
+  return text.somenteLeituraAssinatura[papel];
+}

@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, type OnModuleInit } from '@nestjs/common';
 
 import { AuthModule } from '../auth/auth.module';
 import { ConviteAcompanhamentoModule } from '../convites-acompanhamento/convite-acompanhamento.module';
@@ -11,6 +11,7 @@ import { ProvedorCobrancaEmMemoria } from './provedor-cobranca-em-memoria';
 import { ReducaoCapacidadeController } from './reducao-capacidade.controller';
 import { ReducaoCapacidadeService } from './reducao-capacidade.service';
 import { ReducaoCapacidadeWorker } from './reducao-capacidade.worker';
+import { lancamentoPublicoDoAmbiente } from './transicao-piloto';
 
 @Module({
   imports: [AuthModule, ConviteAcompanhamentoModule],
@@ -26,4 +27,9 @@ import { ReducaoCapacidadeWorker } from './reducao-capacidade.worker';
   ],
   exports: [AssinaturaProfissionalService],
 })
-export class AssinaturaProfissionalModule {}
+export class AssinaturaProfissionalModule implements OnModuleInit {
+  /** Data de lançamento ilegível derruba a subida, em vez de falhar em cada operação dos profissionais. */
+  onModuleInit(): void {
+    lancamentoPublicoDoAmbiente();
+  }
+}

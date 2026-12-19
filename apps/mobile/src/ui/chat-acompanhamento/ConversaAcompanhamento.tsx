@@ -10,7 +10,7 @@ import { formatShortDate, formatTime } from '../shared/i18n/formatters';
 import { useTheme } from '../shared/theme';
 
 import { AnexoMensagem, descricaoAnexo, tamanhoLegivel } from './AnexoMensagem';
-import { chatText } from './translations';
+import { chatText, textoSomenteLeitura } from './translations';
 import { type AnexoPendente, type useAnexosConversa, useAnexosDaConsulta, useDescarteAoDesmontar } from './useAnexosConversa';
 import { type ChatClient, type Rascunho, rascunhoVazio, useConversaAcompanhamento } from './useConversaAcompanhamento';
 
@@ -103,7 +103,7 @@ function ConversaModal({ api, id, papel, nome, fechar, rascunho, editar, anexo, 
                 />
                 {pagina.podeEnviar ? <ComporMensagem {...{ rascunho, editar, enviar, anexo, anexos }} /> : (
                   <Text accessibilityLiveRegion="polite" style={styles.texto}>
-                    {pagina.motivoSomenteLeitura ? text.somenteLeituraAssinatura[papel] : text.somenteLeitura}
+                    {textoSomenteLeitura(text, papel, pagina.motivoSomenteLeitura)}
                   </Text>
                 )}
               </>
