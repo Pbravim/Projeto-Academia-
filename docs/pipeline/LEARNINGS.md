@@ -334,5 +334,9 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
 - **Mutação à mão que o `tsc` reprova não prova nada.** Duas mutações no gate deram
   "Tests: 0 total" porque o ts-jest recusou compilar (estreitamento para `never`). Prefira
   inverter uma comparação, que compila e deixa os testes falharem de verdade.
-- **Texto do personal na conversa em Modo de consulta ainda fala em renovação** também para o
-  participante do piloto: a página da conversa só leva o código `ASSINATURA_EM_CONSULTA`.
+- **Regex de formato não valida calendário.** `2027-02-30T12:00Z` casa com a regex e o `Date`
+  ROLA para 2 de março sem erro (e `24:00` vira o dia seguinte). Em data de configuração, confira
+  que o dia volta igual de `toISOString()` e que a hora é menor que 24.
+- **Motivo por origem, não só por papel.** O personal do piloto em Modo de consulta recebe
+  `TRANSICAO_PILOTO_EM_CONSULTA` na conversa (texto: contratar); o da assinatura vencida segue
+  com `ASSINATURA_EM_CONSULTA` (texto: renovar); o aluno, sempre o neutro.

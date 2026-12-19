@@ -42,7 +42,7 @@ function acessoLido(assinatura: AssinaturaLida | undefined): AcessoAssinatura {
 }
 
 /** Acesso lido e a sua origem: a própria assinatura ou a transição do piloto (#112). */
-interface AcessoComOrigem { acesso: AcessoAssinatura; transicaoPiloto: boolean }
+export interface AcessoComOrigem { acesso: AcessoAssinatura; transicaoPiloto: boolean }
 
 /**
  * Quem nunca teve assinatura só é restringido pela transição do piloto, a partir do lançamento
@@ -53,7 +53,8 @@ async function comTransicaoDoPiloto(acesso: AcessoAssinatura, transicao: () => P
   return piloto ? { acesso: piloto.acesso, transicaoPiloto: true } : { acesso, transicaoPiloto: false };
 }
 
-async function acessoDaConta(db: Leitor, userId: string): Promise<AcessoComOrigem> {
+/** Para quem precisa dizer ao PRÓPRIO personal o motivo certo: assinatura vencida ou transição do piloto. */
+export async function acessoDaContaComOrigem(db: Leitor, userId: string): Promise<AcessoComOrigem> {
   const [assinatura] = await db.$queryRaw<AssinaturaLida[]>`
     SELECT vigencia_inicio AS "vigenciaInicio", vigencia_fim AS "vigenciaFim", clock_timestamp() AS agora
     FROM assinaturas_profissionais WHERE user_id = ${userId}`;
@@ -61,7 +62,7 @@ async function acessoDaConta(db: Leitor, userId: string): Promise<AcessoComOrige
 }
 
 export async function acessoDaAssinaturaDaConta(db: Leitor, userId: string): Promise<AcessoAssinatura> {
-  return (await acessoDaConta(db, userId)).acesso;
+  return (await acessoDaContaComOrigem(db, userId)).acesso;
 }
 
 /** Acesso da assinatura do personal de um vínculo, para o lado do aluno (que não conhece a conta do personal). */
@@ -85,12 +86,12 @@ export function novosVinculosSuspensos(acesso: AcessoAssinatura): boolean {
 }
 
 export async function exigirAssinaturaParaAtender(db: Leitor, userId: string): Promise<void> {
-  const { acesso, transicaoPiloto } = await acessoDaConta(db, userId);
+  const { acesso, transicaoPiloto } = await acessoDaContaComOrigem(db, userId);
   if (atendimentoSuspenso(acesso)) throw new AssinaturaSuspensaException('ASSINATURA_EM_CONSULTA', transicaoPiloto);
 }
 
 export async function exigirAssinaturaParaNovosVinculos(db: Leitor, userId: string): Promise<void> {
-  const { acesso, transicaoPiloto } = await acessoDaConta(db, userId);
+  const { acesso, transicaoPiloto } = await acessoDaContaComOrigem(db, userId);
   if (atendimentoSuspenso(acesso)) throw new AssinaturaSuspensaException('ASSINATURA_EM_CONSULTA', transicaoPiloto);
   if (novosVinculosSuspensos(acesso)) throw new AssinaturaSuspensaException('ASSINATURA_EXIGE_RENOVACAO', transicaoPiloto);
 }

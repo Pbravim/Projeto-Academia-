@@ -34,8 +34,10 @@ export interface PaginaConversaAcompanhamento {
    * Presente quando a conversa está só para leitura porque a Assinatura profissional do personal
    * entrou em Modo de consulta. O personal recebe `ASSINATURA_EM_CONSULTA`; o aluno recebe o motivo
    * neutro `CONVERSA_SOMENTE_LEITURA`, que não revela a situação da assinatura de outra pessoa.
+   * `TRANSICAO_PILOTO_EM_CONSULTA`: o personal participa do piloto, ainda não contratou a assinatura
+   * e o prazo de transição para a oferta pública terminou; só o próprio personal recebe este motivo.
    */
-  motivoSomenteLeitura?: 'ASSINATURA_EM_CONSULTA' | CodigoConversaSomenteLeitura;
+  motivoSomenteLeitura?: 'ASSINATURA_EM_CONSULTA' | 'TRANSICAO_PILOTO_EM_CONSULTA' | CodigoConversaSomenteLeitura;
   mensagens: MensagemAcompanhamento[];
   anterior: string | null;
 }

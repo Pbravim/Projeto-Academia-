@@ -15,7 +15,22 @@ import { fimDaTolerancia } from './projecao-assinatura';
 export const VARIAVEL_LANCAMENTO_PUBLICO = 'LANCAMENTO_PUBLICO_EM';
 
 /** Instante ISO 8601 com hora e fuso explícitos: uma data sem fuso mudaria de dia conforme o servidor. */
-const INSTANTE_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+const INSTANTE_ISO = /^(\d{4}-\d{2}-\d{2})T(\d{2}):\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * O `Date` aceita dia e hora que não existem e ROLA para o instante seguinte (30 de fevereiro
+ * vira 2 de março; 24:00 vira o dia seguinte). Aqui só passa o que existe no calendário.
+ */
+function instanteDoCalendario(texto: string): Date | null {
+  const partes = INSTANTE_ISO.exec(texto);
+  if (!partes) return null;
+  const [, dia, hora] = partes;
+  const meiaNoite = new Date(`${dia}T00:00:00Z`);
+  const diaExiste = !Number.isNaN(meiaNoite.getTime()) && meiaNoite.toISOString().startsWith(dia);
+  if (!diaExiste || Number(hora) > 23) return null;
+  const instante = new Date(texto);
+  return Number.isNaN(instante.getTime()) ? null : instante;
+}
 
 /**
  * Data do lançamento público, lida da configuração do servidor. Ausente ou vazia: não há
@@ -25,9 +40,9 @@ const INSTANTE_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]
 export function lancamentoPublicoDoAmbiente(valor: string | undefined = process.env[VARIAVEL_LANCAMENTO_PUBLICO]): Date | null {
   const texto = valor?.trim();
   if (!texto) return null;
-  const instante = INSTANTE_ISO.test(texto) ? new Date(texto) : null;
-  if (!instante || Number.isNaN(instante.getTime())) {
-    throw new Error(`${VARIAVEL_LANCAMENTO_PUBLICO} deve ser um instante ISO 8601 com fuso, como 2027-05-03T12:00:00-03:00.`);
+  const instante = instanteDoCalendario(texto);
+  if (!instante) {
+    throw new Error(`${VARIAVEL_LANCAMENTO_PUBLICO} deve ser um instante ISO 8601 que exista no calendário, com hora e fuso, como 2027-05-03T12:00:00-03:00.`);
   }
   return instante;
 }

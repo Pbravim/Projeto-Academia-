@@ -230,7 +230,7 @@ describe('Transição do piloto para a oferta pública (PostgreSQL)', () => {
     expect(await vinculosAtivos(personal)).toBe(1);
 
     // Leitura preservada; cada parte vê o seu motivo e o do aluno não revela piloto nem assinatura.
-    const motivos = [[personal, 'personal', 'ASSINATURA_EM_CONSULTA'], [aluno, 'aluno', 'CONVERSA_SOMENTE_LEITURA']] as const;
+    const motivos = [[personal, 'personal', 'TRANSICAO_PILOTO_EM_CONSULTA'], [aluno, 'aluno', 'CONVERSA_SOMENTE_LEITURA']] as const;
     for (const [conta, papel, motivoSomenteLeitura] of motivos) {
       const { body } = await get(conta, chat(papel, vinculo)).expect(200);
       expect(body).toMatchObject({ estado: 'ativo', podeEnviar: false, motivoSomenteLeitura });

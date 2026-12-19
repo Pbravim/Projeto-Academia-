@@ -4,7 +4,7 @@ import type { EnviarMensagemAcompanhamento, HistoricoConversaAcompanhamento, Men
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { MensagemAcompanhamento as MensagemPersistida, Prisma } from '@prisma/client';
 
-import { acessoDaAssinaturaDaConta, acessoDaAssinaturaDoVinculo, atendimentoSuspenso } from '../assinatura-profissional/acesso-assinatura';
+import { acessoDaAssinaturaDaConta, acessoDaAssinaturaDoVinculo, acessoDaContaComOrigem, atendimentoSuspenso } from '../assinatura-profissional/acesso-assinatura';
 import { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
@@ -242,8 +242,10 @@ export class ChatAcompanhamentoService {
     if (papel === 'personal') {
       if (await this.piloto.podeAtender(contaId, tx)) return { estado, podeEnviar: true };
       // O motivo só aparece quando a suspensão é da assinatura; habilitação ausente segue sem ele.
-      return atendimentoSuspenso(await acessoDaAssinaturaDaConta(tx, contaId))
-        ? { estado, podeEnviar: false, motivoSomenteLeitura: 'ASSINATURA_EM_CONSULTA' as const } : { estado, podeEnviar: false };
+      const { acesso, transicaoPiloto } = await acessoDaContaComOrigem(tx, contaId);
+      if (!atendimentoSuspenso(acesso)) return { estado, podeEnviar: false };
+      // O participante do piloto nunca assinou: o motivo dele é a transição, não uma assinatura vencida.
+      return { estado, podeEnviar: false, motivoSomenteLeitura: transicaoPiloto ? 'TRANSICAO_PILOTO_EM_CONSULTA' as const : 'ASSINATURA_EM_CONSULTA' as const };
     }
     // O aluno só fica sabendo que a conversa está para leitura, não o porquê.
     if (estado === 'ativo' && atendimentoSuspenso(await acessoDaAssinaturaDoVinculo(tx, vinculoId))) {
