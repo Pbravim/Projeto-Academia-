@@ -66,6 +66,7 @@ import { API_BASE_URL } from '../config/apiConfig';
 import type { SessaoExercicioPrimitives } from '../domain/sessoes/entities/SessaoExercicio';
 import type { MetodoExercicio } from '../domain/treinos/entities/TreinoExercicio';
 import { AssinaturaProfissionalApi } from '../infrastructure/assinatura-profissional/AssinaturaProfissionalApi';
+import { ReducaoCapacidadeApi } from '../infrastructure/assinatura-profissional/ReducaoCapacidadeApi';
 import { AuthApiClient } from '../infrastructure/auth/AuthApiClient';
 import { EmailVerificationApiClient } from '../infrastructure/auth/EmailVerificationApiClient';
 import { SecureTokenStore } from '../infrastructure/auth/SecureTokenStore';
@@ -371,6 +372,7 @@ export const mobileDependencies = {
     convites: new ConviteAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     assinaturaProfissional: new AssinaturaProfissionalApi(API_BASE_URL, () => authSession.getAccessToken()),
     cotaProfissionalIa: new CotaProfissionalIaApi(API_BASE_URL, () => authSession.getAccessToken()),
+    reducaoCapacidade: new ReducaoCapacidadeApi(API_BASE_URL, () => authSession.getAccessToken()),
     vinculos: new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     avaliacoes: new AvaliacoesApi(API_BASE_URL, () => authSession.getAccessToken()),
     chat: new ChatAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), fetch, chatPushRef.current, anexosChat),

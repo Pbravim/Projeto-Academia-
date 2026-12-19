@@ -2,7 +2,7 @@ import type { ExercicioDePrescricao, PrescricaoRecebida, VinculoPublicavel } fro
 import { useCallback, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { FormatoMidiaPrescritaError, type PrescricoesApi } from '../../infrastructure/prescricoes/PrescricoesApi';
+import { FormatoMidiaPrescritaError, type PrescricoesApi, vinculoEmConsulta } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { generateId } from '../../shared/utils/generateId';
 import { ContentCard } from '../shared/components/ContentCard';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
@@ -52,11 +52,13 @@ function EscolherVinculo({ api, modelos }: { api: Api; modelos?: Modelos }) {
   return (
     <>
       <Text accessibilityRole="header" style={estilos.titulo}>{texto.escolherAluno}</Text>
-      {resultado.dados.map((item) => (
-        <SecondaryButton key={item.id} label={item.aluno.nome === item.emailAluno
-          ? item.aluno.nome
-          : `${item.aluno.nome} · ${item.emailAluno}`} onPress={() => setVinculo(item)} />
-      ))}
+      {resultado.dados.map((item) => {
+        const nome = item.aluno.nome === item.emailAluno ? item.aluno.nome : `${item.aluno.nome} · ${item.emailAluno}`;
+        // Vínculo em consulta pela redução (#111): aparece, mas não recebe ficha nova.
+        return <SecondaryButton key={item.id} disabled={item.emConsulta} label={item.emConsulta ? `${nome} · ${texto.alunoEmConsulta}` : nome}
+          onPress={() => setVinculo(item)} />;
+      })}
+      {resultado.dados.some((item) => item.emConsulta) ? <Text style={estilos.texto}>{texto.avisoAlunosEmConsulta}</Text> : null}
     </>
   );
 }
@@ -98,7 +100,7 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, aoPublicar }: {
     inicial.exercicios.map(({ id, instrucoes: valor }) => [id, valor ?? '']),
   ));
   const [escolhendoModelo, setEscolhendoModelo] = useState(false);
-  const [estado, setEstado] = useState<'enviando' | 'erro' | 'erroMidia' | 'publicada'>();
+  const [estado, setEstado] = useState<'enviando' | 'erro' | 'erroMidia' | 'erroVinculoEmConsulta' | 'publicada'>();
   const tentativa = useRef<ReturnType<typeof generateId> | undefined>(undefined);
   const emEnvio = useRef(false);
   const enviando = estado === 'enviando';
@@ -127,7 +129,7 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, aoPublicar }: {
       setEstado('publicada');
       aoPublicar();
     } catch (erro) {
-      setEstado(erro instanceof FormatoMidiaPrescritaError ? 'erroMidia' : 'erro');
+      setEstado(erro instanceof FormatoMidiaPrescritaError ? 'erroMidia' : vinculoEmConsulta(erro) ? 'erroVinculoEmConsulta' : 'erro');
     } finally {
       emEnvio.current = false;
     }
@@ -187,6 +189,7 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, aoPublicar }: {
         onPress={() => { void publicar(); }} />
       {estado === 'erro' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroPublicar}</Text> : null}
       {estado === 'erroMidia' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroMidia}</Text> : null}
+      {estado === 'erroVinculoEmConsulta' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroVinculoEmConsulta}</Text> : null}
       {recomendacoes === null ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroRecomendacoes}</Text> : null}
       {estado === 'publicada' ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.publicada}</Text> : null}
     </>

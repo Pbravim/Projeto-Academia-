@@ -67,6 +67,12 @@ export interface ConsultaAssinaturaProfissional {
   blocosAdicionais?: number;
   /** Limite de alunos ativos em vigor para a conta; `null` sem cadastro profissional. */
   limiteAlunosAtivos: number | null;
+  /** Vínculos não encerrados da conta; inclui os que estão em Modo de consulta pela redução de capacidade. */
   vinculosAtivos: number;
+  /**
+   * Quantos dos `vinculosAtivos` estão em Modo de consulta pela redução do limite de alunos ativos
+   * (#111). Ausente quando não há nenhum: os ativos de fato são `vinculosAtivos - vinculosEmConsulta`.
+   */
+  vinculosEmConsulta?: number;
   oferta: OfertaAssinaturaProfissional;
 }

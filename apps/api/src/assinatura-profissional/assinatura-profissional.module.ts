@@ -8,14 +8,19 @@ import { AssinaturaProfissionalService } from './assinatura-profissional.service
 import { BlocosAdicionaisWorker } from './blocos-adicionais.worker';
 import { PROVEDOR_COBRANCA } from './provedor-cobranca';
 import { ProvedorCobrancaEmMemoria } from './provedor-cobranca-em-memoria';
+import { ReducaoCapacidadeController } from './reducao-capacidade.controller';
+import { ReducaoCapacidadeService } from './reducao-capacidade.service';
+import { ReducaoCapacidadeWorker } from './reducao-capacidade.worker';
 import { lancamentoPublicoDoAmbiente } from './transicao-piloto';
 
 @Module({
   imports: [AuthModule, ConviteAcompanhamentoModule],
-  controllers: [AssinaturaProfissionalController],
+  controllers: [AssinaturaProfissionalController, ReducaoCapacidadeController],
   providers: [
     AssinaturaProfissionalService,
     BlocosAdicionaisWorker,
+    ReducaoCapacidadeService,
+    ReducaoCapacidadeWorker,
     ProvedorCobrancaEmMemoria,
     // Trocar por aqui quando o adaptador do canal real existir (#105).
     { provide: PROVEDOR_COBRANCA, useExisting: ProvedorCobrancaEmMemoria },

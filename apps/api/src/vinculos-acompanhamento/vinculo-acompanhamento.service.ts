@@ -9,12 +9,17 @@ import { bloquearParDoVinculo, participanteDoVinculo } from './vinculo-acompanha
 const nomes = {
   aluno: { select: { name: true } },
   personal: { select: { name: true, cadastroProfissional: { select: { nome: true } } } },
+  emConsulta: { select: { vinculoId: true } },
 } as const;
 
 type Vinculo = Prisma.VinculoAcompanhamentoGetPayload<{ include: typeof nomes }>;
 
 function nomePersonal(vinculo: Vinculo) {
   return vinculo.personal.cadastroProfissional?.nome ?? vinculo.personal.name;
+}
+
+function emConsultaPorReducao(vinculo: Partial<Pick<Vinculo, 'emConsulta'>>): boolean {
+  return Boolean(vinculo.emConsulta?.length);
 }
 
 function registro(vinculo: Vinculo, papel: PapelNoVinculo): RegistroVinculoAcompanhamento {
@@ -31,6 +36,8 @@ function registro(vinculo: Vinculo, papel: PapelNoVinculo): RegistroVinculoAcomp
     iniciadoEm: vinculo.iniciadoEm.toISOString(),
     encerradoEm: vinculo.encerradoEm?.toISOString() ?? null,
     encerradoPor: autor === null ? null : autor === vinculo.personalId ? 'personal' : 'aluno',
+    // Só o personal fica sabendo: o motivo vem da conta dele (redução do limite de alunos ativos, #111).
+    ...(papel === 'personal' && !encerrado && emConsultaPorReducao(vinculo) ? { emConsulta: true as const } : {}),
   };
 }
 

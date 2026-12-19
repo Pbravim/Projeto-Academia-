@@ -37,10 +37,13 @@ export class PrescricoesService {
       if (!(await this.piloto.podeAtender(personalId, tx))) return [];
       const vinculos = await tx.vinculoAcompanhamento.findMany({
         where: { personalId, encerradoEm: null },
-        select: { id: true, aluno: alunoDaPrescricao },
+        select: { id: true, aluno: alunoDaPrescricao, emConsulta: { select: { vinculoId: true } } },
         orderBy: [{ iniciadoEm: 'desc' }, { id: 'asc' }],
       });
-      return vinculos.map(({ id, aluno }) => ({ id, aluno: identidadeAluno(aluno), emailAluno: aluno.email }));
+      // O vínculo em consulta pela redução (#111) segue na lista, marcado: publicar para ele é recusado.
+      return vinculos.map(({ id, aluno, emConsulta }: (typeof vinculos)[number] & { emConsulta?: unknown[] }) => ({
+        id, aluno: identidadeAluno(aluno), emailAluno: aluno.email, ...(emConsulta?.length ? { emConsulta: true as const } : {}),
+      }));
     }, { isolationLevel: 'ReadCommitted' });
   }
 

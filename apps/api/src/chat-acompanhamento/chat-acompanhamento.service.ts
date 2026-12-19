@@ -5,6 +5,7 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException } 
 import type { MensagemAcompanhamento as MensagemPersistida, Prisma } from '@prisma/client';
 
 import { acessoDaAssinaturaDaConta, acessoDaAssinaturaDoVinculo, acessoDaContaComOrigem, atendimentoSuspenso } from '../assinatura-profissional/acesso-assinatura';
+import { vinculoEmConsultaPorReducao } from '../assinatura-profissional/reducao-capacidade';
 import { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
@@ -174,6 +175,8 @@ export class ChatAcompanhamentoService {
       where: { id: vinculoId, alunoId: contaId, encerradoEm: null }, select: { personalId: true },
     });
     if (!vinculo) throw new NotFoundException('Conversa não encontrada.');
+    // Vínculo em Modo de consulta pela redução de capacidade (#111): o aluno recebe a mesma recusa neutra.
+    if (await vinculoEmConsultaPorReducao(tx, vinculoId)) throw conversaSomenteLeitura();
     // Modo de consulta pela assinatura do personal: as duas partes só leem a conversa.
     if (atendimentoSuspenso(await acessoDaAssinaturaDaConta(tx, vinculo.personalId))) throw conversaSomenteLeitura();
     return vinculo.personalId;
@@ -186,6 +189,7 @@ export class ChatAcompanhamentoService {
       } else {
         const estado = await this.estadoComoAluno(tx, contaId, vinculoId);
         if (estado === 'encerrado') throw new ConflictException({ code: 'VINCULO_ENCERRADO', message: 'Vínculo encerrado.' });
+        if (await vinculoEmConsultaPorReducao(tx, vinculoId)) throw conversaSomenteLeitura();
         // Em Modo de consulta a conversa não muda para nenhuma das partes: remover também é escrita.
         if (atendimentoSuspenso(await acessoDaAssinaturaDoVinculo(tx, vinculoId))) throw conversaSomenteLeitura();
       }
@@ -239,6 +243,13 @@ export class ChatAcompanhamentoService {
 
   private async acessoDeLeitura(tx: Prisma.TransactionClient, contaId: string, papel: PapelNoVinculo, vinculoId: string) {
     const estado = await this.exigirLeitura(tx, contaId, papel, vinculoId);
+    // Vínculo em Modo de consulta pela redução de capacidade (#111): as duas partes só leem. O personal
+    // sabe o porquê (`vinculoEmConsulta`); o aluno recebe o motivo neutro, que não revela a conta do personal.
+    if (estado === 'ativo' && await vinculoEmConsultaPorReducao(tx, vinculoId)) {
+      return papel === 'personal'
+        ? { estado, podeEnviar: false, vinculoEmConsulta: true as const }
+        : { estado, podeEnviar: false, motivoSomenteLeitura: 'CONVERSA_SOMENTE_LEITURA' as const };
+    }
     if (papel === 'personal') {
       if (await this.piloto.podeAtender(contaId, tx)) return { estado, podeEnviar: true };
       // O motivo só aparece quando a suspensão é da assinatura; habilitação ausente segue sem ele.

@@ -2,11 +2,12 @@ import type { EvolucaoDeCarga, PecaDivulgacao, ResumoDoAcompanhamento } from '@a
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 
-import type { PrescricoesApi } from '../../infrastructure/prescricoes/PrescricoesApi';
+import { type PrescricoesApi, vinculoEmConsulta } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { ContentCard } from '../shared/components/ContentCard';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { type AppLocale, useLocale } from '../shared/i18n';
 import { formatFullDate, formatNumber, formatTime } from '../shared/i18n/formatters';
+import type { Suspensao } from '../shared/suspensao';
 
 import type { PecasDivulgacaoClient } from './PecasDivulgacaoAcompanhamento';
 import { CampoPrescricao, CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, usePrescricaoUi } from './PrescricaoUi';
@@ -19,7 +20,7 @@ interface Props {
   nome: string;
   pecasDivulgacao?: PecasDivulgacaoClient;
   /** Assinatura do personal em Modo de consulta: o resumo segue legível, mas criar peça fica suspenso. */
-  suspenso?: boolean;
+  suspenso?: Suspensao;
 }
 
 export function ConsultarResumoAcompanhamento({ api, vinculoId, nome, pecasDivulgacao, suspenso }: Props) {
@@ -75,7 +76,7 @@ function TotaisDoAcompanhamento({ resumo }: { resumo: ResumoDoAcompanhamento }) 
 }
 
 function EvolucaoDasCargas({ evolucao, vinculoId, pecasDivulgacao, suspenso }: {
-  evolucao: EvolucaoDeCarga[]; vinculoId: string; pecasDivulgacao?: PecasDivulgacaoClient; suspenso?: boolean;
+  evolucao: EvolucaoDeCarga[]; vinculoId: string; pecasDivulgacao?: PecasDivulgacaoClient; suspenso?: Suspensao;
 }) {
   const { texto, estilos } = usePrescricaoUi();
   const locale = useLocale();
@@ -100,7 +101,7 @@ function EvolucaoDasCargas({ evolucao, vinculoId, pecasDivulgacao, suspenso }: {
 
 function CriarPeca({ api, vinculoId, exercicioId, nome, cargas, suspenso }: {
   api: PecasDivulgacaoClient; vinculoId: string; exercicioId: string; nome: string;
-  cargas: EvolucaoDeCarga['cargas']; suspenso?: boolean;
+  cargas: EvolucaoDeCarga['cargas']; suspenso?: Suspensao;
 }) {
   const { texto, estilos } = usePrescricaoUi();
   const locale = useLocale();
@@ -109,13 +110,13 @@ function CriarPeca({ api, vinculoId, exercicioId, nome, cargas, suspenso }: {
   const [canais, setCanais] = useState('');
   const [tituloDivulgacao, setTituloDivulgacao] = useState('');
   const [peca, setPeca] = useState<PecaDivulgacao | null>(null);
-  const [erro, setErro] = useState(false);
+  const [erro, setErro] = useState<boolean | 'vinculo'>(false);
   const [enviando, setEnviando] = useState(false);
   async function enviar() {
     setErro(false); setEnviando(true);
     try {
       setPeca(await api.criarPecaDivulgacao({ vinculoId, exercicioId, inicio, fim, canais: canais.split(',').map((canal) => canal.trim()).filter(Boolean), tituloDivulgacao: tituloDivulgacao.trim() || undefined }));
-    } catch { setErro(true); }
+    } catch (falha) { setErro(vinculoEmConsulta(falha) ? 'vinculo' : true); }
     finally { setEnviando(false); }
   }
   return <View style={estilos.grupo}>
@@ -125,9 +126,10 @@ function CriarPeca({ api, vinculoId, exercicioId, nome, cargas, suspenso }: {
     <CampoPrescricao label={texto.periodoFim} accessibilityHint={texto.dataIso} value={fim} onChangeText={setFim} maxLength={10} />
     <CampoPrescricao label={texto.tituloSeguroOpcional} value={tituloDivulgacao} onChangeText={setTituloDivulgacao} maxLength={80} />
     <CampoPrescricao label={texto.canaisPropostos} accessibilityHint={texto.canaisDica} value={canais} onChangeText={setCanais} />
-    <SecondaryButton disabled={enviando || suspenso} label={enviando ? texto.enviando : texto.criarPeca} onPress={() => { void enviar(); }} />
-    {suspenso ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.pecaSuspensaAssinatura}</Text> : null}
-    {erro ? <FalhaPrescricao repetir={() => { void enviar(); }} mensagem={texto.erroCriarPeca} /> : null}
+    <SecondaryButton disabled={enviando || Boolean(suspenso)} label={enviando ? texto.enviando : texto.criarPeca} onPress={() => { void enviar(); }} />
+    {suspenso ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto[suspenso === 'vinculo-em-consulta' ? 'pecaSuspensaVinculo' : 'pecaSuspensaAssinatura']}</Text> : null}
+    {erro === 'vinculo' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroVinculoEmConsulta}</Text> : null}
+    {erro === true ? <FalhaPrescricao repetir={() => { void enviar(); }} mensagem={texto.erroCriarPeca} /> : null}
     {peca ? <ContentCard>
       <Text accessibilityRole="header" style={estilos.titulo}>{texto.previaPeca}: {peca.snapshot.exercicio}</Text>
       <Text style={estilos.texto}>{peca.snapshot.inicio} – {peca.snapshot.fim}</Text>
