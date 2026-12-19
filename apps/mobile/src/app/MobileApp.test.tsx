@@ -360,3 +360,48 @@ describe('MobileApp — back de hardware', () => {
     expect(state.removeBack).toHaveBeenCalledTimes(1);
   });
 });
+
+// Refs #140 — o tema mockado devolve o nome do token, então dá para conferir
+// qual tinta fica sobre qual fundo. `tabTextActive` é tinta escura (só sobre
+// `tabActive`); texto direto sobre a barra escura usa `tabBarText`.
+describe('MobileApp — tokens de cor da barra (#140)', () => {
+  const flat = (style: unknown) => [style].flat(Infinity) as (Record<string, unknown> | null)[];
+  const prop = (style: unknown, key: string) =>
+    flat(style).reduce<unknown>((acc, s) => (s && key in s ? s[key] : acc), undefined);
+
+  it('aba ativa: texto e ícone em tabTextActive sobre fundo tabActive', async () => {
+    await render();
+    await press('tabs.treinos');
+
+    const ativa = pressableByLabel('tabs.treinos');
+    expect(prop(ativa.props.style, 'backgroundColor')).toBe('tabActive');
+    expect(ativa.findByType('Ionicons').props.color).toBe('tabTextActive');
+    expect(prop(ativa.findByType('Text').props.style, 'color')).toBe('tabTextActive');
+  });
+
+  it('aba inativa: texto e ícone em tabText, sem fundo tabActive', async () => {
+    await render();
+
+    const inativa = pressableByLabel('tabs.treinos');
+    expect(prop(inativa.props.style, 'backgroundColor')).toBeUndefined();
+    expect(inativa.findByType('Ionicons').props.color).toBe('tabText');
+    expect(prop(inativa.findByType('Text').props.style, 'color')).toBe('tabText');
+  });
+
+  it('nome da saudação fica sobre a barra escura: usa tabBarText, não tabTextActive', async () => {
+    state.storage.set('@perfil/nome', 'Ana');
+    await render();
+
+    const nome = renderer.root.find((n) => n.type === 'Text' && n.props.children === 'Ana');
+    expect(prop(nome.props.style, 'color')).toBe('tabBarText');
+  });
+
+  it('borda do botão de perfil aberto fica sobre a barra escura: usa tabBarText', async () => {
+    await render();
+    await press('shell.profileLabel');
+
+    const botao = pressableByLabel('shell.profileLabel');
+    const estilo = (botao.props.style as (s: { pressed: boolean }) => unknown)({ pressed: false });
+    expect(prop(estilo, 'borderColor')).toBe('tabBarText');
+  });
+});
