@@ -6,7 +6,7 @@ import { COTA_PROFISSIONAL_IA } from '../assinatura-profissional/oferta-assinatu
 import { PrismaService } from '../prisma/prisma.service';
 
 import {
-  chaveValida, type MotivoLiberacaoCotaIa, type PedidoReservaCotaIa, type PeriodoDaCota, periodoVigente,
+  chaveValida, comecaNoFuturo, type MotivoLiberacaoCotaIa, type PedidoReservaCotaIa, type PeriodoDaCota, periodoEmCurso, periodoVigente,
   type ResultadoConfirmacaoCotaIa, type ResultadoLiberacaoCotaIa, type ResultadoReservaCotaIa,
   TAMANHO_MAXIMO_CHAVE_COTA_IA, VALIDADE_RESERVA_COTA_IA_MS, type VigenciaDaAssinatura,
 } from './cota-profissional-ia';
@@ -20,7 +20,12 @@ interface Travada { tx: Tx; assinatura: VigenciaDaAssinatura | null; uso: UsoCot
  * 1. `reservar` antes de chamar a IA — sem assinatura vigente ou sem crédito, o pedido é recusado;
  * 2. `confirmar` quando a operação conclui — só aqui o Crédito de IA é consumido;
  * 3. `liberar` quando ela falha ou termina por informação insuficiente — nada é consumido.
- * As três chamadas usam a chave de idempotência da operação e podem ser repetidas à vontade.
+ * As três chamadas usam a mesma chave de idempotência e podem ser repetidas à vontade.
+ *
+ * A chave é única POR EXECUÇÃO (ver `PedidoReservaCotaIa.chave`): uma chave nova a cada pedido do
+ * personal, repetida só nas novas tentativas desse pedido. Chave confirmada responde `ja-concluida`
+ * para sempre, também depois da renovação; chave reutilizada com outra `operacao` é recusada com
+ * `chave-de-outra-operacao`.
  */
 @Injectable()
 export class CotaProfissionalIaService {
@@ -31,7 +36,7 @@ export class CotaProfissionalIaService {
     const assinatura = await this.prisma.assinaturaProfissional.findUnique({
       where: { userId }, select: { vigenciaInicio: true, vigenciaFim: true, canceladaEm: true },
     });
-    const periodo = periodoVigente(assinatura, agora);
+    const periodo = await this.periodo(this.prisma, userId, assinatura, agora);
     if (!periodo) {
       return { recusa: 'sem-assinatura-vigente', creditosPorPeriodo, saldo: 0, periodoFim: null, proximaRenovacao: null };
     }
@@ -46,10 +51,11 @@ export class CotaProfissionalIaService {
 
   reservar({ userId, chave, operacao }: PedidoReservaCotaIa, agora: Date = new Date()): Promise<ResultadoReservaCotaIa> {
     return this.comAContaTravada(userId, chave, async ({ tx, assinatura, uso }) => {
+      if (uso && uso.operacao !== operacao) return { resultado: 'chave-de-outra-operacao', operacaoGravada: uso.operacao };
       if (uso?.estado === 'CONFIRMADO') return { resultado: 'ja-concluida' };
       if (uso?.estado === 'RESERVADO' && uso.expiraEm > agora) return { resultado: 'em-andamento', expiraEm: uso.expiraEm };
 
-      const periodo = periodoVigente(assinatura, agora);
+      const periodo = await this.periodo(tx, userId, assinatura, agora);
       if (!periodo) return { resultado: 'recusada', motivo: 'sem-assinatura-vigente' };
       // A reserva vencida ou liberada desta chave não entra na conta: ela pede crédito como um pedido novo.
       if (await this.usados(tx, userId, periodo, agora) >= COTA_PROFISSIONAL_IA.creditosPorPeriodo) {
@@ -116,6 +122,17 @@ export class CotaProfissionalIaService {
       const uso = await tx.usoCotaProfissionalIa.findUnique({ where: this.daChave(userId, chave) });
       return operar({ tx, assinatura: assinatura ?? null, uso });
     }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  /**
+   * Período em que a conta está agora. Quase sempre é a vigência gravada na assinatura; só quando
+   * ela já aponta para um período que ainda não começou é que a história de eventos é relida.
+   */
+  private async periodo(
+    cliente: Pick<Tx, 'eventoAssinaturaProfissional'>, userId: string, assinatura: VigenciaDaAssinatura | null, agora: Date,
+  ): Promise<PeriodoDaCota | null> {
+    if (!comecaNoFuturo(assinatura, agora)) return periodoVigente(assinatura, agora);
+    return periodoEmCurso(await cliente.eventoAssinaturaProfissional.findMany({ where: { userId } }), agora);
   }
 
   /** Créditos ocupados no período: os consumidos e os de reservas ainda válidas. */

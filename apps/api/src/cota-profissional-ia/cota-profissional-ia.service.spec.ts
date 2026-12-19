@@ -1,4 +1,5 @@
 import { COTA_PROFISSIONAL_IA } from '../assinatura-profissional/oferta-assinatura-profissional';
+import { type EventoCobranca, projetarAssinatura, type TipoEventoCobranca } from '../assinatura-profissional/projecao-assinatura';
 import type { PrismaService } from '../prisma/prisma.service';
 
 import { VALIDADE_RESERVA_COTA_IA_MS } from './cota-profissional-ia';
@@ -26,6 +27,7 @@ interface ChaveUnica { userId_chaveIdempotencia: { userId: string; chaveIdempote
 /** Banco falso mínimo que IMPÕE a UNIQUE (user_id, chave_idempotencia), como o schema. */
 function bancoFalso(assinaturas: Record<string, Assinatura> = {}) {
   const usos: Uso[] = [];
+  const eventos: EventoCobranca[] = [];
   const sql: string[] = [];
   const achar = ({ userId_chaveIdempotencia: c }: ChaveUnica) =>
     usos.find((u) => u.userId === c.userId && u.chaveIdempotencia === c.chaveIdempotencia);
@@ -36,6 +38,9 @@ function bancoFalso(assinaturas: Record<string, Assinatura> = {}) {
     }),
     assinaturaProfissional: {
       findUnique: jest.fn(({ where }: { where: { userId: string } }) => Promise.resolve(assinaturas[where.userId] ?? null)),
+    },
+    eventoAssinaturaProfissional: {
+      findMany: jest.fn(({ where }: { where: { userId: string } }) => Promise.resolve(eventos.filter((e) => e.userId === where.userId))),
     },
     usoCotaProfissionalIa: {
       findUnique: jest.fn(({ where }: { where: ChaveUnica }) => Promise.resolve(achar(where) ?? null)),
@@ -51,7 +56,7 @@ function bancoFalso(assinaturas: Record<string, Assinatura> = {}) {
     },
   };
   const prisma = { ...tx, $transaction: jest.fn((fn: (cliente: typeof tx) => Promise<unknown>) => fn(tx)) };
-  return { prisma: prisma as unknown as PrismaService, usos, sql, assinaturas };
+  return { prisma: prisma as unknown as PrismaService, usos, eventos, sql, assinaturas, tx };
 }
 
 const vigente = (inicio = em(-10), fim = em(20)): Assinatura => ({ vigenciaInicio: inicio, vigenciaFim: fim, canceladaEm: null });
@@ -298,12 +303,138 @@ describe('CotaProfissionalIaService', () => {
       expect(await saldo(depois(MINUTO))).toBe(creditos);
     });
 
-    it('renovação antecipada não concede duas cotas: o uso até o início do novo período já conta nele', async () => {
-      const { cota, reservar, saldo, usos } = montar({ [personal]: vigente(em(5), em(35)) });
-      await reservar('antes-do-inicio');
-      await cota.confirmar(personal, 'antes-do-inicio', agora);
-      expect(usos[0]).toMatchObject({ periodoInicio: em(5) });
-      expect(await saldo(em(6))).toBe(creditos - 1);
+  });
+
+  describe('renovação cobrada antes do vencimento', () => {
+    let n = 0;
+    const evento = (tipo: TipoEventoCobranca, ocorridoEm: Date, vigencia: (Date | null)[] = []): EventoCobranca => ({
+      provedor: 'teste', eventoId: `evento-${n += 1}`, userId: personal, tipo, ocorridoEm,
+      vigenciaInicio: vigencia[0] ?? null, vigenciaFim: vigencia[1] ?? null,
+    });
+
+    /** Conta cuja assinatura gravada é a projeção da história, como o serviço de assinatura a grava. */
+    function comHistoria(...historia: EventoCobranca[]) {
+      const projecao = projetarAssinatura(historia)!;
+      const montado = montar({ [personal]: projecao });
+      montado.eventos.push(...historia, { ...evento('ATIVACAO', em(-90), [em(-90), em(60)]), userId: 'outra-conta' });
+      return montado;
+    }
+
+    // Período atual: de 25 dias atrás até amanhã. A loja já cobrou o período seguinte, que começa amanhã.
+    const atual = () => evento('ATIVACAO', em(-25), [em(-25), em(1)]);
+    const seguinte = () => evento('RENOVACAO', em(-0.5), [em(1), em(31)]);
+
+    it('a assinatura gravada já aponta para o período seguinte, que ainda não começou', () => {
+      expect(comHistoria(atual(), seguinte()).assinaturas[personal]).toMatchObject({ vigenciaInicio: em(1), vigenciaFim: em(31) });
+    });
+
+    it('até o período novo começar, vale o saldo do período atual: a cota nova não é concedida antes da hora', async () => {
+      const { cota, usos } = comHistoria(atual(), seguinte());
+      consumir(usos, 7, em(-25));
+      expect(await cota.consultar(personal, agora)).toEqual({
+        recusa: null, creditosPorPeriodo: creditos, saldo: creditos - 7,
+        periodoFim: em(1).toISOString(), proximaRenovacao: em(1).toISOString(),
+      });
+    });
+
+    it('cota esgotada continua esgotada até o período novo começar, e então volta inteira', async () => {
+      const { reservar, saldo, usos } = comHistoria(atual(), seguinte());
+      consumir(usos, creditos, em(-25));
+      expect(await reservar('cedo-demais')).toEqual({ resultado: 'recusada', motivo: 'sem-credito' });
+      expect(await reservar('cedo-demais', new Date(em(1).getTime() - 1))).toEqual({ resultado: 'recusada', motivo: 'sem-credito' });
+
+      expect(await saldo(em(1))).toBe(creditos);
+      expect(await reservar('no-periodo-novo', em(1))).toMatchObject({ resultado: 'reservada' });
+      expect(usos.at(-1)).toMatchObject({ periodoInicio: em(1) });
+    });
+
+    it('o uso feito antes da virada é cobrado do período atual, não do seguinte', async () => {
+      const { cota, reservar, saldo, usos } = comHistoria(atual(), seguinte());
+      await reservar('antes-da-virada');
+      await cota.confirmar(personal, 'antes-da-virada', agora);
+      expect(usos[0]).toMatchObject({ periodoInicio: em(-25) });
+      expect([await saldo(agora), await saldo(em(2))]).toEqual([creditos - 1, creditos]);
+    });
+
+    it('primeira compra com início futuro não concede crédito antes de o período começar', async () => {
+      const { cota, reservar, usos } = comHistoria(evento('ATIVACAO', em(-0.5), [em(1), em(31)]));
+      expect(await cota.consultar(personal, agora)).toEqual({
+        recusa: 'sem-assinatura-vigente', creditosPorPeriodo: creditos, saldo: 0, periodoFim: null, proximaRenovacao: null,
+      });
+      expect(await reservar('cedo-demais')).toEqual({ resultado: 'recusada', motivo: 'sem-assinatura-vigente' });
+      expect(usos).toHaveLength(0);
+      expect(await reservar('na-hora', em(1))).toMatchObject({ resultado: 'reservada' });
+    });
+
+    it('período atual já encerrado (expirado ou estornado) não empresta crédito até o seguinte começar', async () => {
+      const expirado = comHistoria(evento('ATIVACAO', em(-31), [em(-31), em(-1)]), seguinte());
+      expect(await expirado.reservar('no-intervalo')).toEqual({ resultado: 'recusada', motivo: 'sem-assinatura-vigente' });
+      const estornado = comHistoria(atual(), evento('CANCELAMENTO', em(-2), [null, em(-2)]), seguinte());
+      expect(await estornado.reservar('no-intervalo')).toEqual({ resultado: 'recusada', motivo: 'sem-assinatura-vigente' });
+    });
+
+    it('renovação cancelada e depois recomprada antes do vencimento volta a ter próxima renovação', async () => {
+      const { cota } = comHistoria(atual(), evento('CANCELAMENTO', em(-3)), seguinte());
+      expect(await cota.consultar(personal, agora)).toMatchObject({
+        saldo: creditos, periodoFim: em(1).toISOString(), proximaRenovacao: em(1).toISOString(),
+      });
+    });
+
+    it('só relê a história de eventos quando a vigência gravada ainda não começou', async () => {
+      const antecipada = comHistoria(atual(), seguinte());
+      await antecipada.reservar('op-1');
+      await antecipada.cota.consultar(personal, agora);
+      expect(antecipada.tx.eventoAssinaturaProfissional.findMany).toHaveBeenCalledTimes(2);
+      expect(antecipada.tx.eventoAssinaturaProfissional.findMany).toHaveBeenCalledWith({ where: { userId: personal } });
+
+      const comum = montar();
+      await comum.reservar('op-1');
+      await comum.cota.consultar(personal, agora);
+      expect(comum.tx.eventoAssinaturaProfissional.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a chave de idempotência é única por execução', () => {
+    it('chave confirmada em um período anterior continua concluída depois da renovação, sem consumir o período novo', async () => {
+      const { cota, reservar, saldo, usos, assinaturas } = montar();
+      await reservar('execucao-1');
+      await cota.confirmar(personal, 'execucao-1', agora);
+
+      assinaturas[personal] = vigente(em(20), em(50));
+      expect(await reservar('execucao-1', em(21))).toEqual({ resultado: 'ja-concluida' });
+      expect(await cota.confirmar(personal, 'execucao-1', em(21))).toEqual({ resultado: 'confirmada' });
+      expect(await saldo(em(21))).toBe(creditos);
+      expect(usos).toHaveLength(1);
+      expect(usos[0]).toMatchObject({ periodoInicio: em(-10), confirmadoEm: agora });
+
+      // Um pedido novo do personal usa uma chave nova, e só então consome do período novo.
+      expect(await reservar('execucao-2', em(21))).toMatchObject({ resultado: 'reservada' });
+      expect(await saldo(em(21))).toBe(creditos - 1);
+    });
+
+    it.each([
+      ['reservada', async () => undefined],
+      ['confirmada', (cota: CotaProfissionalIaService) => cota.confirmar(personal, 'chave', agora)],
+      ['liberada', (cota: CotaProfissionalIaService) => cota.liberar(personal, 'chave', 'FALHA', agora)],
+    ])('a mesma chave com outra operação é recusada com resultado próprio (execução %s)', async (_estado, encerrar) => {
+      const { cota, saldo, usos } = montar();
+      await cota.reservar({ userId: personal, chave: 'chave', operacao: 'GERACAO_TREINO' }, agora);
+      await encerrar(cota);
+      const antes = { ...usos[0] };
+      const saldoAntes = await saldo();
+
+      expect(await cota.reservar({ userId: personal, chave: 'chave', operacao: 'AVALIACAO_TREINO' }, depois(MINUTO)))
+        .toEqual({ resultado: 'chave-de-outra-operacao', operacaoGravada: 'GERACAO_TREINO' });
+      expect(usos).toEqual([antes]);
+      expect(await saldo()).toBe(saldoAntes);
+    });
+
+    it('a mesma chave com outra operação é recusada mesmo sem assinatura vigente e com a reserva vencida', async () => {
+      const { cota, reservar, assinaturas } = montar();
+      await reservar('chave');
+      assinaturas[personal] = vigente(em(-40), em(-10));
+      expect(await cota.reservar({ userId: personal, chave: 'chave', operacao: 'AVALIACAO_TREINO' }, em(1)))
+        .toEqual({ resultado: 'chave-de-outra-operacao', operacaoGravada: 'GERACAO_TREINO' });
     });
   });
 });

@@ -220,15 +220,34 @@ describe('Cota profissional de IA (e2e)', () => {
     await consumir(personal, 7, inicio);
     expect(await saldo(personal)).toBe(creditos - 7);
 
+    // A loja cobra antes do vencimento: até a virada, o saldo do período atual continua valendo.
     await assinatura.processarEventos([evento(personal, 'RENOVACAO', em(-1), [virada, novoFim])]);
-
     expect(await consultar(personal)).toEqual({
+      recusa: null, creditosPorPeriodo: creditos, saldo: creditos - 7,
+      periodoFim: virada.toISOString(), proximaRenovacao: virada.toISOString(),
+    });
+
+    const depoisDaVirada = em(2);
+    expect(await cota.consultar(personal.id, depoisDaVirada)).toEqual({
       recusa: null, creditosPorPeriodo: creditos, saldo: creditos,
       periodoFim: novoFim.toISOString(), proximaRenovacao: novoFim.toISOString(),
     });
-    await reservar(personal);
-    expect(await saldo(personal)).toBe(creditos - 1);
+    const chave = randomUUID();
+    await reservar(personal, chave, depoisDaVirada);
+    await cota.confirmar(personal.id, chave, depoisDaVirada);
+    expect((await cota.consultar(personal.id, depoisDaVirada)).saldo).toBe(creditos - 1);
+    expect(await saldo(personal)).toBe(creditos - 7);
     expect(await usos(personal)).toHaveLength(8);
+  });
+
+  it('renovação recebida depois de o período novo já ter começado concede a cota cheia na hora', async () => {
+    const [inicio, virada, novoFim] = [em(-31), em(-1), em(29)];
+    const personal = await assinante(inicio, virada);
+    await consumir(personal, 7, inicio);
+    expect(await consultar(personal)).toMatchObject({ recusa: 'sem-assinatura-vigente', saldo: 0 });
+
+    await assinatura.processarEventos([evento(personal, 'RENOVACAO', virada, [virada, novoFim])]);
+    expect(await consultar(personal)).toMatchObject({ recusa: null, saldo: creditos, proximaRenovacao: novoFim.toISOString() });
   });
 
   it('cota esgotada recusa por falta de crédito e volta inteira na renovação', async () => {
@@ -237,9 +256,38 @@ describe('Cota profissional de IA (e2e)', () => {
     await consumir(personal, creditos, inicio);
     expect(await reservar(personal)).toEqual({ resultado: 'recusada', motivo: 'sem-credito' });
 
+    // Renovação cobrada um dia antes: a cota nova só existe quando o período novo começa.
     await assinatura.processarEventos([evento(personal, 'RENOVACAO', em(-1), [virada, em(31)])]);
-    expect(await reservar(personal)).toMatchObject({ resultado: 'reservada' });
-    expect(await saldo(personal)).toBe(creditos - 1);
+    expect(await reservar(personal)).toEqual({ resultado: 'recusada', motivo: 'sem-credito' });
+    expect(await consultar(personal)).toMatchObject({ recusa: 'sem-credito', saldo: 0, proximaRenovacao: virada.toISOString() });
+
+    const depoisDaVirada = em(2);
+    expect(await cota.consultar(personal.id, depoisDaVirada)).toMatchObject({ recusa: null, saldo: creditos });
+    expect(await reservar(personal, randomUUID(), depoisDaVirada)).toMatchObject({ resultado: 'reservada' });
+    expect((await usos(personal)).filter((uso) => uso.periodoInicio.getTime() === virada.getTime())).toHaveLength(1);
+  });
+
+  it('período pago que ainda não começou não concede crédito antes da hora', async () => {
+    const personal = await assinante(em(1), em(31));
+    expect(await consultar(personal)).toMatchObject({ recusa: 'sem-assinatura-vigente', saldo: 0, periodoFim: null });
+    expect(await reservar(personal)).toEqual({ resultado: 'recusada', motivo: 'sem-assinatura-vigente' });
+    expect(await usos(personal)).toHaveLength(0);
+  });
+
+  it('a chave é única por execução: com outra operação é recusada, e a concluída segue concluída após a renovação', async () => {
+    const [inicio, virada] = [em(-29), em(1)];
+    const personal = await assinante(inicio, virada);
+    const chave = randomUUID();
+    await reservar(personal, chave);
+    expect(await cota.reservar({ userId: personal.id, chave, operacao: 'AVALIACAO_TREINO' }))
+      .toEqual({ resultado: 'chave-de-outra-operacao', operacaoGravada: 'GERACAO_TREINO' });
+    await cota.confirmar(personal.id, chave);
+
+    await assinatura.processarEventos([evento(personal, 'RENOVACAO', em(-1), [virada, em(31)])]);
+    const depoisDaVirada = em(2);
+    expect(await reservar(personal, chave, depoisDaVirada)).toEqual({ resultado: 'ja-concluida' });
+    expect(await cota.consultar(personal.id, depoisDaVirada)).toMatchObject({ saldo: creditos });
+    expect(await usos(personal)).toMatchObject([{ operacao: 'GERACAO_TREINO', estado: 'CONFIRMADO', periodoInicio: inicio }]);
   });
 
   it('reserva abandonada deixa de prender o crédito quando a validade passa', async () => {
