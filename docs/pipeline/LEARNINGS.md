@@ -291,3 +291,71 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
   não reproduz o contrato (aqui, o significado dos ids). Regra: ao ligar UI a um use case,
   1 `it` de integração leve instancia o use case real com repositórios InMemory e percorre
   o caminho principal; mocks do use case ficam para os ramos de erro/loading.
+
+## Tolerância da assinatura (#109, 2026-12-19)
+
+- **Asserts exatos de testes existentes fixam o FORMATO do contrato.** `toEqual` na consulta
+  "sem assinatura" e `required: [...]` no schema OpenAPI (`toMatchObject` compara array por
+  igualdade) reprovam qualquer campo novo obrigatório. Como teste consolidado não se reescreve,
+  `acesso` e `toleranciaFim` entraram OPCIONAIS e ausentes para quem nunca assinou — o que
+  coincide com a regra (sem assinatura, nada incide). Antes de desenhar um campo novo, rode
+  `grep -n "toEqual\|required:"` nos specs do módulo.
+- **Gate novo em módulo "de baixo" não entra por injeção.** Convites, chat e piloto ficam abaixo
+  do módulo da assinatura (que importa a fila de convites): injetar o serviço fecharia ciclo, e
+  os specs existentes constroem as classes com fakes que não têm o método novo. A saída foi uma
+  função livre que lê a assinatura pelo `$queryRaw` do cliente que o chamador já tem
+  (`assinatura-profissional/acesso-assinatura.ts`).
+- **E-mail de fixture e2e: parte local com mais de 64 caracteres dá 400 no `IsEmail`.**
+  `prefixo-<uuid>-<uuid>@...` estoura; use prefixo curto.
+- **`npm ci` em dois worktrees ao mesmo tempo levou perto de uma hora** e a
+  suíte da API, mais de 10 min. O `initdb` do Postgres descartável também morreu nessa carga
+  (`pg_ctl: server does not shut down`) — confira `docker ps` antes de migrar, e recrie.
+- **Motivo de bloqueio que vem de OUTRA conta sai neutro para o terceiro.** Na revisão do PR 145 o
+  aluno recebia `ASSINATURA_EM_CONSULTA` e o texto do vencimento do personal. Regra: código e
+  mensagem por papel (`CONVERSA_SOMENTE_LEITURA` para o aluno), e teste que reprova as palavras
+  `assinatura|renov|venc` no corpo entregue ao terceiro.
+- **Gate de "vínculo novo" entra DEPOIS do desvio de par já ativo**, nos três caminhos (prévia,
+  aceite, fila) — senão a prévia diverge do aceite e a reconciliação para numa espera já atendida.
+- **Prazo de gate lê `clock_timestamp()` na mesma consulta da linha**, como convite/espera/remoção;
+  nos specs, o fake devolve `agora` na linha em vez de depender do relógio do processo.
+- **`test/fotos-avaliacao-partes.e2e-spec.ts` está vermelho na base desde a #108**: aplica as
+  migrações só até a de #122 e compara com o `schema.prisma` atual (`migrate diff --exit-code`),
+  que já tem a migração da assinatura. Não é timeout nem carga.
+
+## Blocos adicionais de vagas (#110, 2026-12-19)
+
+- **A capacidade conta BLOCOS, não eventos.** Cada bloco (`provedor` + `blocoId`) é dobrado sozinho com a
+  mesma projeção da assinatura; duas confirmações distintas do mesmo bloco continuam sendo um bloco.
+  Idempotência por `eventoId` sozinha não bastaria.
+- **Para baixar um limite é preciso saber quem o concedeu.** `capacidade_aplicada` guarda o que a
+  assinatura pôs no limite do cadastro; o fim de um bloco só baixa o limite quando ele ainda é
+  exatamente esse valor, e nunca abaixo de `limite_alunos_ativos_anterior`. Limite maior do piloto ou
+  ajustado à mão fica intocado. Os vínculos excedentes não são encerrados (isso é #111).
+- **Campo novo na consulta entra pelo que os fakes existentes já devolvem.** O spec da tolerância monta
+  um Prisma sem `$queryRaw` e o do controller só provê `AssinaturaProfissionalService`: ler os blocos por
+  consulta nova ou injetar um serviço novo no controller quebraria os dois. A saída foi gravar
+  `capacidade` e `blocos_adicionais` na própria linha da assinatura e manter a varredura
+  (`BlocosAdicionaisWorker`) para o bloco que vence sem evento.
+- **SQL cru novo num caminho coberto por fake antigo herda o roteamento do fake.** O `$executeRaw` falso
+  do spec da assinatura decide pelo texto (`limite_alunos_ativos_anterior`) e pela ORDEM dos parâmetros,
+  e exige que o `GREATEST(limite_alunos_ativos` seja o último comando. Antes de inserir um comando,
+  leia o fake.
+
+## Transição do piloto (#112, 2026-12-19)
+
+- **Regra nova sobre gate existente entra como segunda leitura condicionada à configuração.** A
+  transição do piloto só consulta o banco quando `LANCAMENTO_PUBLICO_EM` existe e a conta está
+  `sem-assinatura`. Sem a variável, as consultas e os fakes dos specs antigos ficam idênticos,
+  o que prova "ausente = nada muda" sem tocar em teste consolidado.
+- **Variável de ambiente lida por chamada permite e2e por cenário.** O spec ajusta
+  `process.env` em cada `it` (lançado há N dias) em vez de mexer no relógio; o jest isola
+  `process.env` por arquivo de teste. A validação do formato roda no `onModuleInit`.
+- **Mutação à mão que o `tsc` reprova não prova nada.** Duas mutações no gate deram
+  "Tests: 0 total" porque o ts-jest recusou compilar (estreitamento para `never`). Prefira
+  inverter uma comparação, que compila e deixa os testes falharem de verdade.
+- **Regex de formato não valida calendário.** `2027-02-30T12:00Z` casa com a regex e o `Date`
+  ROLA para 2 de março sem erro (e `24:00` vira o dia seguinte). Em data de configuração, confira
+  que o dia volta igual de `toISOString()` e que a hora é menor que 24.
+- **Motivo por origem, não só por papel.** O personal do piloto em Modo de consulta recebe
+  `TRANSICAO_PILOTO_EM_CONSULTA` na conversa (texto: contratar); o da assinatura vencida segue
+  com `ASSINATURA_EM_CONSULTA` (texto: renovar); o aluno, sempre o neutro.

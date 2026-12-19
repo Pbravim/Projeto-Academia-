@@ -65,6 +65,36 @@ describe('mutação — accentText branco no light deve falhar contra accent', (
   });
 });
 
+// Refs #140 — aba ativa da barra inferior: texto e ícone em `tabTextActive`
+// sobre o fundo `tabActive`.
+describe.each([
+  ['light', light],
+  ['dark', dark],
+])('tabTextActive — contraste WCAG AA sobre tabActive (%s)', (_name, theme) => {
+  it('tabTextActive sobre tabActive tem contraste ≥4.5:1', () => {
+    expect(contrast(theme.tabTextActive, theme.tabActive)).toBeGreaterThanOrEqual(AA_SMALL_TEXT);
+  });
+
+  it('branco puro NÃO passa 4.5:1 sobre tabActive (prova que o teste detecta regressão)', () => {
+    expect(contrast('#ffffff', theme.tabActive)).toBeLessThan(AA_SMALL_TEXT);
+  });
+});
+
+// Refs #140 — texto direto sobre a barra escura (saudação do topo): `tabBarText`
+// sobre `tabBar`. Separado de `tabTextActive`, que agora é tinta escura.
+describe.each([
+  ['light', light],
+  ['dark', dark],
+])('tabBarText — contraste WCAG AA sobre tabBar (%s)', (_name, theme) => {
+  it('tabBarText sobre tabBar tem contraste ≥4.5:1', () => {
+    expect(contrast(theme.tabBarText, theme.tabBar)).toBeGreaterThanOrEqual(AA_SMALL_TEXT);
+  });
+
+  it('tabTextActive NÃO serve sobre tabBar (prova que os dois papéis precisam de tokens distintos)', () => {
+    expect(contrast(theme.tabTextActive, theme.tabBar)).toBeLessThan(AA_SMALL_TEXT);
+  });
+});
+
 describe('mutação — accentInk = accent no light deve falhar contra card', () => {
   it('accent puro NÃO passa 4.5:1 sobre card (prova que o teste detecta regressão)', () => {
     expect(contrast(light.accent, light.card)).toBeLessThan(AA_SMALL_TEXT);

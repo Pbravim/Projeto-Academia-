@@ -4,6 +4,7 @@ import type { AvisoContaAcompanhamento, EventoAvisoConta } from '@academia/contr
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
+import { acessoDaAssinaturaDaConta, novosVinculosSuspensos } from '../assinatura-profissional/acesso-assinatura';
 import { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { concederRetorno } from '../vinculos-acompanhamento/retorno-sessoes';
@@ -226,6 +227,9 @@ export class FilaConviteAcompanhamentoService {
       WHERE personal_id = ${personalId} AND aluno_id = ${conta.id} AND encerrado_em IS NULL`;
     if (ativo) return this.associarVinculoExistente(tx, personalId, conviteId, aceiteEm, conta, candidato, ativo.id);
 
+    // Só daqui em diante a espera abriria vínculo NOVO (o par já ativo foi associado acima): no
+    // Prazo de tolerância ela aguarda a renovação, como no aceite síncrono.
+    if (novosVinculosSuspensos(await acessoDaAssinaturaDaConta(tx, personalId))) return 'indisponivel';
     if (!permitirNovaVaga || !(await this.temVaga(tx, personalId))) return 'sem-vaga';
 
     const retorno = candidato.retornoCompartilharSessoes ? candidato.retornoSessoesIds : [];

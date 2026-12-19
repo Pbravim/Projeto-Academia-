@@ -11,6 +11,7 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 
+import { respostaSuspensaoAssinatura } from '../assinatura-profissional/assinatura-profissional.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
@@ -79,7 +80,7 @@ export class ChatAcompanhamentoController {
   @Header('Cache-Control', 'no-store')
   @ApiParam({ name: 'papel', enum: papeis })
   @ApiParam({ name: 'id', format: 'uuid' })
-  @ApiForbiddenResponse()
+  @ApiForbiddenResponse(respostaSuspensaoAssinatura)
   @ApiNotFoundResponse()
   @ApiConflictResponse()
   @ApiOkResponse({ type: MensagemAcompanhamentoDto })
@@ -98,7 +99,7 @@ export class ChatAcompanhamentoController {
   @ApiParam({ name: 'papel', enum: papeis })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiParam({ name: 'mensagemId', format: 'uuid' })
-  @ApiForbiddenResponse()
+  @ApiForbiddenResponse(respostaSuspensaoAssinatura)
   @ApiNotFoundResponse()
   @ApiConflictResponse()
   @ApiOkResponse({ type: MensagemAcompanhamentoDto })

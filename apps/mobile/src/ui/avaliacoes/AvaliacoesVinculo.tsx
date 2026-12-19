@@ -13,7 +13,11 @@ import { EditarAvaliacao } from './EditarAvaliacao';
 import { FotoProtegida } from './FotoProtegida';
 import { avaliacaoText } from './translations';
 
-interface Props { api: AvaliacoesClient; vinculoId: string; papel: PapelNoVinculo }
+interface Props {
+  api: AvaliacoesClient; vinculoId: string; papel: PapelNoVinculo;
+  /** Modo de consulta da assinatura do personal: registrar e corrigir ficam desabilitados, com o motivo. */
+  suspenso?: boolean;
+}
 type Consulta = { estado: 'carregando' } | { estado: 'erro' } | {
   estado: 'pronto'; avaliacoes: Avaliacao[]; atualizando?: boolean; atualizacaoFalhou?: boolean;
 };
@@ -31,7 +35,7 @@ function mesclarAvaliacoes(atuais: Avaliacao[], recebidas: Avaliacao[], vistas: 
   });
 }
 
-export function AvaliacoesVinculo({ api, vinculoId, papel }: Props) {
+export function AvaliacoesVinculo({ api, vinculoId, papel, suspenso }: Props) {
   const [aberto, setAberto] = useState(false);
   const text = avaliacaoText[useLocale()];
   const styles = estilos(useTheme());
@@ -39,12 +43,12 @@ export function AvaliacoesVinculo({ api, vinculoId, papel }: Props) {
   return (
     <View style={styles.grupo}>
       <Alternar label={aberto ? text.fechar : titulo} aberto={aberto} onPress={() => setAberto(!aberto)} />
-      {aberto ? <AvaliacoesConteudo key={`${vinculoId}/${papel}`} {...{ api, vinculoId, papel }} /> : null}
+      {aberto ? <AvaliacoesConteudo key={`${vinculoId}/${papel}`} {...{ api, vinculoId, papel, suspenso }} /> : null}
     </View>
   );
 }
 
-function AvaliacoesConteudo({ api, vinculoId, papel }: Props) {
+function AvaliacoesConteudo({ api, vinculoId, papel, suspenso = false }: Props) {
   const text = avaliacaoText[useLocale()];
   const styles = estilos(useTheme());
   const [tentativa, setTentativa] = useState(0);
@@ -146,20 +150,21 @@ function AvaliacoesConteudo({ api, vinculoId, papel }: Props) {
         <SecondaryButton label={text.repetir} onPress={() => setTentativa((n) => n + 1)} />
       </> : null}
       {consulta.avaliacoes.map((avaliacao) => (
-        <ItemAvaliacao key={avaliacao.id} avaliacao={avaliacao} api={api} papel={papel} onAtualizar={() => setTentativa((n) => n + 1)}
+        <ItemAvaliacao key={avaliacao.id} avaliacao={avaliacao} api={api} papel={papel} suspenso={suspenso} onAtualizar={() => setTentativa((n) => n + 1)}
           onLida={() => confirmarVista(avaliacao)}
           onEditarRascunho={() => {
           setPublicada(false);
           setSelecao({ avaliacao });
         }} onCorrigir={() => { setPublicada(false); setSelecao({ avaliacao, corrigir: true }); }} />
       ))}
-      {personal ? <SecondaryButton label={text.nova} onPress={() => { setPublicada(false); setSelecao({}); }} /> : null}
+      {personal ? <SecondaryButton label={text.nova} disabled={suspenso} onPress={() => { setPublicada(false); setSelecao({}); }} /> : null}
+      {personal && suspenso ? <Text accessibilityLiveRegion="polite" style={styles.texto}>{text.suspensaAssinatura}</Text> : null}
     </>
   );
 }
 
-function ItemAvaliacao({ avaliacao, api, papel, onEditarRascunho, onCorrigir, onAtualizar, onLida }: {
-  avaliacao: Avaliacao; api: AvaliacoesClient; papel: PapelNoVinculo;
+function ItemAvaliacao({ avaliacao, api, papel, suspenso, onEditarRascunho, onCorrigir, onAtualizar, onLida }: {
+  avaliacao: Avaliacao; api: AvaliacoesClient; papel: PapelNoVinculo; suspenso: boolean;
   onEditarRascunho: () => void; onCorrigir: () => void; onAtualizar: () => void; onLida: () => void;
 }) {
   const styles = estilos(useTheme());
@@ -173,7 +178,7 @@ function ItemAvaliacao({ avaliacao, api, papel, onEditarRascunho, onCorrigir, on
     day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC',
   });
   if (!avaliacao.publicadaEm) {
-    return <SecondaryButton label={`${text.rascunho} · ${data}`} onPress={onEditarRascunho} />;
+    return <SecondaryButton label={`${text.rascunho} · ${data}`} disabled={suspenso} onPress={onEditarRascunho} />;
   }
   async function alternarHistorico() {
     setHistoricoAberto(!historicoAberto);
@@ -193,7 +198,7 @@ function ItemAvaliacao({ avaliacao, api, papel, onEditarRascunho, onCorrigir, on
         }} />
       {aberto ? <>
         <Detalhes avaliacao={avaliacao} api={api} vinculoId={avaliacao.vinculoId} papel={papel} />
-        {papel === 'personal' ? <SecondaryButton label={text.corrigir} onPress={onCorrigir} /> : null}
+        {papel === 'personal' ? <SecondaryButton label={text.corrigir} disabled={suspenso} onPress={onCorrigir} /> : null}
         <SecondaryButton label={historicoAberto ? text.ocultarVersoes : text.versoesAnteriores} onPress={() => { void alternarHistorico(); }} />
         {erroHistorico ? <Text accessibilityRole="alert" style={styles.texto}>{text.erroHistorico}</Text> : null}
         {historicoAberto && historico ? historico.map((versao) => <View key={versao.revisao} style={styles.versao}>

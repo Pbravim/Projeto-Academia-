@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Header, HttpCode, HttpStatus, Logger, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiForbiddenResponse, ApiOkResponse, ApiProduces, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 
+import { respostaSuspensaoAssinatura } from '../assinatura-profissional/assinatura-profissional.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
@@ -60,7 +61,7 @@ export class ConviteAcompanhamentoController {
   @Header('Cache-Control', 'no-store')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiForbiddenResponse()
+  @ApiForbiddenResponse(respostaSuspensaoAssinatura)
   @ApiUnauthorizedResponse()
   @ApiOkResponse({ schema: entregaSchema })
   enviar(@CurrentUser() conta: Conta, @Body() body: EnviarConviteAcompanhamentoDto) {

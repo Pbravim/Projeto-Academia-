@@ -289,7 +289,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       letterSpacing: 1,
     },
     greetingName: {
-      color: c.tabTextActive,
+      color: c.tabBarText,
       fontSize: 22,
       fontWeight: '800',
       letterSpacing: -0.3,
@@ -309,7 +309,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     },
     profileButtonActive: {
       backgroundColor: c.accent,
-      borderColor: c.tabTextActive,
+      borderColor: c.tabBarText,
     },
     profileButtonPressed: { opacity: 0.65 },
     profilePhoto: { width: 44, height: 44 },

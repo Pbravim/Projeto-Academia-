@@ -2,6 +2,7 @@ import type { ConsultaEquipePilotoProfissional, ConsultaPilotoProfissional } fro
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { type CadastroProfissional, type LiberacaoPilotoProfissional, Prisma } from '@prisma/client';
 
+import { acessoDaAssinaturaDaConta, atendimentoSuspenso, exigirAssinaturaParaAtender } from '../assinatura-profissional/acesso-assinatura';
 import { CadastroProfissionalService } from '../cadastro-profissional/cadastro-profissional.service';
 import { temAprovacao } from '../cadastro-profissional/revalidacao-cref';
 import { PrismaService } from '../prisma/prisma.service';
@@ -56,15 +57,26 @@ export class PilotoProfissionalService {
     }
   }
 
+  /**
+   * Atendimento = habilitação (liberação do piloto + CIP vigente) e assinatura fora do Modo de
+   * consulta. Quem nunca teve assinatura não é restringido por ela; no Prazo de tolerância o
+   * atendimento aos alunos atuais continua (novos vínculos têm gate próprio nos convites).
+   */
   async podeAtender(userId: string, tx?: Prisma.TransactionClient): Promise<boolean> {
-    const liberado = tx ? await this.bloquearHabilitacao(userId, tx) : (await this.consultar(userId)).acessoLiberado;
-    return liberado && await this.cadastro.podeAtender(userId, tx);
+    if (!(await this.habilitadoParaAtender(userId, tx))) return false;
+    return !atendimentoSuspenso(await acessoDaAssinaturaDaConta(tx ?? this.prisma, userId));
   }
 
   async exigirAtendimento(userId: string, tx: Prisma.TransactionClient): Promise<void> {
-    if (!(await this.podeAtender(userId, tx))) {
+    if (!(await this.habilitadoParaAtender(userId, tx))) {
       throw new ForbiddenException('Esta conta não pode realizar novos atendimentos no piloto profissional.');
     }
+    await exigirAssinaturaParaAtender(tx, userId);
+  }
+
+  private async habilitadoParaAtender(userId: string, tx?: Prisma.TransactionClient): Promise<boolean> {
+    const liberado = tx ? await this.bloquearHabilitacao(userId, tx) : (await this.consultar(userId)).acessoLiberado;
+    return liberado && await this.cadastro.podeAtender(userId, tx);
   }
 
   private async bloquearHabilitacao(userId: string, tx: Prisma.TransactionClient): Promise<boolean> {
