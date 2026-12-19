@@ -5,13 +5,15 @@ on:
     branches: [main, development]
     paths:
       - 'apps/mobile/src/infrastructure/exercises/seeds/**'
-      - 'apps/mobile/src/infrastructure/persistence/sqlite/ExpoSQLiteDatabaseClient.ts'
+      - 'apps/mobile/src/infrastructure/persistence/sqlite/migrations.ts'
       - 'scripts/validate_exercise_seeds.py'
+      - 'scripts/test_validate_exercise_seeds.py'
   pull_request:
     paths:
       - 'apps/mobile/src/infrastructure/exercises/seeds/**'
-      - 'apps/mobile/src/infrastructure/persistence/sqlite/ExpoSQLiteDatabaseClient.ts'
+      - 'apps/mobile/src/infrastructure/persistence/sqlite/migrations.ts'
       - 'scripts/validate_exercise_seeds.py'
+      - 'scripts/test_validate_exercise_seeds.py'
 
 jobs:
   validate:
@@ -21,6 +23,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      - name: Testar o validador
+        run: python -m unittest discover -s scripts -p "test_*.py"
       - name: Validar seeds de exercícios
         run: python scripts/validate_exercise_seeds.py
       - name: Listar review_flags abertos (informativo)

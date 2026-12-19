@@ -249,6 +249,11 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
   async upsertCatalogExercise(exercise: Exercise, equivalentIds: string[], muscleGroupIds: string[]): Promise<void> {
     const p = exercise.toPrimitives();
     const now = new Date().toISOString();
+    // Mídia (#137): o catálogo PREENCHE o que está vazio e nunca substitui valor
+    // já gravado (COALESCE com a linha existente primeiro). O schema não guarda a
+    // origem da mídia: um valor existente pode ser do usuário (arquivo da galeria,
+    // download, URL própria) ou o GIF embutido pelas migrations — e os seeds sem
+    // mídia (null) não podem apagá-lo.
     await this.database.run(
       `INSERT INTO exercises (
          id, name, normalized_name, group_muscle, category, equipment,
@@ -272,6 +277,8 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
          secondary_equipment = excluded.secondary_equipment,
          catalog_version    = excluded.catalog_version,
          tracking_type      = excluded.tracking_type,
+         media_online       = COALESCE(exercises.media_online, excluded.media_online),
+         media_local        = COALESCE(exercises.media_local, excluded.media_local),
          updated_at         = excluded.updated_at
        WHERE exercises.is_custom = 0
        ON CONFLICT(normalized_name) DO UPDATE SET
@@ -288,6 +295,8 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
          secondary_equipment = excluded.secondary_equipment,
          catalog_version    = excluded.catalog_version,
          tracking_type      = excluded.tracking_type,
+         media_online       = COALESCE(exercises.media_online, excluded.media_online),
+         media_local        = COALESCE(exercises.media_local, excluded.media_local),
          updated_at         = excluded.updated_at,
          deleted_at         = NULL
        WHERE exercises.is_custom = 0`,

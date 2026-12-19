@@ -4,7 +4,8 @@
 Checagens:
   1. IDs únicos entre todos os arquivos de seed.
   2. IDs de alternativas (equivalent/muscle_group) resolvem para um ID conhecido
-     (seeds ou catálogo existente em ExpoSQLiteDatabaseClient.ts).
+     (seeds ou catálogo existente embutido em migrations.ts). Catálogo
+     existente vazio é erro: sem ele esta checagem compara com nada.
   3. movement_pattern dentro do enum do spec sub-5.
   4. primary_equipment dentro do vocabulário controlado (null permitido).
   5. execution_type dentro do enum.
@@ -26,7 +27,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SEEDS_DIR = REPO / "apps/mobile/src/infrastructure/exercises/seeds"
-DB_CLIENT = REPO / "apps/mobile/src/infrastructure/persistence/sqlite/ExpoSQLiteDatabaseClient.ts"
+# O catálogo embutido (INSERTs seed-ex-*/gif-ex-*) vive nas migrations. Já viveu
+# em ExpoSQLiteDatabaseClient.ts; quando foi extraído, este caminho ficou para
+# trás e o validador passou a ler 0 IDs sem acusar nada (#138).
+CATALOG_SOURCE = REPO / "apps/mobile/src/infrastructure/persistence/sqlite/migrations.ts"
 
 # Fonte: docs/superpowers/specs/2026-06-05-subproject-5-exercise-intelligence.md
 MOVEMENT_PATTERNS = {
@@ -77,7 +81,7 @@ def warn(msg: str) -> None:
 
 def load_catalog_ids() -> set[str]:
     """IDs já presentes no catálogo embutido nas migrations."""
-    text = DB_CLIENT.read_text(encoding="utf-8")
+    text = CATALOG_SOURCE.read_text(encoding="utf-8")
     return set(re.findall(r"(?:seed|gif)-ex-\d+", text))
 
 
@@ -104,6 +108,8 @@ def main() -> int:
         return list_review_flags()
 
     catalog_ids = load_catalog_ids()
+    if not catalog_ids:
+        err(f"catálogo existente vazio: nenhum ID (seed|gif)-ex-N em {CATALOG_SOURCE}")
 
     seed_files = sorted(p for p in SEEDS_DIR.glob("*.json") if p.name != "_manifest.json")
     if not seed_files:
