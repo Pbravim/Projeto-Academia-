@@ -31,6 +31,15 @@ function porConta<E extends { userId: string }>(eventos: readonly E[]): Map<stri
   for (const evento of eventos) grupos.set(evento.userId, [...(grupos.get(evento.userId) ?? []), evento]);
   return grupos;
 }
+
+/** Dos vínculos não encerrados do personal, quantos estão em Modo de consulta pela redução de capacidade (#111). */
+const CONTAGEM_EM_CONSULTA = {
+  select: { _count: { select: { vinculosComoPersonal: { where: { encerradoEm: null, emConsulta: { some: {} } } } } } },
+} as const;
+
+function vinculosEmConsultaDe(cadastro: { user?: { _count: { vinculosComoPersonal: number } } } | null): number {
+  return cadastro?.user?._count.vinculosComoPersonal ?? 0;
+}
 
 @Injectable()
 export class AssinaturaProfissionalService {
@@ -113,10 +122,11 @@ export class AssinaturaProfissionalService {
   async consultar(userId: string, agora: Date = new Date()): Promise<ConsultaAssinaturaProfissional> {
     const [assinatura, cadastro, vinculosAtivos] = await Promise.all([
       this.prisma.assinaturaProfissional.findUnique({ where: { userId } }),
-      this.prisma.cadastroProfissional.findUnique({ where: { userId }, select: { limiteAlunosAtivos: true } }),
+      this.prisma.cadastroProfissional.findUnique({ where: { userId }, select: { limiteAlunosAtivos: true, user: CONTAGEM_EM_CONSULTA } }),
       this.prisma.vinculoAcompanhamento.count({ where: { personalId: userId, encerradoEm: null } }),
     ]);
     const acesso = acessoDaAssinatura(assinatura, agora);
+    const vinculosEmConsulta = vinculosEmConsultaDe(cadastro);
     // Participante do piloto que ainda não contratou: do lançamento público em diante, o prazo conta do lançamento (#112).
     const transicao = acesso === 'sem-assinatura' ? await transicaoPilotoDaConta(this.prisma, userId, agora) : null;
     return {
@@ -132,6 +142,8 @@ export class AssinaturaProfissionalService {
       ...(transicao ? { acesso: transicao.acesso, toleranciaFim: transicao.toleranciaFim.toISOString(), transicaoPiloto: true as const } : {}),
       limiteAlunosAtivos: cadastro?.limiteAlunosAtivos ?? null,
       vinculosAtivos,
+      // Os vínculos em consulta pela redução (#111) seguem dentro de `vinculosAtivos`; aqui vai quantos são.
+      ...(vinculosEmConsulta > 0 ? { vinculosEmConsulta } : {}),
       oferta: OFERTA_ASSINATURA_PROFISSIONAL,
     };
   }

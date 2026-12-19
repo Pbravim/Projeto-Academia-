@@ -7,8 +7,6 @@ const slots = (n: number) => `${n} ${n === 1 ? 'slot' : 'slots'}`;
 export const reducaoCapacidadeText = {
   'pt-BR': {
     titulo: 'Limite de alunos ativos',
-    erro: 'Não foi possível consultar a redução do limite de alunos. Tente novamente.',
-    tentar: 'Tentar novamente',
     semNome: 'Aluno sem nome',
     emConsulta: (quantidade: number, limite: number) => (quantidade === 1
       ? `1 vínculo está em modo de consulta porque o limite caiu para ${vagas(limite)}. Os dados continuam disponíveis para leitura.`
@@ -32,12 +30,11 @@ export const reducaoCapacidadeText = {
     recusa: {
       ESCOLHA_ACIMA_DO_LIMITE: 'A escolha tem mais vínculos do que o novo limite permite.',
       ESCOLHA_COM_VINCULO_INVALIDO: 'Um dos vínculos escolhidos não está mais ativo. A lista foi atualizada.',
+      ESCOLHA_SEM_REDUCAO_PROGRAMADA: 'Não há mais redução do limite programada. A lista foi atualizada.',
     } satisfies Record<CodigoEscolhaVinculosAtivos, string>,
   },
   'en-US': {
     titulo: 'Active client limit',
-    erro: 'Could not check the client limit reduction. Try again.',
-    tentar: 'Try again',
     semNome: 'Unnamed client',
     emConsulta: (quantidade: number, limite: number) => (quantidade === 1
       ? `1 link is in read-only mode because the limit dropped to ${slots(limite)}. Its data is still available to read.`
@@ -61,6 +58,7 @@ export const reducaoCapacidadeText = {
     recusa: {
       ESCOLHA_ACIMA_DO_LIMITE: 'The choice has more links than the new limit allows.',
       ESCOLHA_COM_VINCULO_INVALIDO: 'One of the chosen links is no longer active. The list was refreshed.',
+      ESCOLHA_SEM_REDUCAO_PROGRAMADA: 'There is no limit reduction scheduled anymore. The list was refreshed.',
     } satisfies Record<CodigoEscolhaVinculosAtivos, string>,
   },
 };

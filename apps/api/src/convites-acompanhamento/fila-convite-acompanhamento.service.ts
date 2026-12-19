@@ -225,9 +225,12 @@ export class FilaConviteAcompanhamentoService {
       return 'processado';
     }
 
-    const [ativo] = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM vinculos_acompanhamento
+    const [ativo] = await tx.$queryRaw<{ id: string; emConsulta?: boolean }[]>`
+      SELECT id, EXISTS (SELECT 1 FROM vinculos_em_consulta q WHERE q.vinculo_id = vinculos_acompanhamento.id) AS "emConsulta"
+      FROM vinculos_acompanhamento
       WHERE personal_id = ${personalId} AND aluno_id = ${conta.id} AND encerrado_em IS NULL`;
+    // Vínculo do par em consulta pela redução (#111): a espera não é consumida; aguarda a vaga que o reativa.
+    if (ativo?.emConsulta === true) return 'sem-vaga';
     if (ativo) return this.associarVinculoExistente(tx, personalId, conviteId, aceiteEm, conta, candidato, ativo.id);
 
     // Só daqui em diante a espera abriria vínculo NOVO (o par já ativo foi associado acima): no

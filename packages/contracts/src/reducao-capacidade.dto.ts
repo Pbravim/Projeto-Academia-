@@ -6,7 +6,7 @@
 export type CodigoVinculoEmConsulta = 'VINCULO_EM_CONSULTA';
 
 /** Campo `code` do 400 da escolha prévia recusada. */
-export type CodigoEscolhaVinculosAtivos = 'ESCOLHA_ACIMA_DO_LIMITE' | 'ESCOLHA_COM_VINCULO_INVALIDO';
+export type CodigoEscolhaVinculosAtivos = 'ESCOLHA_ACIMA_DO_LIMITE' | 'ESCOLHA_COM_VINCULO_INVALIDO' | 'ESCOLHA_SEM_REDUCAO_PROGRAMADA';
 
 /** Vínculo não encerrado do personal, como a redução de capacidade o enxerga. */
 export interface VinculoNaReducaoCapacidade {

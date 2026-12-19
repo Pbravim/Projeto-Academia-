@@ -113,8 +113,12 @@ export function AssinaturaProfissionalSection({ api, onAcesso, onTransicaoPiloto
         </Text>
       ) : null}
       {consulta.limiteAlunosAtivos != null ? (
-        <Text style={styles.message}>{text.capacidade(consulta.vinculosAtivos, consulta.limiteAlunosAtivos)}</Text>
+        // `vinculosAtivos` inclui os vínculos em consulta pela redução (#111): eles não ocupam vaga ativa.
+        <Text style={styles.message}>
+          {text.capacidade(consulta.vinculosAtivos - (consulta.vinculosEmConsulta ?? 0), consulta.limiteAlunosAtivos)}
+        </Text>
       ) : null}
+      {consulta.vinculosEmConsulta ? <Text style={styles.message}>{text.vinculosEmConsulta(consulta.vinculosEmConsulta)}</Text> : null}
       {consulta.capacidadeTotal != null ? <Text style={styles.message}>{text.capacidadeTotal(consulta.capacidadeTotal)}</Text> : null}
       {consulta.blocosAdicionais != null ? <Text style={styles.message}>{text.blocosAdicionais(consulta.blocosAdicionais)}</Text> : null}
       <Text style={styles.offer}>{text.ofertaAssinatura(preco(oferta.assinatura.precoCentavos), periodo, oferta.assinatura.vagas)}</Text>

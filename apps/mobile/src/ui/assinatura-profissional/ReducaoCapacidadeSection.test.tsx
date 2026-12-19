@@ -166,13 +166,19 @@ describe('ReducaoCapacidadeSection', () => {
     expect(textos(r)).toContain(t.erroSalvar);
   });
 
-  it('falha na consulta mostra o erro e tenta de novo', async () => {
-    const r = await abrir(servidor({ status: 503 }, reduzida).api);
-    expect(textos(r)).toEqual([t.erro, t.tentar]);
+  it.each([500, 404, 401])('falha %i na consulta, sem dado anterior, esconde a seção em vez de mostrar erro', async (status) => {
+    const r = await abrir(servidor({ status }).api);
+    expect(r.toJSON()).toBeNull();
+  });
 
-    await apertar(botao(r, t.tentar));
+  it('falha ao recarregar depois de uma recusa mantém na tela o que o servidor já tinha informado', async () => {
+    const r = await abrir(servidor(programada, { status: 400, corpo: { code: 'ESCOLHA_SEM_REDUCAO_PROGRAMADA' } }, { status: 503 }).api);
+    await apertar(caixas(r)[0]);
+    await apertar(botao(r, t.salvar));
 
-    expect(textos(r)).toContain(t.emConsulta(1, 2));
+    expect(textos(r)).toContain(t.recusa.ESCOLHA_SEM_REDUCAO_PROGRAMADA);
+    expect(textos(r)).toContain(t.titulo);
+    expect(caixas(r)).toHaveLength(3);
   });
 
   it('resposta que chega depois de a tela fechar é descartada', async () => {

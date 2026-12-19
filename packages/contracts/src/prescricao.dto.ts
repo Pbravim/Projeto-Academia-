@@ -7,6 +7,8 @@ export interface VinculoPublicavel {
   id: string;
   aluno: IdentidadePrescricao;
   emailAluno: string;
+  /** O vínculo está em Modo de consulta pela redução do limite de alunos ativos (#111): não recebe ficha nova. */
+  emConsulta?: true;
 }
 
 export type TipoExercicioPrescrito = 'reps_load' | 'reps_only' | 'cardio' | 'hold';

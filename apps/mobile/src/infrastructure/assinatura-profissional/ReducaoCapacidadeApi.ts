@@ -34,7 +34,7 @@ export class ReducaoCapacidadeApi {
   }
 }
 
-const CODIGOS: readonly CodigoEscolhaVinculosAtivos[] = ['ESCOLHA_ACIMA_DO_LIMITE', 'ESCOLHA_COM_VINCULO_INVALIDO'];
+const CODIGOS: readonly CodigoEscolhaVinculosAtivos[] = ['ESCOLHA_ACIMA_DO_LIMITE', 'ESCOLHA_COM_VINCULO_INVALIDO', 'ESCOLHA_SEM_REDUCAO_PROGRAMADA'];
 
 async function codigoDoErro(response: Response): Promise<CodigoEscolhaVinculosAtivos | undefined> {
   try {

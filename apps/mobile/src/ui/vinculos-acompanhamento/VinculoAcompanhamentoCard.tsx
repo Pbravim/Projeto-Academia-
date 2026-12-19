@@ -12,6 +12,7 @@ import type { PecasDivulgacaoClient } from '../prescricoes/PecasDivulgacaoAcompa
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { formatFullDate } from '../shared/i18n/formatters';
+import type { Suspensao } from '../shared/suspensao';
 import { useTheme } from '../shared/theme';
 
 import { CompartilhamentoItensVinculo, type ItensClient } from './CompartilhamentoItensVinculo';
@@ -39,7 +40,8 @@ export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avalia
   const text = vinculoText[useLocale()];
   const styles = makeStyles(useTheme());
   const nome = registro.nome || text.semNome;
-  const suspenso = registro.papel === 'personal' && atendimentoSuspenso;
+  // Vínculo em consulta pela redução (#111): o servidor recusa o atendimento; o motivo próprio vence o da assinatura.
+  const suspenso: Suspensao = registro.emConsulta ? 'vinculo-em-consulta' : registro.papel === 'personal' && Boolean(atendimentoSuspenso);
 
   return (
     <View style={styles.card}>
@@ -67,6 +69,7 @@ function CabecalhoVinculo({ registro, nome }: { registro: RegistroVinculoAcompan
     <>
       <Text accessibilityRole="header" style={styles.nome}>{nome}</Text>
       <Text accessibilityLiveRegion="polite" style={styles.status}>{text[registro.estado]}</Text>
+      {registro.emConsulta ? <Text style={styles.detail}>{text.emConsulta}</Text> : null}
       <Text style={styles.detail}>{text.inicio} · {formatFullDate(registro.iniciadoEm, locale)}</Text>
       {registro.encerradoEm ? (
         <Text style={styles.detail}>{text.fim} · {formatFullDate(registro.encerradoEm, locale)}</Text>
@@ -86,7 +89,7 @@ function FerramentasDoVinculoAtivo({ registro, nome, resumo, compartilhamento, i
   compartilhamento?: ClienteSessoes;
   itens?: ItensClient;
   pecasDivulgacao?: PecasDivulgacaoClient;
-  suspenso?: boolean;
+  suspenso?: Suspensao;
 }) {
   return (
     <>

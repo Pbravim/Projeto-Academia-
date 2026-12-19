@@ -68,7 +68,7 @@ export async function ajustarVinculosAoLimite(
 ): Promise<AjusteDeVinculos> {
   const alterados = await tx.$queryRaw<{ emConsulta?: boolean }[]>`
     WITH alvo AS (
-      SELECT GREATEST(c.limite_alunos_ativos, ${capacidadeVigente}::int) AS limite,
+      SELECT c.user_id AS personal_id, GREATEST(c.limite_alunos_ativos, ${capacidadeVigente}::int) AS limite,
         (NOT ${somenteReativar}::boolean AND a.capacidade_aplicada IS NOT NULL
           AND GREATEST(c.limite_alunos_ativos, ${capacidadeVigente}::int)
             = GREATEST(a.capacidade_aplicada, COALESCE(a.limite_alunos_ativos_anterior, 0))) AS reduz
@@ -92,8 +92,18 @@ export async function ajustarVinculosAoLimite(
       WHERE NOT ordem.em_consulta AND ordem.posicao > alvo.limite AND alvo.reduz
       ON CONFLICT (vinculo_id) DO NOTHING
       RETURNING true AS "emConsulta"
+    ), orfas AS (
+      -- Escolha prévia sem redução programada (a renovação do bloco voltou, por exemplo) deixa de existir:
+      -- gravada e invisível, ela decidiria uma redução futura que o personal não teve em vista.
+      DELETE FROM escolhas_vinculos_ativos AS e USING alvo
+      WHERE e.personal_id = alvo.personal_id AND NOT EXISTS (
+        SELECT 1 FROM blocos_adicionais b
+        WHERE b.user_id = alvo.personal_id AND b.vigencia_inicio IS NOT NULL
+          AND b.vigencia_fim > clock_timestamp() AND b.cancelado_em IS NOT NULL)
+      RETURNING e.vinculo_id
     )
-    SELECT "emConsulta" FROM reativados UNION ALL SELECT "emConsulta" FROM consultados`;
+    SELECT "emConsulta" FROM reativados UNION ALL SELECT "emConsulta" FROM consultados
+    UNION ALL SELECT NULL::boolean FROM orfas`;
   const emConsulta = alterados.filter((vinculo) => vinculo.emConsulta === true).length;
   const reativados = alterados.filter((vinculo) => vinculo.emConsulta === false).length;
   // A escolha prévia vale para UMA redução: aplicada, deixa de existir.
@@ -142,7 +152,11 @@ export interface CapacidadeDaConta {
   capacidadeAplicada: number | null;
   /** Limite que o cadastro tinha antes da assinatura: a redução nunca desce abaixo dele. */
   limiteAnterior: number;
-  /** Blocos adicionais vigentes cuja renovação NÃO foi cancelada: os que seguem na próxima renovação. */
+  /**
+   * Blocos adicionais que continuam somando vagas logo depois de `proximoFimDeBloco`: os vigentes,
+   * menos os de renovação cancelada que terminam nessa data. Um bloco cancelado que termina DEPOIS
+   * ainda conta: `limiteFuturo` e `reducaoEm` falam da mesma data, a da próxima redução.
+   */
   blocosMantidos: number;
   /** Fim da vigência do primeiro bloco vigente com a renovação cancelada. */
   proximoFimDeBloco: Date | null;
@@ -154,7 +168,7 @@ export interface CapacidadeFutura {
 }
 
 /**
- * Limite que passa a valer na próxima renovação. Espelha `reduzirLimiteConcedido`: a redução só
+ * Limite que passa a valer na PRÓXIMA redução (a de `reducaoEm`). Espelha `reduzirLimiteConcedido`: a redução só
  * atinge o limite que a própria assinatura concedeu, e nunca desce abaixo do limite anterior a ela.
  */
 export function capacidadeFutura(conta: CapacidadeDaConta): CapacidadeFutura {
@@ -171,7 +185,10 @@ export async function lerCapacidadeDaConta(db: Leitor, userId: string): Promise<
       COALESCE(a.limite_alunos_ativos_anterior, 0) AS "limiteAnterior",
       (SELECT count(*)::int FROM blocos_adicionais b
         WHERE b.user_id = c.user_id AND b.vigencia_inicio IS NOT NULL AND b.vigencia_fim > clock_timestamp()
-          AND b.cancelado_em IS NULL) AS "blocosMantidos",
+          AND (b.cancelado_em IS NULL OR b.vigencia_fim > (
+            SELECT min(p.vigencia_fim) FROM blocos_adicionais p
+            WHERE p.user_id = c.user_id AND p.vigencia_inicio IS NOT NULL AND p.vigencia_fim > clock_timestamp()
+              AND p.cancelado_em IS NOT NULL))) AS "blocosMantidos",
       (SELECT min(b.vigencia_fim) FROM blocos_adicionais b
         WHERE b.user_id = c.user_id AND b.vigencia_inicio IS NOT NULL AND b.vigencia_fim > clock_timestamp()
           AND b.cancelado_em IS NOT NULL) AS "proximoFimDeBloco"

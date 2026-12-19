@@ -25,7 +25,8 @@ export function ReducaoCapacidadeSection({ api }: { api: ReducaoCapacidadeClient
   const locale = useLocale();
   const text = reducaoCapacidadeText[locale];
   const styles = makeStyles(useTheme());
-  const [consulta, setConsulta] = useState<ConsultaReducaoCapacidade | 'carregando' | 'erro'>('carregando');
+  // Indefinida enquanto não há resposta do servidor a mostrar: carregando, ou a consulta falhou.
+  const [consulta, setConsulta] = useState<ConsultaReducaoCapacidade>();
   const [escolhidos, setEscolhidos] = useState<string[]>([]);
   const [gravacao, setGravacao] = useState<Gravacao>();
   // Resposta de uma montagem (ou de um `api`) anterior é descartada.
@@ -42,7 +43,8 @@ export function ReducaoCapacidadeSection({ api }: { api: ReducaoCapacidadeClient
       const resposta = await api.consultar();
       if (geracao.current === minha) receber(resposta);
     } catch {
-      if (geracao.current === minha) setConsulta('erro');
+      // Falha da rota (API antiga, indisponível, sessão expirada) não vira aviso: a maioria das contas
+      // não tem redução nenhuma. Fica o que já estava na tela; sem dado anterior, a seção não aparece.
     }
   }, [api, receber]);
 
@@ -68,15 +70,7 @@ export function ReducaoCapacidadeSection({ api }: { api: ReducaoCapacidadeClient
     }
   };
 
-  if (consulta === 'carregando') return null;
-  if (consulta === 'erro') {
-    return (
-      <View style={styles.section}>
-        <Text accessibilityRole="alert" style={styles.message}>{text.erro}</Text>
-        <PrimaryButton label={text.tentar} onPress={() => { void consultar(); }} />
-      </View>
-    );
-  }
+  if (!consulta) return null;
 
   const { limiteAlunosAtivos: limite, limiteFuturo, vinculosAtivos, vinculosEmConsulta } = consulta;
   if (limite == null || limiteFuturo == null) return null;

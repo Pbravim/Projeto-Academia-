@@ -13,6 +13,7 @@ const CONTAS_POR_VARREDURA = 100;
 const MENSAGENS: Record<CodigoEscolhaVinculosAtivos, string> = {
   ESCOLHA_ACIMA_DO_LIMITE: 'A escolha tem mais vínculos do que o limite de alunos ativos que passa a valer.',
   ESCOLHA_COM_VINCULO_INVALIDO: 'A escolha só aceita vínculos ativos da própria conta.',
+  ESCOLHA_SEM_REDUCAO_PROGRAMADA: 'Não há redução do limite de alunos ativos programada: não há o que escolher.',
 };
 
 /** Erro tipado da escolha prévia recusada: 400 com `code` estável para o app. */
@@ -52,12 +53,15 @@ export class ReducaoCapacidadeService {
       await travarCapacidade(tx, userId);
       const conta = await lerCapacidadeDaConta(tx, userId);
       const limiteFuturo = conta ? capacidadeFutura(conta).limiteFuturo : 0;
+      const reducaoProgramada = conta !== undefined && limiteFuturo < conta.limite;
       const validos = escolhidos.length ? await tx.$queryRaw<{ id: string }[]>`
         SELECT v.id FROM vinculos_acompanhamento v
         WHERE v.personal_id = ${userId} AND v.encerrado_em IS NULL AND v.id = ANY(${escolhidos}::text[])
           AND NOT EXISTS (SELECT 1 FROM vinculos_em_consulta q WHERE q.vinculo_id = v.id)` : [];
       if (validos.length !== escolhidos.length) throw new EscolhaVinculosAtivosException('ESCOLHA_COM_VINCULO_INVALIDO');
       if (escolhidos.length > limiteFuturo) throw new EscolhaVinculosAtivosException('ESCOLHA_ACIMA_DO_LIMITE');
+      // Sem redução programada a escolha ficaria gravada e invisível; a lista vazia só limpa a anterior.
+      if (escolhidos.length && !reducaoProgramada) throw new EscolhaVinculosAtivosException('ESCOLHA_SEM_REDUCAO_PROGRAMADA');
       await tx.escolhaVinculoAtivo.deleteMany({ where: { personalId: userId } });
       await tx.escolhaVinculoAtivo.createMany({ data: escolhidos.map((vinculoId) => ({ vinculoId, personalId: userId })) });
       return this.ler(tx, userId);

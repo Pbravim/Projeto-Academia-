@@ -384,3 +384,18 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
 - **A contratação com limite do piloto maior que as vagas da oferta segue sem reduzir.** Reduzir ali
   contraria `test/blocos-adicionais.e2e-spec.ts` ("não baixa o limite abaixo do que o cadastro tinha
   antes") e `blocos-adicionais.service.spec.ts`, que fixam `limite_alunos_ativos_anterior` como piso.
+- **Campo novo numa consulta com fake de banco fechado: conte pela leitura que o fake já tem.** Três
+  specs antigos de `AssinaturaProfissionalService.consultar` montam um Prisma falso com exatamente três
+  chamadas; um `$queryRaw` a mais (ou um segundo `count`) os reprova. `vinculosEmConsulta` sai de um
+  `_count` filtrado no MESMO `cadastroProfissional.findUnique`: o fake devolve o objeto sem `user` e o
+  campo opcional simplesmente não aparece.
+- **`vinculosAtivos` da consulta da assinatura inclui os vínculos em consulta** (teste antigo fixa o
+  número). O app subtrai `vinculosEmConsulta`; nunca exiba `vinculosAtivos` cru ao lado do limite.
+- **Escolha prévia só existe com redução programada.** `escolher` recusa sem ela
+  (`ESCOLHA_SEM_REDUCAO_PROGRAMADA`) e todo ajuste de vínculos apaga a escolha quando não há mais bloco
+  vigente com a renovação cancelada, na mesma instrução SQL (CTE `orfas`), sem parâmetro novo.
+- **`limiteFuturo` e `reducaoEm` falam da PRÓXIMA redução.** Com blocos cancelados que terminam em
+  datas diferentes, só os que terminam na primeira data saem do limite futuro.
+- **Vínculo em consulta não consome convite.** O par "já tem vínculo" associava o convite como aceito
+  sem efeito; agora o aluno recebe o neutro `personal-indisponivel` e o convite (ou a espera na fila)
+  fica intacto até a reativação.

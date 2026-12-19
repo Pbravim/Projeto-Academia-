@@ -1,6 +1,6 @@
 import type { PapelNoVinculo, RegistroVinculoAcompanhamento } from '@academia/contracts';
 import { Controller, Get, Header, HttpCode, Logger, Param, ParseEnumPipe, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiProperty, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiProperty, ApiPropertyOptional, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -21,6 +21,8 @@ class RegistroVinculoDto implements RegistroVinculoAcompanhamento {
   @ApiProperty({ format: 'date-time' }) iniciadoEm!: string;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) encerradoEm!: string | null;
   @ApiProperty({ enum: papeis, nullable: true }) encerradoPor!: PapelNoVinculo | null;
+  @ApiPropertyOptional({ enum: [true], description: 'Só para o personal: o vínculo ativo está em Modo de consulta pela redução do limite de alunos ativos.' })
+  emConsulta?: true;
 }
 
 @ApiTags('vinculos-acompanhamento')

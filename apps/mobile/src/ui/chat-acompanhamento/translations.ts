@@ -12,6 +12,7 @@ export const chatText = {
       aluno: 'Conversa em modo de consulta: o envio de mensagens está suspenso por enquanto. O histórico segue disponível para leitura.',
     },
     // Participante do piloto que ainda não contratou (#112): fala em contratar, não em renovar. Só o personal recebe.
+    somenteLeituraVinculoEmConsulta: 'Vínculo em modo de consulta: o limite de alunos ativos foi reduzido. Você lê a conversa, e o envio de mensagens volta quando abrir vaga.',
     somenteLeituraTransicaoPiloto: 'Área profissional em modo de consulta: você lê a conversa, e o envio de mensagens volta quando você contratar a Assinatura profissional.',
     mensagem: 'Mensagem', enviar: 'Enviar mensagem', enviando: 'Enviando mensagem…',
     erroEnvio: 'Não foi possível confirmar o envio.', reenviar: 'Tentar enviar novamente', descartar: 'Descartar tentativa',
@@ -40,6 +41,7 @@ export const chatText = {
       personal: 'Professional subscription is read-only: you can read the conversation, and sending returns when you renew.',
       aluno: 'Conversation is read-only: sending messages is suspended for now. The history remains available.',
     },
+    somenteLeituraVinculoEmConsulta: 'Read-only relationship: the active client limit was reduced. You can read the conversation, and sending returns when a slot opens.',
     somenteLeituraTransicaoPiloto: 'Professional area is read-only: you can read the conversation, and sending returns once you subscribe to the Professional subscription.',
     mensagem: 'Message', enviar: 'Send message', enviando: 'Sending message…',
     erroEnvio: 'Could not confirm delivery.', reenviar: 'Try sending again', descartar: 'Discard attempt',
@@ -67,8 +69,10 @@ type TextoChat = (typeof chatText)[keyof typeof chatText];
  * qualquer outro motivo vale o texto do papel, e o do aluno é sempre o neutro.
  */
 export function textoSomenteLeitura(
-  text: TextoChat, papel: PapelNoVinculo, motivo: PaginaConversaAcompanhamento['motivoSomenteLeitura'],
+  text: TextoChat, papel: PapelNoVinculo, motivo: PaginaConversaAcompanhamento['motivoSomenteLeitura'], vinculoEmConsulta?: true,
 ): string {
+  // Só o personal recebe `vinculoEmConsulta` (redução do limite de alunos ativos, #111).
+  if (vinculoEmConsulta) return text.somenteLeituraVinculoEmConsulta;
   if (!motivo) return text.somenteLeitura;
   if (papel === 'personal' && motivo === 'TRANSICAO_PILOTO_EM_CONSULTA') return text.somenteLeituraTransicaoPiloto;
   return text.somenteLeituraAssinatura[papel];
