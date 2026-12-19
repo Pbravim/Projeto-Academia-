@@ -42,12 +42,22 @@ export interface ConsultaAssinaturaProfissional {
   vigenciaInicio: string | null;
   vigenciaFim: string | null;
   /**
-   * Ausente para a conta que nunca teve assinatura: sobre ela não incide tolerância nem consulta
-   * (os profissionais do piloto sem assinatura seguem como estão).
+   * Ausente para a conta que nunca teve assinatura: sobre ela não incide tolerância nem consulta.
+   * A exceção é o participante do piloto a partir do lançamento público (ver `transicaoPiloto`).
    */
   acesso?: AcessoAssinaturaProfissional;
-  /** Data-limite do Prazo de tolerância (fim da vigência + prazo da oferta). Presente junto com `acesso`. */
+  /**
+   * Data-limite do Prazo de tolerância: fim da vigência + prazo da oferta ou, na transição do
+   * piloto, lançamento público + o mesmo prazo. Presente junto com `acesso`.
+   */
   toleranciaFim?: string;
+  /**
+   * `true` quando `acesso` e `toleranciaFim` vêm da transição do piloto para a oferta pública: a
+   * conta participa do piloto, ainda não contratou a assinatura e o lançamento público já ocorreu.
+   * Até `toleranciaFim` ela atende manualmente os alunos já ativos; depois, Modo de consulta até
+   * contratar. Ausente nos demais casos.
+   */
+  transicaoPiloto?: true;
   /**
    * Capacidade da assinatura: vagas da oferta mais as dos blocos adicionais vigentes. Presente
    * junto com `acesso`. O limite em vigor continua em `limiteAlunosAtivos`.

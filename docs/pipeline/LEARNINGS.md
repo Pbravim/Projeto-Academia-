@@ -341,3 +341,21 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
   e exige que o `GREATEST(limite_alunos_ativos` seja o último comando. Antes de inserir um comando,
   leia o fake.
 
+## Transição do piloto (#112, 2026-12-19)
+
+- **Regra nova sobre gate existente entra como segunda leitura condicionada à configuração.** A
+  transição do piloto só consulta o banco quando `LANCAMENTO_PUBLICO_EM` existe e a conta está
+  `sem-assinatura`. Sem a variável, as consultas e os fakes dos specs antigos ficam idênticos,
+  o que prova "ausente = nada muda" sem tocar em teste consolidado.
+- **Variável de ambiente lida por chamada permite e2e por cenário.** O spec ajusta
+  `process.env` em cada `it` (lançado há N dias) em vez de mexer no relógio; o jest isola
+  `process.env` por arquivo de teste. A validação do formato roda no `onModuleInit`.
+- **Mutação à mão que o `tsc` reprova não prova nada.** Duas mutações no gate deram
+  "Tests: 0 total" porque o ts-jest recusou compilar (estreitamento para `never`). Prefira
+  inverter uma comparação, que compila e deixa os testes falharem de verdade.
+- **Regex de formato não valida calendário.** `2027-02-30T12:00Z` casa com a regex e o `Date`
+  ROLA para 2 de março sem erro (e `24:00` vira o dia seguinte). Em data de configuração, confira
+  que o dia volta igual de `toISOString()` e que a hora é menor que 24.
+- **Motivo por origem, não só por papel.** O personal do piloto em Modo de consulta recebe
+  `TRANSICAO_PILOTO_EM_CONSULTA` na conversa (texto: contratar); o da assinatura vencida segue
+  com `ASSINATURA_EM_CONSULTA` (texto: renovar); o aluno, sempre o neutro.
