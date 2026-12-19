@@ -1,5 +1,5 @@
 import type {
-  AprovarCanaisPecaDivulgacao, AtualizarPrescricao, CriarPecaDivulgacao, DetalhesExercicioPrescrito, DiaDaSemana,
+  AprovarCanaisPecaDivulgacao, AtualizarPrescricao, CodigoVinculoEmConsulta, CriarPecaDivulgacao, DetalhesExercicioPrescrito, DiaDaSemana,
   DiaPlanoAplicado, EnviarPropostaPlanoSemanal, ExercicioDePrescricao, IniciarSessaoPrescrita, PecaDivulgacao,
   PrescricaoRecebida, PropostaPlanoSemanalRecebida, PublicarPrescricao, RegistroExercicioPrescrito,
   ResumoDoAcompanhamento, SessaoPrescritaRecebida, SincronizarSessaoPrescrita, VinculoPublicavel,
@@ -137,15 +137,30 @@ export class PrescricoesApi {
       ...opcoes, headers: { ...opcoes.headers, Authorization: authorization }, signal,
     });
     if (response.status === 401) throw new NotAuthenticatedError();
-    if (!response.ok) throw new PrescricoesApiError(response.status);
+    if (!response.ok) throw new PrescricoesApiError(response.status, response.status === 403 ? await codigoDaRecusa(response) : undefined);
     return response;
   }
 }
 
+/** Só o código que o app sabe explicar; corpo ausente ou ilegível é uma recusa sem código. */
+async function codigoDaRecusa(response: Response): Promise<CodigoVinculoEmConsulta | undefined> {
+  try {
+    const { code } = await response.json() as { code?: unknown };
+    return code === 'VINCULO_EM_CONSULTA' ? code : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export class PrescricoesApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly code?: CodigoVinculoEmConsulta) {
     super('Prescrição indisponível');
   }
+}
+
+/** O servidor recusou porque o vínculo está em Modo de consulta pela redução do limite de alunos ativos (#111). */
+export function vinculoEmConsulta(erro: unknown): boolean {
+  return erro instanceof PrescricoesApiError && erro.code === 'VINCULO_EM_CONSULTA';
 }
 
 export class FormatoMidiaPrescritaError extends Error {}

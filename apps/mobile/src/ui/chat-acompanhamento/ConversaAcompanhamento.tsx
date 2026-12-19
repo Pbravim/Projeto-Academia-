@@ -103,7 +103,7 @@ function ConversaModal({ api, id, papel, nome, fechar, rascunho, editar, anexo, 
                 />
                 {pagina.podeEnviar ? <ComporMensagem {...{ rascunho, editar, enviar, anexo, anexos }} /> : (
                   <Text accessibilityLiveRegion="polite" style={styles.texto}>
-                    {textoSomenteLeitura(text, papel, pagina.motivoSomenteLeitura)}
+                    {textoSomenteLeitura(text, papel, pagina.motivoSomenteLeitura, pagina.vinculoEmConsulta)}
                   </Text>
                 )}
               </>

@@ -87,6 +87,12 @@ export class ConsultaAssinaturaProfissionalDto implements ConsultaAssinaturaProf
   @ApiProperty({ type: 'integer', minimum: 0 })
   vinculosAtivos!: number;
 
+  @ApiPropertyOptional({
+    type: 'integer', minimum: 1,
+    description: 'Quantos dos `vinculosAtivos` estão em Modo de consulta pela redução do limite de alunos ativos. Ausente quando não há nenhum.',
+  })
+  vinculosEmConsulta?: number;
+
   @ApiProperty({ type: () => OfertaAssinaturaProfissionalDto })
   oferta!: OfertaAssinaturaProfissionalDto;
 }

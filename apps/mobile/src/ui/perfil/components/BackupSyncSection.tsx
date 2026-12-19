@@ -6,6 +6,7 @@ import type { ConviteAcompanhamentoApi } from '../../../infrastructure/convites-
 import type { PrescricoesApi } from '../../../infrastructure/prescricoes/PrescricoesApi';
 import type { AssinaturaProfissionalClient } from '../../assinatura-profissional/AssinaturaProfissionalSection';
 import { AtendimentoProfissional } from '../../assinatura-profissional/AtendimentoProfissional';
+import { type ReducaoCapacidadeClient, ReducaoCapacidadeSection } from '../../assinatura-profissional/ReducaoCapacidadeSection';
 import { type CadastroProfissionalClient, CadastroProfissionalSection } from '../../cadastro-profissional/CadastroProfissionalSection';
 import type { ChatClient } from '../../chat-acompanhamento/useConversaAcompanhamento';
 import { EnviarConviteNoPiloto } from '../../convites-acompanhamento/EnviarConviteForm';
@@ -23,6 +24,7 @@ export interface ContaPerfilDependencies extends BackupSyncDependencies {
   emailVerification: EmailVerificationActions;
   convites?: ConviteAcompanhamentoApi;
   assinaturaProfissional?: AssinaturaProfissionalClient;
+  reducaoCapacidade?: ReducaoCapacidadeClient;
   vinculos?: VinculosClient;
   avaliacoes?: AvaliacoesClient;
   chat?: ChatClient;
@@ -72,11 +74,14 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
           client={backup.cadastroProfissional}
           email={authenticated ? accountEmail : null}
           atendimentoContent={(
-            <AtendimentoProfissional
-              assinatura={backup.assinaturaProfissional}
-              convites={backup.convites ? <EnviarConviteNoPiloto api={backup.convites} /> : null}
-              fichas={backup.prescricoes ? <PublicarPrescricao api={backup.prescricoes} modelos={backup.modelosPrescricao} /> : null}
-            />
+            <>
+              <AtendimentoProfissional
+                assinatura={backup.assinaturaProfissional}
+                convites={backup.convites ? <EnviarConviteNoPiloto api={backup.convites} /> : null}
+                fichas={backup.prescricoes ? <PublicarPrescricao api={backup.prescricoes} modelos={backup.modelosPrescricao} /> : null}
+              />
+              {backup.reducaoCapacidade ? <ReducaoCapacidadeSection api={backup.reducaoCapacidade} /> : null}
+            </>
           )}
         />
       ) : null}

@@ -41,6 +41,9 @@ export class VinculoPublicavelDto implements VinculoPublicavel {
 
   @ApiProperty({ format: 'email' })
   emailAluno!: string;
+
+  @ApiPropertyOptional({ enum: [true], description: 'O vínculo está em Modo de consulta pela redução do limite de alunos ativos: não recebe ficha nova.' })
+  emConsulta?: true;
 }
 
 export class ParametrosPrescricaoDto implements ParametrosPrescricao {

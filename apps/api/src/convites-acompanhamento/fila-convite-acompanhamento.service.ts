@@ -5,6 +5,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
 import { acessoDaAssinaturaDaConta, novosVinculosSuspensos } from '../assinatura-profissional/acesso-assinatura';
+import { reativarVinculosEmConsulta } from '../assinatura-profissional/reducao-capacidade';
 import { PilotoProfissionalService } from '../piloto-profissional/piloto-profissional.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { concederRetorno } from '../vinculos-acompanhamento/retorno-sessoes';
@@ -44,6 +45,8 @@ export class FilaConviteAcompanhamentoService {
   ) {}
 
   async reconciliar(personalId: string): Promise<void> {
+    // Vínculos em consulta por redução de capacidade têm prioridade sobre os aceites em espera (#111).
+    await reativarVinculosEmConsulta(this.prisma, personalId);
     await this.expirarEsperas(personalId);
     for (let passo = 0; passo < limitePorPassagem; passo++) {
       // Each slot is decided under the capacity lock and the head is re-read from the whole queue every time,
@@ -222,9 +225,12 @@ export class FilaConviteAcompanhamentoService {
       return 'processado';
     }
 
-    const [ativo] = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM vinculos_acompanhamento
+    const [ativo] = await tx.$queryRaw<{ id: string; emConsulta?: boolean }[]>`
+      SELECT id, EXISTS (SELECT 1 FROM vinculos_em_consulta q WHERE q.vinculo_id = vinculos_acompanhamento.id) AS "emConsulta"
+      FROM vinculos_acompanhamento
       WHERE personal_id = ${personalId} AND aluno_id = ${conta.id} AND encerrado_em IS NULL`;
+    // Vínculo do par em consulta pela redução (#111): a espera não é consumida; aguarda a vaga que o reativa.
+    if (ativo?.emConsulta === true) return 'sem-vaga';
     if (ativo) return this.associarVinculoExistente(tx, personalId, conviteId, aceiteEm, conta, candidato, ativo.id);
 
     // Só daqui em diante a espera abriria vínculo NOVO (o par já ativo foi associado acima): no

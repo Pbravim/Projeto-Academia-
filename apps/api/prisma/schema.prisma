@@ -180,6 +180,9 @@ model VinculoAcompanhamento {
   encerradoPorId String? @map("encerrado_por_id")
   nomePersonalAoEncerrar String? @map("nome_personal_ao_encerrar")
   nomeAlunoAoEncerrar String? @map("nome_aluno_ao_encerrar")
+  /// No máximo uma linha por vínculo em cada relação: `vinculo_id` é a chave primária das duas tabelas.
+  emConsulta  VinculoEmConsulta[]
+  escolhasAtivo EscolhaVinculoAtivo[]
   convites    ConviteAcompanhamento[]
   prescricoes Prescricao[]
   propostasPlano PropostaPlanoSemanal[]
@@ -199,6 +202,31 @@ model VinculoAcompanhamento {
   @@index([personalId])
   @@index([alunoId])
   @@map("vinculos_acompanhamento")
+}
+
+/// Vínculo em Modo de consulta por redução do limite de alunos ativos (#111). O vínculo não é
+/// encerrado: os dados ficam para leitura e ele mantém a prioridade de reativação — por isso continua
+/// contando na lotação que a fila de novos aceites enxerga. A linha some quando ele volta à ativa.
+model VinculoEmConsulta {
+  vinculoId  String   @id @map("vinculo_id")
+  personalId String   @map("personal_id")
+  vinculo    VinculoAcompanhamento @relation(fields: [vinculoId, personalId], references: [id, personalId], onDelete: Cascade)
+  desde      DateTime @default(now()) @db.Timestamptz
+
+  @@index([personalId])
+  @@map("vinculos_em_consulta")
+}
+
+/// Escolha prévia do personal: vínculos que devem continuar ativos quando o limite de alunos ativos
+/// for reduzido (#111). É consumida na redução; sem escolha, permanecem os vínculos mais antigos.
+model EscolhaVinculoAtivo {
+  vinculoId   String   @id @map("vinculo_id")
+  personalId  String   @map("personal_id")
+  vinculo     VinculoAcompanhamento @relation(fields: [vinculoId, personalId], references: [id, personalId], onDelete: Cascade)
+  escolhidoEm DateTime @default(now()) @map("escolhido_em") @db.Timestamptz
+
+  @@index([personalId])
+  @@map("escolhas_vinculos_ativos")
 }
 
 model PecaDivulgacao {

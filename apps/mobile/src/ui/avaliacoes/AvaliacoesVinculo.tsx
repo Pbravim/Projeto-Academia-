@@ -6,6 +6,7 @@ import { AvaliacoesApiError, type AvaliacoesClient } from '../../infrastructure/
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { formatNumber } from '../shared/i18n/formatters';
+import type { Suspensao } from '../shared/suspensao';
 import { useTheme } from '../shared/theme';
 
 import { DadosAvaliacao } from './DadosAvaliacao';
@@ -15,8 +16,8 @@ import { avaliacaoText } from './translations';
 
 interface Props {
   api: AvaliacoesClient; vinculoId: string; papel: PapelNoVinculo;
-  /** Modo de consulta da assinatura do personal: registrar e corrigir ficam desabilitados, com o motivo. */
-  suspenso?: boolean;
+  /** Modo de consulta da assinatura do personal, ou só deste vínculo: registrar e corrigir ficam desabilitados, com o motivo. */
+  suspenso?: Suspensao;
 }
 type Consulta = { estado: 'carregando' } | { estado: 'erro' } | {
   estado: 'pronto'; avaliacoes: Avaliacao[]; atualizando?: boolean; atualizacaoFalhou?: boolean;
@@ -48,7 +49,8 @@ export function AvaliacoesVinculo({ api, vinculoId, papel, suspenso }: Props) {
   );
 }
 
-function AvaliacoesConteudo({ api, vinculoId, papel, suspenso = false }: Props) {
+function AvaliacoesConteudo({ api, vinculoId, papel, suspenso: motivoSuspensao = false }: Props) {
+  const suspenso = Boolean(motivoSuspensao);
   const text = avaliacaoText[useLocale()];
   const styles = estilos(useTheme());
   const [tentativa, setTentativa] = useState(0);
@@ -158,7 +160,7 @@ function AvaliacoesConteudo({ api, vinculoId, papel, suspenso = false }: Props) 
         }} onCorrigir={() => { setPublicada(false); setSelecao({ avaliacao, corrigir: true }); }} />
       ))}
       {personal ? <SecondaryButton label={text.nova} disabled={suspenso} onPress={() => { setPublicada(false); setSelecao({}); }} /> : null}
-      {personal && suspenso ? <Text accessibilityLiveRegion="polite" style={styles.texto}>{text.suspensaAssinatura}</Text> : null}
+      {personal && suspenso ? <Text accessibilityLiveRegion="polite" style={styles.texto}>{text[motivoSuspensao === 'vinculo-em-consulta' ? 'suspensaVinculo' : 'suspensaAssinatura']}</Text> : null}
     </>
   );
 }

@@ -110,6 +110,17 @@ async function validarRetorno(
   return escolha.impressao === impressaoRetorno(convite.id, alunoId, ids) ? ids : null;
 }
 
+const parAtivo = { id: true, emConsulta: { select: { vinculoId: true } } } as const;
+
+/**
+ * O par já tem vínculo, mas ele está em Modo de consulta pela redução de capacidade (#111): aceitar
+ * um convite novo não reativa o vínculo, então o convite NÃO é consumido. O aluno recebe a recusa
+ * neutra de sempre, que não revela a conta do personal; o convite volta a valer quando abrir vaga.
+ */
+function emConsultaPorReducao(vinculo: { emConsulta?: readonly unknown[] } | null): boolean {
+  return Boolean(vinculo?.emConsulta?.length);
+}
+
 @Injectable()
 export class ConviteAcompanhamentoService {
   constructor(
@@ -209,8 +220,9 @@ export class ConviteAcompanhamentoService {
         FROM convites_acompanhamento WHERE id = ${convite.id}`;
       if (!janela.vigente) return { resultado: { estado: 'expirado' }, entrouNaFila: false };
       const ativo = await tx.vinculoAcompanhamento.findFirst({
-        where: { personalId: convite.personalId, alunoId: conta.id, encerradoEm: null }, select: { id: true },
+        where: { personalId: convite.personalId, alunoId: conta.id, encerradoEm: null }, select: parAtivo,
       });
+      if (emConsultaPorReducao(ativo)) return { resultado: { estado: 'personal-indisponivel' }, entrouNaFila: false };
       if (ativo) {
         const [relogio] = await tx.$queryRaw<{ agora: Date }[]>`SELECT clock_timestamp() AS agora`;
         // Par já ativo: a escolha pendente é descartada, sem criar nem trocar concessão.
@@ -235,8 +247,9 @@ export class ConviteAcompanhamentoService {
     const agora = relogio.agora;
     if (convite.expiraEm <= agora) return { resultado: { estado: 'expirado' }, entrouNaFila: false };
     const ativo = await tx.vinculoAcompanhamento.findFirst({
-      where: { personalId: convite.personalId, alunoId: conta.id, encerradoEm: null }, select: { id: true },
+      where: { personalId: convite.personalId, alunoId: conta.id, encerradoEm: null }, select: parAtivo,
     });
+    if (emConsultaPorReducao(ativo)) return { resultado: { estado: 'personal-indisponivel' }, entrouNaFila: false };
     if (ativo) {
       await tx.conviteAcompanhamento.update({ where: { id: convite.id }, data: { aceitoEm: agora, vinculoId: ativo.id } });
       return { resultado: { estado: 'aceito', vinculoId: ativo.id }, entrouNaFila: false };

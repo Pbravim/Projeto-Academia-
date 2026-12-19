@@ -359,3 +359,43 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
 - **Motivo por origem, não só por papel.** O personal do piloto em Modo de consulta recebe
   `TRANSICAO_PILOTO_EM_CONSULTA` na conversa (texto: contratar); o da assinatura vencida segue
   com `ASSINATURA_EM_CONSULTA` (texto: renovar); o aluno, sempre o neutro.
+
+## Redução de capacidade e prioridade de reativação (#111, 2026-12-19)
+
+- **Vínculo em consulta por redução continua contando na lotação, e é isso que lhe dá a prioridade.**
+  O vínculo excedente ganha uma linha em `vinculos_em_consulta` e segue com `encerrado_em IS NULL`: o
+  aceite síncrono, a fila e a varredura da fila (que contam os não encerrados) não enxergam vaga
+  enquanto houver vínculo em consulta, sem que nenhuma dessas consultas precise mudar. A vaga que abre
+  é dada primeiro aos vínculos em consulta (`reativarVinculosEmConsulta`, no início de
+  `FilaConviteAcompanhamentoService.reconciliar`) e só o que sobra chega aos aceites em espera.
+- **Coluna nova num modelo Prisma muito usado quebra o TYPECHECK de testes antigos.** A primeira versão
+  punha `em_consulta_por_reducao_em` em `vinculos_acompanhamento`; `src/prescricoes/prescricoes.spec.ts`
+  monta um vínculo completo num literal tipado e deixou de compilar (a suíte roda, o `tsc` não). Estado
+  novo de uma entidade central vai em TABELA própria: relação não entra no tipo escalar do modelo.
+- **Só a assinatura põe vínculo em consulta.** Vários e2e baixam `limite_alunos_ativos` à mão abaixo dos
+  vínculos ativos (para forçar fila). A redução só age quando o limite em vigor é o que a assinatura
+  determinou (`capacidade_aplicada`, ou o limite anterior a ela, se maior); reativar vale sempre.
+- **`test/openapi.e2e-spec.ts` fixa a lista EXATA de rotas e de schemas.** Rota nova documentada reprova
+  esse teste, e teste consolidado não se reescreve: as rotas `assinatura-profissional/reducao` ficaram
+  com `@ApiExcludeController` até aquele teste ser liberado.
+- **Filtro do jest casa com o caminho ABSOLUTO.** Num worktree chamado `feat-111-reducao-capacidade`,
+  `test:e2e -- reducao-capacidade` roda TODAS as suítes em paralelo (e estoura as conexões do Postgres).
+  Use um padrão que só o arquivo tenha (`'test.reducao-capacidade\.e2e'`) e `--runInBand`.
+- **A contratação com limite do piloto maior que as vagas da oferta segue sem reduzir.** Reduzir ali
+  contraria `test/blocos-adicionais.e2e-spec.ts` ("não baixa o limite abaixo do que o cadastro tinha
+  antes") e `blocos-adicionais.service.spec.ts`, que fixam `limite_alunos_ativos_anterior` como piso.
+- **Campo novo numa consulta com fake de banco fechado: conte pela leitura que o fake já tem.** Três
+  specs antigos de `AssinaturaProfissionalService.consultar` montam um Prisma falso com exatamente três
+  chamadas; um `$queryRaw` a mais (ou um segundo `count`) os reprova. `vinculosEmConsulta` sai de um
+  `_count` filtrado no MESMO `cadastroProfissional.findUnique`: o fake devolve o objeto sem `user` e o
+  campo opcional simplesmente não aparece.
+- **`vinculosAtivos` da consulta da assinatura inclui os vínculos em consulta** (teste antigo fixa o
+  número). O app subtrai `vinculosEmConsulta`; nunca exiba `vinculosAtivos` cru ao lado do limite.
+- **Escolha prévia só existe com redução programada.** `escolher` recusa sem ela
+  (`ESCOLHA_SEM_REDUCAO_PROGRAMADA`) e todo ajuste de vínculos apaga a escolha quando não há mais bloco
+  vigente com a renovação cancelada, na mesma instrução SQL (CTE `orfas`), sem parâmetro novo.
+- **`limiteFuturo` e `reducaoEm` falam da PRÓXIMA redução.** Com blocos cancelados que terminam em
+  datas diferentes, só os que terminam na primeira data saem do limite futuro.
+- **Vínculo em consulta não consome convite.** O par "já tem vínculo" associava o convite como aceito
+  sem efeito; agora o aluno recebe o neutro `personal-indisponivel` e o convite (ou a espera na fila)
+  fica intacto até a reativação.
