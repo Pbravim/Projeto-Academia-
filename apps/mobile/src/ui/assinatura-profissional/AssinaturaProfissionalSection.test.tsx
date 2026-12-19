@@ -170,6 +170,58 @@ describe('AssinaturaProfissionalSection', () => {
     expect(textos(r)).toContain(t.estado.ativa);
   });
 
+  it('descarta a restauração que termina depois de a seção trocar de conta', async () => {
+    let concluir!: (c: ConsultaAssinaturaProfissional) => void;
+    const antiga = {
+      consultar: vi.fn(async () => semAssinatura),
+      restaurar: vi.fn(() => new Promise<ConsultaAssinaturaProfissional>((ok) => { concluir = ok; })),
+    };
+    const nova = { consultar: vi.fn(async () => ({ ...semAssinatura, vinculosAtivos: 5 })), restaurar: vi.fn() };
+    const r = await abrir(antiga);
+    const t = assinaturaText['pt-BR'];
+    act(() => { void botao(r, t.restaurar).props.onPress(); });
+    await act(async () => { r.update(<AssinaturaProfissionalSection api={nova} />); });
+    expect(textos(r)).toContain(t.capacidade(5, 7));
+
+    await act(async () => { concluir(ativa); });
+    expect(textos(r)).toContain(t.capacidade(5, 7));
+    expect(textos(r)).toContain(t.estado['sem-assinatura']);
+    expect(textos(r)).not.toContain(t.restaurado);
+  });
+
+  it('descarta também a falha de uma restauração antiga', async () => {
+    let falhar!: (erro: Error) => void;
+    const antiga = {
+      consultar: vi.fn(async () => semAssinatura),
+      restaurar: vi.fn(() => new Promise<ConsultaAssinaturaProfissional>((_, rejeitar) => { falhar = rejeitar; })),
+    };
+    const nova = { consultar: vi.fn(async () => ativa), restaurar: vi.fn() };
+    const r = await abrir(antiga);
+    const t = assinaturaText['pt-BR'];
+    act(() => { void botao(r, t.restaurar).props.onPress(); });
+    await act(async () => { r.update(<AssinaturaProfissionalSection api={nova} />); });
+    await act(async () => { falhar(new AssinaturaProfissionalApiError(503)); });
+    expect(textos(r)).not.toContain(t.erroRestaurar);
+    expect(textos(r)).toContain(t.estado.ativa);
+  });
+
+  it('a restauração que termina depois da desmontagem não toca mais na tela', async () => {
+    let concluir!: (c: ConsultaAssinaturaProfissional) => void;
+    const api = {
+      consultar: vi.fn(async () => semAssinatura),
+      restaurar: vi.fn(() => new Promise<ConsultaAssinaturaProfissional>((ok) => { concluir = ok; })),
+    };
+    const r = await abrir(api);
+    act(() => { void botao(r, assinaturaText['pt-BR'].restaurar).props.onPress(); });
+    // Só depois de montar: o aviso de depreciação do react-test-renderer sai na primeira criação.
+    const erros = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    act(() => { r.unmount(); });
+    tela = undefined;
+    await act(async () => { concluir(ativa); });
+    expect(erros).not.toHaveBeenCalled();
+    erros.mockRestore();
+  });
+
   it('não atualiza a tela depois de desmontada', async () => {
     let responder!: (c: ConsultaAssinaturaProfissional) => void;
     const api = { consultar: vi.fn(() => new Promise<ConsultaAssinaturaProfissional>((ok) => { responder = ok; })), restaurar: vi.fn() };

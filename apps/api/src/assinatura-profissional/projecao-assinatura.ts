@@ -9,7 +9,11 @@ export interface EventoCobranca {
   eventoId: string;
   userId: string;
   tipo: TipoEventoCobranca;
-  /** Instante em que o fato ocorreu no provedor; ordena a história, não a chegada. */
+  /**
+   * Instante ORIGINAL em que o fato ocorreu no provedor; ordena a história, não a chegada.
+   * Nunca o instante da consulta ou da entrega: uma restauração devolvida com `ocorridoEm = agora`
+   * passaria à frente de um cancelamento ou de uma expiração posteriores à compra e os apagaria.
+   */
   ocorridoEm: Date;
   vigenciaInicio: Date | null;
   vigenciaFim: Date | null;
@@ -29,10 +33,16 @@ export function concedeAcesso(tipo: TipoEventoCobranca): boolean {
   return CONCEDEM_ACESSO.has(tipo);
 }
 
-/** Ordem da história: instante do fato; no empate, quem encerra vem antes de quem concede. */
+const instante = (data: Date | null) => data?.getTime() ?? 0;
+
+/**
+ * Ordem da história: instante do fato; no empate, quem encerra vem antes de quem concede e,
+ * entre os que restam, o de maior fim de vigência é aplicado por último (prevalece).
+ */
 function ordemDaHistoria(a: EventoCobranca, b: EventoCobranca): number {
   return a.ocorridoEm.getTime() - b.ocorridoEm.getTime()
     || Number(concedeAcesso(a.tipo)) - Number(concedeAcesso(b.tipo))
+    || instante(a.vigenciaFim) - instante(b.vigenciaFim)
     || a.provedor.localeCompare(b.provedor)
     || a.eventoId.localeCompare(b.eventoId);
 }
@@ -61,7 +71,10 @@ function aplicar(projecao: ProjecaoAssinatura | null, evento: EventoCobranca): P
     // Cancelar a renovação preserva o período pago; só um fim explícito (estorno) o encurta.
     return { ...base, canceladaEm: evento.ocorridoEm, vigenciaFim: evento.vigenciaFim ?? base.vigenciaFim };
   }
-  return { ...base, vigenciaFim: evento.vigenciaFim ?? evento.ocorridoEm };
+  // A expiração só confirma ou antecipa o fim: nunca alonga uma vigência que já terminava antes.
+  const fimInformado = evento.vigenciaFim ?? evento.ocorridoEm;
+  const vigenciaFim = base.vigenciaFim && base.vigenciaFim < fimInformado ? base.vigenciaFim : fimInformado;
+  return { ...base, vigenciaFim };
 }
 
 /**

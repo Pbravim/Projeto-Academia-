@@ -95,6 +95,7 @@ export class AssinaturaProfissionalService {
       this.logger.warn(`Eventos de cobrança ignorados: a conta ${userId} não existe.`);
       return false;
     }
+    await this.avisarEventosDeOutraConta(tx, userId, eventos);
     await tx.eventoAssinaturaProfissional.createMany({
       data: eventos.map(({ provedor, eventoId, tipo, ocorridoEm, vigenciaInicio, vigenciaFim }) => ({
         userId, provedor, eventoId, tipo, ocorridoEm, vigenciaInicio, vigenciaFim,
@@ -109,11 +110,35 @@ export class AssinaturaProfissionalService {
     const dados = { ...projecao, capacidade };
     await tx.assinaturaProfissional.upsert({ where: { userId }, create: { userId, ...dados }, update: dados });
     if (!acessoVigente(projecao, agora)) return false;
+    // Guarda, uma única vez, o limite que o cadastro tinha antes de a assinatura elevá-lo (#111 volta a ele).
+    await tx.$executeRaw`
+      UPDATE assinaturas_profissionais AS a SET limite_alunos_ativos_anterior = c.limite_alunos_ativos
+      FROM cadastros_profissionais AS c
+      WHERE a.user_id = ${userId} AND c.user_id = a.user_id AND a.limite_alunos_ativos_anterior IS NULL`;
     // Só eleva: reduzir o limite (fim de vigência, redução na renovação) é regra de #109 e #111.
     await tx.$executeRaw`
       UPDATE cadastros_profissionais SET limite_alunos_ativos = GREATEST(limite_alunos_ativos, ${capacidade})
       WHERE user_id = ${userId}`;
     return true;
+  }
+
+  /**
+   * O `skipDuplicates` descarta em silêncio um (provedor, eventoId) já gravado. Para a MESMA conta
+   * isso é a idempotência; para OUTRA conta é um sinal de adaptador ou provedor incoerente, e
+   * precisa aparecer no log — só com identificadores, sem dado pessoal.
+   */
+  private async avisarEventosDeOutraConta(
+    tx: Prisma.TransactionClient, userId: string, eventos: EventoCobranca[],
+  ): Promise<void> {
+    const deOutraConta = await tx.eventoAssinaturaProfissional.findMany({
+      where: { userId: { not: userId }, OR: eventos.map(({ provedor, eventoId }) => ({ provedor, eventoId })) },
+      select: { provedor: true, eventoId: true, userId: true },
+    });
+    for (const gravado of deOutraConta) {
+      this.logger.warn(
+        `Evento ${gravado.provedor}/${gravado.eventoId} ignorado para a conta ${userId}: já pertence à conta ${gravado.userId}.`,
+      );
+    }
   }
 
   private async preencherVagas(userId: string): Promise<void> {

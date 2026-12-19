@@ -190,6 +190,56 @@ describe('Assinatura profissional (e2e)', () => {
     expect((await consultar(ampliado)).estado).toBe('expirada');
   });
 
+  it('guarda no banco o limite anterior do cadastro na primeira elevação, sem sobrescrever depois', async () => {
+    const personal = await criarConta(3);
+    const anterior = async () =>
+      (await prisma.assinaturaProfissional.findUniqueOrThrow({ where: { userId: personal.id } })).limiteAlunosAtivosAnterior;
+    await assinatura.processarEventos([evento(personal, 'ATIVACAO', em(-60), [em(-60), em(-30)])]);
+    expect(await anterior()).toBeNull();
+    expect(await limite(personal)).toBe(3);
+
+    await assinatura.processarEventos([evento(personal, 'RENOVACAO', em(-1), [em(-1), em(29)])]);
+    expect(await anterior()).toBe(3);
+    expect(await limite(personal)).toBe(vagas);
+
+    await assinatura.processarEventos([evento(personal, 'RENOVACAO', em(-0.5), [em(29), em(59)])]);
+    expect(await anterior()).toBe(3);
+
+    const semCadastro = await criarConta();
+    await assinatura.processarEventos([evento(semCadastro, 'ATIVACAO', em(-1), [em(-1), em(29)])]);
+    expect((await prisma.assinaturaProfissional.findUniqueOrThrow({ where: { userId: semCadastro.id } })).limiteAlunosAtivosAnterior).toBeNull();
+  });
+
+  it('o mesmo evento chegando para outra conta é avisado no log e não muda nenhuma das duas', async () => {
+    const dona = await criarConta(1);
+    const outra = await criarConta(1);
+    const ativacao = evento(dona, 'ATIVACAO', em(-1), [em(-1), em(29)]);
+    await assinatura.processarEventos([ativacao]);
+    const avisos = jest.spyOn(assinatura['logger'], 'warn').mockImplementation(() => undefined);
+    try {
+      await assinatura.processarEventos([ativacao]);
+      expect(avisos).not.toHaveBeenCalled();
+      await assinatura.processarEventos([{ ...ativacao, userId: outra.id }]);
+      expect(avisos).toHaveBeenCalledWith(
+        `Evento teste/${ativacao.eventoId} ignorado para a conta ${outra.id}: já pertence à conta ${dona.id}.`,
+      );
+    } finally {
+      avisos.mockRestore();
+    }
+    expect(await consultar(outra)).toMatchObject({ estado: 'sem-assinatura', limiteAlunosAtivos: 1 });
+    expect(await consultar(dona)).toMatchObject({ estado: 'ativa', limiteAlunosAtivos: vagas });
+    expect(await prisma.eventoAssinaturaProfissional.count({ where: { eventoId: ativacao.eventoId } })).toBe(1);
+  });
+
+  it('a expiração não alonga a vigência encurtada por um cancelamento com estorno', async () => {
+    const personal = await criarConta(1);
+    const fimEstorno = em(-20);
+    await assinatura.processarEventos([evento(personal, 'EXPIRACAO', em(-1))]);
+    await assinatura.processarEventos([evento(personal, 'CANCELAMENTO', fimEstorno, [null, fimEstorno])]);
+    await assinatura.processarEventos([evento(personal, 'ATIVACAO', em(-31), [em(-31), em(-1)])]);
+    expect(await consultar(personal)).toMatchObject({ estado: 'expirada', vigenciaFim: fimEstorno.toISOString() });
+  });
+
   it('restaurar reconsulta o provedor, reaplica o acesso da própria conta e é idempotente', async () => {
     const personal = await criarConta(2);
     const alheia = await criarConta(2);

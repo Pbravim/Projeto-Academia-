@@ -1,5 +1,5 @@
 import type { ConsultaAssinaturaProfissional } from '@academia/contracts';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { AssinaturaProfissionalApi } from '../../infrastructure/assinatura-profissional/AssinaturaProfissionalApi';
@@ -22,30 +22,36 @@ export function AssinaturaProfissionalSection({ api }: { api: AssinaturaProfissi
   const [consulta, setConsulta] = useState<ConsultaAssinaturaProfissional | 'carregando' | 'erro'>('carregando');
   const [restauracao, setRestauracao] = useState<Restauracao>();
 
-  const consultar = useCallback(async (atual: () => boolean = () => true) => {
+  // Cada montagem (e cada `api`) tem a sua geração: resposta de uma geração antiga é descartada,
+  // tanto na consulta quanto na restauração.
+  const geracao = useRef(0);
+
+  const consultar = useCallback(async () => {
+    const minha = geracao.current;
     setConsulta('carregando');
     try {
       const resposta = await api.consultar();
-      if (atual()) setConsulta(resposta);
+      if (geracao.current === minha) setConsulta(resposta);
     } catch {
-      if (atual()) setConsulta('erro');
+      if (geracao.current === minha) setConsulta('erro');
     }
   }, [api]);
 
   useEffect(() => {
-    let atual = true;
-    void consultar(() => atual);
-    return () => { atual = false; };
+    void consultar();
+    return () => { geracao.current += 1; };
   }, [consultar]);
 
   const restaurar = async () => {
+    const minha = geracao.current;
     setRestauracao('restaurando');
     try {
       const resposta = await api.restaurar();
+      if (geracao.current !== minha) return;
       setConsulta(resposta);
       setRestauracao(temAcesso(resposta) ? 'restaurado' : 'nadaARestaurar');
     } catch {
-      setRestauracao('erroRestaurar');
+      if (geracao.current === minha) setRestauracao('erroRestaurar');
     }
   };
 

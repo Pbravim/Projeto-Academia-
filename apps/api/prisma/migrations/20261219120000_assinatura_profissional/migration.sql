@@ -8,6 +8,7 @@ CREATE TABLE "assinaturas_profissionais" (
     "vigencia_fim" TIMESTAMPTZ(3),
     "cancelada_em" TIMESTAMPTZ(3),
     "capacidade" INTEGER NOT NULL,
+    "limite_alunos_ativos_anterior" INTEGER,
     "ultimo_evento_em" TIMESTAMPTZ(3) NOT NULL,
     "atualizada_em" TIMESTAMPTZ(3) NOT NULL,
 

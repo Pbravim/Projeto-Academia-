@@ -25,9 +25,19 @@ function bancoFalso(contas: string[], limites: Record<string, number> = {}) {
   const sql: string[] = [];
   const tx = {
     $queryRaw: jest.fn((partes: TemplateStringsArray) => { sql.push(partes.join('?')); return Promise.resolve([{ locked: 1 }]); }),
-    $executeRaw: jest.fn((partes: TemplateStringsArray, capacidade: number, userId: string) => {
-      sql.push(partes.join('?'));
-      if (userId in limites) limites[userId] = Math.max(limites[userId], capacidade);
+    $executeRaw: jest.fn((partes: TemplateStringsArray, ...valores: (string | number)[]) => {
+      const texto = partes.join('?');
+      sql.push(texto);
+      if (texto.includes('limite_alunos_ativos_anterior')) {
+        const userId = valores[0] as string;
+        const assinatura = assinaturas.get(userId);
+        if (assinatura && userId in limites && assinatura.limiteAlunosAtivosAnterior === undefined) {
+          assinatura.limiteAlunosAtivosAnterior = limites[userId];
+        }
+      } else {
+        const [capacidade, userId] = valores as [number, string];
+        if (userId in limites) limites[userId] = Math.max(limites[userId], capacidade);
+      }
       return Promise.resolve(1);
     }),
     user: { findUnique: jest.fn(({ where }: { where: { id: string } }) => Promise.resolve(contas.includes(where.id) ? { id: where.id } : null)) },
@@ -40,12 +50,19 @@ function bancoFalso(contas: string[], limites: Record<string, number> = {}) {
         }
         return Promise.resolve({ count: data.length });
       }),
-      findMany: jest.fn(({ where }: { where: { userId: string } }) => Promise.resolve(eventos.filter((e) => e.userId === where.userId))),
+      findMany: jest.fn(({ where }: { where: { userId: string | { not: string }; OR?: { provedor: string; eventoId: string }[] } }) => {
+        const { userId, OR } = where;
+        if (typeof userId === 'string') return Promise.resolve(eventos.filter((e) => e.userId === userId));
+        return Promise.resolve(eventos.filter((e) => e.userId !== userId.not
+          && OR!.some((chave) => chave.provedor === e.provedor && chave.eventoId === e.eventoId)));
+      }),
     },
     assinaturaProfissional: {
-      upsert: jest.fn(({ where, create }: { where: { userId: string }; create: Record<string, unknown> }) => {
-        assinaturas.set(where.userId, create);
-        return Promise.resolve(create);
+      upsert: jest.fn(({ where, create, update }: { where: { userId: string }; create: Record<string, unknown>; update: Record<string, unknown> }) => {
+        const atual = assinaturas.get(where.userId);
+        const gravada = atual ? { ...atual, ...update } : { ...create };
+        assinaturas.set(where.userId, gravada);
+        return Promise.resolve(gravada);
       }),
       findUnique: jest.fn(({ where }: { where: { userId: string } }) => Promise.resolve(assinaturas.get(where.userId) ?? null)),
     },
@@ -174,6 +191,38 @@ describe('AssinaturaProfissionalService', () => {
     const { service, fila } = montar();
     fila.reconciliar.mockRejectedValueOnce(new Error('fila fora do ar'));
     await expect(service.processarEventos([renovacao], agora)).resolves.toBeUndefined();
+    await expect(service.consultar(personal, agora)).resolves.toMatchObject({ estado: 'ativa' });
+  });
+
+  it('guarda o limite anterior do cadastro na primeira elevação e não o sobrescreve depois', async () => {
+    const { service, limites, assinaturas } = montar([personal], { [personal]: 3 });
+    await service.processarEventos([ativacao], agora);
+    expect(assinaturas.get(personal)?.limiteAlunosAtivosAnterior ?? null).toBeNull();
+
+    await service.processarEventos([renovacao], agora);
+    expect(assinaturas.get(personal)).toMatchObject({ limiteAlunosAtivosAnterior: 3 });
+    expect(limites[personal]).toBe(vagas);
+
+    await service.processarEventos([evento('renovacao-2', 'RENOVACAO', em(-1), [em(-1), em(50)])], agora);
+    expect(assinaturas.get(personal)).toMatchObject({ limiteAlunosAtivosAnterior: 3, vigenciaFim: em(50) });
+  });
+
+  it('avisa, só com identificadores, quando o mesmo evento chega para outra conta e não o aplica', async () => {
+    const outra = 'personal-2';
+    const { service, eventos, assinaturas } = montar([personal, outra], { [personal]: 1, [outra]: 1 });
+    const avisos = jest.spyOn(service['logger'], 'warn').mockImplementation(() => undefined);
+    await service.processarEventos([renovacao], agora);
+    await service.processarEventos([renovacao], agora);
+    expect(avisos).not.toHaveBeenCalled();
+
+    await service.processarEventos([{ ...renovacao, userId: outra }], agora);
+    expect(avisos).toHaveBeenCalledTimes(1);
+    expect(avisos).toHaveBeenCalledWith(
+      `Evento teste/renovacao ignorado para a conta ${outra}: já pertence à conta ${personal}.`,
+    );
+    expect(eventos).toHaveLength(1);
+    expect(assinaturas.has(outra)).toBe(false);
+    await expect(service.consultar(outra, agora)).resolves.toMatchObject({ estado: 'sem-assinatura', limiteAlunosAtivos: 1 });
     await expect(service.consultar(personal, agora)).resolves.toMatchObject({ estado: 'ativa' });
   });
 

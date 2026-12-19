@@ -906,6 +906,9 @@ model AssinaturaProfissional {
   canceladaEm    DateTime? @map("cancelada_em") @db.Timestamptz(3)
   /// Vagas de alunos ativos concedidas pela assinatura (base; adicionais entram em #110).
   capacidade     Int
+  /// Limite de alunos ativos do cadastro antes da primeira elevação pela assinatura; gravado
+  /// uma única vez, para a redução (#111) saber a que valor voltar.
+  limiteAlunosAtivosAnterior Int? @map("limite_alunos_ativos_anterior")
   ultimoEventoEm DateTime  @map("ultimo_evento_em") @db.Timestamptz(3)
   atualizadaEm   DateTime  @updatedAt @map("atualizada_em") @db.Timestamptz(3)
 
