@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 
 import {
   contarBlocosVigentes, contasComBlocoVencido, eventoDeBlocoAproveitavel, reduzirLimiteConcedido, registrarEventosDeBlocos,
+  relogioDoBanco,
 } from './blocos-adicionais';
 import { OFERTA_ASSINATURA_PROFISSIONAL } from './oferta-assinatura-profissional';
 import {
@@ -32,6 +33,8 @@ function porConta<E extends { userId: string }>(eventos: readonly E[]): Map<stri
 @Injectable()
 export class AssinaturaProfissionalService {
   private readonly logger = new Logger(AssinaturaProfissionalService.name);
+  private cursorVarredura = '';
+  private readonly limitePorVarredura = CONTAS_POR_VARREDURA;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -44,8 +47,11 @@ export class AssinaturaProfissionalService {
    * Idempotente: o evento é gravado uma vez por (provedor, eventoId) e a assinatura é
    * recalculada a partir de toda a história da conta, então repetição, atraso e ordem
    * trocada levam sempre à mesma vigência e à mesma capacidade.
+   *
+   * Sem `agora`, cada conta usa o relógio do banco lido DEPOIS do lock de capacidade: quem
+   * esperou pelo lock não recalcula com a hora de antes da espera.
    */
-  async processarEventos(eventos: readonly EventoCobranca[], agora: Date = new Date()): Promise<void> {
+  async processarEventos(eventos: readonly EventoCobranca[], agora?: Date): Promise<void> {
     const aproveitaveis = eventos.filter((evento) => {
       const aproveitavel = eventoAproveitavel(evento);
       if (!aproveitavel) this.logger.warn(`Evento ${evento.provedor}/${evento.eventoId} ignorado: concede acesso sem vigência válida.`);
@@ -65,7 +71,7 @@ export class AssinaturaProfissionalService {
    * Idempotente como a da assinatura: cada bloco é recalculado a partir de toda a sua história e
    * a capacidade conta BLOCOS vigentes, então confirmação repetida ou fora de ordem não a dobra.
    */
-  async processarEventosDeBlocos(eventos: readonly EventoBlocoAdicional[], agora: Date = new Date()): Promise<void> {
+  async processarEventosDeBlocos(eventos: readonly EventoBlocoAdicional[], agora?: Date): Promise<void> {
     const aproveitaveis = eventos.filter((evento) => {
       const aproveitavel = eventoDeBlocoAproveitavel(evento);
       if (!aproveitavel) this.logger.warn(`Evento de bloco ${evento.provedor}/${evento.eventoId} ignorado: sem bloco ou sem vigência válida.`);
@@ -75,7 +81,7 @@ export class AssinaturaProfissionalService {
       const abriuCapacidade = await this.prisma.$transaction(async (tx) => {
         if (!(await this.travarConta(tx, userId))) return false;
         await registrarEventosDeBlocos(tx, userId, daConta, (aviso) => this.logger.warn(aviso));
-        return this.aplicarCapacidade(tx, userId, agora);
+        return this.aplicarCapacidade(tx, userId, agora ?? await relogioDoBanco(tx));
       }, { isolationLevel: 'ReadCommitted' });
       if (abriuCapacidade) await this.preencherVagas(userId);
     }
@@ -83,13 +89,17 @@ export class AssinaturaProfissionalService {
 
   /**
    * Um bloco que chega ao fim da vigência sem evento do provedor deixa de somar vagas mesmo assim:
-   * a varredura periódica reaplica a capacidade das contas que ainda o contam.
+   * a varredura periódica reaplica a capacidade das contas que ainda o contam. Cada execução
+   * avança um cursor por conta, como a varredura da fila, e recomeça ao chegar ao fim.
    */
-  async reaplicarCapacidadesVencidas(agora: Date = new Date()): Promise<void> {
-    for (const userId of await contasComBlocoVencido(this.prisma, agora, CONTAS_POR_VARREDURA)) {
+  async reaplicarCapacidadesVencidas(agora?: Date): Promise<void> {
+    const contas = await contasComBlocoVencido(this.prisma, { agora, aposUserId: this.cursorVarredura, limite: this.limitePorVarredura });
+    if (!contas.length) { this.cursorVarredura = ''; return; }
+    for (const userId of contas) {
+      this.cursorVarredura = userId;
       try {
         await this.prisma.$transaction(
-          async (tx) => (await this.travarConta(tx, userId)) && this.aplicarCapacidade(tx, userId, agora),
+          async (tx) => (await this.travarConta(tx, userId)) && this.aplicarCapacidade(tx, userId, agora ?? await relogioDoBanco(tx)),
           { isolationLevel: 'ReadCommitted' },
         );
       } catch (erro) {
@@ -141,7 +151,7 @@ export class AssinaturaProfissionalService {
 
   /** Devolve `true` quando a conta ficou com acesso vigente e o limite pode ter aberto vagas. */
   private async aplicarNaConta(
-    tx: Prisma.TransactionClient, userId: string, eventos: EventoCobranca[], agora: Date,
+    tx: Prisma.TransactionClient, userId: string, eventos: EventoCobranca[], agora?: Date,
   ): Promise<boolean> {
     if (!(await this.travarConta(tx, userId))) return false;
     await this.avisarEventosDeOutraConta(tx, userId, eventos);
@@ -151,7 +161,7 @@ export class AssinaturaProfissionalService {
       })),
       skipDuplicates: true,
     });
-    return this.aplicarCapacidade(tx, userId, agora);
+    return this.aplicarCapacidade(tx, userId, agora ?? await relogioDoBanco(tx));
   }
 
   /** Segura o lock de capacidade da conta; devolve `false` (e avisa) quando a conta não existe. */
@@ -176,7 +186,8 @@ export class AssinaturaProfissionalService {
     const capacidade = capacidadeComBlocos(blocosAdicionais);
     const vigente = acessoVigente(projecao, agora);
     // Antes de gravar a nova capacidade aplicada: a redução compara com a que estava em vigor.
-    if (vigente) await reduzirLimiteConcedido(tx, userId, capacidade);
+    // Roda também com a assinatura vencida, para o bloco que termina na tolerância ou na consulta.
+    await reduzirLimiteConcedido(tx, userId, capacidade);
     const dados = { ...projecao, capacidade, blocosAdicionais, ...(vigente ? { capacidadeAplicada: capacidade } : {}) };
     await tx.assinaturaProfissional.upsert({ where: { userId }, create: { userId, ...dados }, update: dados });
     if (!vigente) return false;
@@ -187,7 +198,7 @@ export class AssinaturaProfissionalService {
       WHERE a.user_id = ${userId} AND c.user_id = a.user_id AND a.limite_alunos_ativos_anterior IS NULL`;
     // O fim da vigência da ASSINATURA não reduz o limite: tolerância e consulta (#109) suspendem as
     // operações pelo acesso derivado, e a renovação reencontra a capacidade. Já o fim de um bloco
-    // adicional baixa o limite concedido (`reduzirLimiteConcedido`, acima).
+    // adicional baixa o limite concedido (`reduzirLimiteConcedido`, acima), vigente ou não.
     await tx.$executeRaw`
       UPDATE cadastros_profissionais SET limite_alunos_ativos = GREATEST(limite_alunos_ativos, ${capacidade})
       WHERE user_id = ${userId}`;

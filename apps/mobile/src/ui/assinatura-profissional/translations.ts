@@ -20,7 +20,7 @@ export const assinaturaText = {
     expirouEm: (fim: string) => `Vigência encerrada em ${fim}`,
     capacidade: (ativos: number, limite: number) => `Alunos ativos: ${ativos} de ${limite} ${limite === 1 ? 'vaga' : 'vagas'}`,
     capacidadeTotal: (total: number) => `Capacidade total da assinatura: ${total} ${total === 1 ? 'vaga' : 'vagas'}`,
-    blocosAdicionais: (blocos: number) => `Blocos adicionais contratados: ${blocos}`,
+    blocosAdicionais: (blocos: number) => `Blocos adicionais vigentes: ${blocos}`,
     periodo: { mensal: 'por mês' } satisfies Record<PeriodicidadeAssinaturaProfissional, string>,
     ofertaAssinatura: (preco: string, periodo: string, vagas: number) =>
       `Assinatura profissional: ${preco} ${periodo}, com ${vagas} ${vagas === 1 ? 'vaga' : 'vagas'} de alunos ativos.`,
@@ -65,7 +65,7 @@ export const assinaturaText = {
     expirouEm: (fim: string) => `Term ended on ${fim}`,
     capacidade: (ativos: number, limite: number) => `Active students: ${ativos} of ${limite} ${limite === 1 ? 'slot' : 'slots'}`,
     capacidadeTotal: (total: number) => `Total subscription capacity: ${total} ${total === 1 ? 'slot' : 'slots'}`,
-    blocosAdicionais: (blocos: number) => `Additional blocks purchased: ${blocos}`,
+    blocosAdicionais: (blocos: number) => `Active additional blocks: ${blocos}`,
     periodo: { mensal: 'per month' } satisfies Record<PeriodicidadeAssinaturaProfissional, string>,
     ofertaAssinatura: (preco: string, periodo: string, vagas: number) =>
       `Professional subscription: ${preco} ${periodo}, with ${vagas} active student ${vagas === 1 ? 'slot' : 'slots'}.`,

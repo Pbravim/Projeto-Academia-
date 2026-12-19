@@ -36,6 +36,9 @@ function bancoFalso(contas: string[], limites: Record<string, number>) {
   const eventosDeBlocos: EventoBlocoAdicional[] = [];
   const blocos: BlocoGravado[] = [];
   const assinaturas = new Map<string, AssinaturaGravada>();
+  /** Relógio do banco falso; `aoTravar` simula o tempo que passa enquanto a transação espera o lock. */
+  const relogio: { agora?: Date; leituras: number; aoTravar?: () => void } = { leituras: 0 };
+  const horaDoBanco = () => relogio.agora ?? new Date();
   const vigentes = (userId: string, quando: Date) =>
     blocos.filter((b) => b.userId === userId && b.vigenciaInicio && b.vigenciaFim && b.vigenciaFim > quando).length;
 
@@ -56,10 +59,11 @@ function bancoFalso(contas: string[], limites: Record<string, number>) {
       else if (gravado.userId === userId) Object.assign(gravado, { vigenciaInicio, vigenciaFim });
     } else if (texto.includes('WITH concedida')) {
       const [userId, capacidade] = valores as [string, number];
-      const aplicada = assinaturas.get(userId)?.capacidadeAplicada;
-      if (aplicada !== undefined && limites[userId] === aplicada && aplicada > capacidade) {
-        limites[userId] = Math.max(capacidade, assinaturas.get(userId)?.limiteAlunosAtivosAnterior ?? 0);
-      }
+      const gravada = assinaturas.get(userId);
+      const aplicada = gravada?.capacidadeAplicada;
+      if (!gravada || aplicada === undefined || aplicada <= capacidade) return;
+      if (limites[userId] === aplicada) limites[userId] = Math.max(capacidade, gravada.limiteAlunosAtivosAnterior ?? 0);
+      gravada.capacidadeAplicada = capacidade;
     } else if (texto.includes('SET limite_alunos_ativos_anterior')) {
       const gravada = assinaturas.get(valores[0] as string);
       if (gravada && gravada.limiteAlunosAtivosAnterior === undefined && (valores[0] as string) in limites) {
@@ -74,8 +78,12 @@ function bancoFalso(contas: string[], limites: Record<string, number>) {
   function consultarSql(texto: string, valores: unknown[]): unknown[] {
     if (texto.includes('AS blocos')) return [{ blocos: vigentes(valores[0] as string, valores[1] as Date) }];
     if (texto.includes('a.blocos_adicionais >')) {
-      return [...assinaturas].filter(([userId, a]) => a.blocosAdicionais > vigentes(userId, valores[0] as Date)).map(([userId]) => ({ userId }));
+      const [aposUserId, quando, limite] = valores as [string, Date | null, number];
+      return [...assinaturas].filter(([userId, a]) => userId > aposUserId && a.blocosAdicionais > vigentes(userId, quando ?? horaDoBanco()))
+        .map(([userId]) => ({ userId })).sort((a, b) => a.userId.localeCompare(b.userId)).slice(0, limite);
     }
+    if (texto.includes('clock_timestamp() AS agora')) { relogio.leituras += 1; return [{ agora: horaDoBanco() }]; }
+    relogio.aoTravar?.();
     return [{ locked: 1 }];
   }
 
@@ -113,7 +121,7 @@ function bancoFalso(contas: string[], limites: Record<string, number>) {
     vinculoAcompanhamento: { count: jest.fn(() => Promise.resolve(3)) },
   };
   const prisma = { ...tx, $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) => fn(tx)) };
-  return { prisma, eventosDeBlocos, blocos, assinaturas, limites };
+  return { prisma, eventosDeBlocos, blocos, assinaturas, limites, relogio };
 }
 
 function montar(limites: Record<string, number> = { [personal]: 1 }, contas = [personal, outra]) {
@@ -248,6 +256,83 @@ describe('blocos adicionais de vagas', () => {
     expect(limites[personal]).toBe(vagas);
     await expect(service.consultar(personal, em(25))).resolves.toMatchObject({ capacidadeTotal: vagas, blocosAdicionais: 0 });
     expect(fila.reconciliar).not.toHaveBeenCalled();
+  });
+
+  it('o bloco que vence com a assinatura já vencida também devolve o limite, e a consulta não diverge do limite', async () => {
+    const { service, limites, assinaturas } = await comAssinatura();
+    const curto = bloco('contratacao-curta', 'bloco-a', 'CONTRATACAO', em(-5), [em(-5), em(22)]);
+    await service.processarEventosDeBlocos([curto], agora);
+    expect(limites[personal]).toBe(vagas + vagasDoBloco);
+
+    // A assinatura venceu em em(20); em em(21) está na tolerância e o bloco ainda vale.
+    await service.reaplicarCapacidadesVencidas(em(21));
+    expect(limites[personal]).toBe(vagas + vagasDoBloco);
+
+    // Em em(23) o bloco venceu, ainda na tolerância: a varredura seleciona a conta e baixa o limite.
+    await service.reaplicarCapacidadesVencidas(em(23));
+    expect(limites[personal]).toBe(vagas);
+    expect(assinaturas.get(personal)).toMatchObject({ capacidade: vagas, blocosAdicionais: 0, capacidadeAplicada: vagas });
+    await expect(service.consultar(personal, em(23))).resolves.toMatchObject({
+      acesso: 'em-tolerancia', limiteAlunosAtivos: vagas, capacidadeTotal: vagas, blocosAdicionais: 0,
+    });
+
+    // A renovação posterior reencontra a capacidade da oferta, sem resíduo do bloco.
+    await service.processarEventos([{ ...ativacao(), eventoId: 'renovacao', tipo: 'RENOVACAO', ocorridoEm: em(24), vigenciaInicio: em(24), vigenciaFim: em(54) }], em(25));
+    expect(limites[personal]).toBe(vagas);
+  });
+
+  it('a expiração do bloco que chega com a assinatura em consulta devolve o limite sem baixar do limite anterior', async () => {
+    const anterior = vagas + 2;
+    const { service, limites } = await comAssinatura({ [personal]: anterior });
+    await service.processarEventosDeBlocos([contratacao()], agora);
+    await service.processarEventosDeBlocos([bloco('expiracao-a', 'bloco-a', 'EXPIRACAO', em(29))], em(40));
+    expect(limites[personal]).toBe(anterior);
+  });
+
+  it('a varredura anda por cursor: a conta que sempre falha não segura as seguintes, e o cursor recomeça no fim', async () => {
+    const contas = ['conta-a', 'conta-b', 'conta-c'];
+    const { service, limites, prisma } = montar(Object.fromEntries(contas.map((conta) => [conta, 1])), contas);
+    for (const conta of contas) {
+      await service.processarEventos([ativacao(conta, em(90))], agora);
+      await service.processarEventosDeBlocos([bloco(`curto-${conta}`, `bloco-${conta}`, 'CONTRATACAO', em(-5), [em(-5), em(10)], conta)], agora);
+    }
+    jest.spyOn(service['logger'], 'error').mockImplementation(() => undefined);
+    Object.assign(service, { limitePorVarredura: 1 });
+    const consultasDaVarredura = () => prisma.$queryRaw.mock.calls
+      .filter(([partes]) => partes.join('?').includes('a.blocos_adicionais >')).map(([, aposUserId]) => aposUserId);
+
+    prisma.$transaction.mockRejectedValueOnce(new Error('falha permanente'));
+    await service.reaplicarCapacidadesVencidas(em(15));
+    await service.reaplicarCapacidadesVencidas(em(15));
+    await service.reaplicarCapacidadesVencidas(em(15));
+    expect(limites).toEqual({ 'conta-a': vagas + vagasDoBloco, 'conta-b': vagas, 'conta-c': vagas });
+
+    // Fim da lista: a quarta passagem não acha nada depois de conta-c e zera o cursor; a quinta retoma conta-a.
+    await service.reaplicarCapacidadesVencidas(em(15));
+    await service.reaplicarCapacidadesVencidas(em(15));
+    expect(consultasDaVarredura()).toEqual(['', 'conta-a', 'conta-b', 'conta-c', '']);
+    expect(limites['conta-a']).toBe(vagas);
+  });
+
+  it('sem instante informado, usa o relógio do banco lido depois do lock da conta', async () => {
+    const { service, limites, relogio, prisma } = await comAssinatura();
+    const curto = bloco('contratacao-curta', 'bloco-a', 'CONTRATACAO', em(-5), [em(-5), em(1)]);
+    // Enquanto a transação espera o lock, o bloco chega ao fim da vigência.
+    relogio.aoTravar = () => { relogio.agora = em(2); };
+
+    await service.processarEventosDeBlocos([curto]);
+
+    expect(relogio.leituras).toBe(1);
+    expect(limites[personal]).toBe(vagas);
+    const comandos = prisma.$queryRaw.mock.calls.map(([partes]) => partes.join('?'));
+    expect(comandos.findIndex((texto) => texto.includes('clock_timestamp() AS agora')))
+      .toBeGreaterThan(comandos.map((texto) => texto.includes('pg_advisory_xact_lock')).lastIndexOf(true));
+
+    relogio.aoTravar = undefined;
+    relogio.agora = em(3);
+    await service.reaplicarCapacidadesVencidas();
+    await service.processarEventos([ativacao()]);
+    expect(relogio.leituras).toBe(2);
   });
 
   it('a falha ao reaplicar uma conta é registrada e não interrompe a varredura das demais', async () => {

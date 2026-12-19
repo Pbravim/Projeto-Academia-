@@ -84,31 +84,54 @@ export async function contarBlocosVigentes(db: Leitor, userId: string, agora: Da
 /**
  * Quando a capacidade cai (um bloco terminou), baixa o limite de alunos ativos — mas só o limite
  * que a própria assinatura concedeu (igual à capacidade que ela aplicou) e nunca abaixo do que o
- * cadastro tinha antes dela. Os vínculos ativos não são tocados: quem passa à consulta por
- * redução é regra de #111; até lá o excedente apenas impede novos vínculos.
+ * cadastro tinha antes dela. Vale também com a assinatura vencida (tolerância ou consulta): o
+ * bloco que termina nesse período não deixa o limite acima da capacidade até a renovação. A
+ * capacidade aplicada desce junto, no mesmo comando, para a próxima comparação partir do valor
+ * novo. Os vínculos ativos não são tocados: quem passa à consulta por redução é regra de #111;
+ * até lá o excedente apenas impede novos vínculos.
  */
 export async function reduzirLimiteConcedido(db: Escritor, userId: string, capacidade: number): Promise<void> {
   await db.$executeRaw`
     WITH concedida AS (
       SELECT user_id, capacidade_aplicada, COALESCE(limite_alunos_ativos_anterior, 0) AS piso
       FROM assinaturas_profissionais WHERE user_id = ${userId}
+    ), limite_reduzido AS (
+      UPDATE cadastros_profissionais AS c
+      SET limite_alunos_ativos = GREATEST(${capacidade}::int, concedida.piso)
+      FROM concedida
+      WHERE c.user_id = concedida.user_id
+        AND c.limite_alunos_ativos = concedida.capacidade_aplicada
+        AND concedida.capacidade_aplicada > ${capacidade}::int
+      RETURNING c.user_id
     )
-    UPDATE cadastros_profissionais AS c
-    SET limite_alunos_ativos = GREATEST(${capacidade}::int, concedida.piso)
+    UPDATE assinaturas_profissionais AS a
+    SET capacidade_aplicada = ${capacidade}::int
     FROM concedida
-    WHERE c.user_id = concedida.user_id
-      AND c.limite_alunos_ativos = concedida.capacidade_aplicada
-      AND concedida.capacidade_aplicada > ${capacidade}::int`;
+    WHERE a.user_id = concedida.user_id AND concedida.capacidade_aplicada > ${capacidade}::int`;
 }
 
-/** Contas cuja assinatura ainda conta um bloco que já chegou ao fim da vigência sem evento do provedor. */
-export async function contasComBlocoVencido(db: Leitor, agora: Date, limite: number): Promise<string[]> {
+/** Relógio do banco, a mesma fonte dos demais prazos (convite, espera, tolerância). */
+export async function relogioDoBanco(db: Leitor): Promise<Date> {
+  const [relogio] = await db.$queryRaw<{ agora?: Date }[]>`SELECT clock_timestamp() AS agora`;
+  return relogio?.agora ?? new Date();
+}
+
+/**
+ * Contas cuja assinatura ainda conta um bloco que já chegou ao fim da vigência sem evento do
+ * provedor, em páginas a partir de `aposUserId`: uma conta que falha sempre não segura as demais.
+ * Sem `agora`, vale o relógio do banco.
+ */
+export async function contasComBlocoVencido(
+  db: Leitor, { agora, aposUserId, limite }: { agora?: Date; aposUserId: string; limite: number },
+): Promise<string[]> {
   const contas = await db.$queryRaw<{ userId: string }[]>`
     SELECT a.user_id AS "userId" FROM assinaturas_profissionais a
-    WHERE a.blocos_adicionais > (
-      SELECT count(*) FROM blocos_adicionais b
-      WHERE b.user_id = a.user_id AND b.vigencia_inicio IS NOT NULL AND b.vigencia_fim > ${agora}::timestamptz
-    )
+    WHERE a.user_id > ${aposUserId}
+      AND a.blocos_adicionais > (
+        SELECT count(*) FROM blocos_adicionais b
+        WHERE b.user_id = a.user_id AND b.vigencia_inicio IS NOT NULL
+          AND b.vigencia_fim > COALESCE(${agora ?? null}::timestamptz, clock_timestamp())
+      )
     ORDER BY a.user_id LIMIT ${limite}`;
   return contas.map(({ userId }) => userId);
 }

@@ -55,7 +55,7 @@ afterEach(() => {
 });
 
 describe('AssinaturaProfissionalSection: blocos adicionais', () => {
-  it('mostra a capacidade total, os blocos adicionais contratados e o preço do bloco que o servidor informa', async () => {
+  it('mostra a capacidade total, os blocos adicionais vigentes e o preço do bloco que o servidor informa', async () => {
     const r = await abrir(servidor(comBlocos));
     const t = assinaturaText['pt-BR'];
     const preco = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(6.78);
@@ -63,16 +63,16 @@ describe('AssinaturaProfissionalSection: blocos adicionais', () => {
     expect(textos(r)).toEqual(expect.arrayContaining([
       t.capacidade(2, 13),
       'Capacidade total da assinatura: 13 vagas',
-      'Blocos adicionais contratados: 2',
+      'Blocos adicionais vigentes: 2',
       t.ofertaAdicional(preco, t.periodo.mensal, 3),
     ]));
     expect(textos(r).join(' ')).toContain('6,78');
     expect(textos(r).join(' ')).not.toContain('19,90');
   });
 
-  it('assinatura sem adicionais mostra zero blocos contratados', async () => {
+  it('assinatura sem adicionais mostra zero blocos vigentes', async () => {
     const r = await abrir(servidor(semBlocos));
-    expect(textos(r)).toEqual(expect.arrayContaining(['Capacidade total da assinatura: 7 vagas', 'Blocos adicionais contratados: 0']));
+    expect(textos(r)).toEqual(expect.arrayContaining(['Capacidade total da assinatura: 7 vagas', 'Blocos adicionais vigentes: 0']));
   });
 
   it('usa o singular para uma vaga', () => {
@@ -84,7 +84,7 @@ describe('AssinaturaProfissionalSection: blocos adicionais', () => {
     idioma.atual = 'en-US';
     const tudo = textos(await abrir(servidor(comBlocos))).join(' | ');
     expect(tudo).toContain('Total subscription capacity: 13 slots');
-    expect(tudo).toContain('Additional blocks purchased: 2');
+    expect(tudo).toContain('Active additional blocks: 2');
     expect(tudo).not.toMatch(/Capacidade|Blocos|vagas/);
   });
 
@@ -99,6 +99,6 @@ describe('AssinaturaProfissionalSection: blocos adicionais', () => {
   it('restaurar acesso atualiza a capacidade e os blocos com o que o servidor devolver', async () => {
     const r = await abrir(servidor(semBlocos, comBlocos));
     await apertar(r, assinaturaText['pt-BR'].restaurar);
-    expect(textos(r)).toEqual(expect.arrayContaining(['Capacidade total da assinatura: 13 vagas', 'Blocos adicionais contratados: 2']));
+    expect(textos(r)).toEqual(expect.arrayContaining(['Capacidade total da assinatura: 13 vagas', 'Blocos adicionais vigentes: 2']));
   });
 });

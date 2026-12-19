@@ -278,6 +278,55 @@ describe('Blocos adicionais de vagas (PostgreSQL)', () => {
     expect(await limite(outro)).toBe(vagas + vagasDoBloco);
   });
 
+  it('o bloco que vence com a assinatura já vencida devolve o limite: a varredura segue selecionando a conta até lá', async () => {
+    const personal = await criarConta(true, 1);
+    // Assinatura que vence em 5 dias e bloco que vence em 8: o bloco termina dentro da tolerância.
+    await assinatura.processarEventos([ativacao(personal, em(5))]);
+    await assinatura.processarEventosDeBlocos([contratacao(personal, randomUUID(), em(8))]);
+    await ocuparVagas(personal, vagas + 1);
+    expect(await limite(personal)).toBe(vagas + vagasDoBloco);
+
+    // Dia 6: assinatura na tolerância, bloco ainda vigente — nada muda.
+    await assinatura.reaplicarCapacidadesVencidas(em(6));
+    expect(await limite(personal)).toBe(vagas + vagasDoBloco);
+
+    // Dia 9: o bloco venceu sem evento, com a assinatura ainda vencida.
+    await assinatura.reaplicarCapacidadesVencidas(em(9));
+    expect(await limite(personal)).toBe(vagas);
+    expect(await gravada(personal)).toMatchObject({ capacidade: vagas, blocosAdicionais: 0, capacidadeAplicada: vagas });
+    expect(await vinculosAtivos(personal)).toBe(vagas + 1);
+
+    // O mesmo pelo evento de expiração, em outra conta, e sem baixar do limite anterior do cadastro.
+    const comLimiteMaior = await criarConta(true, vagas + 2);
+    const blocoId = randomUUID();
+    await assinatura.processarEventos([ativacao(comLimiteMaior, em(5))]);
+    await assinatura.processarEventosDeBlocos([contratacao(comLimiteMaior, blocoId, em(8))]);
+    expect(await limite(comLimiteMaior)).toBe(vagas + vagasDoBloco);
+    await assinatura.processarEventosDeBlocos([bloco(comLimiteMaior, blocoId, 'EXPIRACAO', em(-0.1))], em(6));
+    expect(await limite(comLimiteMaior)).toBe(vagas + 2);
+
+    // A renovação reencontra a capacidade da oferta, sem resíduo do bloco vencido.
+    await assinatura.processarEventos([{ ...ativacao(personal, em(40)), tipo: 'RENOVACAO', ocorridoEm: em(9), vigenciaInicio: em(9) }], em(10));
+    expect(await limite(personal)).toBe(vagas);
+    expect(await gravada(personal)).toMatchObject({ capacidade: vagas, blocosAdicionais: 0, capacidadeAplicada: vagas });
+  });
+
+  it('sem instante informado, a entrada dos eventos e a varredura usam o relógio do banco', async () => {
+    const personal = await assinante();
+    // Vigência do bloco já encerrada pelo relógio real: confirmada agora, não soma vagas.
+    await assinatura.processarEventosDeBlocos([bloco(personal, randomUUID(), 'CONTRATACAO', em(-40), [em(-40), em(-10)])]);
+    expect(await limite(personal)).toBe(vagas);
+
+    // Processamento com hora antiga, em que os dois blocos ainda valiam: a varredura, pelo relógio do banco, os retira.
+    await assinatura.processarEventosDeBlocos([bloco(personal, randomUUID(), 'CONTRATACAO', em(-35), [em(-35), em(-5)])], em(-20));
+    expect(await limite(personal)).toBe(vagas + 2 * vagasDoBloco);
+    for (let passagem = 0; passagem < 50 && (await gravada(personal)).blocosAdicionais > 0; passagem++) {
+      await assinatura.reaplicarCapacidadesVencidas();
+    }
+    expect(await limite(personal)).toBe(vagas);
+    expect(await gravada(personal)).toMatchObject({ blocosAdicionais: 0, capacidadeAplicada: vagas });
+  });
+
   it('o bloco que já pertence a outra conta é avisado no log e não soma vagas a mais ninguém', async () => {
     const dona = await assinante();
     const alheia = await assinante();
