@@ -125,4 +125,22 @@ describe('RestTimerBanner', () => {
 
     expect(useRestTimerCornerSpy).toHaveBeenCalledWith(false);
   });
+
+  // Refs #140 — `accentText` sobre `accent` só garante AA em tinta cheia; com
+  // opacity 0.75 o eyebrow caía para 4,50:1 exato no tema claro.
+  it('nenhum texto do card expandido dilui a tinta com opacity', async () => {
+    const renderer = await render(
+      createElement(RestTimerBanner, { ...baseProps, minimized: false }),
+    );
+
+    const textos = renderer.root.findAllByType('Text');
+    const eyebrow = textos.find((t) => t.props.children === 'sessao.common.descanso');
+    expect(eyebrow).toBeTruthy();
+    expect((eyebrow!.props.style as { color: string }).color).toBe('accentText');
+
+    for (const texto of textos) {
+      const estilos = [texto.props.style].flat(Infinity) as ({ opacity?: number } | null)[];
+      expect(estilos.every((s) => s?.opacity == null || s.opacity === 1)).toBe(true);
+    }
+  });
 });
