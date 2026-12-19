@@ -37,6 +37,8 @@ model User {
   dispositivosPush PushDispositivo[]
   notificacoesPush PushEvento[]
   pecasRevogadas PecaDivulgacao[] @relation("RevogadorPecaDivulgacao")
+  assinaturaProfissional AssinaturaProfissional?
+  eventosAssinaturaProfissional EventoAssinaturaProfissional[]
 
   @@map("users")
 }
@@ -883,4 +885,50 @@ model LiberacaoPilotoProfissional {
 
   @@index([userId, id])
   @@map("liberacoes_piloto_profissional")
+}
+
+enum TipoEventoAssinaturaProfissional {
+  ATIVACAO
+  RENOVACAO
+  RESTAURACAO
+  CANCELAMENTO
+  EXPIRACAO
+}
+
+/// Projeção da Assinatura profissional de uma conta, recalculada a partir de TODOS os eventos
+/// do provedor de cobrança. O estado (ativa, cancelada, expirada) deriva destas datas e do relógio.
+model AssinaturaProfissional {
+  userId         String    @id @map("user_id")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provedor       String    @db.VarChar(40)
+  vigenciaInicio DateTime? @map("vigencia_inicio") @db.Timestamptz(3)
+  vigenciaFim    DateTime? @map("vigencia_fim") @db.Timestamptz(3)
+  canceladaEm    DateTime? @map("cancelada_em") @db.Timestamptz(3)
+  /// Vagas de alunos ativos concedidas pela assinatura (base; adicionais entram em #110).
+  capacidade     Int
+  /// Limite de alunos ativos do cadastro antes da primeira elevação pela assinatura; gravado
+  /// uma única vez, para a redução (#111) saber a que valor voltar.
+  limiteAlunosAtivosAnterior Int? @map("limite_alunos_ativos_anterior")
+  ultimoEventoEm DateTime  @map("ultimo_evento_em") @db.Timestamptz(3)
+  atualizadaEm   DateTime  @updatedAt @map("atualizada_em") @db.Timestamptz(3)
+
+  @@map("assinaturas_profissionais")
+}
+
+/// Registro imutável de cada evento do provedor; a UNIQUE (provedor, evento_id) é a idempotência.
+model EventoAssinaturaProfissional {
+  id             String    @id @default(uuid())
+  userId         String    @map("user_id")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provedor       String    @db.VarChar(40)
+  eventoId       String    @map("evento_id") @db.VarChar(200)
+  tipo           TipoEventoAssinaturaProfissional
+  ocorridoEm     DateTime  @map("ocorrido_em") @db.Timestamptz(3)
+  vigenciaInicio DateTime? @map("vigencia_inicio") @db.Timestamptz(3)
+  vigenciaFim    DateTime? @map("vigencia_fim") @db.Timestamptz(3)
+  recebidoEm     DateTime  @default(now()) @map("recebido_em") @db.Timestamptz(3)
+
+  @@unique([provedor, eventoId])
+  @@index([userId, ocorridoEm])
+  @@map("eventos_assinatura_profissional")
 }

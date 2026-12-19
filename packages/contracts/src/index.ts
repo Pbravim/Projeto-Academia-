@@ -1,3 +1,4 @@
+export type * from './assinatura-profissional.dto';
 export type * from './auth.dto';
 export type * from './avaliacao.dto';
 export type * from './cadastro-profissional.dto';

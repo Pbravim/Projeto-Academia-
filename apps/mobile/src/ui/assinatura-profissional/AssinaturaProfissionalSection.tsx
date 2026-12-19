@@ -1,0 +1,102 @@
+import type { ConsultaAssinaturaProfissional } from '@academia/contracts';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import type { AssinaturaProfissionalApi } from '../../infrastructure/assinatura-profissional/AssinaturaProfissionalApi';
+import { PrimaryButton } from '../shared/components/PrimaryButton';
+import { useLocale } from '../shared/i18n';
+import { useTheme } from '../shared/theme';
+
+import { assinaturaText } from './translations';
+
+export type AssinaturaProfissionalClient = Pick<AssinaturaProfissionalApi, 'consultar' | 'restaurar'>;
+type Restauracao = 'restaurando' | 'restaurado' | 'nadaARestaurar' | 'erroRestaurar';
+
+const temAcesso = ({ estado }: ConsultaAssinaturaProfissional) => estado === 'ativa' || estado === 'cancelada';
+
+/** Vigência e capacidade da Assinatura profissional, sempre como o servidor as informa. */
+export function AssinaturaProfissionalSection({ api }: { api: AssinaturaProfissionalClient }) {
+  const locale = useLocale();
+  const text = assinaturaText[locale];
+  const styles = makeStyles(useTheme());
+  const [consulta, setConsulta] = useState<ConsultaAssinaturaProfissional | 'carregando' | 'erro'>('carregando');
+  const [restauracao, setRestauracao] = useState<Restauracao>();
+
+  // Cada montagem (e cada `api`) tem a sua geração: resposta de uma geração antiga é descartada,
+  // tanto na consulta quanto na restauração.
+  const geracao = useRef(0);
+
+  const consultar = useCallback(async () => {
+    const minha = geracao.current;
+    setConsulta('carregando');
+    try {
+      const resposta = await api.consultar();
+      if (geracao.current === minha) setConsulta(resposta);
+    } catch {
+      if (geracao.current === minha) setConsulta('erro');
+    }
+  }, [api]);
+
+  useEffect(() => {
+    void consultar();
+    return () => { geracao.current += 1; };
+  }, [consultar]);
+
+  const restaurar = async () => {
+    const minha = geracao.current;
+    setRestauracao('restaurando');
+    try {
+      const resposta = await api.restaurar();
+      if (geracao.current !== minha) return;
+      setConsulta(resposta);
+      setRestauracao(temAcesso(resposta) ? 'restaurado' : 'nadaARestaurar');
+    } catch {
+      if (geracao.current === minha) setRestauracao('erroRestaurar');
+    }
+  };
+
+  if (consulta === 'carregando') return <Text style={styles.message}>{text.carregando}</Text>;
+  if (consulta === 'erro') {
+    return (
+      <View style={styles.section}>
+        <Text accessibilityRole="alert" style={styles.message}>{text.erro}</Text>
+        <PrimaryButton label={text.tentar} onPress={() => { void consultar(); }} />
+      </View>
+    );
+  }
+
+  const { oferta } = consulta;
+  const data = (iso: string) => new Date(iso).toLocaleDateString(locale);
+  const preco = (centavos: number) => new Intl.NumberFormat(locale, { style: 'currency', currency: oferta.moeda }).format(centavos / 100);
+  const periodo = text.periodo[oferta.periodicidade];
+
+  return (
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={styles.title}>{text.titulo}</Text>
+      <Text style={styles.message}>{text.estado[consulta.estado]}</Text>
+      {consulta.vigenciaFim ? (
+        <Text style={styles.message}>
+          {temAcesso(consulta)
+            ? text.vigencia(consulta.vigenciaInicio && data(consulta.vigenciaInicio), data(consulta.vigenciaFim))
+            : text.expirouEm(data(consulta.vigenciaFim))}
+        </Text>
+      ) : null}
+      {consulta.limiteAlunosAtivos != null ? (
+        <Text style={styles.message}>{text.capacidade(consulta.vinculosAtivos, consulta.limiteAlunosAtivos)}</Text>
+      ) : null}
+      <Text style={styles.offer}>{text.ofertaAssinatura(preco(oferta.assinatura.precoCentavos), periodo, oferta.assinatura.vagas)}</Text>
+      <Text style={styles.offer}>{text.ofertaAdicional(preco(oferta.blocoAdicional.precoCentavos), periodo, oferta.blocoAdicional.vagas)}</Text>
+      {restauracao ? <Text accessibilityLiveRegion="polite" style={styles.message}>{text[restauracao]}</Text> : null}
+      <PrimaryButton label={text.restaurar} disabled={restauracao === 'restaurando'} onPress={() => { void restaurar(); }} />
+    </View>
+  );
+}
+
+function makeStyles(c: ReturnType<typeof useTheme>) {
+  return StyleSheet.create({
+    section: { gap: 8, marginTop: 8 },
+    title: { fontSize: 17, fontWeight: '700', color: c.textPrimary },
+    message: { fontSize: 15, color: c.textSecondary },
+    offer: { fontSize: 13, color: c.textMeta },
+  });
+}
