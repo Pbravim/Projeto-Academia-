@@ -10,6 +10,7 @@ import {
   acessoDaAssinatura, acessoVigente, concedeAcesso, estadoDaAssinatura, type EventoCobranca, fimDaTolerancia, projetarAssinatura,
 } from './projecao-assinatura';
 import { PROVEDOR_COBRANCA, type ProvedorCobranca } from './provedor-cobranca';
+import { transicaoPilotoDaConta } from './transicao-piloto';
 
 /** Um evento que concede acesso só é aproveitável se trouxer a vigência inteira. */
 function eventoAproveitavel(evento: EventoCobranca): boolean {
@@ -61,13 +62,16 @@ export class AssinaturaProfissionalService {
       this.prisma.vinculoAcompanhamento.count({ where: { personalId: userId, encerradoEm: null } }),
     ]);
     const acesso = acessoDaAssinatura(assinatura, agora);
+    // Participante do piloto que ainda não contratou: do lançamento público em diante, o prazo conta do lançamento (#112).
+    const transicao = acesso === 'sem-assinatura' ? await transicaoPilotoDaConta(this.prisma, userId, agora) : null;
     return {
       estado: estadoDaAssinatura(assinatura, agora),
       vigenciaInicio: assinatura?.vigenciaInicio?.toISOString() ?? null,
       vigenciaFim: assinatura?.vigenciaFim?.toISOString() ?? null,
-      // Quem nunca teve assinatura não recebe estes campos: nada muda para a conta (#112 trata o piloto).
+      // Quem nunca teve assinatura e não está na transição do piloto não recebe estes campos: nada muda para a conta.
       ...(acesso !== 'sem-assinatura' && assinatura?.vigenciaFim
         ? { acesso, toleranciaFim: fimDaTolerancia(assinatura.vigenciaFim).toISOString() } : {}),
+      ...(transicao ? { acesso: transicao.acesso, toleranciaFim: transicao.toleranciaFim.toISOString(), transicaoPiloto: true as const } : {}),
       limiteAlunosAtivos: cadastro?.limiteAlunosAtivos ?? null,
       vinculosAtivos,
       oferta: OFERTA_ASSINATURA_PROFISSIONAL,

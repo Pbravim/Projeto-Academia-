@@ -25,4 +25,19 @@ Todos os métodos exigem autenticação e usam o prefixo `/api/v1`. Os contratos
 
 Importe `PilotoProfissionalModule` no módulo que oferece recursos do piloto. Use `PilotoProfissionalService.exigirAcesso(user.id)` para leitura. A consulta verifica a aprovação e a liberação ativa no banco a cada chamada e retorna `403` quando falta algum dos requisitos. Para nova ação, use `exigirAtendimento(user.id, tx)` na transação da operação. O servidor verifica a liberação e aplica a autorização do CREF. O indicador `acessoLiberado` mantém o formato booleano e representa a permissão de consulta ao piloto. O cadastro profissional informa se a CIP permite atendimento ou apenas consulta.
 
-A assinatura profissional começa no lançamento público, conforme Q31. A transição de sete dias para o acompanhamento manual dos alunos atuais pertence à oferta pública descrita em Q40 e à issue #112.
+A assinatura profissional começa no lançamento público, conforme Q31.
+
+## Transição para a oferta pública
+
+Configure `LANCAMENTO_PUBLICO_EM` no ambiente da API com o instante do lançamento público, em ISO 8601 com hora e fuso explícitos (por exemplo `2027-05-03T09:00:00-03:00`), e reinicie os processos da API. Sem a variável, ou com ela vazia, o piloto continua como está. Um valor ilegível (data sem hora ou sem fuso) impede a subida da API.
+
+A partir desse instante, o participante do piloto (conta com liberação ativa) que ainda não contratou a Assinatura profissional entra no Prazo de tolerância, contado do lançamento, conforme Q40. O prazo em dias é o mesmo da assinatura vencida e fica só em `oferta-assinatura-profissional.ts`.
+
+| Período | Atendimento aos alunos já ativos | Novos vínculos e IA |
+| --- | --- | --- |
+| Antes do lançamento | Liberado | Liberados |
+| Do lançamento ao fim do prazo | Liberado | Exigem a assinatura |
+| Depois do prazo, sem assinatura | Modo de consulta | Exigem a assinatura |
+| Assinatura ativada | Conforme a habilitação e a capacidade vigentes | Conforme a assinatura |
+
+O estado é derivado da data configurada, do relógio do banco e da liberação ativa. Nenhum dado é gravado na transição: adiar ou retirar a data desfaz o efeito. `GET /assinatura-profissional` devolve `acesso`, `toleranciaFim` (a data-limite) e `transicaoPiloto: true` para essas contas. As operações suspensas respondem `403` com os mesmos códigos da assinatura vencida e texto próprio da transição. O aluno recebe apenas a recusa neutra da conversa. Quem contrata passa a seguir a própria assinatura, inclusive o Prazo de tolerância dela em um vencimento futuro.

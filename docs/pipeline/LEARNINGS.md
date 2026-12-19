@@ -321,3 +321,18 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
 - **`test/fotos-avaliacao-partes.e2e-spec.ts` está vermelho na base desde a #108**: aplica as
   migrações só até a de #122 e compara com o `schema.prisma` atual (`migrate diff --exit-code`),
   que já tem a migração da assinatura. Não é timeout nem carga.
+
+## Transição do piloto (#112, 2026-12-19)
+
+- **Regra nova sobre gate existente entra como segunda leitura condicionada à configuração.** A
+  transição do piloto só consulta o banco quando `LANCAMENTO_PUBLICO_EM` existe e a conta está
+  `sem-assinatura`. Sem a variável, as consultas e os fakes dos specs antigos ficam idênticos,
+  o que prova "ausente = nada muda" sem tocar em teste consolidado.
+- **Variável de ambiente lida por chamada permite e2e por cenário.** O spec ajusta
+  `process.env` em cada `it` (lançado há N dias) em vez de mexer no relógio; o jest isola
+  `process.env` por arquivo de teste. A validação do formato roda no `onModuleInit`.
+- **Mutação à mão que o `tsc` reprova não prova nada.** Duas mutações no gate deram
+  "Tests: 0 total" porque o ts-jest recusou compilar (estreitamento para `never`). Prefira
+  inverter uma comparação, que compila e deixa os testes falharem de verdade.
+- **Texto do personal na conversa em Modo de consulta ainda fala em renovação** também para o
+  participante do piloto: a página da conversa só leva o código `ASSINATURA_EM_CONSULTA`.

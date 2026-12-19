@@ -61,6 +61,14 @@ export class ConsultaAssinaturaProfissionalDto implements ConsultaAssinaturaProf
   })
   toleranciaFim?: string;
 
+  @ApiPropertyOptional({
+    type: Boolean, enum: [true],
+    description: 'Presente (`true`) quando `acesso` e `toleranciaFim` vêm da transição do piloto para a oferta pública: participante do piloto '
+      + 'que ainda não contratou, a partir do lançamento público. Nesse caso `toleranciaFim` é o lançamento mais o Prazo de tolerância e '
+      + '`estado` segue `sem-assinatura`. As operações suspensas devolvem os mesmos códigos da assinatura vencida.',
+  })
+  transicaoPiloto?: true;
+
   @ApiProperty({ type: 'integer', nullable: true, description: 'Limite de alunos ativos em vigor; nulo sem cadastro profissional.' })
   limiteAlunosAtivos!: number | null;
 

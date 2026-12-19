@@ -7,6 +7,7 @@ import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
 
+import { transicaoPilotoText } from './transicaoPilotoText';
 import { assinaturaText } from './translations';
 
 export type AssinaturaProfissionalClient = Pick<AssinaturaProfissionalApi, 'consultar' | 'restaurar'>;
@@ -18,12 +19,14 @@ interface Props {
   api: AssinaturaProfissionalClient;
   /** Avisa o acesso que o servidor informou (ausente para quem nunca teve assinatura) a cada consulta ou restauração. */
   onAcesso?: (acesso: AcessoAssinaturaProfissional | undefined) => void;
+  /** Avisa, a cada consulta ou restauração, se o acesso informado vem da transição do piloto para a oferta pública. */
+  onTransicaoPiloto?: (emTransicao: boolean) => void;
   /** Avisa quando a consulta falha (`true`) e quando volta a responder (`false`): sem resposta, o acesso é desconhecido. */
   onFalha?: (falhou: boolean) => void;
 }
 
 /** Vigência, capacidade e acesso (tolerância ou consulta) da Assinatura profissional, sempre como o servidor os informa. */
-export function AssinaturaProfissionalSection({ api, onAcesso, onFalha }: Props) {
+export function AssinaturaProfissionalSection({ api, onAcesso, onTransicaoPiloto, onFalha }: Props) {
   const locale = useLocale();
   const text = assinaturaText[locale];
   const styles = makeStyles(useTheme());
@@ -35,11 +38,14 @@ export function AssinaturaProfissionalSection({ api, onAcesso, onFalha }: Props)
   const geracao = useRef(0);
   const avisarAcesso = useRef(onAcesso);
   avisarAcesso.current = onAcesso;
+  const avisarTransicao = useRef(onTransicaoPiloto);
+  avisarTransicao.current = onTransicaoPiloto;
   const avisarFalha = useRef(onFalha);
   avisarFalha.current = onFalha;
   const receber = useCallback((resposta: ConsultaAssinaturaProfissional) => {
     setConsulta(resposta);
     avisarAcesso.current?.(resposta.acesso);
+    avisarTransicao.current?.(resposta.transicaoPiloto === true);
     avisarFalha.current?.(false);
   }, []);
 
@@ -89,13 +95,15 @@ export function AssinaturaProfissionalSection({ api, onAcesso, onFalha }: Props)
   const data = (iso: string) => new Date(iso).toLocaleDateString(locale);
   const preco = (centavos: number) => new Intl.NumberFormat(locale, { style: 'currency', currency: oferta.moeda }).format(centavos / 100);
   const periodo = text.periodo[oferta.periodicidade];
+  // Participante do piloto que ainda não contratou: o aviso fala em contratar, não em renovar.
+  const aviso = consulta.transicaoPiloto ? transicaoPilotoText[locale].aviso : text.aviso;
 
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.title}>{text.titulo}</Text>
       <Text style={styles.message}>{text.estado[consulta.estado]}</Text>
       {consulta.acesso && consulta.acesso !== 'vigente' && consulta.toleranciaFim ? (
-        <Text accessibilityRole="alert" style={styles.warning}>{text.aviso[consulta.acesso](data(consulta.toleranciaFim))}</Text>
+        <Text accessibilityRole="alert" style={styles.warning}>{aviso[consulta.acesso](data(consulta.toleranciaFim))}</Text>
       ) : null}
       {consulta.vigenciaFim ? (
         <Text style={styles.message}>
