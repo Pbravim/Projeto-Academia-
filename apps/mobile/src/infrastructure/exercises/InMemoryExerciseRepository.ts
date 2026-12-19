@@ -111,7 +111,16 @@ export class InMemoryExerciseRepository implements ExerciseRepository {
 
   async upsertCatalogExercise(exercise: Exercise, equivalentIds: string[], muscleGroupIds: string[]): Promise<void> {
     const p = exercise.toPrimitives();
-    this.exercisesById.set(p.id, exercise);
+    // Mesmo contrato de mídia do SQLite (#137): preenche o vazio, nunca substitui.
+    const atual = this.exercisesById.get(p.id)?.toPrimitives();
+    this.exercisesById.set(
+      p.id,
+      Exercise.restore({
+        ...p,
+        mediaOnline: atual?.mediaOnline ?? p.mediaOnline,
+        mediaLocal: atual?.mediaLocal ?? p.mediaLocal,
+      })
+    );
     for (const altId of equivalentIds) await this.addEquivalentAlternativa(p.id, altId);
     for (const altId of muscleGroupIds) await this.addMuscleGroupAlternativa(p.id, altId);
   }
