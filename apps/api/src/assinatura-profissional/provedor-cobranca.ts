@@ -1,4 +1,5 @@
 import type { EventoCobranca } from './projecao-assinatura';
+import type { EventoBlocoAdicional } from './projecao-blocos-adicionais';
 
 export const PROVEDOR_COBRANCA = Symbol('PROVEDOR_COBRANCA');
 
@@ -21,4 +22,11 @@ export interface ProvedorCobranca {
    * - eventos que concedem acesso trazem `vigenciaInicio` e `vigenciaFim`.
    */
   consultarEventos(userId: string): Promise<EventoCobranca[]>;
+
+  /**
+   * Reconsulta os eventos dos blocos adicionais de vagas da conta, sob o mesmo contrato de
+   * `consultarEventos`; `blocoId` é estável e um bloco pertence a uma única conta. Opcional: o
+   * adaptador de um canal que não vende adicionais não o implementa.
+   */
+  consultarEventosDeBlocos?(userId: string): Promise<EventoBlocoAdicional[]>;
 }
