@@ -435,3 +435,28 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
   `ProporPlanoSemanal` (`planoInicial`). Não crie rota que publique direto da proposta.
 - **Teste de UI com dois botões de mesmo rótulo.** "Publicar ficha" abre o modal e também publica no
   editor; o seletor pelo primeiro botão toca o errado. Use o último (ver `publicarNoEditor`).
+
+## Avaliação de treino com IA (#136, 2026-12-20)
+
+- **A avaliação reusa tudo da geração**: porta `ProvedorIaTreino.avaliarTreino` (mesmo envelope
+  `RespostaIa<T>`), mesmo recorte de dados (`contextoComFichas`, que devolve o contexto E a versão de
+  cada ficha na mesma leitura), mesma ordem gate → reserva → IA → (confirma + grava) numa transação,
+  operação de cota `AVALIACAO_TREINO`. Sem provedor real: fora dos testes é 503 `IA_INDISPONIVEL`.
+- **A IA aponta a ficha pela POSIÇÃO em `contexto.fichas`, nunca por id.** Nenhum id de ficha, vínculo
+  ou conta vai ao provedor; `relatorioValido` troca a posição pelo id que o servidor guardou.
+- **Cada proposta toca UM exercício** (`ajustar | substituir | adicionar | remover`) e duas propostas
+  nunca tocam o mesmo exercício da mesma ficha. É isso que deixa o personal aprovar em qualquer ordem:
+  não relaxe essa validação sem rever `conteudoComProposta`. Relatório inválido é falha sem crédito.
+- **Só a aprovação altera a ficha, e pela regra de prescrição.** `decidir` chama
+  `PrescricoesService.publicarVersaoNaTransacao`, que publica uma versão nova com o personal como
+  autor; não escreva em `versoes_prescricao` por fora. Não existe rota que aplique todas de uma vez.
+- **A avaliação guarda a versão esperada de cada ficha** (`fichas` jsonb) e a avança quando ela mesma
+  publica. Ficha editada ou retirada por fora responde 409 `FICHA_ALTERADA_DESDE_A_AVALIACAO` e a
+  proposta segue pendente (o personal ainda pode rejeitar). A decisão trava a linha da avaliação
+  (`FOR UPDATE`), então aprovações simultâneas da mesma ficha entram em fila em vez de se perderem.
+- **Decisão repetida é idempotente; a contrária é 409 `PROPOSTA_IA_JA_DECIDIDA`.** Aprovar exige o
+  gate de `atendimento`; rejeitar e ler exigem só `consulta` (vínculo em Modo de consulta ainda lê).
+- **Avaliação sem crédito CONFIRMADO não existe para nenhuma rota**: nem `GET`, nem repetição, nem
+  decisão (404).
+- **No app, aprovar recarrega a lista de fichas** (`aoAlterarFicha`); o app nunca publica a alteração
+  por conta própria. Geração e avaliação não ficam abertas ao mesmo tempo em `PublicarPrescricao`.
