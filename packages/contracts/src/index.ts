@@ -8,6 +8,7 @@ export type * from './compartilhamento-sessoes.dto';
 export type * from './convite-acompanhamento.dto';
 export type * from './cota-profissional-ia.dto';
 export type * from './email-verification.dto';
+export type * from './geracao-treino-ia.dto';
 export type * from './piloto-profissional.dto';
 export type * from './prescricao.dto';
 export type * from './proposta-plano-semanal.dto';

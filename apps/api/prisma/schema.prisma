@@ -30,6 +30,7 @@ model User {
   convitesAguardandoVaga ConviteAcompanhamento[] @relation("AlunoAguardandoVaga")
   avisosConta AvisoConta[]
   usosCotaProfissionalIa UsoCotaProfissionalIa[]
+  geracoesTreinoIa GeracaoTreinoIa[]
   vinculosComoPersonal VinculoAcompanhamento[] @relation("PersonalDoVinculo")
   vinculosComoAluno VinculoAcompanhamento[] @relation("AlunoDoVinculo")
   midiasPrescritas MidiaExercicioPrescrito[]
@@ -184,6 +185,7 @@ model VinculoAcompanhamento {
   /// No máximo uma linha por vínculo em cada relação: `vinculo_id` é a chave primária das duas tabelas.
   emConsulta  VinculoEmConsulta[]
   escolhasAtivo EscolhaVinculoAtivo[]
+  geracoesTreinoIa GeracaoTreinoIa[]
   convites    ConviteAcompanhamento[]
   prescricoes Prescricao[]
   propostasPlano PropostaPlanoSemanal[]
@@ -956,6 +958,28 @@ model UsoCotaProfissionalIa {
   @@unique([userId, chaveIdempotencia])
   @@index([userId, periodoInicio, estado])
   @@map("usos_cota_profissional_ia")
+}
+
+/// Geração de treino com IA concluída (#135): a proposta que a IA devolveu ao personal, guardada para
+/// que a repetição do mesmo pedido devolva o mesmo resultado sem chamar a IA nem consumir outro
+/// Crédito de IA. NÃO é prescrição: nada daqui chega ao aluno; o personal revisa, edita e publica
+/// pelas rotas de prescrição. Só existe linha para geração concluída (pergunta e falha não gravam).
+model GeracaoTreinoIa {
+  /// Identificador do pedido, escolhido pelo app; é também a chave de idempotência na cota.
+  id          String   @id
+  personalId  String   @map("personal_id")
+  personal    User     @relation(fields: [personalId], references: [id], onDelete: Cascade)
+  vinculoId   String   @map("vinculo_id")
+  vinculo     VinculoAcompanhamento @relation(fields: [vinculoId, personalId], references: [id, personalId], onDelete: Cascade)
+  tipo        String   @db.VarChar(20)
+  /// Impressão do pedido: o mesmo id com outro conteúdo é recusado em vez de devolver a proposta antiga.
+  impressao   String   @db.VarChar(64)
+  proposta    Json
+  concluidaEm DateTime @default(now()) @map("concluida_em") @db.Timestamptz(3)
+
+  @@index([vinculoId, concluidaEm])
+  @@index([personalId])
+  @@map("geracoes_treino_ia")
 }
 
 enum TipoEventoAssinaturaProfissional {
