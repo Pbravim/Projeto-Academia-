@@ -1,5 +1,6 @@
 import type {
-  CircunferenciaAvaliacao, DiaDaSemana, ParametrosPrescricao, RespostaPerguntaIa, TesteAvaliacao, TipoExercicioPrescrito, TipoGeracaoTreinoIa,
+  CategoriaProblemaAvaliacaoIa, CircunferenciaAvaliacao, DiaDaSemana, ParametrosPrescricao, RespostaPerguntaIa, TesteAvaliacao,
+  TipoAlteracaoPropostaIa, TipoExercicioPrescrito, TipoGeracaoTreinoIa,
 } from '@academia/contracts';
 
 /**
@@ -7,21 +8,21 @@ import type {
  * ainda não foram escolhidos, e o adaptador real entra aqui sem tocar nas regras de cota, de
  * autorização ou de revisão.
  *
- * A porta serve às duas operações de IA do personal. A Geração de treino com IA (#135) é
- * `gerarTreino`. A Avaliação de treino com IA (#136) entra como um segundo método,
- * `avaliarTreino(pedido): Promise<RespostaIa<RelatorioAvaliacaoIa>>`, que recebe o mesmo
- * `ContextoAlunoIa` e responde com o mesmo envelope `RespostaIa`.
+ * A porta serve às duas operações de IA do personal: a Geração de treino com IA (#135),
+ * `gerarTreino`, e a Avaliação de treino com IA (#136), `avaliarTreino`. As duas recebem o mesmo
+ * `ContextoAlunoIa` e respondem com o mesmo envelope `RespostaIa`.
  *
  * Contrato de quem implementa:
  * - Use SOMENTE o que vem no pedido. O contexto já é o recorte autorizado pelo aluno naquele
  *   vínculo; não há identidade do aluno, fotos nem anexos nele, e o adaptador não busca mais nada.
  * - Faltando informação essencial, responda `informacao-insuficiente` com as perguntas, em vez de
- *   gerar. Isso não consome Crédito de IA.
+ *   gerar ou avaliar. Isso não consome Crédito de IA.
  * - Falha (rede, limite, resposta ilegível) é exceção. A aplicação libera a reserva do crédito.
  * - Responda bem antes da validade da reserva do crédito (15 minutos); a aplicação desiste antes.
  */
 export interface ProvedorIaTreino {
   gerarTreino(pedido: PedidoGeracaoTreinoIa): Promise<RespostaIa<PropostaTreinoGerada>>;
+  avaliarTreino(pedido: PedidoAvaliacaoTreinoIa): Promise<RespostaIa<RelatorioAvaliacaoGerado>>;
 }
 
 export const PROVEDOR_IA_TREINO = Symbol('PROVEDOR_IA_TREINO');
@@ -130,4 +131,46 @@ export interface PropostaTreinoGerada {
   fichas: FichaGerada[];
   /** Só no conjunto: sete dias, cada um apontando a posição de uma ficha ou descanso (nulo). */
   plano?: { dia: DiaDaSemana; ficha: number | null }[];
+}
+
+/** O que o personal informou no pedido de avaliação. */
+export interface PreferenciasAvaliacaoIa {
+  orientacoes?: string;
+  respostas: RespostaPerguntaIa[];
+}
+
+export interface PedidoAvaliacaoTreinoIa {
+  preferencias: PreferenciasAvaliacaoIa;
+  /** As fichas avaliadas são `contexto.fichas`; as propostas de alteração as apontam pela posição. */
+  contexto: ContextoAlunoIa;
+  /** Exercícios que uma proposta pode trazer para a ficha: o catálogo global e o próprio do personal. */
+  catalogo: ExercicioDoCatalogoIa[];
+  /** Quantas perguntas o provedor ainda pode fazer neste pedido (ver `PedidoGeracaoTreinoIa`). */
+  maximoPerguntas: number;
+}
+
+/**
+ * Uma alteração numa ficha de `contexto.fichas`. Cada proposta toca UM exercício, para o personal
+ * aprovar ou rejeitar cada uma em separado:
+ * - `ajustar`: nova recomendação para `exercicioId`, que já está na ficha;
+ * - `substituir`: `exercicioId` sai e `novoExercicioId` (do catálogo) entra no lugar;
+ * - `adicionar`: `novoExercicioId` (do catálogo) entra no fim da ficha;
+ * - `remover`: `exercicioId` sai da ficha.
+ * Duas propostas não tocam o mesmo exercício da mesma ficha.
+ */
+export interface PropostaAlteracaoGerada extends ParametrosPrescricao {
+  /** Posição da ficha em `contexto.fichas`. */
+  ficha: number;
+  tipo: TipoAlteracaoPropostaIa;
+  exercicioId?: string;
+  novoExercicioId?: string;
+  justificativa: string;
+}
+
+/** Saída crua do provedor para a avaliação. A aplicação valida tudo antes de entregar ao personal. */
+export interface RelatorioAvaliacaoGerado {
+  pontosFortes: string[];
+  /** Problemas na ficha e no histórico: volume por grupo muscular, progressão e aderência. */
+  problemas: { categoria: CategoriaProblemaAvaliacaoIa; descricao: string }[];
+  propostas: PropostaAlteracaoGerada[];
 }

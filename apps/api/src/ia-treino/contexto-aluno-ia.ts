@@ -26,27 +26,51 @@ const semNulo = <T>(valor: T | null | undefined): T | undefined => valor ?? unde
  * Roda na transação do chamador, depois do gate do vínculo, para ler o mesmo estado que autorizou.
  */
 export async function contextoDoAluno(tx: Prisma.TransactionClient, vinculoId: string, par: ParDoVinculo): Promise<ContextoAlunoIa> {
+  return (await contextoComFichas(tx, vinculoId, par)).contexto;
+}
+
+/** De qual prescrição e versão saiu cada ficha do contexto, na mesma ordem de `contexto.fichas`. */
+export interface FichaAvaliada {
+  prescricaoId: string;
+  versao: number;
+}
+
+/**
+ * O contexto e, à parte, a referência de cada ficha dele. A referência fica na aplicação (a IA
+ * aponta a ficha pela posição): é ela que liga uma proposta de alteração à prescrição e à versão
+ * avaliadas. As duas saem da MESMA leitura, então as posições sempre coincidem.
+ */
+export async function contextoComFichas(
+  tx: Prisma.TransactionClient, vinculoId: string, par: ParDoVinculo,
+): Promise<{ contexto: ContextoAlunoIa; fichas: FichaAvaliada[] }> {
+  const lidas = await fichasDoVinculo(tx, vinculoId);
   return {
-    fichas: await fichasDoVinculo(tx, vinculoId),
-    historico: await historicoAutorizado(tx, vinculoId, par.alunoId),
-    avaliacoes: await avaliacoesAutorizadas(tx, vinculoId, par.alunoId),
+    contexto: {
+      fichas: lidas.map(({ ficha }) => ficha),
+      historico: await historicoAutorizado(tx, vinculoId, par.alunoId),
+      avaliacoes: await avaliacoesAutorizadas(tx, vinculoId, par.alunoId),
+    },
+    fichas: lidas.map(({ referencia }) => referencia),
   };
 }
 
-async function fichasDoVinculo(tx: Prisma.TransactionClient, vinculoId: string): Promise<FichaDoContextoIa[]> {
+async function fichasDoVinculo(tx: Prisma.TransactionClient, vinculoId: string): Promise<{ ficha: FichaDoContextoIa; referencia: FichaAvaliada }[]> {
   const prescricoes = await tx.prescricao.findMany({
     where: { vinculoId, retiradaEm: null },
     orderBy: { id: 'asc' },
-    select: { versoes: { orderBy: { numero: 'desc' }, take: 1, select: {
-      nome: true, exercicios: { orderBy: { ordem: 'asc' }, select: { exercicioId: true, nome: true, tipo: true, recomendacao: true } },
+    select: { id: true, versoes: { orderBy: { numero: 'desc' }, take: 1, select: {
+      numero: true, nome: true, exercicios: { orderBy: { ordem: 'asc' }, select: { exercicioId: true, nome: true, tipo: true, recomendacao: true } },
     } } },
   });
-  return prescricoes.flatMap(({ versoes }) => versoes.map(({ nome, exercicios }) => ({
-    nome,
-    exercicios: exercicios.map((exercicio) => ({
-      exercicioId: exercicio.exercicioId, nome: exercicio.nome, tipo: tipoPrescrito(exercicio.tipo),
-      ...(exercicio.recomendacao ? { recomendacao: exercicio.recomendacao as ParametrosPrescricao } : {}),
-    })),
+  return prescricoes.flatMap(({ id, versoes }) => versoes.map(({ numero, nome, exercicios }) => ({
+    referencia: { prescricaoId: id, versao: numero },
+    ficha: {
+      nome,
+      exercicios: exercicios.map((exercicio) => ({
+        exercicioId: exercicio.exercicioId, nome: exercicio.nome, tipo: tipoPrescrito(exercicio.tipo),
+        ...(exercicio.recomendacao ? { recomendacao: exercicio.recomendacao as ParametrosPrescricao } : {}),
+      })),
+    },
   })));
 }
 

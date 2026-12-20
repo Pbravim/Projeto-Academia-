@@ -3,7 +3,7 @@ import type {
   TipoExercicioPrescrito, TipoGeracaoTreinoIa,
 } from '@academia/contracts';
 
-import type { ExercicioDoCatalogoIa, ExercicioGerado, FichaGerada, PropostaTreinoGerada } from './provedor-ia-treino';
+import type { ExercicioDoCatalogoIa, FichaGerada, PropostaTreinoGerada } from './provedor-ia-treino';
 
 /** A IA devolveu algo que não pode virar proposta. É tratado como falha: não consome Crédito de IA. */
 export class PropostaIaInvalidaError extends Error {}
@@ -26,11 +26,11 @@ const LIMITES: Record<keyof ParametrosPrescricao, { minimo: number; maximo: numb
   descansoSegundos: { minimo: 0, maximo: 86400, inteiro: true },
 };
 
-function exigir(condicao: unknown, motivo: string): asserts condicao {
+export function exigir(condicao: unknown, motivo: string): asserts condicao {
   if (!condicao) throw new PropostaIaInvalidaError(motivo);
 }
 
-function texto(valor: unknown, maximo: number, campo: string): string {
+export function texto(valor: unknown, maximo: number, campo: string): string {
   exigir(typeof valor === 'string' && valor.trim().length > 0 && valor.trim().length <= maximo, `${campo} inválido`);
   return valor.trim();
 }
@@ -41,7 +41,8 @@ function incompativel(tipo: TipoExercicioPrescrito, campo: keyof ParametrosPresc
   return (campo === 'repeticoes' && porTempo) || (campo === 'duracaoSegundos' && !porTempo) || (campo === 'cargaKg' && tipo !== 'reps_load');
 }
 
-function recomendacao(gerado: ExercicioGerado, tipo: TipoExercicioPrescrito): ParametrosPrescricao | undefined {
+/** Recomendação dentro dos limites da publicação e compatível com o tipo do exercício; vazia volta indefinida. */
+export function recomendacao(gerado: ParametrosPrescricao, tipo: TipoExercicioPrescrito): ParametrosPrescricao | undefined {
   const valores: ParametrosPrescricao = {};
   for (const campo of Object.keys(LIMITES) as (keyof ParametrosPrescricao)[]) {
     const valor = gerado[campo];
