@@ -399,3 +399,25 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
 - **Vínculo em consulta não consome convite.** O par "já tem vínculo" associava o convite como aceito
   sem efeito; agora o aluno recebe o neutro `personal-indisponivel` e o convite (ou a espera na fila)
   fica intacto até a reativação.
+
+## Geração de treino com IA (#135, 2026-12-20)
+
+- **O provedor de IA é uma porta (`ProvedorIaTreino`, token `PROVEDOR_IA_TREINO`) e ainda não há
+  provedor real.** O módulo liga `ProvedorIaTreinoEmMemoria`, que FALHA sem resposta roteirizada: fora
+  dos testes toda geração devolve 503 `IA_INDISPONIVEL` e nenhum crédito é consumido. Trocar o provedor
+  é trocar o `useClass` em `ia-treino.module.ts`; SDK, chave e modelo são decisão do usuário.
+- **A avaliação (#136) reusa a mesma porta.** Acrescente `avaliarTreino` devolvendo o mesmo envelope
+  `RespostaIa<T>` e monte o contexto com `contextoDoAluno`; não crie outro recorte de dados.
+- **O que vai ao provedor sai só de `contexto-aluno-ia.ts`.** Sem id, nome ou e-mail do aluno, sem
+  fotos, anexos ou chat; avaliações só publicadas (ou compartilhadas na revisão fixada), sessões só
+  das fichas do vínculo ou autorizadas por período/retorno. O e2e `geracao-treino-ia` inspeciona o
+  pedido recebido pelo adaptador: campo novo no contexto precisa passar por ele.
+- **Ordem do crédito: gate → reserva → IA → grava proposta → confirma.** Pergunta da IA e falha
+  (inclusive proposta inválida contra o catálogo do personal) liberam a reserva. A proposta concluída
+  fica em `geracoes_treino_ia` com o id do pedido, então repetir o mesmo id devolve a mesma proposta
+  sem novo crédito; id igual com pedido diferente é 409 `GERACAO_IA_ID_REUTILIZADO`.
+- **A geração nunca publica.** A proposta vira ficha pelo `POST /prescricoes` e plano pelo
+  `POST /prescricoes/propostas-plano`, no app pelo `EditorPrescricao` (prop `rascunho`) e por
+  `ProporPlanoSemanal` (`planoInicial`). Não crie rota que publique direto da proposta.
+- **Teste de UI com dois botões de mesmo rótulo.** "Publicar ficha" abre o modal e também publica no
+  editor; o seletor pelo primeiro botão toca o errado. Use o último (ver `publicarNoEditor`).
