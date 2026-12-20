@@ -30,7 +30,7 @@ type Estado = 'RESERVADO' | 'CONFIRMADO' | 'LIBERADO';
 
 /** Cota falsa com a mesma máquina de estados da real (#134), sem validade de reserva. */
 class CotaFalsa {
-  readonly usos = new Map<string, { estado: Estado; operacao: string; motivo?: string }>();
+  readonly usos = new Map<string, { estado: Estado; operacao: string; motivo?: string; vencida?: true }>();
   recusa: 'sem-assinatura-vigente' | 'sem-credito' | null = null;
   saldo = 60;
 
@@ -48,12 +48,21 @@ class CotaFalsa {
     return { resultado: 'reservada' as const, expiraEm: new Date() };
   }
 
-  async confirmar(_: string, chave: string) {
+  /** A confirmação tardia de `confirmar` não é usada pela geração: chamá-la reprova o teste. */
+  confirmar = jest.fn(async () => { throw new Error('a geração não confirma fora da transação'); });
+
+  confirmarVigente = jest.fn(async (_tx: unknown, _userId: string, chave: string) => {
     const uso = this.usos.get(chave);
     if (!uso) return { resultado: 'reserva-inexistente' as const };
     if (uso.estado === 'LIBERADO') return { resultado: 'reserva-liberada' as const };
+    if (uso.estado === 'RESERVADO' && uso.vencida) return { resultado: 'reserva-vencida' as const };
     uso.estado = 'CONFIRMADO';
     return { resultado: 'confirmada' as const };
+  });
+
+  async consumido(_: string, chave: string, operacao: string) {
+    const uso = this.usos.get(chave);
+    return uso?.estado === 'CONFIRMADO' && uso.operacao === operacao;
   }
 
   async liberar(_: string, chave: string, motivo: string) {
@@ -67,20 +76,38 @@ interface Linha { id: string; personalId: string; vinculoId: string; tipo: strin
 
 function criar(tempoLimite = 1_000) {
   const linhas = new Map<string, Linha>();
+  const cota = new CotaFalsa();
   let relogio = 0;
+  const recentes = (a: Linha, b: Linha) => b.concluidaEm.getTime() - a.concluidaEm.getTime();
   const geracaoTreinoIa = {
     findUnique: jest.fn(async ({ where }: { where: { id: string } }) => linhas.get(where.id) ?? null),
-    findUniqueOrThrow: jest.fn(async ({ where }: { where: { id: string } }) => linhas.get(where.id)!),
-    findMany: jest.fn(async ({ where, take }: { where: { vinculoId: string; personalId: string }; take: number }) => [...linhas.values()]
-      .filter((linha) => linha.vinculoId === where.vinculoId && linha.personalId === where.personalId)
-      .sort((a, b) => b.concluidaEm.getTime() - a.concluidaEm.getTime()).slice(0, take)),
-    createMany: jest.fn(async ({ data }: { data: Omit<Linha, 'concluidaEm'> }) => {
-      if (!linhas.has(data.id)) linhas.set(data.id, { ...data, concluidaEm: new Date(Date.UTC(2026, 11, 20, 12, 0, relogio++)) });
+    findMany: jest.fn(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => linhas.get(id)!).sort(recentes)),
+    create: jest.fn(async ({ data }: { data: Omit<Linha, 'concluidaEm'> }) => {
+      if (linhas.has(data.id)) throw new Error('chave primária duplicada');
+      const linha = { ...data, concluidaEm: new Date(Date.UTC(2026, 11, 20, 12, 0, relogio++)) };
+      linhas.set(data.id, linha);
+      return linha;
     }),
   };
-  const prisma = { geracaoTreinoIa, $transaction: jest.fn(async (operar: (tx: unknown) => unknown) => operar({ geracaoTreinoIa })) };
+  /** A junção da consulta real: gerações do vínculo com o crédito CONFIRMADO, as mais recentes primeiro. */
+  const $queryRaw = jest.fn(async (_sql: TemplateStringsArray, vinculo: string, dono: string, limite: number) => [...linhas.values()]
+    .filter((linha) => linha.vinculoId === vinculo && linha.personalId === dono && cota.usos.get(linha.id)?.estado === 'CONFIRMADO')
+    .sort(recentes).slice(0, limite).map(({ id }) => ({ id })));
+  /** Transação falsa com desfazer: o que a operação gravou some se ela lançar. */
+  const $transaction = jest.fn(async (operar: (tx: unknown) => Promise<unknown>) => {
+    const antes = { linhas: new Map(linhas), usos: new Map([...cota.usos].map(([chave, uso]) => [chave, { ...uso }])) };
+    try {
+      return await operar({ geracaoTreinoIa, $queryRaw });
+    } catch (falha) {
+      linhas.clear();
+      antes.linhas.forEach((linha, id) => linhas.set(id, linha));
+      cota.usos.clear();
+      antes.usos.forEach((uso, chave) => cota.usos.set(chave, uso));
+      throw falha;
+    }
+  });
+  const prisma = { geracaoTreinoIa, $transaction };
   const vinculos = { exigirAcompanhamentoDoPersonal: jest.fn(async () => ({ personalId: personal, alunoId: aluno })) };
-  const cota = new CotaFalsa();
   const provedor = new ProvedorIaTreinoEmMemoria();
   const service = new GeracaoTreinoIaService(
     prisma as unknown as PrismaService, vinculos as unknown as VinculoAcompanhamentoPolicy,
@@ -134,7 +161,7 @@ describe('GeracaoTreinoIaService', () => {
       expect(vinculos.exigirAcompanhamentoDoPersonal).toHaveBeenCalledWith(expect.anything(), personal, vinculoId, 'atendimento');
       expect(jest.mocked(contextoDoAluno)).toHaveBeenCalledWith(expect.anything(), vinculoId, { personalId: personal, alunoId: aluno });
       expect(provedor.pedidos).toEqual([{
-        tipo: 'ficha', contexto, catalogo,
+        tipo: 'ficha', contexto, catalogo, maximoPerguntas: 19,
         preferencias: { disponibilidadeDias: 3, duracaoSessaoMinutos: 50, equipamentos: 'Halteres', orientacoes: 'Sem impacto', respostas },
       }]);
     });
@@ -314,15 +341,17 @@ describe('GeracaoTreinoIaService', () => {
       expect(provedor.pedidos).toHaveLength(0);
     });
 
-    it('proposta gravada sem o crédito confirmado (queda antes da confirmação): a repetição confirma e entrega sem chamar a IA', async () => {
+    it.each(['RESERVADO', 'LIBERADO'] as const)('proposta gravada com o crédito %s não é entregue nem confirmada na repetição', async (estado) => {
       const { service, cota, provedor } = criar();
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
       provedor.responder(proposta);
       const dados = pedido();
-      const primeira = await service.gerar(personal, dados);
-      cota.usos.set(dados.id, { estado: 'RESERVADO', operacao: 'GERACAO_TREINO' });
+      await service.gerar(personal, dados);
+      cota.usos.set(dados.id, { estado, operacao: 'GERACAO_TREINO' });
 
-      expect(await service.gerar(personal, dados)).toEqual(primeira);
-      expect(cota.usos.get(dados.id)?.estado).toBe('CONFIRMADO');
+      expect(await recusa(service.gerar(personal, dados))).toEqual({ status: 409, code: 'GERACAO_IA_ID_REUTILIZADO' });
+      expect(cota.usos.get(dados.id)?.estado).toBe(estado);
+      expect(cota.consumidos).toBe(0);
       expect(provedor.pedidos).toHaveLength(1);
     });
 
@@ -338,23 +367,107 @@ describe('GeracaoTreinoIaService', () => {
       expect(cota.consumidos).toBe(1);
     });
 
-    it('proposta gravada com a reserva liberada não é entregue de graça', async () => {
-      const { service, cota, provedor } = criar();
-      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    it('se a gravação da proposta falha, a confirmação é desfeita junto e o crédito é devolvido', async () => {
+      const { service, cota, provedor, geracaoTreinoIa, linhas } = criar();
       provedor.responder(proposta);
-      const dados = pedido();
-      await service.gerar(personal, dados);
-      cota.usos.set(dados.id, { estado: 'LIBERADO', operacao: 'GERACAO_TREINO' });
-      expect(await recusa(service.gerar(personal, dados))).toEqual({ status: 409, code: 'GERACAO_IA_ID_REUTILIZADO' });
-    });
-
-    it('se a gravação da proposta falha, o crédito é devolvido', async () => {
-      const { service, cota, provedor, geracaoTreinoIa } = criar();
-      provedor.responder(proposta);
-      geracaoTreinoIa.createMany.mockRejectedValueOnce(new Error('banco fora'));
+      geracaoTreinoIa.create.mockRejectedValueOnce(new Error('banco fora'));
       const dados = pedido();
       await expect(service.gerar(personal, dados)).rejects.toThrow('banco fora');
       expect(cota.usos.get(dados.id)).toMatchObject({ estado: 'LIBERADO', motivo: 'FALHA' });
+      expect(cota.consumidos).toBe(0);
+      expect(linhas.size).toBe(0);
+    });
+
+    it('se a confirmação do crédito falha, nenhuma proposta fica gravada para ser entregue depois', async () => {
+      const { service, cota, provedor, linhas } = criar();
+      provedor.responder(proposta);
+      cota.confirmarVigente.mockRejectedValueOnce(new Error('cota fora'));
+      const dados = pedido();
+      await expect(service.gerar(personal, dados)).rejects.toThrow('cota fora');
+      expect(linhas.size).toBe(0);
+      expect(cota.consumidos).toBe(0);
+      expect(await service.recentes(personal, vinculoId)).toEqual([]);
+    });
+
+    it('a proposta é gravada na MESMA transação que confirma o crédito', async () => {
+      const { service, cota, provedor, geracaoTreinoIa } = criar();
+      provedor.responder(proposta);
+      await service.gerar(personal, pedido());
+      const [tx] = cota.confirmarVigente.mock.calls[0];
+      expect((tx as { geracaoTreinoIa: unknown }).geracaoTreinoIa).toBe(geracaoTreinoIa);
+      expect(cota.confirmar).not.toHaveBeenCalled();
+    });
+
+    it('reserva que venceu enquanto a IA respondia não é confirmada: falha sem consumir nem gravar, e a nova tentativa reserva de novo', async () => {
+      const { service, cota, provedor, linhas } = criar();
+      const dados = pedido();
+      provedor.responder(() => {
+        cota.usos.get(dados.id)!.vencida = true;
+        return proposta;
+      }, proposta);
+
+      expect(await recusa(service.gerar(personal, dados))).toEqual({ status: 503, code: 'IA_INDISPONIVEL' });
+      expect(cota.consumidos).toBe(0);
+      expect(linhas.size).toBe(0);
+      expect(cota.usos.get(dados.id)).toMatchObject({ estado: 'LIBERADO', motivo: 'FALHA' });
+
+      expect((await service.gerar(personal, dados)).estado).toBe('proposta');
+      expect(cota.consumidos).toBe(1);
+    });
+
+    it('reserva vencida com o saldo já usado por outros pedidos: a nova tentativa é recusada, sem passar da cota', async () => {
+      const { service, cota, provedor } = criar();
+      cota.saldo = 1;
+      const dados = pedido();
+      provedor.responder(() => {
+        cota.usos.get(dados.id)!.vencida = true;
+        return proposta;
+      });
+      await recusa(service.gerar(personal, dados));
+      cota.usos.set('outro-pedido', { estado: 'CONFIRMADO', operacao: 'GERACAO_TREINO' });
+
+      expect(await recusa(service.gerar(personal, dados))).toEqual({ status: 403, code: 'COTA_IA_SEM_CREDITO' });
+      expect(cota.consumidos).toBe(1);
+    });
+
+    it('falha ao liberar depois de uma conclusão perdida não esconde o erro original', async () => {
+      const { service, cota, provedor } = criar();
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      provedor.responder(proposta);
+      cota.confirmarVigente.mockRejectedValueOnce(new Error('cota fora'));
+      jest.spyOn(cota, 'liberar').mockRejectedValueOnce(new Error('liberar fora'));
+      await expect(service.gerar(personal, pedido())).rejects.toThrow('cota fora');
+    });
+  });
+
+  describe('limite de perguntas', () => {
+    const respostas = (quantas: number) => Array.from({ length: quantas }, (_, i) => ({ pergunta: `Pergunta ${i}?`, resposta: 'x' }));
+
+    it.each([[0, 20], [12, 8], [20, 0]])('com %i respostas acumuladas a IA ainda pode fazer %i perguntas', async (quantas, maximo) => {
+      const { service, provedor } = criar();
+      provedor.responder(proposta);
+      await service.gerar(personal, pedido({ respostas: respostas(quantas) }));
+      expect(provedor.pedidos[0].maximoPerguntas).toBe(maximo);
+    });
+
+    it('perguntas que cabem no pedido voltam ao personal', async () => {
+      const { service, provedor } = criar();
+      provedor.responder({ tipo: 'informacao-insuficiente', perguntas: ['A?', 'B?'] });
+      expect(await service.gerar(personal, pedido({ respostas: respostas(18) }))).toMatchObject({ estado: 'perguntas', perguntas: ['A?', 'B?'] });
+    });
+
+    it('IA que pergunta além do que o pedido comporta falhou: 503, sem consumir, em vez de perguntas impossíveis de responder', async () => {
+      const { service, cota, provedor } = criar();
+      provedor.responder({ tipo: 'informacao-insuficiente', perguntas: ['A?', 'B?', 'C?'] });
+      const dados = pedido({ respostas: respostas(18) });
+      expect(await recusa(service.gerar(personal, dados))).toEqual({ status: 503, code: 'IA_INDISPONIVEL' });
+      expect(cota.usos.get(dados.id)).toMatchObject({ estado: 'LIBERADO', motivo: 'FALHA' });
+    });
+
+    it('perguntas repetidas pela IA chegam uma vez só', async () => {
+      const { service, provedor } = criar();
+      provedor.responder({ tipo: 'informacao-insuficiente', perguntas: ['Quantos dias?', ' quantos  DIAS? ', 'Quais equipamentos?'] });
+      expect(await service.gerar(personal, pedido())).toMatchObject({ perguntas: ['Quantos dias?', 'Quais equipamentos?'] });
     });
   });
 
@@ -370,6 +483,16 @@ describe('GeracaoTreinoIaService', () => {
       expect(recentes.map(({ id }) => id)).toEqual([ids[3], ids[2], ids[1]]);
       expect(recentes[0]).toMatchObject({ estado: 'proposta', vinculoId, proposta: { fichas: [{ nome: 'Treino A' }] } });
       expect(vinculos.exigirAcompanhamentoDoPersonal).toHaveBeenLastCalledWith(expect.anything(), personal, vinculoId, 'consulta');
+    });
+
+    it.each(['RESERVADO', 'LIBERADO'] as const)('proposta com o crédito %s não aparece, e a vaga vai para a paga seguinte', async (estado) => {
+      const { service, cota, provedor } = criar();
+      provedor.responder(proposta, proposta, proposta, proposta);
+      const ids: string[] = [];
+      for (let i = 0; i < 4; i += 1) ids.push((await service.gerar(personal, pedido())).id);
+      cota.usos.set(ids[3], { estado, operacao: 'GERACAO_TREINO' });
+
+      expect((await service.recentes(personal, vinculoId)).map(({ id }) => id)).toEqual([ids[2], ids[1], ids[0]]);
     });
   });
 });

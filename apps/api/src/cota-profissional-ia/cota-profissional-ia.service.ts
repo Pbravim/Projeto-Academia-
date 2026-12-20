@@ -7,7 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 
 import {
   chaveValida, comecaNoFuturo, type MotivoLiberacaoCotaIa, type PedidoReservaCotaIa, type PeriodoDaCota, periodoEmCurso, periodoVigente,
-  type ResultadoConfirmacaoCotaIa, type ResultadoLiberacaoCotaIa, type ResultadoReservaCotaIa,
+  type ResultadoConfirmacaoCotaIa, type ResultadoConfirmacaoVigenteCotaIa, type ResultadoLiberacaoCotaIa, type ResultadoReservaCotaIa,
   TAMANHO_MAXIMO_CHAVE_COTA_IA, VALIDADE_RESERVA_COTA_IA_MS, type VigenciaDaAssinatura,
 } from './cota-profissional-ia';
 
@@ -89,6 +89,31 @@ export class CotaProfissionalIaService {
     });
   }
 
+  /**
+   * Consome o crédito reservado DENTRO da transação de quem chama, para que o resultado da operação
+   * e o consumo do crédito sejam gravados juntos ou não sejam gravados. Trava a conta como as demais
+   * escritas da cota. Diferente de `confirmar`, não consome reserva vencida: depois da validade o
+   * crédito pode já ter sido usado por outro pedido, e confirmar levaria o consumo acima da cota.
+   */
+  async confirmarVigente(tx: Tx, userId: string, chave: string, agora: Date = new Date()): Promise<ResultadoConfirmacaoVigenteCotaIa> {
+    const { uso } = await this.travar(tx, userId, chave);
+    if (!uso) return { resultado: 'reserva-inexistente' };
+    if (uso.estado === 'LIBERADO') return { resultado: 'reserva-liberada' };
+    if (uso.estado === 'RESERVADO') {
+      if (uso.expiraEm <= agora) return { resultado: 'reserva-vencida' };
+      await tx.usoCotaProfissionalIa.update({
+        where: this.daChave(userId, chave), data: { estado: 'CONFIRMADO', confirmadoEm: agora },
+      });
+    }
+    return { resultado: 'confirmada' };
+  }
+
+  /** A operação desta chave consumiu o seu crédito? Só leitura. */
+  async consumido(userId: string, chave: string, operacao: PedidoReservaCotaIa['operacao']): Promise<boolean> {
+    const uso = await this.prisma.usoCotaProfissionalIa.findUnique({ where: this.daChave(userId, chave) });
+    return uso?.estado === 'CONFIRMADO' && uso.operacao === operacao;
+  }
+
   /** Devolve o crédito de uma operação que falhou ou terminou por informação insuficiente. */
   liberar(
     userId: string, chave: string, motivo: MotivoLiberacaoCotaIa, agora: Date = new Date(),
@@ -115,13 +140,18 @@ export class CotaProfissionalIaService {
     if (!chaveValida(chave)) {
       throw new RangeError(`A chave de idempotência precisa ter de 1 a ${TAMANHO_MAXIMO_CHAVE_COTA_IA} caracteres.`);
     }
-    return this.prisma.$transaction(async (tx) => {
-      const [assinatura] = await tx.$queryRaw<VigenciaDaAssinatura[]>`
-        SELECT vigencia_inicio AS "vigenciaInicio", vigencia_fim AS "vigenciaFim", cancelada_em AS "canceladaEm"
-        FROM assinaturas_profissionais WHERE user_id = ${userId} FOR UPDATE`;
-      const uso = await tx.usoCotaProfissionalIa.findUnique({ where: this.daChave(userId, chave) });
-      return operar({ tx, assinatura: assinatura ?? null, uso });
-    }, { isolationLevel: 'ReadCommitted' });
+    return this.prisma.$transaction(async (tx) => operar(await this.travar(tx, userId, chave)), { isolationLevel: 'ReadCommitted' });
+  }
+
+  private async travar(tx: Tx, userId: string, chave: string): Promise<Travada> {
+    if (!chaveValida(chave)) {
+      throw new RangeError(`A chave de idempotência precisa ter de 1 a ${TAMANHO_MAXIMO_CHAVE_COTA_IA} caracteres.`);
+    }
+    const [assinatura] = await tx.$queryRaw<VigenciaDaAssinatura[]>`
+      SELECT vigencia_inicio AS "vigenciaInicio", vigencia_fim AS "vigenciaFim", cancelada_em AS "canceladaEm"
+      FROM assinaturas_profissionais WHERE user_id = ${userId} FOR UPDATE`;
+    const uso = await tx.usoCotaProfissionalIa.findUnique({ where: this.daChave(userId, chave) });
+    return { tx, assinatura: assinatura ?? null, uso };
   }
 
   /**

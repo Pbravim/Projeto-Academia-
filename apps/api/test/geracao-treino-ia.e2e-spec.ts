@@ -13,6 +13,7 @@ import { COTA_PROFISSIONAL_IA } from '../src/assinatura-profissional/oferta-assi
 import type { EventoCobranca } from '../src/assinatura-profissional/projecao-assinatura';
 import { ReducaoCapacidadeWorker } from '../src/assinatura-profissional/reducao-capacidade.worker';
 import { FilaConviteAcompanhamentoWorker } from '../src/convites-acompanhamento/fila-convite-acompanhamento.worker';
+import { CotaProfissionalIaService } from '../src/cota-profissional-ia/cota-profissional-ia.service';
 import type { PropostaTreinoGerada, RespostaIa } from '../src/ia-treino/provedor-ia-treino';
 import { ProvedorIaTreinoEmMemoria } from '../src/ia-treino/provedor-ia-treino-em-memoria';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -107,6 +108,15 @@ describe('Geração de treino com IA (PostgreSQL)', () => {
       publicadaEm: publicada ? new Date() : null,
     } });
     return id;
+  }
+
+  async function consumirTudoMenos(personal: Conta, sobra: number) {
+    const agora = new Date();
+    const { vigenciaInicio } = await prisma.assinaturaProfissional.findUniqueOrThrow({ where: { userId: personal.id } });
+    await prisma.usoCotaProfissionalIa.createMany({ data: Array.from({ length: creditos - sobra }, () => ({
+      userId: personal.id, chaveIdempotencia: randomUUID(), operacao: 'GERACAO_TREINO' as const, estado: 'CONFIRMADO' as const,
+      periodoInicio: vigenciaInicio!, reservadoEm: agora, expiraEm: agora, confirmadoEm: agora,
+    })) });
   }
 
   beforeAll(async () => {
@@ -335,15 +345,6 @@ describe('Geração de treino com IA (PostgreSQL)', () => {
   });
 
   describe('cota e gates', () => {
-    async function consumirTudoMenos(personal: Conta, sobra: number) {
-      const agora = new Date();
-      const { vigenciaInicio } = await prisma.assinaturaProfissional.findUniqueOrThrow({ where: { userId: personal.id } });
-      await prisma.usoCotaProfissionalIa.createMany({ data: Array.from({ length: creditos - sobra }, () => ({
-        userId: personal.id, chaveIdempotencia: randomUUID(), operacao: 'GERACAO_TREINO' as const, estado: 'CONFIRMADO' as const,
-        periodoInicio: vigenciaInicio!, reservadoEm: agora, expiraEm: agora, confirmadoEm: agora,
-      })) });
-    }
-
     const recusado = async (conta: Conta, vinculoId: string, status: number, code?: string) => {
       const { body } = await gerar(conta, pedido(vinculoId)).expect(status);
       expect(body.code).toBe(code);
@@ -484,6 +485,177 @@ describe('Geração de treino com IA (PostgreSQL)', () => {
       }
       expect(ia.pedidos).toHaveLength(1);
       expect(await saldo(outro.personal)).toBe(creditos);
+    });
+  });
+
+  describe('proposta só é entregue com o Crédito de IA confirmado', () => {
+    const recentes = async (personal: Conta, vinculoId: string): Promise<string[]> =>
+      (await get(personal, `${rota}?vinculoId=${vinculoId}`).expect(200)).body.map(({ id }: { id: string }) => id);
+    const consumidos = (personal: Conta) => prisma.usoCotaProfissionalIa.count({ where: { userId: personal.id, estado: 'CONFIRMADO' } });
+    const uso = (personal: Conta, chave: string) => prisma.usoCotaProfissionalIa.findUniqueOrThrow({
+      where: { userId_chaveIdempotencia: { userId: personal.id, chaveIdempotencia: chave } },
+    });
+    const erros = () => jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('cenário A: a conclusão morre depois de confirmar e antes de terminar; nada fica gravado, o GET não entrega e o crédito volta', async () => {
+      const { personal, vinculo } = await cenario();
+      erros();
+      const cota = app.get(CotaProfissionalIaService);
+      const confirmar = cota.confirmarVigente.bind(cota);
+      jest.spyOn(cota, 'confirmarVigente').mockImplementationOnce(async (...argumentos) => {
+        expect((await confirmar(...argumentos)).resultado).toBe('confirmada');
+        throw new Error('processo interrompido na conclusão');
+      });
+      ia.responder(concluida(), concluida());
+      const dados = pedido(vinculo.id);
+
+      await gerar(personal, dados).expect(500);
+
+      expect(await prisma.geracaoTreinoIa.count({ where: { id: dados.id } })).toBe(0);
+      expect(await recentes(personal, vinculo.id)).toEqual([]);
+      expect(await consumidos(personal)).toBe(0);
+      expect(await saldo(personal)).toBe(creditos);
+      // A nova tentativa do mesmo pedido gera de novo e consome exatamente um crédito.
+      await gerar(personal, dados).expect(200);
+      expect(await consumidos(personal)).toBe(1);
+      expect(await recentes(personal, vinculo.id)).toEqual([dados.id]);
+    });
+
+    it('cenário B: a gravação da proposta falha; a confirmação é desfeita junto, a reserva é liberada e nada é entregue', async () => {
+      const { personal, vinculo } = await cenario();
+      erros();
+      const dados = pedido(vinculo.id);
+      // O vínculo some enquanto a IA responde: a chave estrangeira recusa a gravação da proposta.
+      ia.responder(async () => {
+        await prisma.vinculoAcompanhamento.delete({ where: { id: vinculo.id } });
+        return concluida();
+      });
+
+      await gerar(personal, dados).expect(500);
+
+      expect(await prisma.geracaoTreinoIa.count({ where: { id: dados.id } })).toBe(0);
+      expect(await uso(personal, dados.id)).toMatchObject({ estado: 'LIBERADO', motivoLiberacao: 'FALHA', confirmadoEm: null });
+      expect(await saldo(personal)).toBe(creditos);
+    });
+
+    it.each([
+      ['reserva vencida (processo morto antes de confirmar)', { estado: 'RESERVADO' as const, confirmadoEm: null, expiraEm: em(-1) }],
+      ['reserva liberada (falha depois de gravar)', { estado: 'LIBERADO' as const, confirmadoEm: null, liberadoEm: new Date(), motivoLiberacao: 'FALHA' as const }],
+    ])('proposta gravada por versão anterior com %s não sai no GET nem na repetição, e não é confirmada', async (_, estado) => {
+      const { personal, vinculo } = await cenario();
+      erros();
+      ia.responder(concluida(), concluida());
+      const paga = pedido(vinculo.id);
+      const orfa = pedido(vinculo.id);
+      await gerar(personal, paga).expect(200);
+      await gerar(personal, orfa).expect(200);
+      await prisma.usoCotaProfissionalIa.update({
+        where: { userId_chaveIdempotencia: { userId: personal.id, chaveIdempotencia: orfa.id } }, data: estado,
+      });
+
+      expect(await recentes(personal, vinculo.id)).toEqual([paga.id]);
+      const { body } = await gerar(personal, orfa).expect(409);
+      expect(body.code).toBe('GERACAO_IA_ID_REUTILIZADO');
+      expect(body).not.toHaveProperty('proposta');
+      expect((await uso(personal, orfa.id)).estado).toBe(estado.estado);
+      expect(await consumidos(personal)).toBe(1);
+      expect(ia.pedidos).toHaveLength(2);
+    });
+
+    it('reserva que vence enquanto a IA responde não é confirmada: com o crédito já usado por outro pedido, o consumo não passa da cota', async () => {
+      const { personal, vinculo } = await cenario();
+      await consumirTudoMenos(personal, 1);
+      const lento = pedido(vinculo.id);
+      const outro = pedido(vinculo.id);
+      ia.responder(async () => {
+        // A validade da reserva passa e outro pedido usa o crédito que ela segurava.
+        await prisma.usoCotaProfissionalIa.update({
+          where: { userId_chaveIdempotencia: { userId: personal.id, chaveIdempotencia: lento.id } }, data: { expiraEm: em(-1) },
+        });
+        await gerar(personal, outro).expect(200);
+        return concluida();
+      }, concluida());
+
+      const { body } = await gerar(personal, lento).expect(503);
+
+      expect(body.code).toBe('IA_INDISPONIVEL');
+      expect(await consumidos(personal)).toBe(creditos);
+      expect(await prisma.geracaoTreinoIa.count({ where: { id: lento.id } })).toBe(0);
+      expect(await recentes(personal, vinculo.id)).toEqual([outro.id]);
+      expect((await uso(personal, lento.id)).estado).toBe('LIBERADO');
+      // A nova tentativa pede crédito como um pedido novo e encontra a cota esgotada.
+      expect((await gerar(personal, lento).expect(403)).body.code).toBe('COTA_IA_SEM_CREDITO');
+      expect(await consumidos(personal)).toBe(creditos);
+    });
+
+    it('reserva vencida com saldo: a nova tentativa do mesmo pedido retoma a reserva e consome um só crédito', async () => {
+      const { personal, vinculo } = await cenario();
+      const dados = pedido(vinculo.id);
+      const { vigenciaInicio } = await prisma.assinaturaProfissional.findUniqueOrThrow({ where: { userId: personal.id } });
+      // Como fica a reserva de um pedido cujo processo morreu há mais tempo que a validade.
+      await prisma.usoCotaProfissionalIa.create({ data: {
+        userId: personal.id, chaveIdempotencia: dados.id, operacao: 'GERACAO_TREINO', estado: 'RESERVADO',
+        periodoInicio: vigenciaInicio!, reservadoEm: em(-1), expiraEm: em(-1),
+      } });
+      ia.responder(concluida());
+
+      await gerar(personal, dados).expect(200);
+
+      expect(await usos(personal)).toHaveLength(1);
+      expect(await consumidos(personal)).toBe(1);
+      expect(await saldo(personal)).toBe(creditos - 1);
+    });
+
+    it('reserva ainda válida de um pedido interrompido responde GERACAO_IA_EM_ANDAMENTO sem chamar a IA', async () => {
+      const { personal, vinculo } = await cenario();
+      const dados = pedido(vinculo.id);
+      const { vigenciaInicio } = await prisma.assinaturaProfissional.findUniqueOrThrow({ where: { userId: personal.id } });
+      await prisma.usoCotaProfissionalIa.create({ data: {
+        userId: personal.id, chaveIdempotencia: dados.id, operacao: 'GERACAO_TREINO', estado: 'RESERVADO',
+        periodoInicio: vigenciaInicio!, reservadoEm: new Date(), expiraEm: em(1),
+      } });
+      expect((await gerar(personal, dados).expect(409)).body.code).toBe('GERACAO_IA_EM_ANDAMENTO');
+      expect(ia.pedidos).toHaveLength(0);
+    });
+  });
+
+  describe('rodadas de perguntas', () => {
+    const respostas = (quantas: number) => Array.from({ length: quantas }, (_, i) => ({ pergunta: `Pergunta ${i}?`, resposta: 'Resposta' }));
+
+    it('aceita as respostas acumuladas até o limite e informa à IA quantas perguntas ainda cabem', async () => {
+      const { personal, vinculo } = await cenario();
+      ia.responder({ tipo: 'informacao-insuficiente', perguntas: ['Mais uma?'] }, concluida());
+
+      const { body } = await gerar(personal, pedido(vinculo.id, { respostas: respostas(19) })).expect(200);
+      expect(body).toMatchObject({ estado: 'perguntas', perguntas: ['Mais uma?'] });
+      await gerar(personal, pedido(vinculo.id, { respostas: respostas(20) })).expect(200);
+
+      expect(ia.pedidos.map(({ maximoPerguntas }) => maximoPerguntas)).toEqual([1, 0]);
+      expect(await saldo(personal)).toBe(creditos - 1);
+    });
+
+    it('IA que pergunta além do que cabe é falha (503, sem crédito), nunca perguntas que o pedido seguinte não poderia levar', async () => {
+      const { personal, vinculo } = await cenario();
+      ia.responder({ tipo: 'informacao-insuficiente', perguntas: ['Uma?', 'Duas?'] });
+      const { body } = await gerar(personal, pedido(vinculo.id, { respostas: respostas(19) })).expect(503);
+      expect(body.code).toBe('IA_INDISPONIVEL');
+      expect(await saldo(personal)).toBe(creditos);
+    });
+
+    it('mais respostas que o limite é 400 antes de qualquer reserva', async () => {
+      const { personal, vinculo } = await cenario();
+      await gerar(personal, pedido(vinculo.id, { respostas: respostas(21) })).expect(400);
+      expect(await usos(personal)).toHaveLength(0);
+      expect(ia.pedidos).toHaveLength(0);
+    });
+
+    it('perguntas repetidas pela IA chegam uma vez só', async () => {
+      const { personal, vinculo } = await cenario();
+      ia.responder({ tipo: 'informacao-insuficiente', perguntas: ['Quantos dias?', 'quantos  dias?', 'Quais equipamentos?'] });
+      const { body } = await gerar(personal, pedido(vinculo.id)).expect(200);
+      expect(body.perguntas).toEqual(['Quantos dias?', 'Quais equipamentos?']);
     });
   });
 

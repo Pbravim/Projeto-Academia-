@@ -89,6 +89,20 @@ describe('perguntasValidas', () => {
     expect(perguntasValidas([' Quantos dias por semana? ', 'Quais equipamentos?'])).toEqual(['Quantos dias por semana?', 'Quais equipamentos?']);
   });
 
+  it('a mesma pergunta com outra caixa ou espaçamento conta uma vez, mantendo a primeira forma e a ordem', () => {
+    expect(perguntasValidas(['Quantos dias?', ' quantos  DIAS? ', 'Quais equipamentos?', 'Quantos dias?'])).toEqual(['Quantos dias?', 'Quais equipamentos?']);
+  });
+
+  it('aceita as perguntas que ainda cabem no pedido e recusa uma a mais', () => {
+    expect(perguntasValidas(['A?', 'B?'], 2)).toEqual(['A?', 'B?']);
+    expect(() => perguntasValidas(['A?', 'B?', 'C?'], 2)).toThrow(PropostaIaInvalidaError);
+    expect(() => perguntasValidas(['A?'], 0)).toThrow(PropostaIaInvalidaError);
+  });
+
+  it('o que cabe é contado depois de tirar as repetidas', () => {
+    expect(perguntasValidas(['A?', 'a?', 'B?'], 2)).toEqual(['A?', 'B?']);
+  });
+
   it.each([
     ['nenhuma pergunta', []],
     ['mais de dez perguntas', Array.from({ length: 11 }, () => 'Qual?')],

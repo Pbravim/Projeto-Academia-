@@ -8,7 +8,7 @@ import { ArrayMaxSize, IsArray, IsIn, IsInt, IsString, IsUUID, Length, Max, Min,
 
 import { ExercicioDePrescricaoDto } from '../prescricoes/prescricoes.dto';
 
-import { DIAS } from './proposta-treino-ia';
+import { DIAS, MAXIMO_RESPOSTAS_DO_PEDIDO } from './proposta-treino-ia';
 
 const tipos: TipoGeracaoTreinoIa[] = ['ficha', 'conjunto'];
 const aparar = ({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value;
@@ -77,10 +77,10 @@ export class GerarTreinoIaDto implements GerarTreinoIa {
   @Length(1, 2000)
   orientacoes?: string;
 
-  @ApiPropertyOptional({ type: [RespostaPerguntaIaDto], maxItems: 20 })
+  @ApiPropertyOptional({ type: [RespostaPerguntaIaDto], maxItems: MAXIMO_RESPOSTAS_DO_PEDIDO })
   @ValidateIf(informado)
   @IsArray()
-  @ArrayMaxSize(20)
+  @ArrayMaxSize(MAXIMO_RESPOSTAS_DO_PEDIDO)
   @Type(() => RespostaPerguntaIaDto)
   @ValidateNested({ each: true })
   respostas?: RespostaPerguntaIaDto[];

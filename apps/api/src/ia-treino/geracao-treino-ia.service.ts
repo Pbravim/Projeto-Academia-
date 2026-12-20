@@ -11,7 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
 import { catalogoParaIa, contextoDoAluno } from './contexto-aluno-ia';
-import { perguntasValidas, propostaValida } from './proposta-treino-ia';
+import { MAXIMO_RESPOSTAS_DO_PEDIDO, perguntasValidas, propostaValida } from './proposta-treino-ia';
 import { type PedidoGeracaoTreinoIa, PROVEDOR_IA_TREINO, type ProvedorIaTreino } from './provedor-ia-treino';
 
 /** Quanto a aplicação espera pela IA. Fica bem abaixo da validade da reserva do crédito. */
@@ -35,6 +35,9 @@ function erro(status: 403 | 409 | 503, code: CodigoErroGeracaoTreinoIa): HttpExc
 }
 
 class TempoLimiteIaError extends Error {}
+
+/** A reserva deixou de valer antes da conclusão: nada é gravado nem consumido. */
+class ReservaPerdidaError extends Error {}
 
 /** Desiste da IA depois de `ms`: a reserva do crédito não pode ficar presa a uma chamada pendurada. */
 export function comTempoLimite<T>(promessa: Promise<T>, ms: number): Promise<T> {
@@ -67,10 +70,11 @@ function concluida(geracao: GeracaoTreinoIa): GeracaoTreinoIaConcluida {
  * publica pelas rotas de prescrição, que aplicam as próprias regras.
  *
  * Um pedido concluído consome um Crédito de IA; pergunta por informação insuficiente e falha não
- * consomem. A ordem é: gate do vínculo, reserva do crédito, chamada da IA, gravação da proposta e
- * só então a confirmação do crédito. Se o processo cair entre a gravação e a confirmação, a
- * repetição do pedido encontra a proposta gravada e confirma sem chamar a IA de novo; o inverso
- * (crédito consumido sem proposta) não pode acontecer.
+ * consomem. A ordem é: gate do vínculo, reserva do crédito, chamada da IA e, numa única transação,
+ * confirmação do crédito e gravação da proposta. Proposta gravada e crédito consumido existem
+ * juntos ou não existem; uma proposta só é entregue (na resposta, na repetição e na consulta das
+ * recentes) com o crédito dela CONFIRMADO. Reserva vencida não é confirmada: o pedido falha sem
+ * consumir, e a nova tentativa reserva de novo respeitando o saldo.
  */
 @Injectable()
 export class GeracaoTreinoIaService {
@@ -102,16 +106,17 @@ export class GeracaoTreinoIaService {
         },
         contexto: await contextoDoAluno(tx, dados.vinculoId, par),
         catalogo: await catalogoParaIa(tx, personalId),
+        // As respostas se acumulam a cada rodada: a IA só pergunta o que ainda cabe no pedido.
+        maximoPerguntas: Math.max(0, MAXIMO_RESPOSTAS_DO_PEDIDO - (dados.respostas?.length ?? 0)),
       };
       return { existente: null, pedido: montado };
     }, { isolationLevel: 'ReadCommitted' });
 
     if (existente) return this.repetir(personalId, existente, impressao);
 
-    await this.reservarCredito(personalId, dados, impressao);
-    const gravada = await this.prisma.geracaoTreinoIa.findUnique({ where: { id: dados.id } });
     // Um pedido igual concluiu entre a leitura acima e a reserva: entrega a proposta dele.
-    if (gravada) return this.repetir(personalId, gravada, impressao);
+    const jaConcluida = await this.reservarCredito(personalId, dados, impressao);
+    if (jaConcluida) return this.repetir(personalId, jaConcluida, impressao);
 
     const resposta = await this.chamarIa(personalId, dados, pedido);
     if ('perguntas' in resposta) {
@@ -121,17 +126,17 @@ export class GeracaoTreinoIaService {
     return this.concluir(personalId, dados, impressao, resposta.proposta);
   }
 
-  /** Reserva o crédito do pedido. Só volta com a reserva feita ou com o pedido já concluído antes. */
-  private async reservarCredito(personalId: string, dados: GerarTreinoIa, impressao: string): Promise<void> {
+  /** Reserva o crédito do pedido. Volta sem nada com a reserva feita, ou com a proposta do pedido já concluído antes. */
+  private async reservarCredito(personalId: string, dados: GerarTreinoIa, impressao: string): Promise<GeracaoTreinoIa | null> {
     const reserva = await this.cota.reservar({ userId: personalId, chave: dados.id, operacao: 'GERACAO_TREINO' });
-    if (reserva.resultado === 'reservada') return;
+    if (reserva.resultado === 'reservada') return null;
     if (reserva.resultado === 'recusada') {
       throw erro(403, reserva.motivo === 'sem-credito' ? 'COTA_IA_SEM_CREDITO' : 'COTA_IA_SEM_ASSINATURA_VIGENTE');
     }
     if (reserva.resultado === 'em-andamento') throw erro(409, 'GERACAO_IA_EM_ANDAMENTO');
     if (reserva.resultado === 'ja-concluida') {
       const gravada = await this.prisma.geracaoTreinoIa.findUnique({ where: { id: dados.id } });
-      if (gravada?.personalId === personalId && gravada.impressao === impressao) return;
+      if (gravada?.personalId === personalId && gravada.impressao === impressao) return gravada;
     }
     // Chave de outra operação, ou concluída sem proposta deste pedido: nunca devolve resultado alheio.
     throw erro(409, 'GERACAO_IA_ID_REUTILIZADO');
@@ -145,7 +150,7 @@ export class GeracaoTreinoIaService {
       const resposta = await comTempoLimite(this.provedor.gerarTreino(pedido), this.tempoLimiteMs);
       return resposta.tipo === 'concluida'
         ? { proposta: propostaValida(dados.tipo, resposta.resultado, pedido.catalogo) }
-        : { perguntas: perguntasValidas(resposta.perguntas) };
+        : { perguntas: perguntasValidas(resposta.perguntas, pedido.maximoPerguntas) };
     } catch (falha) {
       await this.cota.liberar(personalId, dados.id, 'FALHA');
       // O motivo fica no log do servidor; o personal recebe só o código, sem detalhe do provedor.
@@ -154,39 +159,54 @@ export class GeracaoTreinoIaService {
     }
   }
 
-  /** Gerações concluídas mais recentes do vínculo, para o personal reabrir uma proposta já paga. */
+  /**
+   * Gerações concluídas mais recentes do vínculo, para o personal reabrir uma proposta já paga.
+   * Só entra proposta cujo Crédito de IA está CONFIRMADO.
+   */
   recentes(personalId: string, vinculoId: string): Promise<GeracaoTreinoIaConcluida[]> {
     return this.prisma.$transaction(async (tx) => {
       await this.vinculos.exigirAcompanhamentoDoPersonal(tx, personalId, vinculoId, 'consulta');
+      const pagas = await tx.$queryRaw<{ id: string }[]>`
+        SELECT g.id FROM geracoes_treino_ia g
+        JOIN usos_cota_profissional_ia u ON u.user_id = g.personal_id AND u.chave_idempotencia = g.id
+        WHERE g.vinculo_id = ${vinculoId} AND g.personal_id = ${personalId}
+          AND u.estado = 'CONFIRMADO' AND u.operacao = 'GERACAO_TREINO'
+        ORDER BY g.concluida_em DESC, g.id ASC LIMIT ${MAXIMO_GERACOES_RECENTES}`;
       const geracoes = await tx.geracaoTreinoIa.findMany({
-        where: { vinculoId, personalId }, orderBy: [{ concluidaEm: 'desc' }, { id: 'asc' }], take: MAXIMO_GERACOES_RECENTES,
+        where: { id: { in: pagas.map(({ id }) => id) } }, orderBy: [{ concluidaEm: 'desc' }, { id: 'asc' }],
       });
       return geracoes.map(concluida);
     }, { isolationLevel: 'ReadCommitted' });
   }
 
+  /** Confirma o crédito e grava a proposta juntos: sem um, o outro não fica. */
   private async concluir(personalId: string, dados: GerarTreinoIa, impressao: string, proposta: PropostaTreinoIa) {
     try {
-      await this.prisma.geracaoTreinoIa.createMany({
-        data: { id: dados.id, personalId, vinculoId: dados.vinculoId, tipo: dados.tipo, impressao, proposta: proposta as object },
-        skipDuplicates: true,
-      });
+      const gravada = await this.prisma.$transaction(async (tx) => {
+        const { resultado } = await this.cota.confirmarVigente(tx, personalId, dados.id);
+        if (resultado !== 'confirmada') throw new ReservaPerdidaError(resultado);
+        return tx.geracaoTreinoIa.create({
+          data: { id: dados.id, personalId, vinculoId: dados.vinculoId, tipo: dados.tipo, impressao, proposta: proposta as object },
+        });
+      }, { isolationLevel: 'ReadCommitted' });
+      return concluida(gravada);
     } catch (falha) {
-      // Sem proposta gravada não há o que entregar na repetição: devolve o crédito.
-      await this.cota.liberar(personalId, dados.id, 'FALHA');
-      throw falha;
+      // Nada foi gravado nem consumido. Devolve a reserva para a nova tentativa não esperar a validade.
+      await this.cota.liberar(personalId, dados.id, 'FALHA').catch((erroAoLiberar: unknown) => {
+        this.logger.error(`Reserva da geração ${dados.id} não foi liberada: ${String(erroAoLiberar)}`);
+      });
+      if (!(falha instanceof ReservaPerdidaError)) throw falha;
+      this.logger.warn(`Geração ${dados.id} concluiu com a reserva em "${falha.message}": nada consumido nem entregue.`);
+      throw erro(503, 'IA_INDISPONIVEL');
     }
-    const gravada = await this.prisma.geracaoTreinoIa.findUniqueOrThrow({ where: { id: dados.id } });
-    return this.repetir(personalId, gravada, impressao);
   }
 
-  /** Entrega a proposta já gravada deste pedido, garantindo que o crédito dela foi consumido uma vez. */
+  /** Entrega a proposta já gravada deste pedido. Nunca confirma nada: só entrega com o crédito já consumido. */
   private async repetir(personalId: string, gravada: GeracaoTreinoIa, impressao: string): Promise<GeracaoTreinoIaConcluida> {
     if (gravada.personalId !== personalId || gravada.impressao !== impressao) throw erro(409, 'GERACAO_IA_ID_REUTILIZADO');
-    const { resultado } = await this.cota.confirmar(personalId, gravada.id);
-    if (resultado !== 'confirmada') {
-      // Proposta gravada sem reserva viva (liberada por engano ou apagada): não entrega de graça.
-      this.logger.error(`Geração ${gravada.id} gravada com a cota em "${resultado}".`);
+    if (!await this.cota.consumido(personalId, gravada.id, 'GERACAO_TREINO')) {
+      // Proposta gravada sem crédito confirmado (só de versão anterior ou escrita manual): não entrega de graça.
+      this.logger.error(`Geração ${gravada.id} gravada sem crédito confirmado.`);
       throw erro(409, 'GERACAO_IA_ID_REUTILIZADO');
     }
     return concluida(gravada);

@@ -13,6 +13,8 @@ const MAXIMO_FICHAS_CONJUNTO = 7;
 const MAXIMO_EXERCICIOS = 50;
 const MAXIMO_RESUMO = 2000;
 const MAXIMO_PERGUNTAS = 10;
+/** Respostas que um pedido carrega, somadas todas as rodadas de perguntas: o teto de perguntas da IA por pedido. */
+export const MAXIMO_RESPOSTAS_DO_PEDIDO = 20;
 const MAXIMO_PERGUNTA = 500;
 
 /** Mesmos limites de `ParametrosPrescricaoDto`: a proposta precisa ser publicável como veio. */
@@ -104,8 +106,19 @@ export function propostaValida(tipo: TipoGeracaoTreinoIa, gerada: PropostaTreino
   };
 }
 
-/** Perguntas da IA por informação essencial ausente: de uma a dez, com texto. */
-export function perguntasValidas(perguntas: unknown): string[] {
+/**
+ * Perguntas da IA por informação essencial ausente: de uma a dez, com texto, sem repetição (a
+ * mesma pergunta com outra caixa ou espaçamento conta uma vez). `cabem` é quantas respostas o
+ * pedido ainda comporta: pergunta além disso nunca poderia ser respondida, então a IA falhou.
+ */
+export function perguntasValidas(perguntas: unknown, cabem: number = MAXIMO_PERGUNTAS): string[] {
   exigir(Array.isArray(perguntas) && perguntas.length >= 1 && perguntas.length <= MAXIMO_PERGUNTAS, 'perguntas fora do limite');
-  return perguntas.map((pergunta) => texto(pergunta, MAXIMO_PERGUNTA, 'pergunta'));
+  const unicas = new Map<string, string>();
+  for (const pergunta of perguntas) {
+    const lida = texto(pergunta, MAXIMO_PERGUNTA, 'pergunta');
+    const chave = lida.replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
+    if (!unicas.has(chave)) unicas.set(chave, lida);
+  }
+  exigir(unicas.size <= cabem, 'perguntas além do que o pedido ainda comporta');
+  return [...unicas.values()];
 }

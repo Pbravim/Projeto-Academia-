@@ -108,6 +108,11 @@ export interface PedidoGeracaoTreinoIa {
   contexto: ContextoAlunoIa;
   /** Exercícios que a proposta pode usar: o catálogo global e o próprio do personal. */
   catalogo: ExercicioDoCatalogoIa[];
+  /**
+   * Quantas perguntas o provedor ainda pode fazer neste pedido. Zero: tem de concluir com o que
+   * recebeu; perguntar além do limite é tratado como falha.
+   */
+  maximoPerguntas: number;
 }
 
 export interface ExercicioGerado extends ParametrosPrescricao {
