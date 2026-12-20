@@ -103,6 +103,10 @@ describe('Fotos de avaliação em partes (#122)', () => {
       expect(Buffer.concat(gravadas.map((p) => p.conteudo)).equals(foto.conteudo)).toBe(true);
     }
     expect(await prisma.fotoAvaliacao.count({ where: { avaliacaoId } })).toBe(3);
+    // O schema atual inclui as migrações posteriores à das partes: aplica todas antes de comparar,
+    // para a comparação não quebrar a cada migração nova.
+    cpSync(migracoesDir, join(pasta, 'migrations'), { recursive: true });
+    aplicarMigracoes();
     // --exit-code: 0 sem diferença, 2 com diferença entre o banco migrado e o schema.
     expect(() => prismaCli('migrate', 'diff', '--from-url', url.href, '--to-schema-datamodel', join(prismaDir, 'schema.prisma'), '--exit-code')).not.toThrow();
   });
