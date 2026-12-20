@@ -22,4 +22,9 @@ export interface PecaDivulgacao {
   };
   criadaEm: string;
   revogadaEm: string | null;
+  /**
+   * Só na lista do personal: o vínculo ativo da peça está em Modo de consulta pela redução do limite de
+   * alunos ativos, então propor canais é recusado com `VINCULO_EM_CONSULTA`. O aluno nunca recebe este campo.
+   */
+  emConsulta?: true;
 }

@@ -13,6 +13,9 @@ type Snapshot = PecaDivulgacao['snapshot'];
 const SVG_ALTURA_MAXIMA = 150;
 const SVG_LARGURA_MAXIMA = 1200;
 const detalhesPeca = { canais: { orderBy: { propostoEm: 'asc' as const } } };
+// Só a lista do personal lê o estado do vínculo: a marca de Modo de consulta (#111) nunca chega ao aluno.
+const detalhesPecaDoPersonal = { ...detalhesPeca, vinculo: { select: { encerradoEm: true, emConsulta: { select: { vinculoId: true } } } } };
+interface VinculoDaPeca { encerradoEm: Date | null; emConsulta: unknown[] }
 // Identidade do aviso compartilhada com avisos_conta (#107): destinatário + evento + ID da peça, no máximo uma vez.
 export const EVENTO_PECA_REVOGADA = 'peca-divulgacao-revogada';
 
@@ -42,13 +45,15 @@ function validarCanais(valores: string[]) {
   return canais;
 }
 
-function serializar(peca: PecaDb & { canais: CanalPecaDivulgacao[] }): PecaDivulgacao {
+function serializar(peca: PecaDb & { canais: CanalPecaDivulgacao[] }, vinculo?: VinculoDaPeca): PecaDivulgacao {
+  const emConsulta = vinculo?.encerradoEm === null && vinculo.emConsulta.length > 0;
   return {
     id: peca.id,
     canais: peca.canais.map(({ nome, aceitoEm }) => ({ nome, estado: aceitoEm ? 'aceito' : 'pendente', aceitoEm: aceitoEm?.toISOString() ?? null })),
     snapshot: peca.snapshot as unknown as Snapshot,
     criadaEm: peca.criadaEm.toISOString(),
     revogadaEm: peca.revogadaEm?.toISOString() ?? null,
+    ...(emConsulta ? { emConsulta: true as const } : {}),
   };
 }
 
@@ -132,9 +137,9 @@ export class PecasDivulgacaoService {
   async listar(contaId: string, papel: 'aluno' | 'personal'): Promise<PecaDivulgacao[]> {
     const pecas = await this.prisma.pecaDivulgacao.findMany({
       where: papel === 'aluno' ? { alunoId: contaId } : { personalId: contaId },
-      orderBy: { criadaEm: 'desc' }, include: detalhesPeca,
+      orderBy: { criadaEm: 'desc' }, include: papel === 'aluno' ? detalhesPeca : detalhesPecaDoPersonal,
     });
-    return pecas.map(serializar);
+    return pecas.map((peca: (typeof pecas)[number] & { vinculo?: VinculoDaPeca }) => serializar(peca, papel === 'personal' ? peca.vinculo : undefined));
   }
 
   async proporCanais(personalId: string, pecaId: string, entrada: CanaisPecaDivulgacaoDto): Promise<PecaDivulgacao> {

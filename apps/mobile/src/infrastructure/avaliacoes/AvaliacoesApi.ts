@@ -1,6 +1,7 @@
-import type { Avaliacao, CorrigirAvaliacao, PapelNoVinculo, RevisaoAvaliacao, SalvarAvaliacao } from '@academia/contracts';
+import type { Avaliacao, CodigoVinculoEmConsulta, CorrigirAvaliacao, PapelNoVinculo, RevisaoAvaliacao, SalvarAvaliacao } from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
+import { codigoDaRecusa, RecusaApiError } from '../vinculos-acompanhamento/recusaVinculoEmConsulta';
 
 export class AvaliacoesApi {
   constructor(
@@ -62,14 +63,15 @@ export class AvaliacoesApi {
       body: json ? JSON.stringify(dados) : dados as FormData | undefined,
     });
     if (response.status === 401) throw new NotAuthenticatedError();
-    if (!response.ok) throw new AvaliacoesApiError(response.status);
+    // Só a escrita é recusada pelo Modo de consulta do vínculo; na leitura, 403 é acesso revogado.
+    if (!response.ok) throw new AvaliacoesApiError(response.status, response.status === 403 && method !== 'GET' ? await codigoDaRecusa(response) : undefined);
     return await ler(response);
   }
 }
 
-export class AvaliacoesApiError extends Error {
-  constructor(readonly status: number) {
-    super('Avaliação indisponível');
+export class AvaliacoesApiError extends RecusaApiError {
+  constructor(status: number, code?: CodigoVinculoEmConsulta) {
+    super('Avaliação indisponível', status, code);
   }
 }
 
