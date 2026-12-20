@@ -1,5 +1,6 @@
 /** Motivos de recusa que o app sabe explicar; qualquer outro cai em `erro`. */
-export type MotivoErroGeracaoIa = 'semAssinatura' | 'semCredito' | 'emAndamento' | 'indisponivel' | 'emConsulta' | 'erro';
+export type MotivoErroGeracaoIa =
+  | 'semAssinatura' | 'semCredito' | 'emAndamento' | 'indisponivel' | 'emConsulta' | 'idReutilizado' | 'vinculoEncerrado' | 'pedidoInvalido' | 'erro';
 
 // Nenhuma quantidade de créditos aparece aqui além da unidade da regra: o saldo vem do servidor.
 export const geracaoIaText = {
@@ -41,9 +42,12 @@ export const geracaoIaText = {
     erros: {
       semAssinatura: 'Gerar treino com IA exige a assinatura profissional vigente.',
       semCredito: 'Os créditos de IA deste período acabaram. A cota renova com a assinatura.',
-      emAndamento: 'Este pedido ainda está sendo processado. Aguarde um instante e tente novamente.',
+      emAndamento: 'A geração deste pedido ainda está em andamento. Tente novamente em alguns minutos; nenhum crédito a mais será usado.',
       indisponivel: 'A IA não conseguiu gerar a proposta agora. Nenhum crédito foi usado. Tente novamente.',
       emConsulta: 'Este acompanhamento está em modo de consulta e não pode receber novas fichas.',
+      idReutilizado: 'Este pedido não pôde ser repetido. Toque em tentar novamente para enviar um pedido novo.',
+      vinculoEncerrado: 'Este acompanhamento não está mais ativo. Volte e escolha outro aluno.',
+      pedidoInvalido: 'O pedido não foi aceito. Revise os campos e as respostas e tente novamente.',
       erro: 'Não foi possível gerar a proposta. Verifique sua conexão e tente novamente.',
     } satisfies Record<MotivoErroGeracaoIa, string>,
   },
@@ -85,9 +89,12 @@ export const geracaoIaText = {
     erros: {
       semAssinatura: 'Generating workouts with AI requires an active professional subscription.',
       semCredito: 'You have used all AI credits for this period. The allowance renews with your subscription.',
-      emAndamento: 'This request is still being processed. Wait a moment and try again.',
+      emAndamento: 'This request is still being generated. Try again in a few minutes; no extra credit will be used.',
       indisponivel: 'The AI could not generate the proposal right now. No credit was used. Try again.',
       emConsulta: 'This coaching link is in view-only mode and cannot receive new workouts.',
+      idReutilizado: 'This request could not be repeated. Tap try again to send a new request.',
+      vinculoEncerrado: 'This coaching link is no longer active. Go back and choose another client.',
+      pedidoInvalido: 'The request was not accepted. Review the fields and answers and try again.',
       erro: 'Could not generate the proposal. Check your connection and try again.',
     } satisfies Record<MotivoErroGeracaoIa, string>,
   },

@@ -32,12 +32,18 @@ const MOTIVOS: Record<string, MotivoErroGeracaoIa> = {
   COTA_IA_SEM_CREDITO: 'semCredito',
   GERACAO_IA_EM_ANDAMENTO: 'emAndamento',
   IA_INDISPONIVEL: 'indisponivel',
+  GERACAO_IA_ID_REUTILIZADO: 'idReutilizado',
   VINCULO_EM_CONSULTA: 'emConsulta',
   ASSINATURA_EM_CONSULTA: 'emConsulta',
 };
+/** Recusas que chegam sem código próprio: vínculo encerrado ou inexistente (404) e pedido fora das regras (400). */
+const MOTIVOS_POR_STATUS: Record<number, MotivoErroGeracaoIa> = { 400: 'pedidoInvalido', 404: 'vinculoEncerrado' };
+/** Com estes motivos o servidor nunca aceitará o mesmo id: a tentativa seguinte é um pedido novo. */
+const MOTIVOS_QUE_TROCAM_O_ID: ReadonlySet<MotivoErroGeracaoIa> = new Set(['idReutilizado', 'pedidoInvalido']);
 
 function motivoDoErro(erro: unknown): MotivoErroGeracaoIa {
-  return (erro instanceof GeracaoTreinoIaApiError && erro.code ? MOTIVOS[erro.code] : undefined) ?? 'erro';
+  if (!(erro instanceof GeracaoTreinoIaApiError)) return 'erro';
+  return (erro.code ? MOTIVOS[erro.code] : undefined) ?? MOTIVOS_POR_STATUS[erro.status] ?? 'erro';
 }
 
 /** Campo numérico opcional: vazio é "não informado"; fora da faixa é inválido (nulo). */
@@ -108,8 +114,9 @@ function FluxoGeracao({ ia, vinculoId, editor, enviarPlano, fechar }: Pick<Props
       }
     } catch (erro) {
       // O id fica: tentar de novo repete o mesmo pedido e nunca consome dois créditos.
-      if (erro instanceof GeracaoTreinoIaApiError && erro.code === 'GERACAO_IA_ID_REUTILIZADO') id.current = undefined;
-      setEnvio(motivoDoErro(erro));
+      const motivo = motivoDoErro(erro);
+      if (MOTIVOS_QUE_TROCAM_O_ID.has(motivo)) id.current = undefined;
+      setEnvio(motivo);
     } finally {
       emEnvio.current = false;
     }
@@ -187,7 +194,8 @@ function PerguntasDaIa({ perguntas, respostas, bloqueado, responder }: {
       <Text accessibilityRole="header" style={estilos.titulo}>{texto.perguntasTitulo}</Text>
       <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.perguntasAviso}</Text>
       {perguntas.map((pergunta, posicao) => (
-        <CampoPrescricao key={pergunta} label={pergunta} value={respostas[posicao] ?? ''} editable={!bloqueado} maxLength={1000} multiline
+        // A posição é a chave: o texto da pergunta vem da IA e pode se repetir.
+        <CampoPrescricao key={posicao} label={pergunta} value={respostas[posicao] ?? ''} editable={!bloqueado} maxLength={1000} multiline
           onChangeText={(valor) => responder(posicao, valor)} />
       ))}
     </>

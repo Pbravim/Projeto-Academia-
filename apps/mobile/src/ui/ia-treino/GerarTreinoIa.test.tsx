@@ -216,6 +216,9 @@ describe('gerar treino com IA', () => {
     [503, 'IA_INDISPONIVEL', 'indisponivel'],
     [403, 'VINCULO_EM_CONSULTA', 'emConsulta'],
     [403, 'ASSINATURA_EM_CONSULTA', 'emConsulta'],
+    [409, 'GERACAO_IA_ID_REUTILIZADO', 'idReutilizado'],
+    [404, undefined, 'vinculoEncerrado'],
+    [400, undefined, 'pedidoInvalido'],
     [500, undefined, 'erro'],
     [403, 'CODIGO_DESCONHECIDO', 'erro'],
   ] as const)('recusa %s %s mostra o motivo "%s" e deixa tentar de novo', async (status, code, motivo) => {
@@ -242,13 +245,74 @@ describe('gerar treino com IA', () => {
     expect(textos()).toContain(t.propostaTitulo);
   });
 
-  it('id recusado como reutilizado é trocado na tentativa seguinte', async () => {
-    const mundo = servidor([recusa(409, 'GERACAO_IA_ID_REUTILIZADO'), geracao()]);
+  it.each(['pt-BR', 'en-US'] as const)('em %s cada recusa tem texto próprio, diferente do erro genérico de conexão', (locale) => {
+    const { erro, ...proprios } = geracaoIaText[locale].erros;
+    expect(new Set([erro, ...Object.values(proprios)]).size).toBe(Object.keys(proprios).length + 1);
+    expect(geracaoIaText[locale].erros.emAndamento).toMatch(locale === 'pt-BR' ? /em andamento.*alguns minutos/ : /being generated.*few minutes/);
+  });
+
+  it('falha de rede (sem resposta do servidor) segue com o texto de conexão e o mesmo id', async () => {
+    const mundo = servidor([() => { throw new TypeError('Network request failed'); }, geracao()]);
+    const { t } = await abrir(mundo);
+    await tocar(t.gerar);
+    expect(textos()).toContain(t.erros.erro);
+    await tocar(t.tentar);
+    const [primeiro, segundo] = mundo.das('POST /ia/treinos/geracoes');
+    expect(segundo.id).toBe(primeiro.id);
+  });
+
+  it('geração em andamento (409) mantém o id: a nova tentativa é o MESMO pedido e não gasta outro crédito', async () => {
+    const mundo = servidor([recusa(409, 'GERACAO_IA_EM_ANDAMENTO'), geracao()]);
+    const { t } = await abrir(mundo);
+    await tocar(t.gerar);
+    expect(textos()).toContain(t.erros.emAndamento);
+    await tocar(t.tentar);
+    const [primeiro, segundo] = mundo.das('POST /ia/treinos/geracoes');
+    expect(segundo.id).toBe(primeiro.id);
+    expect(textos()).toContain(t.propostaTitulo);
+  });
+
+  it.each([[400, undefined], [409, 'GERACAO_IA_ID_REUTILIZADO']] as const)('recusa %s %s troca o id: tentar de novo não repete para sempre o pedido recusado', async (status, code) => {
+    const mundo = servidor([recusa(status, code), geracao()]);
     const { t } = await abrir(mundo);
     await tocar(t.gerar);
     await tocar(t.tentar);
     const [primeiro, segundo] = mundo.das('POST /ia/treinos/geracoes');
     expect(segundo.id).not.toBe(primeiro.id);
+    expect(textos()).toContain(t.propostaTitulo);
+  });
+
+  it('perguntas com o mesmo texto são campos separados, cada um com a sua resposta', async () => {
+    const mundo = servidor([{ id: 'x', estado: 'perguntas', perguntas: ['Qual?', 'Qual?'] }, geracao()]);
+    const { t } = await abrir(mundo);
+    const avisos = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await tocar(t.gerar);
+
+    const campos = ui.root.findAll((node) => String(node.type) === 'TextInput').filter(({ props }) => props.accessibilityLabel === 'Qual?');
+    expect(campos).toHaveLength(2);
+    await act(async () => { campos[0].props.onChangeText('Primeira'); });
+    expect(botao(t.enviarRespostas)!.props.disabled).toBe(true);
+    await act(async () => { campos[1].props.onChangeText('Segunda'); });
+    await tocar(t.enviarRespostas);
+
+    expect(mundo.das('POST /ia/treinos/geracoes')[1].respostas).toEqual([{ pergunta: 'Qual?', resposta: 'Primeira' }, { pergunta: 'Qual?', resposta: 'Segunda' }]);
+    // O React avisa no console quando duas chaves se repetem.
+    expect(avisos.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+    avisos.mockRestore();
+  });
+
+  it('as respostas se acumulam a cada rodada de perguntas', async () => {
+    const mundo = servidor([
+      { id: 'x', estado: 'perguntas', perguntas: ['Primeira?'] }, { id: 'y', estado: 'perguntas', perguntas: ['Segunda?'] }, geracao(),
+    ]);
+    const { t } = await abrir(mundo);
+    await tocar(t.gerar);
+    await digitar('Primeira?', 'Um');
+    await tocar(t.enviarRespostas);
+    await digitar('Segunda?', 'Dois');
+    await tocar(t.enviarRespostas);
+
+    expect(mundo.das('POST /ia/treinos/geracoes')[2].respostas).toEqual([{ pergunta: 'Primeira?', resposta: 'Um' }, { pergunta: 'Segunda?', resposta: 'Dois' }]);
   });
 
   it.each([
