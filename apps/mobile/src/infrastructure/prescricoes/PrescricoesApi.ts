@@ -6,6 +6,7 @@ import type {
 } from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
+import { codigoDaRecusa, RecusaApiError, vinculoEmConsulta } from '../vinculos-acompanhamento/recusaVinculoEmConsulta';
 
 const PRESCRICOES = '/prescricoes';
 const PECAS = '/pecas-divulgacao';
@@ -142,25 +143,12 @@ export class PrescricoesApi {
   }
 }
 
-/** Só o código que o app sabe explicar; corpo ausente ou ilegível é uma recusa sem código. */
-async function codigoDaRecusa(response: Response): Promise<CodigoVinculoEmConsulta | undefined> {
-  try {
-    const { code } = await response.json() as { code?: unknown };
-    return code === 'VINCULO_EM_CONSULTA' ? code : undefined;
-  } catch {
-    return undefined;
+export class PrescricoesApiError extends RecusaApiError {
+  constructor(status: number, code?: CodigoVinculoEmConsulta) {
+    super('Prescrição indisponível', status, code);
   }
 }
 
-export class PrescricoesApiError extends Error {
-  constructor(readonly status: number, readonly code?: CodigoVinculoEmConsulta) {
-    super('Prescrição indisponível');
-  }
-}
-
-/** O servidor recusou porque o vínculo está em Modo de consulta pela redução do limite de alunos ativos (#111). */
-export function vinculoEmConsulta(erro: unknown): boolean {
-  return erro instanceof PrescricoesApiError && erro.code === 'VINCULO_EM_CONSULTA';
-}
+export { vinculoEmConsulta };
 
 export class FormatoMidiaPrescritaError extends Error {}

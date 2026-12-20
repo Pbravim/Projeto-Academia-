@@ -1,5 +1,5 @@
 import type { AprovarCanaisPecaDivulgacao, CriarPecaDivulgacao, PecaDivulgacao } from '@academia/contracts';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 
 export class CriarPecaDivulgacaoDto implements CriarPecaDivulgacao {
@@ -69,4 +69,10 @@ export class PecaDivulgacaoDto implements PecaDivulgacao {
   @ApiProperty({ type: SnapshotPecaDivulgacaoDto }) snapshot!: SnapshotPecaDivulgacaoDto;
   @ApiProperty({ format: 'date-time' }) criadaEm!: string;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) revogadaEm!: string | null;
+  @ApiPropertyOptional({
+    enum: [true],
+    description: 'Só na lista do personal: o vínculo ativo da peça está em Modo de consulta pela redução do limite de alunos ativos; '
+      + 'propor canais é recusado com `VINCULO_EM_CONSULTA`.',
+  })
+  emConsulta?: true;
 }

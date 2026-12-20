@@ -11,7 +11,7 @@ import { useTheme } from '../shared/theme';
 import { AcoesAvaliacao, SecaoFotos } from './AcoesAvaliacao';
 import { type CamposAvaliacao as Campos, iniciarFormulario, montarDados } from './avaliacaoFormulario';
 import { CamposAvaliacao } from './CamposAvaliacao';
-import { entregarSeJaPublicada, type EstadoEdicao } from './controleAvaliacao';
+import { entregarSeJaPublicada, type EstadoEdicao, recusadaPeloVinculo } from './controleAvaliacao';
 import { avaliacaoText } from './translations';
 import { useCorrecaoAvaliacao } from './useCorrecaoAvaliacao';
 import { useFotosAvaliacao } from './useFotosAvaliacao';
@@ -88,6 +88,7 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, modoCorrecao = fals
       setEstado('salvo');
       setValidar(false);
     } catch (erro) {
+      if (recusadaPeloVinculo(controle, erro)) return;
       if (modoCorrecao) await correcao.falhou(erro);
       else setEstado('erroSalvar');
     } finally {
@@ -101,7 +102,8 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, modoCorrecao = fals
     setEstado('publicando');
     try {
       onPublicar(await api.publicar(vinculoId, id));
-    } catch {
+    } catch (erro) {
+      if (recusadaPeloVinculo(controle, erro)) return;
       if (!await entregarSeJaPublicada(controle)) setEstado('erroPublicar');
     } finally {
       emCurso.current = false;
@@ -114,6 +116,8 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, modoCorrecao = fals
       {modoCorrecao ? <Text style={styles.texto}>{text.dataOriginal}{campos.data}</Text> : <Text style={styles.texto}>{text.privacidade}</Text>}
       <CamposAvaliacao {...{ campos, trocar, validar }} ocultarData={modoCorrecao} bloqueado={ocupado || confirmar} />
       {ehErro(estado) ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text[estado]}</Text> : null}
+      {estado === 'erroVinculoEmConsulta'
+        ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text.suspensaVinculo}</Text> : null}
       {estado === 'salvo' ? <Text accessibilityLiveRegion="polite" style={styles.texto}>{text.salvo}</Text> : null}
       {persistido && !avaliacao?.publicadaEm ? (
         <SecaoFotos {...{ text, styles, estado, ocupado }} quantidade={fotos.fotos.length} onAnexar={() => { void fotos.anexarFoto(); }} />

@@ -2,11 +2,13 @@ import type { PecaDivulgacao } from '@academia/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { type PrescricoesApi, PrescricoesApiError } from '../../infrastructure/prescricoes/PrescricoesApi';
+import { type PrescricoesApi, PrescricoesApiError, vinculoEmConsulta } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { DangerButton } from '../shared/components/DangerButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
+
+import { prescricaoText } from './prescricaoText';
 
 export type PecasDivulgacaoClient = Pick<PrescricoesApi,
   'listarPecasDivulgacao' | 'aprovarCanaisPeca' | 'baixarPecaDivulgacao' | 'criarPecaDivulgacao' | 'proporCanaisPeca' | 'revogarPecaDivulgacao'>;
@@ -19,7 +21,7 @@ interface Props {
   suspenso?: boolean;
 }
 
-const textos = {
+export const textosPecasDivulgacao = {
   'pt-BR': {
     abrir: 'Abrir', fechar: 'Fechar', paraAprovar: 'Peças para minha aprovação', minhas: 'Minhas peças de divulgação',
     titulo: 'Peças de divulgação', carregando: 'Carregando…', tentar: 'Tentar novamente', atualizar: 'Atualizar peças',
@@ -35,6 +37,7 @@ const textos = {
     revogacaoRegistrada: 'Autorização revogada. O personal foi avisado.', falhaRevogar: 'Não foi possível revogar. Tente novamente.',
     downloadRevogado: 'Esta peça não está mais autorizada para download.',
     propostaSuspensa: 'Novas propostas de canal suspensas: a área profissional está em modo de consulta até a renovação da assinatura.',
+    propostaSuspensaVinculo: 'Novas propostas de canal suspensas: este vínculo está em modo de consulta porque o limite de alunos ativos foi reduzido.',
   },
   'en-US': {
     abrir: 'Open', fechar: 'Close', paraAprovar: 'Artwork awaiting my approval', minhas: 'My promotional artwork',
@@ -51,13 +54,15 @@ const textos = {
     revogacaoRegistrada: 'Authorization revoked. Your trainer was notified.', falhaRevogar: 'Could not revoke. Try again.',
     downloadRevogado: 'This artwork is no longer authorized for download.',
     propostaSuspensa: 'New channel proposals are suspended: the professional area is read-only until the subscription is renewed.',
+    propostaSuspensaVinculo: 'New channel proposals are suspended: this relationship is read-only because the active client limit was reduced.',
   },
 };
-type Textos = typeof textos['pt-BR'];
+type Textos = typeof textosPecasDivulgacao['pt-BR'];
 
 function usePecasUi() {
   const c = useTheme();
-  return { texto: textos[useLocale() === 'en-US' ? 'en-US' : 'pt-BR'], c, styles: makeStyles(c) };
+  const locale = useLocale() === 'en-US' ? 'en-US' : 'pt-BR';
+  return { texto: textosPecasDivulgacao[locale], erroVinculoEmConsulta: prescricaoText[locale].erroVinculoEmConsulta, c, styles: makeStyles(c) };
 }
 
 // A lista só é consultada quando aberta: nenhum pedido sai ao montar o Perfil.
@@ -191,8 +196,10 @@ function RevogarPeca({ api, peca, avisar, recarregar }: CardProps) {
 }
 
 function CardPecaPersonal({ api, peca, avisar, recarregar, suspenso }: CardProps) {
-  const { texto, c, styles } = usePecasUi();
+  const { texto, erroVinculoEmConsulta, c, styles } = usePecasUi();
   const [novos, setNovos] = useState('');
+  // A assinatura em consulta suspende todas as peças; a marca do servidor, só as do vínculo em consulta.
+  const semPropor = Boolean(suspenso || peca.emConsulta);
   const { enviando, enviar } = useEnvio();
   const aceitos = peca.revogadaEm ? [] : peca.canais.filter(({ estado }) => estado === 'aceito');
   // O arquivo é buscado de novo a cada toque: a autorização do servidor vale para cada download.
@@ -216,7 +223,13 @@ function CardPecaPersonal({ api, peca, avisar, recarregar, suspenso }: CardProps
       setNovos('');
       avisar(texto.propostaEnviada);
       await recarregar();
-    } catch { avisar(texto.falhaEnviar, true); }
+    } catch (erro) {
+      // Lista desatualizada: o vínculo entrou em consulta depois. Recarrega para a marca desabilitar a ação.
+      if (vinculoEmConsulta(erro)) {
+        avisar(erroVinculoEmConsulta, true);
+        await recarregar();
+      } else avisar(texto.falhaEnviar, true);
+    }
   });
 
   return <View style={styles.card}>
@@ -226,10 +239,10 @@ function CardPecaPersonal({ api, peca, avisar, recarregar, suspenso }: CardProps
     {peca.revogadaEm ? null : <>
       <Text style={styles.body}>{texto.propor}</Text>
       <TextInput accessibilityLabel={texto.novosCanais} value={novos} onChangeText={setNovos}
-        editable={!enviando && !suspenso} selectionColor={c.accentInk} style={styles.input} />
-      <SecondaryButton disabled={enviando || suspenso || !novos.trim()} label={enviando ? texto.enviando : texto.enviarProposta}
+        editable={!enviando && !semPropor} selectionColor={c.accentInk} style={styles.input} />
+      <SecondaryButton disabled={enviando || semPropor || !novos.trim()} label={enviando ? texto.enviando : texto.enviarProposta}
         onPress={() => { void propor(); }} />
-      {suspenso ? <Text accessibilityLiveRegion="polite" style={styles.body}>{texto.propostaSuspensa}</Text> : null}
+      {semPropor ? <Text accessibilityLiveRegion="polite" style={styles.body}>{suspenso ? texto.propostaSuspensa : texto.propostaSuspensaVinculo}</Text> : null}
     </>}
   </View>;
 }

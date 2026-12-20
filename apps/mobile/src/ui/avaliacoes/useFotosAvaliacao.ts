@@ -4,7 +4,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 
-import { type ControleAvaliacao, ehConflito, entregarSeJaPublicada } from './controleAvaliacao';
+import { type ControleAvaliacao, ehConflito, entregarSeJaPublicada, recusadaPeloVinculo } from './controleAvaliacao';
 
 type Foto = NonNullable<Avaliacao['fotos']>[number];
 
@@ -77,6 +77,7 @@ export function useFotosAvaliacao(controle: ControleAvaliacao, { avaliacao, pers
       controle.setEstado('anexando');
       await enviar(await normalizarFoto(asset));
     } catch (erro) {
+      if (recusadaPeloVinculo(controle, erro)) return;
       if (ehConflito(erro) && await entregarSeJaPublicada(controle)) return;
       controle.setEstado('erroFoto');
     } finally {

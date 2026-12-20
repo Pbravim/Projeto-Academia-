@@ -2,9 +2,10 @@ import type { Avaliacao } from '@academia/contracts';
 import type { MutableRefObject } from 'react';
 
 import { AvaliacoesApiError, type AvaliacoesClient } from '../../infrastructure/avaliacoes/AvaliacoesApi';
+import { vinculoEmConsulta } from '../../infrastructure/vinculos-acompanhamento/recusaVinculoEmConsulta';
 
 export type EstadoEdicao = 'pronto' | 'salvando' | 'salvo' | 'erroSalvar' | 'erroCorrigir' | 'erroConflitoCorrigir'
-  | 'erroRecarregarConflito' | 'anexando' | 'erroFoto' | 'publicando' | 'erroPublicar';
+  | 'erroRecarregarConflito' | 'anexando' | 'erroFoto' | 'publicando' | 'erroPublicar' | 'erroVinculoEmConsulta';
 
 /** O que o formulário compartilha com os fluxos de foto e de correção: o mesmo registro e a mesma trava. */
 export interface ControleAvaliacao {
@@ -18,6 +19,16 @@ export interface ControleAvaliacao {
 
 export function ehConflito(erro: unknown) {
   return erro instanceof AvaliacoesApiError && erro.status === 409;
+}
+
+/**
+ * O servidor recusou a escrita porque o vínculo entrou em Modo de consulta (a lista de vínculos do app estava
+ * desatualizada): a tela passa a dizer esse motivo e a função devolve `true`.
+ */
+export function recusadaPeloVinculo(controle: Pick<ControleAvaliacao, 'setEstado'>, erro: unknown) {
+  if (!vinculoEmConsulta(erro)) return false;
+  controle.setEstado('erroVinculoEmConsulta');
+  return true;
 }
 
 export async function buscarAvaliacao({ api, vinculoId, id }: ControleAvaliacao) {
