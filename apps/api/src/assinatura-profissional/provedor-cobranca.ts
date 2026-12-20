@@ -20,6 +20,11 @@ export interface ProvedorCobranca {
    * - `eventoId` é estável: o mesmo fato volta sempre com o mesmo identificador, e um
    *   identificador pertence a uma única conta.
    * - eventos que concedem acesso trazem `vigenciaInicio` e `vigenciaFim`.
+   * - `vigenciaInicio` é o início do período PAGO, não o instante da cobrança nem o da consulta:
+   *   uma renovação cobrada antes do vencimento traz o início do período seguinte (no futuro), e
+   *   a RENOVACAO e a RESTAURACAO do mesmo período trazem o MESMO `vigenciaInicio`. A Cota
+   *   profissional de IA (#134) identifica o período por esse valor: se ele variar dentro de um
+   *   mesmo período, a cota é concedida de novo.
    */
   consultarEventos(userId: string): Promise<EventoCobranca[]>;
 

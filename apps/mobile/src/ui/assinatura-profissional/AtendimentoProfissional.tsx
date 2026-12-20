@@ -12,6 +12,8 @@ import { assinaturaText } from './translations';
 
 interface Props {
   assinatura?: AssinaturaProfissionalClient;
+  /** Saldo da Cota profissional de IA: informativo, nunca suspenso por aqui. */
+  cotaIa?: ReactNode;
   /** Emissão de convites: abre vínculo novo, suspensa desde o Prazo de tolerância. */
   convites?: ReactNode;
   /** Publicação de fichas: atendimento aos alunos atuais, suspensa só no Modo de consulta. */
@@ -23,7 +25,7 @@ interface Props {
  * quem decide (e recusa a operação suspensa); aqui a ação aparece desabilitada, com o motivo.
  * Sem assinatura contratada o servidor não informa acesso e nada é suspenso.
  */
-export function AtendimentoProfissional({ assinatura, convites, fichas }: Props) {
+export function AtendimentoProfissional({ assinatura, cotaIa, convites, fichas }: Props) {
   const locale = useLocale();
   const text = assinaturaText[locale];
   const styles = makeStyles(useTheme());
@@ -40,6 +42,7 @@ export function AtendimentoProfissional({ assinatura, convites, fichas }: Props)
       {assinatura ? <AssinaturaProfissionalSection api={assinatura} onAcesso={setAcesso} onTransicaoPiloto={setTransicaoPiloto} onFalha={setFalhou} /> : null}
       {/* Sem resposta nada é travado (o servidor recusa o que estiver suspenso), mas a incerteza é dita; a seção acima oferece a nova tentativa. */}
       {falhou && (convites || fichas) ? <Text accessibilityRole="alert" style={styles.motivo}>{text.acessoNaoConfirmado}</Text> : null}
+      {cotaIa}
       {convites && restrito ? <AcaoSuspensa acao={text.acaoConvite} motivo={motivo.motivoConvite[restrito]} /> : convites}
       {fichas && emConsulta ? <AcaoSuspensa acao={text.acaoFicha} motivo={motivo.motivoFicha} /> : fichas}
       {/* A proposta de plano semanal mora junto da publicação de fichas e é suspensa com ela. */}

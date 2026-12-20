@@ -16,6 +16,13 @@ export const OFERTA_ASSINATURA_PROFISSIONAL: OfertaAssinaturaProfissional = {
 };
 
 /**
+ * Cota profissional de IA (#134): Créditos de IA que a assinatura vigente concede a cada período
+ * de vigência (a cada renovação). Para mudar a cota, altere SOMENTE este número: o servidor decide
+ * o saldo e o app lê o valor em `GET /assinatura-profissional/cota-ia`.
+ */
+export const COTA_PROFISSIONAL_IA = { creditosPorPeriodo: 60 } as const;
+
+/**
  * ÚNICA fonte do Prazo de tolerância: dias, contados do fim da vigência, em que o personal ainda
  * atende manualmente os alunos atuais. Ao fim deles a área profissional entra em Modo de consulta.
  * O app não repete este número: lê a data-limite (`toleranciaFim`) em `GET /assinatura-profissional`.
