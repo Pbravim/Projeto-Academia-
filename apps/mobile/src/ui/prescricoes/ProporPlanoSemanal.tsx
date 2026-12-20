@@ -16,11 +16,14 @@ interface Props {
   fichas: PrescricaoRecebida[];
   substituiPrescricaoId?: string;
   enviar: (dados: EnviarPropostaPlanoSemanal) => Promise<unknown>;
+  /** Plano já preenchido (a proposta da IA, #135): o personal ainda revisa cada dia antes de enviar. */
+  planoInicial?: Partial<Record<DiaSemana, string | null>>;
+  iniciarAberto?: boolean;
 }
 
 export function ProporPlanoSemanal(props: Props) {
   const { texto, estilos } = usePrescricaoUi();
-  const [aberto, setAberto] = useState(false);
+  const [aberto, setAberto] = useState(Boolean(props.iniciarAberto));
   const [enviada, setEnviada] = useState(false);
   return aberto ? <EditorProposta {...props}
     cancelar={() => setAberto(false)} concluir={() => { setAberto(false); setEnviada(true); }} /> : (
@@ -32,10 +35,10 @@ export function ProporPlanoSemanal(props: Props) {
   );
 }
 
-function EditorProposta({ vinculoId, fichas, substituiPrescricaoId, enviar, cancelar, concluir }: Props & { cancelar: () => void; concluir: () => void }) {
+function EditorProposta({ vinculoId, fichas, substituiPrescricaoId, enviar, planoInicial, cancelar, concluir }: Props & { cancelar: () => void; concluir: () => void }) {
   const { texto, estilos } = usePrescricaoUi();
   const t = useT();
-  const [plano, setPlano] = useState<Partial<Record<DiaSemana, string | null>>>({});
+  const [plano, setPlano] = useState<Partial<Record<DiaSemana, string | null>>>(planoInicial ?? {});
   const [dia, setDia] = useState<DiaSemana>();
   const [estado, setEstado] = useState<'enviando' | 'erro'>();
   const id = useRef<string | undefined>(undefined);

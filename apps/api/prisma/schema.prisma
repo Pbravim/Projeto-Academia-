@@ -30,6 +30,8 @@ model User {
   convitesAguardandoVaga ConviteAcompanhamento[] @relation("AlunoAguardandoVaga")
   avisosConta AvisoConta[]
   usosCotaProfissionalIa UsoCotaProfissionalIa[]
+  geracoesTreinoIa GeracaoTreinoIa[]
+  avaliacoesTreinoIa AvaliacaoTreinoIa[]
   vinculosComoPersonal VinculoAcompanhamento[] @relation("PersonalDoVinculo")
   vinculosComoAluno VinculoAcompanhamento[] @relation("AlunoDoVinculo")
   midiasPrescritas MidiaExercicioPrescrito[]
@@ -184,6 +186,8 @@ model VinculoAcompanhamento {
   /// No máximo uma linha por vínculo em cada relação: `vinculo_id` é a chave primária das duas tabelas.
   emConsulta  VinculoEmConsulta[]
   escolhasAtivo EscolhaVinculoAtivo[]
+  geracoesTreinoIa GeracaoTreinoIa[]
+  avaliacoesTreinoIa AvaliacaoTreinoIa[]
   convites    ConviteAcompanhamento[]
   prescricoes Prescricao[]
   propostasPlano PropostaPlanoSemanal[]
@@ -956,6 +960,54 @@ model UsoCotaProfissionalIa {
   @@unique([userId, chaveIdempotencia])
   @@index([userId, periodoInicio, estado])
   @@map("usos_cota_profissional_ia")
+}
+
+/// Geração de treino com IA concluída (#135): a proposta que a IA devolveu ao personal, guardada para
+/// que a repetição do mesmo pedido devolva o mesmo resultado sem chamar a IA nem consumir outro
+/// Crédito de IA. NÃO é prescrição: nada daqui chega ao aluno; o personal revisa, edita e publica
+/// pelas rotas de prescrição. Só existe linha para geração concluída (pergunta e falha não gravam).
+model GeracaoTreinoIa {
+  /// Identificador do pedido, escolhido pelo app; é também a chave de idempotência na cota.
+  id          String   @id
+  personalId  String   @map("personal_id")
+  personal    User     @relation(fields: [personalId], references: [id], onDelete: Cascade)
+  vinculoId   String   @map("vinculo_id")
+  vinculo     VinculoAcompanhamento @relation(fields: [vinculoId, personalId], references: [id, personalId], onDelete: Cascade)
+  tipo        String   @db.VarChar(20)
+  /// Impressão do pedido: o mesmo id com outro conteúdo é recusado em vez de devolver a proposta antiga.
+  impressao   String   @db.VarChar(64)
+  proposta    Json
+  concluidaEm DateTime @default(now()) @map("concluida_em") @db.Timestamptz(3)
+
+  @@index([vinculoId, concluidaEm])
+  @@index([personalId])
+  @@map("geracoes_treino_ia")
+}
+
+/// Avaliação de treino com IA concluída (#136): o relatório que a IA devolveu ao personal e a decisão
+/// dele sobre cada proposta de alteração. NÃO altera prescrição: só a aprovação de uma proposta
+/// publica nova versão da ficha, em nome do personal. Só existe linha para avaliação concluída.
+model AvaliacaoTreinoIa {
+  /// Identificador do pedido, escolhido pelo app; é também a chave de idempotência na cota.
+  id          String   @id
+  personalId  String   @map("personal_id")
+  personal    User     @relation(fields: [personalId], references: [id], onDelete: Cascade)
+  vinculoId   String   @map("vinculo_id")
+  vinculo     VinculoAcompanhamento @relation(fields: [vinculoId, personalId], references: [id, personalId], onDelete: Cascade)
+  /// Impressão do pedido: o mesmo id com outro conteúdo é recusado em vez de devolver o relatório antigo.
+  impressao   String   @db.VarChar(64)
+  /// Pontos fortes e problemas encontrados.
+  relatorio   Json
+  /// Propostas de alteração, cada uma com o estado da decisão do personal.
+  propostas   Json
+  /// Versão esperada de cada ficha avaliada (prescricaoId → número): a da avaliação, avançada a cada
+  /// proposta desta avaliação aplicada. Ficha em outra versão mudou por fora e a proposta é recusada.
+  fichas      Json
+  concluidaEm DateTime @default(now()) @map("concluida_em") @db.Timestamptz(3)
+
+  @@index([vinculoId, concluidaEm])
+  @@index([personalId])
+  @@map("avaliacoes_treino_ia")
 }
 
 enum TipoEventoAssinaturaProfissional {

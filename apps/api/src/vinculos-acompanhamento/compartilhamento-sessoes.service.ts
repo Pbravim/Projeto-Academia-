@@ -122,7 +122,7 @@ function escopoLegado(cursor: Partial<Cursor & { concessaoId: string }>): Partia
   return { escopo: `${cursor.concessaoId}.-`, sessaoId: cursor.sessaoId };
 }
 
-function fontesVigentes(concessao: Concessao | null, retorno: { id: string; revogadoEm: Date | null } | null): FontesVigentes {
+export function fontesVigentes(concessao: Concessao | null, retorno: { id: string; revogadoEm: Date | null } | null): FontesVigentes {
   return {
     periodo: concessao && !concessao.revogadoEm ? concessao : null,
     retorno: retorno && !retorno.revogadoEm ? retorno : null,
@@ -134,7 +134,7 @@ function escopoDoCursor({ periodo, retorno }: FontesVigentes) {
 }
 
 /** Une só as fontes autorizadas deste vínculo; uma sessão nas duas aparece uma vez. */
-function sessoesAutorizadas({ periodo, retorno }: FontesVigentes, alunoId: string): Prisma.SessaoPrescritaWhereInput {
+export function sessoesAutorizadas({ periodo, retorno }: FontesVigentes, alunoId: string): Prisma.SessaoPrescritaWhereInput {
   const fontes: Prisma.SessaoPrescritaWhereInput[] = [];
   if (periodo) {
     fontes.push({

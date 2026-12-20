@@ -12,6 +12,8 @@ import type { ChatClient } from '../../chat-acompanhamento/useConversaAcompanham
 import { EnviarConviteNoPiloto } from '../../convites-acompanhamento/EnviarConviteForm';
 import { type CotaProfissionalIaClient, CotaProfissionalIaSection } from '../../cota-profissional-ia/CotaProfissionalIaSection';
 import { type EmailVerificationActions, EmailVerificationSection } from '../../email-verification/EmailVerificationSection';
+import type { AvaliacaoIaClient } from '../../ia-treino/AvaliarTreinoIa';
+import type { GeracaoIaClient } from '../../ia-treino/GerarTreinoIa';
 import { PublicarPrescricao } from '../../prescricoes/PublicarPrescricao';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
@@ -26,6 +28,8 @@ export interface ContaPerfilDependencies extends BackupSyncDependencies {
   convites?: ConviteAcompanhamentoApi;
   assinaturaProfissional?: AssinaturaProfissionalClient;
   cotaProfissionalIa?: CotaProfissionalIaClient;
+  geracaoTreinoIa?: GeracaoIaClient;
+  avaliacaoTreinoIa?: AvaliacaoIaClient;
   reducaoCapacidade?: ReducaoCapacidadeClient;
   vinculos?: VinculosClient;
   avaliacoes?: AvaliacoesClient;
@@ -81,7 +85,7 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
                 assinatura={backup.assinaturaProfissional}
                 cotaIa={backup.cotaProfissionalIa ? <CotaProfissionalIaSection api={backup.cotaProfissionalIa} /> : null}
                 convites={backup.convites ? <EnviarConviteNoPiloto api={backup.convites} /> : null}
-                fichas={backup.prescricoes ? <PublicarPrescricao api={backup.prescricoes} modelos={backup.modelosPrescricao} /> : null}
+                fichas={backup.prescricoes ? <PublicarPrescricao api={backup.prescricoes} modelos={backup.modelosPrescricao} ia={backup.geracaoTreinoIa} avaliacaoIa={backup.avaliacaoTreinoIa} /> : null}
               />
               {backup.reducaoCapacidade ? <ReducaoCapacidadeSection api={backup.reducaoCapacidade} /> : null}
             </>

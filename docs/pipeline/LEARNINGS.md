@@ -399,3 +399,70 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
 - **Vínculo em consulta não consome convite.** O par "já tem vínculo" associava o convite como aceito
   sem efeito; agora o aluno recebe o neutro `personal-indisponivel` e o convite (ou a espera na fila)
   fica intacto até a reativação.
+
+## Geração de treino com IA (#135, 2026-12-20)
+
+- **O provedor de IA é uma porta (`ProvedorIaTreino`, token `PROVEDOR_IA_TREINO`) e ainda não há
+  provedor real.** O módulo liga `ProvedorIaTreinoEmMemoria`, que FALHA sem resposta roteirizada: fora
+  dos testes toda geração devolve 503 `IA_INDISPONIVEL` e nenhum crédito é consumido. Trocar o provedor
+  é trocar o `useExisting` de `PROVEDOR_IA_TREINO` em `ia-treino.module.ts`; SDK, chave e modelo são decisão do usuário.
+- **A avaliação (#136) reusa a mesma porta.** Acrescente `avaliarTreino` devolvendo o mesmo envelope
+  `RespostaIa<T>` e monte o contexto com `contextoDoAluno`; não crie outro recorte de dados.
+- **O que vai ao provedor sai só de `contexto-aluno-ia.ts`.** Sem id, nome ou e-mail do aluno, sem
+  fotos, anexos ou chat; avaliações só publicadas (ou compartilhadas na revisão fixada), sessões só
+  das fichas do vínculo ou autorizadas por período/retorno. O e2e `geracao-treino-ia` inspeciona o
+  pedido recebido pelo adaptador: campo novo no contexto precisa passar por ele.
+- **Ordem do crédito: gate → reserva → IA → (confirma o crédito + grava a proposta) numa só
+  transação.** `CotaProfissionalIaService.confirmarVigente(tx, ...)` consome dentro da transação de
+  quem chama; proposta gravada e crédito CONFIRMADO existem juntos ou não existem. Pergunta da IA e
+  falha (inclusive proposta inválida contra o catálogo do personal) liberam a reserva. Repetir o mesmo
+  id devolve a mesma proposta sem novo crédito; id igual com pedido diferente é 409
+  `GERACAO_IA_ID_REUTILIZADO`.
+- **Proposta só sai com o crédito CONFIRMADO, em toda leitura.** O `GET` das recentes junta com
+  `usos_cota_profissional_ia` e a repetição consulta `consumido`; nenhuma leitura confirma crédito.
+  Não volte a confirmar numa transação separada da gravação: o intervalo entre as duas entrega
+  proposta de graça.
+- **Reserva vencida não é confirmada pela geração.** `confirmar` (da #134) ainda consome a reserva
+  vencida e os testes antigos fixam isso; `confirmarVigente` responde `reserva-vencida`, o pedido
+  falha com 503 sem consumir e a nova tentativa reserva de novo respeitando o saldo. Reserva ainda
+  válida de processo morto responde 409 `GERACAO_IA_EM_ANDAMENTO` até vencer (15 min): não há como
+  distinguir de uma geração viva.
+- **As respostas se acumulam e o pedido leva no máximo 20** (`MAXIMO_RESPOSTAS_DO_PEDIDO`). O
+  provedor recebe `maximoPerguntas` (o que ainda cabe); perguntar além disso é falha, e perguntas
+  repetidas são unificadas em `perguntasValidas`.
+- **A geração nunca publica.** A proposta vira ficha pelo `POST /prescricoes` e plano pelo
+  `POST /prescricoes/propostas-plano`, no app pelo `EditorPrescricao` (prop `rascunho`) e por
+  `ProporPlanoSemanal` (`planoInicial`). Não crie rota que publique direto da proposta.
+- **Teste de UI com dois botões de mesmo rótulo.** "Publicar ficha" abre o modal e também publica no
+  editor; o seletor pelo primeiro botão toca o errado. Use o último (ver `publicarNoEditor`).
+
+## Avaliação de treino com IA (#136, 2026-12-20)
+
+- **A avaliação reusa tudo da geração**: porta `ProvedorIaTreino.avaliarTreino` (mesmo envelope
+  `RespostaIa<T>`), mesmo recorte de dados (`contextoComFichas`, que devolve o contexto E a versão de
+  cada ficha na mesma leitura), mesma ordem gate → reserva → IA → (confirma + grava) numa transação,
+  operação de cota `AVALIACAO_TREINO`. Sem provedor real: fora dos testes é 503 `IA_INDISPONIVEL`.
+- **A IA aponta a ficha pela POSIÇÃO em `contexto.fichas`, nunca por id.** Nenhum id de ficha, vínculo
+  ou conta vai ao provedor; `relatorioValido` troca a posição pelo id que o servidor guardou.
+- **Cada proposta toca UM exercício** (`ajustar | substituir | adicionar | remover`) e duas propostas
+  nunca tocam o mesmo exercício da mesma ficha. É isso que deixa o personal aprovar em qualquer ordem:
+  não relaxe essa validação sem rever `conteudoComProposta`. Relatório inválido é falha sem crédito.
+- **Só a aprovação altera a ficha, e pela regra de prescrição.** `decidir` chama
+  `PrescricoesService.publicarVersaoNaTransacao`, que publica uma versão nova com o personal como
+  autor; não escreva em `versoes_prescricao` por fora. Não existe rota que aplique todas de uma vez.
+- **A avaliação guarda a versão esperada de cada ficha** (`fichas` jsonb) e a avança quando ela mesma
+  publica. Ficha editada ou retirada por fora responde 409 `FICHA_ALTERADA_DESDE_A_AVALIACAO` e a
+  proposta segue pendente (o personal ainda pode rejeitar). A decisão trava a linha da avaliação
+  (`FOR UPDATE`), então aprovações simultâneas da mesma ficha entram em fila em vez de se perderem.
+- **Decisão repetida é idempotente; a contrária é 409 `PROPOSTA_IA_JA_DECIDIDA`.** Aprovar exige o
+  gate de `atendimento`; rejeitar e ler exigem só `consulta` (vínculo em Modo de consulta ainda lê).
+- **Avaliação sem crédito CONFIRMADO não existe para nenhuma rota**: nem `GET`, nem repetição, nem
+  decisão (404).
+- **O id do pedido é chave da tabela inteira, mas a reserva é por conta.** Dois personais com o mesmo
+  id ao mesmo tempo passam os dois pela reserva; quem grava depois recebe `P2002`, que `concluir`
+  devolve como 409 `..._ID_REUTILIZADO` (com a reserva liberada), na avaliação e na geração.
+- **Ajuste igual à recomendação atual é relatório inválido** (publicaria uma versão N+1 igual à N).
+- **409 `PROPOSTA_IA_JA_DECIDIDA` no app significa tela velha**: o app relê a avaliação pelo `GET` das
+  recentes e mostra o estado real; se a releitura falha, pede para reabrir.
+- **No app, aprovar recarrega a lista de fichas** (`aoAlterarFicha`); o app nunca publica a alteração
+  por conta própria. Geração e avaliação não ficam abertas ao mesmo tempo em `PublicarPrescricao`.

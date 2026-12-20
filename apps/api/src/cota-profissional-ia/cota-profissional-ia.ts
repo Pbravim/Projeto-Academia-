@@ -46,6 +46,9 @@ export type ResultadoReservaCotaIa =
 
 export interface ResultadoConfirmacaoCotaIa { resultado: 'confirmada' | 'reserva-inexistente' | 'reserva-liberada' }
 
+/** `reserva-vencida`: a validade passou e o crédito pode já ter sido usado por outro pedido; nada é consumido. */
+export interface ResultadoConfirmacaoVigenteCotaIa { resultado: ResultadoConfirmacaoCotaIa['resultado'] | 'reserva-vencida' }
+
 export interface ResultadoLiberacaoCotaIa { resultado: 'liberada' | 'reserva-inexistente' | 'ja-confirmada' }
 
 export interface VigenciaDaAssinatura {

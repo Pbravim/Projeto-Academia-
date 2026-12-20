@@ -19,5 +19,7 @@ import { SessoesPrescritasService } from './sessoes-prescritas.service';
   providers: [
     PrescricoesService, SessoesPrescritasService, MidiasPrescritasService, PropostasPlanoService, ResumoAcompanhamentoService,
   ],
+  // A Avaliação de treino com IA (#136) publica a alteração aprovada pelas regras de prescrição.
+  exports: [PrescricoesService],
 })
 export class PrescricoesModule {}

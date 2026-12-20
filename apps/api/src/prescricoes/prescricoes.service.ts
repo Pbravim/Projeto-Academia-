@@ -14,6 +14,9 @@ import { detalhesPorExercicio, exerciciosDaVersao } from './prescricao-exercicio
 import { alunoDaPrescricao, comFicha, type Ficha, fichaRecebida, identidadeAluno } from './prescricao-leitura';
 import { type ConteudoFicha, recomendacaoCompativel, recomendacoesPorExercicio } from './prescricao-recomendacoes';
 
+/** A ficha não está mais na versão esperada, ou foi retirada. */
+export class FichaMudouError extends Error {}
+
 @Injectable()
 export class PrescricoesService {
   constructor(
@@ -110,6 +113,26 @@ export class PrescricoesService {
       if (ficha.retiradaEm) throw new ConflictException('A ficha foi retirada.');
       return fichaRecebida(await this.publicarVersao(tx, personalId, id, atual.numero + 1, dados, atual));
     });
+  }
+
+  /**
+   * Publica a próxima versão de uma ficha DENTRO da transação de quem chama, a partir do conteúdo
+   * vigente lido com a ficha travada (Avaliação de treino com IA, #136: a alteração aprovada e o
+   * registro da decisão são gravados juntos). Aplica o mesmo gate e as mesmas regras de `atualizar`,
+   * e a versão é do personal, como qualquer outra. Diferente de `atualizar`, não há repetição
+   * idempotente: ficha em outra versão, ou retirada, é sempre `FichaMudouError`.
+   */
+  async publicarVersaoNaTransacao(
+    tx: Prisma.TransactionClient, personalId: string, id: string, versaoBase: number,
+    alterar: (vigente: ReturnType<typeof fichaRecebida>) => ConteudoFicha,
+  ) {
+    const prescricao = await tx.prescricao.findUnique({ where: { id, vinculo: { personalId } }, select: { vinculoId: true } });
+    if (!prescricao) throw new NotFoundException('Prescrição não encontrada.');
+    await this.vinculos.exigirAcompanhamentoDoPersonal(tx, personalId, prescricao.vinculoId, 'atendimento');
+    const ficha = await bloquearFichaDoVinculo(tx, id, prescricao.vinculoId);
+    const atual = await versaoAtual(tx, id);
+    if (atual.numero !== versaoBase || ficha.retiradaEm) throw new FichaMudouError();
+    return fichaRecebida(await this.publicarVersao(tx, personalId, id, atual.numero + 1, alterar(fichaRecebida(atual)), atual));
   }
 
   async retirar(personalId: string, id: string) {
