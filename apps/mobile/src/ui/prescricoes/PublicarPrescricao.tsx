@@ -1,9 +1,10 @@
-import type { ExercicioDePrescricao, PrescricaoRecebida, VinculoPublicavel } from '@academia/contracts';
+import type { ExercicioDePrescricao, FichaPropostaIa, PrescricaoRecebida, VinculoPublicavel } from '@academia/contracts';
 import { useCallback, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { FormatoMidiaPrescritaError, type PrescricoesApi, vinculoEmConsulta } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { generateId } from '../../shared/utils/generateId';
+import { type GeracaoIaClient, GerarTreinoIa } from '../ia-treino/GerarTreinoIa';
 import { ContentCard } from '../shared/components/ContentCard';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
@@ -18,7 +19,9 @@ import { useConsultaPrescricao } from './useConsultaPrescricao';
 
 type Api = Pick<PrescricoesApi, 'vinculosPublicaveis' | 'doVinculo' | 'catalogo' | 'publicar' | 'atualizar' | 'retirar' | 'enviarProposta'>;
 
-export function PublicarPrescricao({ api, modelos }: { api: Api; modelos?: Modelos }) {
+interface Dependencias { api: Api; modelos?: Modelos; ia?: GeracaoIaClient }
+
+export function PublicarPrescricao({ api, modelos, ia }: Dependencias) {
   const { texto } = usePrescricaoUi();
   const [aberto, setAberto] = useState(false);
   return (
@@ -26,14 +29,14 @@ export function PublicarPrescricao({ api, modelos }: { api: Api; modelos?: Model
       <SecondaryButton label={texto.publicar} onPress={() => setAberto(true)} />
       {aberto ? (
         <PrescricaoModal titulo={texto.publicar} onClose={() => setAberto(false)}>
-          <EscolherVinculo api={api} modelos={modelos} />
+          <EscolherVinculo api={api} modelos={modelos} ia={ia} />
         </PrescricaoModal>
       ) : null}
     </>
   );
 }
 
-function EscolherVinculo({ api, modelos }: { api: Api; modelos?: Modelos }) {
+function EscolherVinculo({ api, modelos, ia }: Dependencias) {
   const { texto, estilos } = usePrescricaoUi();
   const consultar = useCallback(() => api.vinculosPublicaveis(), [api]);
   const { resultado, recarregar } = useConsultaPrescricao(consultar);
@@ -44,7 +47,7 @@ function EscolherVinculo({ api, modelos }: { api: Api; modelos?: Modelos }) {
     return (
       <>
         <SecondaryButton label={texto.voltar} onPress={() => setVinculo(undefined)} />
-        <FormularioPrescricao api={api} modelos={modelos} vinculo={vinculo} />
+        <FormularioPrescricao api={api} modelos={modelos} ia={ia} vinculo={vinculo} />
       </>
     );
   }
@@ -63,11 +66,12 @@ function EscolherVinculo({ api, modelos }: { api: Api; modelos?: Modelos }) {
   );
 }
 
-function FormularioPrescricao({ api, modelos, vinculo }: { api: Api; modelos?: Modelos; vinculo: VinculoPublicavel }) {
+function FormularioPrescricao({ api, modelos, ia, vinculo }: Dependencias & { vinculo: VinculoPublicavel }) {
   const { texto, estilos } = usePrescricaoUi();
   const [edicao, setEdicao] = useState<PrescricaoRecebida>();
   const [revision, setRevision] = useState(0);
   const [atualizada, setAtualizada] = useState(false);
+  const [iaAberta, setIaAberta] = useState(false);
   const aoPublicar = () => {
     setRevision((valor) => valor + 1);
     if (edicao) {
@@ -78,7 +82,13 @@ function FormularioPrescricao({ api, modelos, vinculo }: { api: Api; modelos?: M
   return (
     <>
       {edicao ? <SecondaryButton label={texto.cancelarEdicao} onPress={() => setEdicao(undefined)} /> : null}
-      <EditorPrescricao key={edicao?.id ?? 'nova'} api={api} modelos={modelos} vinculo={vinculo} edicao={edicao} aoPublicar={aoPublicar} />
+      {/* A proposta da IA (#135) é revisada e publicada pelo mesmo editor; aqui nada é publicado sozinho. */}
+      {ia && !edicao ? <GerarTreinoIa ia={ia} vinculoId={vinculo.id} aberto={iaAberta} abrir={setIaAberta} enviarPlano={(dados) => api.enviarProposta(dados)}
+        editor={(rascunho, publicada) => <EditorPrescricao api={api} vinculo={vinculo} rascunho={rascunho}
+          aoPublicar={(ficha) => { aoPublicar(); if (ficha) publicada(ficha); }} />} /> : null}
+      {/* Com a geração por IA aberta, o editor em branco sai da tela: fica um editor só. */}
+      {iaAberta && !edicao ? null
+        : <EditorPrescricao key={edicao?.id ?? 'nova'} api={api} modelos={modelos} vinculo={vinculo} edicao={edicao} aoPublicar={aoPublicar} />}
       {!edicao && atualizada ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.novaVersaoPublicada}</Text> : null}
       {!edicao ? <FichasPublicadas key={revision} api={api} vinculoId={vinculo.id} editar={(ficha) => {
         setAtualizada(false);
@@ -88,11 +98,14 @@ function FormularioPrescricao({ api, modelos, vinculo }: { api: Api; modelos?: M
   );
 }
 
-function EditorPrescricao({ api, modelos, vinculo, edicao, aoPublicar }: {
-  api: Api; modelos?: Modelos; vinculo: VinculoPublicavel; edicao?: PrescricaoRecebida; aoPublicar: () => void;
+function EditorPrescricao({ api, modelos, vinculo, edicao, rascunho, aoPublicar }: {
+  api: Api; modelos?: Modelos; vinculo: VinculoPublicavel; edicao?: PrescricaoRecebida;
+  /** Conteúdo inicial de uma ficha nova, ainda não publicada (proposta da IA). */
+  rascunho?: FichaPropostaIa;
+  aoPublicar: (ficha?: PrescricaoRecebida) => void;
 }) {
   const { texto, estilos } = usePrescricaoUi();
-  const inicial = edicao ?? { nome: '', exercicios: [] };
+  const inicial = edicao ?? rascunho ?? { nome: '', exercicios: [] };
   const [nome, setNome] = useState(inicial.nome);
   const [selecionados, setSelecionados] = useState<ExercicioDePrescricao[]>(inicial.exercicios);
   const [parametros, setParametros] = useState(() => preencherRecomendacoes(inicial.exercicios));
@@ -119,15 +132,15 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, aoPublicar }: {
     try {
       const conteudo = { nome: nome.trim(), exercicioIds: selecionados.map(({ id }) => id),
         ...(recomendacoes.length ? { recomendacoes } : {}), ...detalhesComInstrucoes(selecionados, instrucoes) };
-      if (edicao) await api.atualizar(edicao.id, { ...conteudo, versaoBase: edicao.versao });
-      else await api.publicar({ ...conteudo, id: tentativa.current, vinculoId: vinculo.id });
+      const ficha = edicao ? await api.atualizar(edicao.id, { ...conteudo, versaoBase: edicao.versao })
+        : await api.publicar({ ...conteudo, id: tentativa.current, vinculoId: vinculo.id });
       setNome('');
       setSelecionados([]);
       setParametros({});
       setInstrucoes({});
       tentativa.current = undefined;
       setEstado('publicada');
-      aoPublicar();
+      aoPublicar(ficha);
     } catch (erro) {
       setEstado(erro instanceof FormatoMidiaPrescritaError ? 'erroMidia' : vinculoEmConsulta(erro) ? 'erroVinculoEmConsulta' : 'erro');
     } finally {
