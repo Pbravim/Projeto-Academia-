@@ -405,17 +405,31 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
 - **O provedor de IA é uma porta (`ProvedorIaTreino`, token `PROVEDOR_IA_TREINO`) e ainda não há
   provedor real.** O módulo liga `ProvedorIaTreinoEmMemoria`, que FALHA sem resposta roteirizada: fora
   dos testes toda geração devolve 503 `IA_INDISPONIVEL` e nenhum crédito é consumido. Trocar o provedor
-  é trocar o `useClass` em `ia-treino.module.ts`; SDK, chave e modelo são decisão do usuário.
+  é trocar o `useExisting` de `PROVEDOR_IA_TREINO` em `ia-treino.module.ts`; SDK, chave e modelo são decisão do usuário.
 - **A avaliação (#136) reusa a mesma porta.** Acrescente `avaliarTreino` devolvendo o mesmo envelope
   `RespostaIa<T>` e monte o contexto com `contextoDoAluno`; não crie outro recorte de dados.
 - **O que vai ao provedor sai só de `contexto-aluno-ia.ts`.** Sem id, nome ou e-mail do aluno, sem
   fotos, anexos ou chat; avaliações só publicadas (ou compartilhadas na revisão fixada), sessões só
   das fichas do vínculo ou autorizadas por período/retorno. O e2e `geracao-treino-ia` inspeciona o
   pedido recebido pelo adaptador: campo novo no contexto precisa passar por ele.
-- **Ordem do crédito: gate → reserva → IA → grava proposta → confirma.** Pergunta da IA e falha
-  (inclusive proposta inválida contra o catálogo do personal) liberam a reserva. A proposta concluída
-  fica em `geracoes_treino_ia` com o id do pedido, então repetir o mesmo id devolve a mesma proposta
-  sem novo crédito; id igual com pedido diferente é 409 `GERACAO_IA_ID_REUTILIZADO`.
+- **Ordem do crédito: gate → reserva → IA → (confirma o crédito + grava a proposta) numa só
+  transação.** `CotaProfissionalIaService.confirmarVigente(tx, ...)` consome dentro da transação de
+  quem chama; proposta gravada e crédito CONFIRMADO existem juntos ou não existem. Pergunta da IA e
+  falha (inclusive proposta inválida contra o catálogo do personal) liberam a reserva. Repetir o mesmo
+  id devolve a mesma proposta sem novo crédito; id igual com pedido diferente é 409
+  `GERACAO_IA_ID_REUTILIZADO`.
+- **Proposta só sai com o crédito CONFIRMADO, em toda leitura.** O `GET` das recentes junta com
+  `usos_cota_profissional_ia` e a repetição consulta `consumido`; nenhuma leitura confirma crédito.
+  Não volte a confirmar numa transação separada da gravação: o intervalo entre as duas entrega
+  proposta de graça.
+- **Reserva vencida não é confirmada pela geração.** `confirmar` (da #134) ainda consome a reserva
+  vencida e os testes antigos fixam isso; `confirmarVigente` responde `reserva-vencida`, o pedido
+  falha com 503 sem consumir e a nova tentativa reserva de novo respeitando o saldo. Reserva ainda
+  válida de processo morto responde 409 `GERACAO_IA_EM_ANDAMENTO` até vencer (15 min): não há como
+  distinguir de uma geração viva.
+- **As respostas se acumulam e o pedido leva no máximo 20** (`MAXIMO_RESPOSTAS_DO_PEDIDO`). O
+  provedor recebe `maximoPerguntas` (o que ainda cabe); perguntar além disso é falha, e perguntas
+  repetidas são unificadas em `perguntasValidas`.
 - **A geração nunca publica.** A proposta vira ficha pelo `POST /prescricoes` e plano pelo
   `POST /prescricoes/propostas-plano`, no app pelo `EditorPrescricao` (prop `rascunho`) e por
   `ProporPlanoSemanal` (`planoInicial`). Não crie rota que publique direto da proposta.
