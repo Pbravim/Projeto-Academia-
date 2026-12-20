@@ -254,7 +254,7 @@ describe('avaliar treino com IA', () => {
 
     const recusasDaDecisao: Array<[string, () => Response, MotivoErroDecisaoIa]> = [
       ['a ficha mudou depois da avaliação', recusa(409, 'FICHA_ALTERADA_DESDE_A_AVALIACAO'), 'fichaAlterada'],
-      ['a proposta já tinha a decisão contrária', recusa(409, 'PROPOSTA_IA_JA_DECIDIDA'), 'jaDecidida'],
+      ['a proposta já tinha outra decisão e a avaliação não pôde ser relida', recusa(409, 'PROPOSTA_IA_JA_DECIDIDA'), 'jaDecididaSemAtualizar'],
       ['o exercício proposto saiu do catálogo', recusa(409, 'PROPOSTA_IA_NAO_APLICAVEL'), 'naoAplicavel'],
       ['o vínculo está em consulta', recusa(403, 'VINCULO_EM_CONSULTA'), 'emConsulta'],
       ['a assinatura está em consulta', recusa(403, 'ASSINATURA_EM_CONSULTA'), 'emConsulta'],
@@ -282,6 +282,46 @@ describe('avaliar treino com IA', () => {
       for (const locale of ['pt-BR', 'en-US'] as const) {
         const mensagens = Object.values(avaliacaoIaText[locale].errosDecisao);
         expect(new Set(mensagens).size).toBe(mensagens.length);
+      }
+    });
+
+    it.each([
+      ['rejeitada', 'aprovar', 'rejeitada'],
+      ['aprovada', 'rejeitar', 'aprovada'],
+    ] as const)('proposta já %s em outro aparelho: ao tentar %s, relê a avaliação e mostra o estado real, sem os botões', async (estado, tentativa, textoDoEstado) => {
+      const recentes: AvaliacaoTreinoIaConcluida[] = [];
+      const mundo = servidor([avaliacao()], { recentes, decisoes: [recusa(409, 'PROPOSTA_IA_JA_DECIDIDA')] });
+      const { t } = await abrir(mundo);
+      await tocar(t.avaliar);
+      // Enquanto esta tela estava aberta, a proposta 1 foi decidida por fora.
+      recentes.push(decidida(1, estado));
+      const consultasAntes = mundo.das(fichasDoVinculo).length;
+
+      await tocar(tentativa === 'aprovar' ? t.aprovar(1) : t.rejeitar(1));
+
+      expect(mundo.rotas().filter((rota) => rota === 'GET /ia/treinos/avaliacoes')).toHaveLength(2);
+      expect(alertas()).toEqual([t.errosDecisao.jaDecidida]);
+      expect(textos()).toContain(t[textoDoEstado]);
+      expect(botao(t.aprovar(1))).toBeUndefined();
+      expect(botao(t.rejeitar(1))).toBeUndefined();
+      // A outra proposta segue pendente e decidível.
+      expect(botao(t.aprovar(2))!.props.disabled).toBe(false);
+      // A decisão de fora pode ter publicado uma versão: a lista de fichas é relida.
+      expect(mundo.das(fichasDoVinculo)).toHaveLength(consultasAntes + 1);
+    });
+
+    it('proposta já decidida por fora, mas a releitura falha ou não traz esta avaliação: avisa para reabrir e mantém a tela', async () => {
+      for (const releitura of [async () => { throw new Error('fora'); }, async () => [avaliacao({ id: 'outra-avaliacao' })]]) {
+        const mundo = servidor([avaliacao()], { decisoes: [recusa(409, 'PROPOSTA_IA_JA_DECIDIDA')] });
+        const { t } = await abrir(mundo);
+        await tocar(t.avaliar);
+        vi.spyOn(mundo.ia, 'recentes').mockImplementation(releitura);
+
+        await tocar(t.aprovar(1));
+
+        expect(alertas()).toEqual([t.errosDecisao.jaDecididaSemAtualizar]);
+        expect(botao(t.rejeitar(1))!.props.disabled).toBe(false);
+        await act(async () => { ui.unmount(); });
       }
     });
 

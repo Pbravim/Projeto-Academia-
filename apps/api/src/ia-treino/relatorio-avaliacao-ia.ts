@@ -1,5 +1,5 @@
 import type {
-  CategoriaProblemaAvaliacaoIa, ExercicioDaPropostaIa, ProblemaAvaliacaoIa, PropostaAlteracaoIa, TipoAlteracaoPropostaIa,
+  CategoriaProblemaAvaliacaoIa, ExercicioDaPropostaIa, ParametrosPrescricao, ProblemaAvaliacaoIa, PropostaAlteracaoIa, TipoAlteracaoPropostaIa,
 } from '@academia/contracts';
 
 import type { FichaAvaliada } from './contexto-aluno-ia';
@@ -70,6 +70,13 @@ class AlteracoesDaFicha {
   }
 }
 
+const CAMPOS_DA_RECOMENDACAO = ['series', 'repeticoes', 'cargaKg', 'duracaoSegundos', 'descansoSegundos'] as const;
+
+/** Aprovar um ajuste troca a recomendação inteira do exercício: igual à atual, publicaria uma versão sem mudança. */
+function mesmaRecomendacao(nova: ParametrosPrescricao, atual: ParametrosPrescricao | undefined): boolean {
+  return CAMPOS_DA_RECOMENDACAO.every((campo) => nova[campo] === atual?.[campo]);
+}
+
 function proposta(
   gerada: PropostaAlteracaoGerada, numero: number, referencia: FichaAvaliada, ficha: FichaDoContextoIa,
   alteracoes: AlteracoesDaFicha, catalogo: Map<string, ExercicioDoCatalogoIa>,
@@ -88,6 +95,7 @@ function proposta(
     const alvo = alteracoes.daFicha(gerada.exercicioId);
     const valores = recomendacao(gerada, alvo.tipo);
     exigir(valores, 'ajuste sem recomendação');
+    exigir(!mesmaRecomendacao(valores, alvo.recomendacao), 'ajuste igual à recomendação atual');
     return { ...base, exercicio: identidade(alvo, alvo.exercicioId), recomendacao: valores };
   }
   const alvo = gerada.tipo === 'substituir' ? alteracoes.daFicha(gerada.exercicioId) : undefined;

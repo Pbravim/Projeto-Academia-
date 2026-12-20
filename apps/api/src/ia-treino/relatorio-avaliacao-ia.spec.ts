@@ -102,6 +102,7 @@ describe('relatorioValido', () => {
     ['ajuste de exercício que não está na ficha', relatorio([{ ...ajuste, exercicioId: 'agachamento' }])],
     ['ajuste sem recomendação', relatorio([{ ficha: 0, tipo: 'ajustar', exercicioId: 'supino', justificativa: 'x' }])],
     ['ajuste com valor fora dos limites', relatorio([{ ...ajuste, series: 0 }])],
+    ['ajuste igual à recomendação atual, que publicaria uma versão sem mudança', relatorio([{ ficha: 0, tipo: 'ajustar', exercicioId: 'supino', series: 3, repeticoes: 10, cargaKg: 40, justificativa: 'x' }])],
     ['ajuste com campo incompatível com o tipo', relatorio([{ ficha: 0, tipo: 'ajustar', exercicioId: 'prancha', repeticoes: 10, justificativa: 'x' }])],
     ['remoção de exercício que não está na ficha', relatorio([{ ficha: 0, tipo: 'remover', exercicioId: 'remada', justificativa: 'x' }])],
     ['substituição de exercício que não está na ficha', relatorio([{ ficha: 0, tipo: 'substituir', exercicioId: 'remada', novoExercicioId: 'esteira', justificativa: 'x' }])],
@@ -116,6 +117,19 @@ describe('relatorioValido', () => {
     ])],
     ['remoções que esvaziariam a ficha', relatorio([{ ficha: 1, tipo: 'remover', exercicioId: 'agachamento', justificativa: 'x' }, { ficha: 1, tipo: 'adicionar', novoExercicioId: 'remada', justificativa: 'x' }])],
   ])('recusa %s', (_, gerado) => invalido(gerado));
+
+  it.each([
+    ['muda um valor', { series: 3, repeticoes: 10, cargaKg: 42.5 }],
+    ['tira um campo da recomendação atual', { series: 3, repeticoes: 10 }],
+    ['acrescenta um campo', { series: 3, repeticoes: 10, cargaKg: 40, descansoSegundos: 60 }],
+  ])('ajuste que %s tem efeito e é aceito', (_, valores) => {
+    const [proposta] = validar(relatorio([{ ficha: 0, tipo: 'ajustar', exercicioId: 'supino', justificativa: 'x', ...valores }])).propostas;
+    expect(proposta.recomendacao).toEqual(valores);
+  });
+
+  it('o primeiro ajuste de um exercício sem recomendação tem efeito', () => {
+    expect(validar(relatorio([{ ficha: 0, tipo: 'ajustar', exercicioId: 'prancha', series: 3, duracaoSegundos: 30, justificativa: 'x' }])).propostas).toHaveLength(1);
+  });
 
   it('o mesmo exercício pode ser tocado em fichas diferentes', () => {
     const duas: FichaDoContextoIa[] = [fichas[0], { nome: 'Treino C', exercicios: [fichas[0].exercicios[0], fichas[0].exercicios[1]] }];

@@ -314,6 +314,7 @@ describe('Avaliação de treino com IA (PostgreSQL)', () => {
       ['a proposta aponta exercício que não está na ficha', () => relatorio([{ ...ajuste, exercicioId: agachamento }])],
       ['a proposta traz exercício fora do catálogo do personal', () => relatorio([{ ...adicao, novoExercicioId: 'inventado' }])],
       ['a proposta aponta ficha que não existe', () => relatorio([{ ...ajuste, ficha: 3 }])],
+      ['o ajuste proposto é igual à recomendação atual da ficha', () => relatorio([{ ficha: 0, tipo: 'ajustar', exercicioId: supino, series: 3, repeticoes: 10, cargaKg: 40, justificativa: 'x' }])],
       ['duas propostas tocam o mesmo exercício', () => relatorio([ajuste, { ficha: 0, tipo: 'remover', exercicioId: supino, justificativa: 'x' }])],
       ['a justificativa passa do limite de tamanho', () => relatorio([{ ...ajuste, justificativa: 'a'.repeat(501) }])],
       ['o relatório vem vazio', (): RespostaIa<RelatorioAvaliacaoGerado> => ({ tipo: 'concluida', resultado: { pontosFortes: [], problemas: [], propostas: [] } })],
@@ -440,6 +441,26 @@ describe('Avaliação de treino com IA (PostgreSQL)', () => {
   });
 
   describe('idempotência e concorrência', () => {
+    it('dois personais com o MESMO id ao mesmo tempo: quem conclui depois recebe 409, sem erro interno e sem crédito', async () => {
+      const lento = await cenario();
+      const rapido = await cenario();
+      const id = randomUUID();
+      ia.responderAvaliacao(async () => {
+        await avaliar(rapido.personal, pedido(rapido.vinculo.id, { id })).expect(200);
+        return relatorio();
+      }, relatorio());
+
+      const { body } = await avaliar(lento.personal, pedido(lento.vinculo.id, { id })).expect(409);
+
+      expect(body.code).toBe('AVALIACAO_IA_ID_REUTILIZADO');
+      expect(body).not.toHaveProperty('pontosFortes');
+      expect(await saldo(lento.personal)).toBe(creditos);
+      expect(await usos(lento.personal)).toEqual([expect.objectContaining({ estado: 'LIBERADO', motivoLiberacao: 'FALHA' })]);
+      expect(await recentes(lento.personal, lento.vinculo.id)).toEqual([]);
+      expect(await saldo(rapido.personal)).toBe(creditos - 1);
+      expect((await recentes(rapido.personal, rapido.vinculo.id)).map((item) => item.id)).toEqual([id]);
+    });
+
     it('repetir o MESMO pedido devolve o mesmo relatório, sem chamar a IA de novo nem consumir outro crédito', async () => {
       const { personal, vinculo } = await cenario();
       ia.responderAvaliacao(relatorio());

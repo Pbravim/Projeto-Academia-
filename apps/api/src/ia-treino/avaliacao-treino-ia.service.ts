@@ -8,7 +8,7 @@ import {
   BadRequestException, ConflictException, ForbiddenException, HttpException, Inject, Injectable, Logger, NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import type { AvaliacaoTreinoIa, Prisma } from '@prisma/client';
+import { type AvaliacaoTreinoIa, Prisma } from '@prisma/client';
 
 import { CotaProfissionalIaService } from '../cota-profissional-ia/cota-profissional-ia.service';
 import type { ConteudoFicha } from '../prescricoes/prescricao-recomendacoes';
@@ -196,6 +196,8 @@ export class AvaliacaoTreinoIaService {
       await this.cota.liberar(personalId, dados.id, 'FALHA').catch((erroAoLiberar: unknown) => {
         this.logger.error(`Reserva da avaliação ${dados.id} não foi liberada: ${String(erroAoLiberar)}`);
       });
+      // O id é chave da tabela inteira, e a reserva é por conta: outro personal concluiu com o mesmo id neste intervalo.
+      if (falha instanceof Prisma.PrismaClientKnownRequestError && falha.code === 'P2002') throw erro(409, 'AVALIACAO_IA_ID_REUTILIZADO');
       if (!(falha instanceof ReservaPerdidaError)) throw falha;
       this.logger.warn(`Avaliação ${dados.id} concluiu com a reserva em "${falha.message}": nada consumido nem entregue.`);
       throw erro(503, 'IA_INDISPONIVEL');

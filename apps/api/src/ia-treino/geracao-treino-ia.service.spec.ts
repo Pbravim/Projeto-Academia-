@@ -1,5 +1,6 @@
 import type { GerarTreinoIa } from '@academia/contracts';
 import { ForbiddenException, type HttpException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
 import type { CotaProfissionalIaService } from '../cota-profissional-ia/cota-profissional-ia.service';
 import type { PrismaService } from '../prisma/prisma.service';
@@ -428,6 +429,18 @@ describe('GeracaoTreinoIaService', () => {
 
       expect(await recusa(service.gerar(personal, dados))).toEqual({ status: 403, code: 'COTA_IA_SEM_CREDITO' });
       expect(cota.consumidos).toBe(1);
+    });
+
+    it('outro personal conclui com o MESMO id enquanto a IA responde: GERACAO_IA_ID_REUTILIZADO em vez de erro interno, com a reserva devolvida', async () => {
+      const { service, cota, provedor, geracaoTreinoIa } = criar();
+      provedor.responder(proposta);
+      // O id é chave da tabela inteira; a reserva é por conta e não vê o pedido do outro personal.
+      geracaoTreinoIa.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'teste' }));
+      const dados = pedido();
+
+      expect(await recusa(service.gerar(personal, dados))).toEqual({ status: 409, code: 'GERACAO_IA_ID_REUTILIZADO' });
+      expect(cota.usos.get(dados.id)).toMatchObject({ estado: 'LIBERADO', motivo: 'FALHA' });
+      expect(cota.consumidos).toBe(0);
     });
 
     it('falha ao liberar depois de uma conclusão perdida não esconde o erro original', async () => {

@@ -425,6 +425,24 @@ describe('Geração de treino com IA (PostgreSQL)', () => {
   });
 
   describe('idempotência', () => {
+    it('dois personais com o MESMO id ao mesmo tempo: quem conclui depois recebe 409, sem erro interno e sem crédito', async () => {
+      const lento = await cenario();
+      const rapido = await cenario();
+      const id = randomUUID();
+      ia.responder(async () => {
+        await gerar(rapido.personal, pedido(rapido.vinculo.id, { id })).expect(200);
+        return concluida();
+      }, concluida());
+
+      const { body } = await gerar(lento.personal, pedido(lento.vinculo.id, { id })).expect(409);
+
+      expect(body.code).toBe('GERACAO_IA_ID_REUTILIZADO');
+      expect(body).not.toHaveProperty('proposta');
+      expect(await saldo(lento.personal)).toBe(creditos);
+      expect(await usos(lento.personal)).toEqual([expect.objectContaining({ estado: 'LIBERADO', motivoLiberacao: 'FALHA' })]);
+      expect(await saldo(rapido.personal)).toBe(creditos - 1);
+    });
+
     it('repetir o MESMO pedido devolve a mesma proposta, sem chamar a IA de novo nem consumir outro crédito', async () => {
       const { personal, vinculo } = await cenario();
       ia.responder(concluida());

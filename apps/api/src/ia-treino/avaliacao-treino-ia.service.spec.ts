@@ -1,5 +1,6 @@
 import type { AvaliarTreinoIa, PrescricaoRecebida, PropostaAlteracaoIa } from '@academia/contracts';
 import { BadRequestException, ForbiddenException, type HttpException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
 import type { CotaProfissionalIaService } from '../cota-profissional-ia/cota-profissional-ia.service';
 import type { ConteudoFicha } from '../prescricoes/prescricao-recomendacoes';
@@ -261,6 +262,7 @@ describe('AvaliacaoTreinoIaService', () => {
       ['a IA falha', new Error('provedor fora do ar')],
       ['a proposta aponta exercício fora da ficha', relatorio([{ ...ajuste, exercicioId: 'remada' }])],
       ['a proposta traz exercício fora do catálogo', relatorio([{ ...adicao, novoExercicioId: 'inventado' }])],
+      ['o ajuste proposto é igual à recomendação atual', relatorio([{ ficha: 0, tipo: 'ajustar', exercicioId: 'supino', series: 3, repeticoes: 10, cargaKg: 40, justificativa: 'x' }])],
       ['a IA pergunta além do que o pedido comporta', { tipo: 'informacao-insuficiente' as const, perguntas: Array.from({ length: 10 }, (_item, i) => `Pergunta ${i}?`) }],
     ])('quando %s, responde IA_INDISPONIVEL, libera a reserva como falha e não grava', async (_, resposta) => {
       const { service, cota, provedor, linhas } = criar();
@@ -427,6 +429,18 @@ describe('AvaliacaoTreinoIaService', () => {
       // A nova tentativa reserva de novo e conclui com um só crédito.
       expect((await service.avaliar(personal, dados)).estado).toBe('relatorio');
       expect(cota.consumidos).toBe(1);
+    });
+
+    it('outro personal conclui com o MESMO id enquanto a IA responde: AVALIACAO_IA_ID_REUTILIZADO em vez de erro interno, com a reserva devolvida', async () => {
+      const { service, cota, provedor, avaliacaoTreinoIa } = criar();
+      provedor.responderAvaliacao(relatorio());
+      // O id é chave da tabela inteira; a reserva é por conta e não vê o pedido do outro personal.
+      avaliacaoTreinoIa.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'teste' }));
+      const dados = pedido();
+
+      expect(await recusa(service.avaliar(personal, dados))).toEqual({ status: 409, code: 'AVALIACAO_IA_ID_REUTILIZADO' });
+      expect(cota.usos.get(dados.id)).toMatchObject({ estado: 'LIBERADO', motivo: 'FALHA' });
+      expect(cota.consumidos).toBe(0);
     });
 
     it('falha ao liberar depois de uma conclusão perdida não esconde o erro original', async () => {

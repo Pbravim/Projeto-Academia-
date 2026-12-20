@@ -458,5 +458,11 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
   gate de `atendimento`; rejeitar e ler exigem só `consulta` (vínculo em Modo de consulta ainda lê).
 - **Avaliação sem crédito CONFIRMADO não existe para nenhuma rota**: nem `GET`, nem repetição, nem
   decisão (404).
+- **O id do pedido é chave da tabela inteira, mas a reserva é por conta.** Dois personais com o mesmo
+  id ao mesmo tempo passam os dois pela reserva; quem grava depois recebe `P2002`, que `concluir`
+  devolve como 409 `..._ID_REUTILIZADO` (com a reserva liberada), na avaliação e na geração.
+- **Ajuste igual à recomendação atual é relatório inválido** (publicaria uma versão N+1 igual à N).
+- **409 `PROPOSTA_IA_JA_DECIDIDA` no app significa tela velha**: o app relê a avaliação pelo `GET` das
+  recentes e mostra o estado real; se a releitura falha, pede para reabrir.
 - **No app, aprovar recarrega a lista de fichas** (`aoAlterarFicha`); o app nunca publica a alteração
   por conta própria. Geração e avaliação não ficam abertas ao mesmo tempo em `PublicarPrescricao`.

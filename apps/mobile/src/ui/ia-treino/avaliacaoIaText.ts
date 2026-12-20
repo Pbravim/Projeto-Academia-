@@ -6,7 +6,8 @@ export type MotivoErroAvaliacaoIa =
   | 'pedidoInvalido' | 'erro';
 
 /** Motivos de recusa da decisão sobre uma proposta. */
-export type MotivoErroDecisaoIa = 'fichaAlterada' | 'jaDecidida' | 'naoAplicavel' | 'emConsulta' | 'naoEncontrada' | 'pedidoInvalido' | 'erro';
+export type MotivoErroDecisaoIa =
+  | 'fichaAlterada' | 'jaDecidida' | 'jaDecididaSemAtualizar' | 'naoAplicavel' | 'emConsulta' | 'naoEncontrada' | 'pedidoInvalido' | 'erro';
 
 // Nenhuma quantidade de créditos aparece aqui além da unidade da regra: o saldo vem do servidor.
 export const avaliacaoIaText = {
@@ -63,7 +64,8 @@ export const avaliacaoIaText = {
     } satisfies Record<MotivoErroAvaliacaoIa, string>,
     errosDecisao: {
       fichaAlterada: 'A ficha mudou depois desta avaliação, então a proposta não foi aplicada. Rejeite-a ou peça uma nova avaliação.',
-      jaDecidida: 'Esta proposta já tinha recebido a decisão contrária. Reabra a avaliação para ver o estado atual.',
+      jaDecidida: 'Esta proposta já tinha recebido outra decisão, talvez em outro aparelho. A avaliação foi atualizada e mostra o estado atual.',
+      jaDecididaSemAtualizar: 'Esta proposta já tinha recebido outra decisão, talvez em outro aparelho. Não foi possível atualizar a tela: reabra a avaliação para ver o estado atual.',
       naoAplicavel: 'A proposta não pôde ser aplicada: o exercício proposto não está mais disponível. A ficha não foi alterada.',
       emConsulta: 'Este acompanhamento está em modo de consulta: as fichas não podem ser alteradas.',
       naoEncontrada: 'Esta avaliação não está mais disponível para este acompanhamento.',
@@ -124,7 +126,8 @@ export const avaliacaoIaText = {
     } satisfies Record<MotivoErroAvaliacaoIa, string>,
     errosDecisao: {
       fichaAlterada: 'The workout changed after this review, so the proposal was not applied. Reject it or request a new review.',
-      jaDecidida: 'This proposal had already received the opposite decision. Reopen the review to see its current state.',
+      jaDecidida: 'This proposal had already received another decision, perhaps on another device. The review was refreshed and shows the current state.',
+      jaDecididaSemAtualizar: 'This proposal had already received another decision, perhaps on another device. The screen could not be refreshed: reopen the review to see the current state.',
       naoAplicavel: 'The proposal could not be applied: the proposed exercise is no longer available. The workout was not changed.',
       emConsulta: 'This coaching link is in view-only mode: workouts cannot be changed.',
       naoEncontrada: 'This review is no longer available for this coaching link.',

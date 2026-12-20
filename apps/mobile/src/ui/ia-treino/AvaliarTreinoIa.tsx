@@ -168,6 +168,15 @@ function RelatorioAvaliacao({ ia, avaliacao, atualizar, aoAlterarFicha }: {
   const [erros, setErros] = useState<Record<number, MotivoErroDecisaoIa>>({});
   const emEnvio = useRef(false);
 
+  /** Relê esta avaliação do servidor. As fichas também são recarregadas: a decisão de fora pode ter sido uma aprovação. */
+  const recarregar = async (): Promise<boolean> => {
+    const atual = await ia.recentes(avaliacao.vinculoId).then((recentes) => recentes.find(({ id }) => id === avaliacao.id), () => undefined);
+    if (!atual) return false;
+    atualizar(atual);
+    aoAlterarFicha();
+    return true;
+  };
+
   const decidir = async (numero: number, decisao: Decisao) => {
     if (emEnvio.current) return;
     emEnvio.current = true;
@@ -177,7 +186,10 @@ function RelatorioAvaliacao({ ia, avaliacao, atualizar, aoAlterarFicha }: {
       atualizar(await ia.decidir(avaliacao.id, numero, decisao));
       if (decisao === 'aprovar') aoAlterarFicha();
     } catch (erro) {
-      setErros((atual) => ({ ...atual, [numero]: motivo(erro, MOTIVOS_DA_DECISAO, MOTIVOS_DA_DECISAO_POR_STATUS) }));
+      let falha = motivo(erro, MOTIVOS_DA_DECISAO, MOTIVOS_DA_DECISAO_POR_STATUS);
+      // Decidida por fora (outro aparelho): a tela está velha. Busca o estado real em vez de deixar os botões.
+      if (falha === 'jaDecidida' && !await recarregar()) falha = 'jaDecididaSemAtualizar';
+      setErros((atual) => ({ ...atual, [numero]: falha }));
     } finally {
       emEnvio.current = false;
       setDecidindo(undefined);

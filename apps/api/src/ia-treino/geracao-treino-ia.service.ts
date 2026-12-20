@@ -4,7 +4,7 @@ import type {
   CodigoErroGeracaoTreinoIa, GeracaoTreinoIaConcluida, GerarTreinoIa, PropostaTreinoIa, ResultadoGeracaoTreinoIa, TipoGeracaoTreinoIa,
 } from '@academia/contracts';
 import { ConflictException, ForbiddenException, HttpException, Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import type { GeracaoTreinoIa } from '@prisma/client';
+import { type GeracaoTreinoIa, Prisma } from '@prisma/client';
 
 import { CotaProfissionalIaService } from '../cota-profissional-ia/cota-profissional-ia.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -195,6 +195,8 @@ export class GeracaoTreinoIaService {
       await this.cota.liberar(personalId, dados.id, 'FALHA').catch((erroAoLiberar: unknown) => {
         this.logger.error(`Reserva da geração ${dados.id} não foi liberada: ${String(erroAoLiberar)}`);
       });
+      // O id é chave da tabela inteira, e a reserva é por conta: outro personal concluiu com o mesmo id neste intervalo.
+      if (falha instanceof Prisma.PrismaClientKnownRequestError && falha.code === 'P2002') throw erro(409, 'GERACAO_IA_ID_REUTILIZADO');
       if (!(falha instanceof ReservaPerdidaError)) throw falha;
       this.logger.warn(`Geração ${dados.id} concluiu com a reserva em "${falha.message}": nada consumido nem entregue.`);
       throw erro(503, 'IA_INDISPONIVEL');
