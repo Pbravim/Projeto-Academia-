@@ -4,6 +4,7 @@ import { Text, View } from 'react-native';
 
 import { FormatoMidiaPrescritaError, type PrescricoesApi, vinculoEmConsulta } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { generateId } from '../../shared/utils/generateId';
+import { type AvaliacaoIaClient, AvaliarTreinoIa } from '../ia-treino/AvaliarTreinoIa';
 import { type GeracaoIaClient, GerarTreinoIa } from '../ia-treino/GerarTreinoIa';
 import { ContentCard } from '../shared/components/ContentCard';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
@@ -19,9 +20,9 @@ import { useConsultaPrescricao } from './useConsultaPrescricao';
 
 type Api = Pick<PrescricoesApi, 'vinculosPublicaveis' | 'doVinculo' | 'catalogo' | 'publicar' | 'atualizar' | 'retirar' | 'enviarProposta'>;
 
-interface Dependencias { api: Api; modelos?: Modelos; ia?: GeracaoIaClient }
+interface Dependencias { api: Api; modelos?: Modelos; ia?: GeracaoIaClient; avaliacaoIa?: AvaliacaoIaClient }
 
-export function PublicarPrescricao({ api, modelos, ia }: Dependencias) {
+export function PublicarPrescricao({ api, modelos, ia, avaliacaoIa }: Dependencias) {
   const { texto } = usePrescricaoUi();
   const [aberto, setAberto] = useState(false);
   return (
@@ -29,14 +30,14 @@ export function PublicarPrescricao({ api, modelos, ia }: Dependencias) {
       <SecondaryButton label={texto.publicar} onPress={() => setAberto(true)} />
       {aberto ? (
         <PrescricaoModal titulo={texto.publicar} onClose={() => setAberto(false)}>
-          <EscolherVinculo api={api} modelos={modelos} ia={ia} />
+          <EscolherVinculo api={api} modelos={modelos} ia={ia} avaliacaoIa={avaliacaoIa} />
         </PrescricaoModal>
       ) : null}
     </>
   );
 }
 
-function EscolherVinculo({ api, modelos, ia }: Dependencias) {
+function EscolherVinculo({ api, modelos, ia, avaliacaoIa }: Dependencias) {
   const { texto, estilos } = usePrescricaoUi();
   const consultar = useCallback(() => api.vinculosPublicaveis(), [api]);
   const { resultado, recarregar } = useConsultaPrescricao(consultar);
@@ -47,7 +48,7 @@ function EscolherVinculo({ api, modelos, ia }: Dependencias) {
     return (
       <>
         <SecondaryButton label={texto.voltar} onPress={() => setVinculo(undefined)} />
-        <FormularioPrescricao api={api} modelos={modelos} ia={ia} vinculo={vinculo} />
+        <FormularioPrescricao api={api} modelos={modelos} ia={ia} avaliacaoIa={avaliacaoIa} vinculo={vinculo} />
       </>
     );
   }
@@ -66,12 +67,13 @@ function EscolherVinculo({ api, modelos, ia }: Dependencias) {
   );
 }
 
-function FormularioPrescricao({ api, modelos, ia, vinculo }: Dependencias & { vinculo: VinculoPublicavel }) {
+function FormularioPrescricao({ api, modelos, ia, avaliacaoIa, vinculo }: Dependencias & { vinculo: VinculoPublicavel }) {
   const { texto, estilos } = usePrescricaoUi();
   const [edicao, setEdicao] = useState<PrescricaoRecebida>();
   const [revision, setRevision] = useState(0);
   const [atualizada, setAtualizada] = useState(false);
   const [iaAberta, setIaAberta] = useState(false);
+  const [avaliacaoAberta, setAvaliacaoAberta] = useState(false);
   const aoPublicar = () => {
     setRevision((valor) => valor + 1);
     if (edicao) {
@@ -83,11 +85,14 @@ function FormularioPrescricao({ api, modelos, ia, vinculo }: Dependencias & { vi
     <>
       {edicao ? <SecondaryButton label={texto.cancelarEdicao} onPress={() => setEdicao(undefined)} /> : null}
       {/* A proposta da IA (#135) é revisada e publicada pelo mesmo editor; aqui nada é publicado sozinho. */}
-      {ia && !edicao ? <GerarTreinoIa ia={ia} vinculoId={vinculo.id} aberto={iaAberta} abrir={setIaAberta} enviarPlano={(dados) => api.enviarProposta(dados)}
+      {ia && !edicao && !avaliacaoAberta ? <GerarTreinoIa ia={ia} vinculoId={vinculo.id} aberto={iaAberta} abrir={setIaAberta} enviarPlano={(dados) => api.enviarProposta(dados)}
         editor={(rascunho, publicada) => <EditorPrescricao api={api} vinculo={vinculo} rascunho={rascunho}
           aoPublicar={(ficha) => { aoPublicar(); if (ficha) publicada(ficha); }} />} /> : null}
-      {/* Com a geração por IA aberta, o editor em branco sai da tela: fica um editor só. */}
-      {iaAberta && !edicao ? null
+      {/* A avaliação da IA (#136) só altera uma ficha quando o personal aprova a proposta; a lista abaixo recarrega para mostrar a nova versão. */}
+      {avaliacaoIa && !edicao && !iaAberta ? <AvaliarTreinoIa ia={avaliacaoIa} vinculoId={vinculo.id} aberto={avaliacaoAberta} abrir={setAvaliacaoAberta}
+        aoAlterarFicha={() => setRevision((valor) => valor + 1)} /> : null}
+      {/* Com a geração ou a avaliação por IA aberta, o editor em branco sai da tela: fica um fluxo só. */}
+      {(iaAberta || avaliacaoAberta) && !edicao ? null
         : <EditorPrescricao key={edicao?.id ?? 'nova'} api={api} modelos={modelos} vinculo={vinculo} edicao={edicao} aoPublicar={aoPublicar} />}
       {!edicao && atualizada ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.novaVersaoPublicada}</Text> : null}
       {!edicao ? <FichasPublicadas key={revision} api={api} vinculoId={vinculo.id} editar={(ficha) => {

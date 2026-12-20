@@ -112,6 +112,7 @@ import tricepsPushDownJson from '../infrastructure/exercises/seeds/triceps_push_
 import { SQLiteExerciseAlternativeSyncRepository } from '../infrastructure/exercises/SQLiteExerciseAlternativeSyncRepository';
 import { SQLiteExerciseRepository } from '../infrastructure/exercises/SQLiteExerciseRepository';
 import { SQLiteHistoricoRepository } from '../infrastructure/historico/SQLiteHistoricoRepository';
+import { AvaliacaoTreinoIaApi } from '../infrastructure/ia-treino/AvaliacaoTreinoIaApi';
 import { GeracaoTreinoIaApi } from '../infrastructure/ia-treino/GeracaoTreinoIaApi';
 import { ConsoleAppLogger } from '../infrastructure/logging/AppLogger';
 import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegistroPesoRepository';
@@ -374,6 +375,7 @@ export const mobileDependencies = {
     assinaturaProfissional: new AssinaturaProfissionalApi(API_BASE_URL, () => authSession.getAccessToken()),
     cotaProfissionalIa: new CotaProfissionalIaApi(API_BASE_URL, () => authSession.getAccessToken()),
     geracaoTreinoIa: new GeracaoTreinoIaApi(API_BASE_URL, () => authSession.getAccessToken()),
+    avaliacaoTreinoIa: new AvaliacaoTreinoIaApi(API_BASE_URL, () => authSession.getAccessToken()),
     reducaoCapacidade: new ReducaoCapacidadeApi(API_BASE_URL, () => authSession.getAccessToken()),
     vinculos: new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
     avaliacoes: new AvaliacoesApi(API_BASE_URL, () => authSession.getAccessToken()),
