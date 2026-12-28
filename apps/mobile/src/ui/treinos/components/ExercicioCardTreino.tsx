@@ -131,7 +131,7 @@ export function ExercicioCardTreino({
         </Pressable>
 
         <View style={styles.nameBlock}>
-          <Text style={styles.name} numberOfLines={2}>{item.name}</Text>
+          <Text style={styles.name}>{item.name}</Text>
           <Text style={styles.meta} numberOfLines={1}>
             {item.groupMuscle}{item.category ? ` · ${item.category}` : ''}
           </Text>
@@ -318,13 +318,13 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     groupArrowBtn: { width: 22, height: 22, borderRadius: 5, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' },
     groupArrowText: { color: c.textSecondary, fontSize: 11, fontWeight: '700' },
     ordem: { color: c.accentInk, fontSize: 14, fontWeight: '800', minWidth: 16 },
-    nameBlock: { flex: 1 },
+    nameBlock: { flex: 1, minWidth: 0 },
     name: { color: c.textPrimary, fontSize: 14, fontWeight: '800' },
     meta: { color: c.textSecondary, fontSize: 11, marginTop: 1 },
-    actions: { flexDirection: 'row', gap: 4 },
+    actions: { flexDirection: 'row', flexShrink: 0, gap: 4 },
     iconBtn: { width: 26, height: 26, borderRadius: 6, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' },
     iconBtnText: { color: c.textPrimary, fontSize: 13, fontWeight: '700' },
-    removeBtn: { width: 26, height: 26, borderRadius: 6, backgroundColor: c.errorBg, alignItems: 'center', justifyContent: 'center' },
+    removeBtn: { marginLeft: 12, width: 26, height: 26, borderRadius: 6, backgroundColor: c.errorBg, alignItems: 'center', justifyContent: 'center' },
     removeBtnText: { color: c.error, fontSize: 13, fontWeight: '800' },
 
     tecnicaRow: { flexDirection: 'row', gap: 5 },
