@@ -11,6 +11,7 @@ import type { GetSessaoDetalheUseCase, SessaoDetalhe } from '../../../applicatio
 import type { RegistrarSegmentoInput, RegistrarSegmentoUseCase } from '../../../application/sessoes/use-cases/RegistrarSegmentoUseCase';
 import type { RegistrarSerieInput, RegistrarSerieUseCase } from '../../../application/sessoes/use-cases/RegistrarSerieUseCase';
 import type { RemoverSegmentoUseCase } from '../../../application/sessoes/use-cases/RemoverSegmentoUseCase';
+import type { RestaurarSerieUseCase } from '../../../application/sessoes/use-cases/RestaurarSerieUseCase';
 import type { SubstituirExercicioSessaoUseCase } from '../../../application/sessoes/use-cases/SubstituirExercicioSessaoUseCase';
 import type { SugerirProgressaoUseCase,SugestaoProgressao } from '../../../application/sessoes/use-cases/SugerirProgressaoUseCase';
 import type { CandidatoSubstituto,SugerirSubstitutosUseCase } from '../../../application/sessoes/use-cases/SugerirSubstitutosUseCase';
@@ -23,12 +24,15 @@ import { SessaoValidationError } from '../../../domain/sessoes/errors/SessaoVali
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
 import { translate, useLocale } from '../../shared/i18n';
 
+import { type ExclusaoPendente, useSeriesApagadas } from './useSeriesApagadas';
+
 export interface SessaoAtivaControllerDependencies {
   getSessaoDetalhe: GetSessaoDetalheUseCase;
   registrarSerie: RegistrarSerieUseCase;
   registrarSegmento: RegistrarSegmentoUseCase;
   removerSegmento: RemoverSegmentoUseCase;
   deleteSerie: DeleteSerieUseCase;
+  restaurarSerie?: RestaurarSerieUseCase;
   updateSerie: UpdateSerieUseCase;
   toggleExercicioRealizado: ToggleExercicioRealizadoUseCase;
   addExercicioASessao: AddExercicioASessaoUseCase;
@@ -62,6 +66,8 @@ export interface SessaoAtivaControllerState {
   onRemoverSegmento: (segmentoId: string) => Promise<void>;
   onDeleteSerie: (serieId: string) => Promise<void>;
   onDeleteSeries: (serieIds: string[]) => Promise<void>;
+  exclusoesPendentes?: ExclusaoPendente[];
+  onDesfazerExclusao?: (id: string) => Promise<void>;
   onUpdateSerie: (input: UpdateSerieInput) => Promise<void>;
   onToggleRealizado: (sessaoExercicioId: string) => Promise<void>;
   onToggleRealizadoGrupo: (sessaoExercicioIds: string[]) => Promise<void>;
@@ -266,11 +272,33 @@ export function useSessaoAtivaController(
     );
   };
 
+  const exclusoes = useSeriesApagadas({
+    restaurar: async (serie) => { await dependencies.restaurarSerie?.execute(serie); },
+    onRestaurada: (series) => {
+      const ids = new Set(series.map((s) => s.id));
+      patchExercicios(new Set(series.map((s) => s.sessaoExercicioId)), (ex) => ({
+        ...ex,
+        series: [
+          ...ex.series.filter((s) => !ids.has(s.id)),
+          ...series.filter((s) => s.sessaoExercicioId === ex.sessaoExercicio.id),
+        ].sort((a, b) => a.ordem - b.ordem),
+      }));
+    },
+    onErro: (error) => dependencies.logger.error('sessao_ativa.restaurar_serie_failed', error),
+  });
+
+  /** Retrato das séries tirado ANTES de apagar — é o que o "Desfazer" regrava. */
+  const retratoDasSeries = (serieIds: string[]) => (dependencies.restaurarSerie
+    ? (detalhe?.exercicios ?? []).flatMap((ex) => ex.series).filter((s) => serieIds.includes(s.id))
+    : []);
+
   const onDeleteSerie = async (serieId: string) => {
     setErrorMessage(null);
+    const retrato = retratoDasSeries([serieId]);
     try {
       await dependencies.deleteSerie.execute(serieId);
       removerSeriesDoEstado(new Set([serieId]));
+      exclusoes.registrar(retrato);
     } catch (error) {
       dependencies.logger.error('sessao_ativa.delete_serie_failed', error);
       setErrorMessage(translate(locale, 'sessao.errors.removerSerie'));
@@ -279,9 +307,11 @@ export function useSessaoAtivaController(
 
   const onDeleteSeries = async (serieIds: string[]) => {
     setErrorMessage(null);
+    const retrato = retratoDasSeries(serieIds);
     try {
       await Promise.all(serieIds.map((id) => dependencies.deleteSerie.execute(id)));
       removerSeriesDoEstado(new Set(serieIds));
+      exclusoes.registrar(retrato);
     } catch (error) {
       dependencies.logger.error('sessao_ativa.delete_series_failed', error);
       setErrorMessage(translate(locale, 'sessao.errors.removerSeries'));
@@ -391,6 +421,8 @@ export function useSessaoAtivaController(
         novoExercicioId,
         motivo,
       });
+      // A substituição apaga as séries: restaurar depois as anexaria ao exercício novo.
+      exclusoes.descartarDoExercicio(sessaoExercicioSubstituindo);
       setSessaoExercicioSubstituindo(null);
       setCandidatosSubstituicao([]);
       await loadDetalhe();
@@ -496,6 +528,8 @@ export function useSessaoAtivaController(
     onRemoverSegmento,
     onDeleteSerie,
     onDeleteSeries,
+    exclusoesPendentes: exclusoes.pendentes,
+    onDesfazerExclusao: exclusoes.desfazer,
     onUpdateSerie,
     onToggleRealizado,
     onToggleRealizadoGrupo,

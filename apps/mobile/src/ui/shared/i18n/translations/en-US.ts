@@ -44,7 +44,7 @@ export const enUS = {
     common: {
       concluir: 'Complete',
       retomar: 'Resume',
-      finalizar: 'Finish',
+      finalizar: 'Mark done',
       descanso: 'Rest',
       trocarExercicio: 'Swap exercise',
       digitar: 'Type',
@@ -119,6 +119,11 @@ export const enUS = {
       seriesSuffix: 'sets',
       concluirTitle: 'Complete exercise',
       concluirMessage: 'Mark "%{nome}" as complete?',
+    },
+    desfazer: {
+      apagada: 'Set deleted: %{serie}',
+      falhou: 'Could not restore: %{serie}',
+      botao: 'Undo',
     },
     detalhe: {
       duracaoInvalidaCardio: 'Invalid duration. Enter minutes and/or seconds greater than 0.',

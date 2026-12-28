@@ -5,6 +5,7 @@ import type { RegistrarSegmentoInput } from '../../../application/sessoes/use-ca
 import type { RegistrarSerieInput } from '../../../application/sessoes/use-cases/RegistrarSerieUseCase';
 import type { SugestaoProgressao } from '../../../application/sessoes/use-cases/SugerirProgressaoUseCase';
 import type { SerieComSegmentos } from '../../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
+import { melhorSerieDaSessaoId } from '../../../domain/progressao/melhorSerie';
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
 
 type MetodoSessao = SessaoExercicioPrimitives['metodo'];
@@ -13,6 +14,7 @@ import { PickerCarousel } from '../components/PickerCarousel';
 import { RestTimerBanner } from '../components/RestTimerBanner';
 import { MetodoSelector } from '../components/MetodoSelector';
 import { DegrauForm } from '../components/DegrauForm';
+import { ExercicioHeader } from '../components/ExercicioHeader';
 import { SeriesRegistradasList } from '../components/SeriesRegistradasList';
 import { useDegrauForm } from '../hooks/useDegrauForm';
 import { precisaDegrauPrescrito, mostraDescanso, formatSerieMetric } from '../presenters/segmentosPresentation';
@@ -21,7 +23,6 @@ import { ExerciseMediaViewer } from '../../exercises/components/ExerciseMediaVie
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
 import { parseDecimalInput } from '../../../shared/utils/parseDecimalInput';
-import { calcularEstimativa1rm } from '../../../shared/utils/estimativa1rm';
 import { useTheme } from '../../shared/theme';
 import { useLocale, useT } from '../../shared/i18n';
 import { formatNumber } from '../../shared/i18n/formatters';
@@ -146,19 +147,7 @@ export function ExercicioDetalheScreen({
   const [isSubmittingSerie, setIsSubmittingSerie] = useState(false);
   const [confirmConcluirVisible, setConfirmConcluirVisible] = useState(false);
 
-  // Melhor serie (maior 1RM estimado) — so destaca com 2+ series comparaveis.
-  const bestSerieId = useMemo(() => {
-    if (trackingType !== 'reps_load') return null;
-    const comparaveis = series.filter((s) => s.cargaKg != null && s.repeticoes != null);
-    if (comparaveis.length < 2) return null;
-    let best = comparaveis[0];
-    for (const s of comparaveis) {
-      if (calcularEstimativa1rm(s.cargaKg!, s.repeticoes!) > calcularEstimativa1rm(best.cargaKg!, best.repeticoes!)) {
-        best = s;
-      }
-    }
-    return best.id;
-  }, [series, trackingType]);
+  const bestSerieId = useMemo(() => (trackingType === 'reps_load' ? melhorSerieDaSessaoId(series) : null), [series, trackingType]);
 
   // --- timer ---
   // A contagem por segundo vive no RestTimerBanner; aqui só existe o "há um
@@ -476,40 +465,12 @@ export function ExercicioDetalheScreen({
         }
       }}
     >
-      {/* Header — back arrow + exercise name + substituir + finalizar */}
-      <View style={styles.header}>
-        <Pressable onPress={onBack} style={({ pressed }) => [styles.backBtn, pressed ? { opacity: 0.6 } : null]}>
-          <Text style={styles.backBtnText}>←</Text>
-        </Pressable>
-        <View style={styles.headerMeta}>
-          <Text style={styles.headerTitle} numberOfLines={1}>{sessaoExercicio.nomeSnapshot}</Text>
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {sessaoExercicio.grupoMuscularSnapshot}
-            {sessaoExercicio.equipamentoSnapshot ? ` · ${sessaoExercicio.equipamentoSnapshot}` : ''}
-          </Text>
-          {sessaoExercicio.nomeOriginalSnapshot ? (
-            <Text style={styles.substituicaoBadge} numberOfLines={1}>
-              ↔ {sessaoExercicio.nomeOriginalSnapshot}
-            </Text>
-          ) : null}
-        </View>
-        {!sessaoExercicio.realizado ? (
-          <Pressable
-            onPress={() => { void onAbrirSubstituicao(sessaoExercicio.id); }}
-            style={({ pressed }) => [styles.substituirBtn, pressed ? { opacity: 0.7 } : null]}
-          >
-            <Text style={styles.substituirBtnText}>{t('sessao.common.trocarExercicio')}</Text>
-          </Pressable>
-        ) : null}
-        <Pressable
-          onPress={() => { void onToggleRealizado(sessaoExercicio.id); }}
-          style={[styles.finalizadoToggle, sessaoExercicio.realizado ? styles.finalizadoToggleOn : styles.finalizadoToggleOff]}
-        >
-          <Text style={[styles.finalizadoToggleText, sessaoExercicio.realizado ? styles.finalizadoToggleTextOn : styles.finalizadoToggleTextOff]}>
-            {sessaoExercicio.realizado ? t('sessao.common.retomar') : t('sessao.common.finalizar')}
-          </Text>
-        </Pressable>
-      </View>
+      <ExercicioHeader
+        sessaoExercicio={sessaoExercicio}
+        onBack={onBack}
+        onAbrirSubstituicao={onAbrirSubstituicao}
+        onToggleRealizado={onToggleRealizado}
+      />
 
       {/* Media — only shown while exercise is active */}
       {!sessaoExercicio.realizado ? (
@@ -1038,6 +999,9 @@ export function ExercicioDetalheScreen({
             <Text style={styles.concluirBtnText}>{t('sessao.common.concluirExercicioBtn')}</Text>
           </Pressable>
 
+          {/* Afasta "Finalizar sessão" do "Concluir exercício" para não tocar errado (#165) */}
+          <View testID="separador-navegacao" style={styles.separadorNavegacao} />
+
           <Pressable
             onPress={async () => {
               if (!sessaoExercicio.realizado) {
@@ -1109,23 +1073,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     screen: { flex: 1, backgroundColor: c.background },
     content: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16, gap: 14 },
 
-    header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    backBtn: { padding: 6 },
-    backBtnText: { color: c.accentInk, fontSize: 20, fontWeight: '700', lineHeight: 22 },
-    headerMeta: { flex: 1, gap: 2 },
-    headerTitle: { color: c.textPrimary, fontSize: 15, fontWeight: '800' },
-    headerSubtitle: { color: c.textSecondary, fontSize: 12 },
-    substituicaoBadge: { color: c.accentInk, fontSize: 11, fontWeight: '600' },
     metodoBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
     metodoBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
-    substituirBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: c.accentLight, borderWidth: 1, borderColor: c.accent, flexShrink: 0 },
-    substituirBtnText: { color: c.accentInk, fontSize: 11, fontWeight: '700' },
-    finalizadoToggle: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10 },
-    finalizadoToggleOff: { backgroundColor: c.hero },
-    finalizadoToggleOn: { backgroundColor: c.cardAlt },
-    finalizadoToggleText: { fontSize: 12, fontWeight: '700' },
-    finalizadoToggleTextOff: { color: c.heroText },
-    finalizadoToggleTextOn: { color: c.textSecondary },
 
     mediaToggleBtn: { flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: c.accentLight, borderWidth: 1, borderColor: c.accent },
     mediaToggleBtnIcon: { color: c.accentInk, fontSize: 12, fontWeight: '800' },
@@ -1140,6 +1089,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     statsCard: { backgroundColor: c.card, borderRadius: 20, padding: 16, gap: 10, borderWidth: 1, borderColor: c.cardBorder },
     statsSectionLabel: { color: c.textSecondary, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8 },
     statsSeparator: { height: 1, backgroundColor: c.cardBorder },
+    separadorNavegacao: { height: 1, backgroundColor: c.cardBorder, marginVertical: 12 },
     statsPills: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
     statsPillsMuted: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4, backgroundColor: c.cardAlt, borderRadius: 12 },
     statPill: { flex: 1, alignItems: 'center', gap: 2 },

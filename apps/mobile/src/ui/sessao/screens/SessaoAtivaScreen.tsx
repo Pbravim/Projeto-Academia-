@@ -13,6 +13,7 @@ import { formatTime } from '../../shared/i18n/formatters';
 import { METODO_CONFIG, metodoLabel } from '../../shared/metodoPresentation';
 import { useTheme } from '../../shared/theme';
 import { AddExercicioSection } from '../components/AddExercicioSection';
+import { AvisoSeriesApagadas } from '../components/AvisoSeriesApagadas';
 import { ExercicioCard } from '../components/ExercicioCard';
 import { SubstituirExercicioModal } from '../components/SubstituirExercicioModal';
 import type { SessaoAtivaControllerState } from '../hooks/useSessaoAtivaController';
@@ -77,6 +78,8 @@ export function SessaoAtivaScreen({
   onToggleRealizado,
   onToggleRealizadoGrupo,
   onDeleteSeries,
+  exclusoesPendentes,
+  onDesfazerExclusao,
   onAddExercicio,
   onToggleShowAddExercise,
   onFinalizar,
@@ -219,6 +222,7 @@ export function SessaoAtivaScreen({
               onFinalizarSessao={() => { void onFinalizar(); }}
               onBack={() => setSelectedExercicioId(null)}
             />
+            <AvisoSeriesApagadas exclusoes={exclusoesPendentes} exercicios={grupoItens} onDesfazer={onDesfazerExclusao} />
             <SubstituirExercicioModal
               visible={sessaoExercicioSubstituindo != null && grupoIds.includes(sessaoExercicioSubstituindo)}
               candidatos={candidatosSubstituicao}
@@ -255,6 +259,7 @@ export function SessaoAtivaScreen({
             onFinalizarSessao={() => { void onFinalizar(); }}
             onBack={() => setSelectedExercicioId(null)}
           />
+          <AvisoSeriesApagadas exclusoes={exclusoesPendentes} exercicios={[item]} onDesfazer={onDesfazerExclusao} />
           <SubstituirExercicioModal
             visible={sessaoExercicioSubstituindo === selectedExercicioId}
             candidatos={candidatosSubstituicao}
