@@ -120,8 +120,9 @@ function EditorAluno({ api, vinculoId, nome, text }: Props & { text: Texto }) {
     <PeriodoConcedido config={config} locale={locale} text={text} styles={styles} />
     <CamposPeriodo {...{ inicio, fim, setInicio, setFim, busy, locale, zone, text, styles }} />
     {erro ? <Text accessibilityRole="alert" style={styles.error}>{erro === 'somenteLeitura' ? text.somenteLeitura : text.erro}</Text> : null}
-    {erro ? <SecondaryButton disabled={busy} label={text.atualizar} onPress={() => { void consultar(); }} /> : null}
-    <SecondaryButton disabled={busy || !loaded} label={vigente ? text.salvar : text.conceder} onPress={() => { void conceder(); }} />
+    {/* Só para leitura: repetir não muda a resposta, então não há "atualizar" e conceder fica desabilitado; revogar segue disponível. */}
+    {erro === true ? <SecondaryButton disabled={busy} label={text.atualizar} onPress={() => { void consultar(); }} /> : null}
+    <SecondaryButton disabled={busy || !loaded || erro === 'somenteLeitura'} label={vigente ? text.salvar : text.conceder} onPress={() => { void conceder(); }} />
     {vigente ? <RevogarPeriodo {...{ nome, busy, confirmar, setConfirmar, text }} onRevogar={() => { void revogar(); }} /> : null}
   </View>;
 }

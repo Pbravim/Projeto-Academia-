@@ -129,8 +129,8 @@ describe.each(['pt-BR', 'en-US'] as const)('aluno em acompanhamento só para lei
 
   describe('compartilhar sessões por período', () => {
     const rotulos = locale === 'pt-BR'
-      ? { confirmar: 'Confirmar período', somenteLeitura: 'Este acompanhamento está somente para leitura no momento. Não é possível compartilhar um novo período.', erro: 'Não foi possível consultar ou salvar. Tente novamente com conexão.' }
-      : { confirmar: 'Confirm period', somenteLeitura: 'This coaching relationship is read-only right now. A new period cannot be shared.', erro: 'Could not load or save. Try again while connected.' };
+      ? { confirmar: 'Confirmar período', atualizar: 'Atualizar lista', somenteLeitura: 'Este acompanhamento está somente para leitura no momento. Não é possível compartilhar um novo período.', erro: 'Não foi possível consultar ou salvar. Tente novamente com conexão.' }
+      : { confirmar: 'Confirm period', atualizar: 'Refresh list', somenteLeitura: 'This coaching relationship is read-only right now. A new period cannot be shared.', erro: 'Could not load or save. Try again while connected.' };
     async function compartilharCom(recusa: () => Response) {
       idioma.atual = locale;
       const rota = '/vinculos-acompanhamento/aluno/vinculo-1/compartilhamentos/sessoes';
@@ -139,14 +139,18 @@ describe.each(['pt-BR', 'en-US'] as const)('aluno em acompanhamento só para lei
       await tocar(rotulos.confirmar);
     }
 
-    it('diz que o acompanhamento está só para leitura', async () => {
+    it('diz que o acompanhamento está só para leitura, sem oferecer repetir', async () => {
       await compartilharCom(somenteLeitura);
       expect(alertas()).toEqual([rotulos.somenteLeitura]);
+      expect(botoes(rotulos.confirmar)[0].props.disabled).toBe(true);
+      expect(botoes(rotulos.atualizar)).toHaveLength(0);
     });
 
     it('outra recusa segue com a falha comum', async () => {
       await compartilharCom(outraRecusa);
       expect(alertas()).toEqual([rotulos.erro]);
+      expect(botoes(rotulos.confirmar)[0].props.disabled).toBeFalsy();
+      expect(botoes(rotulos.atualizar)).toHaveLength(1);
     });
   });
 });

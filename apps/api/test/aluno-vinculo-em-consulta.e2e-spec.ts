@@ -180,4 +180,13 @@ describe('Aluno em vínculo em Modo de consulta (PostgreSQL)', () => {
 
     for (const acao of acoesBloqueadas) await acao(vinculo).expect(404);
   });
+
+  it('outra conta não descobre pelo 403 que o vínculo alheio está em consulta: segue recebendo 404', async () => {
+    const personal = await criarConta(true);
+    const vinculo = await vinculoAtendido(personal);
+    await porEmConsulta(vinculo.vinculoId, personal);
+    const intruso = { ...vinculo, aluno: await criarConta() };
+
+    for (const acao of acoesBloqueadas) await acao(intruso).expect(404);
+  });
 });

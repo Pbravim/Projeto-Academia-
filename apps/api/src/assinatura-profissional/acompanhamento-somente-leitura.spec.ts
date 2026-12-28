@@ -27,6 +27,8 @@ function banco({ emConsulta = false, vencidaHa }: Situacao = {}) {
       const vigenciaFim = new Date(agora.getTime() - vencidaHa);
       return [{ vigenciaInicio: new Date(vigenciaFim.getTime() - 30 * DIA), vigenciaFim, agora }];
     }
+    // Transição do piloto (só é consultada com data de lançamento no ambiente): personal fora do piloto.
+    if (sql.includes('liberacoes_piloto_profissional')) return [{ agora, participante: false }];
     // Demais leituras das operações: a peça, o vínculo ativo do aluno e as travas.
     return [{ id: 'v-1', vinculoId: 'v-1', personalId: 'personal-1' }];
   });
