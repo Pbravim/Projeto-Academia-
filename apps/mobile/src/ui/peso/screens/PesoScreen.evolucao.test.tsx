@@ -61,6 +61,10 @@ function props(extra: Partial<Props> = {}): Props {
   };
 }
 
+const todosPorTestId = (renderer: ReactTestRenderer, testID: string) =>
+  renderer.root.findAll((n) => n.props.testID === testID && typeof n.type === 'string');
+const porTestId = (renderer: ReactTestRenderer, testID: string) => todosPorTestId(renderer, testID)[0];
+
 const textos = (renderer: ReactTestRenderer) =>
   renderer.root.findAllByType('Text').map((n) => n.props.children).flat().filter((v) => typeof v === 'string');
 
@@ -86,9 +90,9 @@ describe('PesoScreen — evolução e edição', () => {
   it('tocar num período avisa o controller e marca o selecionado', async () => {
     const onChangePeriodo = vi.fn();
     const renderer = await render(props({ onChangePeriodo }));
-    await act(async () => { renderer.root.findByProps({ testID: 'peso-periodo-7' }).props.onPress(); });
+    await act(async () => { porTestId(renderer, 'peso-periodo-7').props.onPress(); });
     expect(onChangePeriodo).toHaveBeenCalledWith(7);
-    expect(renderer.root.findByProps({ testID: 'peso-periodo-30' }).props.accessibilityState).toEqual({ selected: true });
+    expect(porTestId(renderer, 'peso-periodo-30').props.accessibilityState).toEqual({ selected: true });
   });
 
   it('período sem pesagem troca o gráfico pelo aviso', async () => {
@@ -103,13 +107,13 @@ describe('PesoScreen — evolução e edição', () => {
     const renderer = await render(props({
       viewModel: { cards: [], emptyStateMessage: 'Sem registros', pesoAtual: null, chartPoints: [] },
     }));
-    expect(renderer.root.findAllByProps({ testID: 'peso-periodo-30' })).toHaveLength(0);
+    expect(todosPorTestId(renderer, 'peso-periodo-30')).toHaveLength(0);
   });
 
   it('editar um registro chama o controller com o id', async () => {
     const onStartEdit = vi.fn();
     const renderer = await render(props({ onStartEdit }));
-    await act(async () => { renderer.root.findByProps({ testID: 'peso-editar-a' }).props.onPress(); });
+    await act(async () => { porTestId(renderer, 'peso-editar-a').props.onPress(); });
     expect(onStartEdit).toHaveBeenCalledWith('a');
   });
 
@@ -118,13 +122,13 @@ describe('PesoScreen — evolução e edição', () => {
     const renderer = await render(props({ editingId: 'a', onCancelEdit }));
     expect(textos(renderer)).toEqual(expect.arrayContaining(['peso.editarTitulo', 'peso.salvarEdicao']));
     expect(textos(renderer)).not.toContain('peso.form.registrar');
-    await act(async () => { renderer.root.findByProps({ testID: 'peso-cancelar-edicao' }).props.onPress(); });
+    await act(async () => { porTestId(renderer, 'peso-cancelar-edicao').props.onPress(); });
     expect(onCancelEdit).toHaveBeenCalled();
   });
 
   it('sem a ação de editar (controller antigo), não há botão de editar nem de cancelar', async () => {
     const renderer = await render(props({ onStartEdit: undefined }));
-    expect(renderer.root.findAllByProps({ testID: 'peso-editar-a' })).toHaveLength(0);
-    expect(renderer.root.findAllByProps({ testID: 'peso-cancelar-edicao' })).toHaveLength(0);
+    expect(todosPorTestId(renderer, 'peso-editar-a')).toHaveLength(0);
+    expect(todosPorTestId(renderer, 'peso-cancelar-edicao')).toHaveLength(0);
   });
 });
