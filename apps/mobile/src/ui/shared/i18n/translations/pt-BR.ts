@@ -5,6 +5,9 @@ export const ptBR = {
   progressao: {
     newPR: 'PR · Novo recorde pessoal', dayPRs: 'PRs do dia',
     last: 'Último: %{serie}', previous: 'Anterior: %{serie}',
+    ultimaSessao: 'Última sessão · %{data}', superar: 'a superar',
+    verAnteriores: 'Ver sessões anteriores', ocultarAnteriores: 'Ocultar sessões anteriores',
+    vsAcima: '↑ última vez: %{serie}', vsIgual: '→ igual à última vez', vsAbaixo: '↓ última vez: %{serie}',
     tipo: { carga: 'Carga', reps: 'Repetições na carga', e1rm: 'e1RM' },
     setRecord: 'Série %{ordem} · PR de %{tipo}', repsValue: '%{reps} reps @ %{carga} kg',
     strength: 'Força (e1RM)', volume: 'Volume', carga: 'Carga máxima', e1rm: 'e1RM',

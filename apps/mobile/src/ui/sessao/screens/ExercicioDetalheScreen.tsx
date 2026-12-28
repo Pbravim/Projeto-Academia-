@@ -16,6 +16,7 @@ import { MetodoSelector } from '../components/MetodoSelector';
 import { DegrauForm } from '../components/DegrauForm';
 import { ExercicioHeader } from '../components/ExercicioHeader';
 import { SeriesRegistradasList } from '../components/SeriesRegistradasList';
+import { UltimaSessaoCard } from '../components/UltimaSessaoCard';
 import { useDegrauForm } from '../hooks/useDegrauForm';
 import { precisaDegrauPrescrito, mostraDescanso, formatSerieMetric } from '../presenters/segmentosPresentation';
 import { formatDuracao } from '../../shared/degrauFormatters';
@@ -658,6 +659,10 @@ export function ExercicioDetalheScreen({
             </Text>
           </Pressable>
         </View>
+      ) : null}
+
+      {trackingType === 'reps_load' ? (
+        <UltimaSessaoCard sessaoExercicioId={sessaoExercicio.id} series={series} locale={locale} />
       ) : null}
 
       {/* Registration form */}
