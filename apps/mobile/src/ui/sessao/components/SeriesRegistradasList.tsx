@@ -10,6 +10,7 @@ import { formatNumber } from '../../shared/i18n/formatters';
 import { useTheme } from '../../shared/theme';
 import { useDegrauForm } from '../hooks/useDegrauForm';
 import { buildProgressaoExercicioViewModel } from '../presenters/buildProgressaoExercicioViewModel';
+import { buildUltimaSessaoViewModel } from '../presenters/buildUltimaSessaoViewModel';
 import { volumeComDegraus } from '../presenters/segmentosPresentation';
 
 import { ProgressaoCard } from './ProgressaoCard';
@@ -50,6 +51,9 @@ export function SeriesRegistradasList({
   const historico = historicos?.get(series[0]?.sessaoExercicioId);
   const progressao = useMemo(() => historico && trackingType === 'reps_load'
     ? buildProgressaoExercicioViewModel(series, historico, locale) : null, [series, historico, trackingType, locale]);
+
+  const comparacoes = useMemo(() => historico && trackingType === 'reps_load'
+    ? buildUltimaSessaoViewModel(series, historico, locale)?.comparacoes : undefined, [series, historico, trackingType, locale]);
 
   const [editingSerieId, setEditingSerieId] = useState<string | null>(null);
   const [editKg, setEditKg] = useState(0);
@@ -129,6 +133,7 @@ export function SeriesRegistradasList({
               trackingType={trackingType}
               realizado={realizado}
               locale={locale}
+              comparacao={comparacoes?.get(serie.id)}
               deleting={deletingSerieIds.has(serie.id)}
               onLongPress={() => {
                 if (!realizado && trackingType === 'reps_load' && serie.cargaKg != null && serie.repeticoes != null) {
