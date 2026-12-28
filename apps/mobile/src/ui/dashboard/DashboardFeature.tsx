@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BackHandler } from 'react-native';
 
+import type { PesoResumoDependencies } from '../peso/hooks/usePesoResumo';
 import { ExportFormatDialog } from '../shared/components/ExportFormatDialog';
 import { useTabActive } from '../shared/tabActivity';
 
@@ -16,6 +17,9 @@ import { TreinoEvolucaoScreen } from './screens/TreinoEvolucaoScreen';
 interface Props {
   dependencies: DashboardControllerDependencies & TreinoEvolucaoControllerDeps;
   onGoToSessao?: () => void;
+  /** Peso corporal para o cartão-resumo; sem isto o cartão não aparece. */
+  peso?: PesoResumoDependencies;
+  onAbrirPeso?: () => void;
 }
 
 interface TreinoSelected {
@@ -29,7 +33,7 @@ type ActiveView =
   | { type: 'evolucao'; treinoId: string; treinoNome: string }
   | { type: 'sessoes'; treinoId: string | null; treinoNome: string };
 
-export function DashboardFeature({ dependencies, onGoToSessao }: Props) {
+export function DashboardFeature({ dependencies, onGoToSessao, peso, onAbrirPeso }: Props) {
   const [view, setView] = useState<ActiveView>({ type: 'dashboard' });
   const tabActive = useTabActive();
   const controller = useDashboardController(dependencies);
@@ -91,6 +95,8 @@ export function DashboardFeature({ dependencies, onGoToSessao }: Props) {
         onVerRecordes={() => setView({ type: 'recordes' })}
         onGerenciarSessoes={(treinoId, treinoNome) => setView({ type: 'sessoes', treinoId, treinoNome })}
         onGoToSessao={onGoToSessao}
+        peso={peso}
+        onAbrirPeso={onAbrirPeso}
       />
       <ExportFormatDialog
         visible={controller.exportFormatoVisible}
