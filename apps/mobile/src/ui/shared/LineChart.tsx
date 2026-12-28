@@ -18,6 +18,9 @@ interface LineChartProps {
   formatValue?: (v: number) => string;
   markMax?: boolean;
   showArea?: boolean;
+  /** Série secundária alinhada por índice com `points` (ex.: média móvel); `null` = sem valor naquele ponto. */
+  secondaryValues?: readonly (number | null)[];
+  secondaryColor?: string;
 }
 
 const X_AXIS_H = 18;
@@ -33,6 +36,8 @@ export function LineChart({
   formatValue,
   markMax = false,
   showArea = true,
+  secondaryValues,
+  secondaryColor,
 }: LineChartProps) {
   const c = useTheme();
   const { width } = useWindowDimensions();
@@ -50,8 +55,8 @@ export function LineChart({
   // Antes dos early-returns (regra dos hooks). Sem memo, cada toque no
   // tooltip recomputava min/max + path Catmull-Rom inteiro.
   const geo = useMemo(
-    () => (points.length > 1 ? buildChartGeometry(points, chartWidth, height, fmt) : null),
-    [points, chartWidth, height, fmt]
+    () => (points.length > 1 ? buildChartGeometry(points, chartWidth, height, fmt, secondaryValues) : null),
+    [points, chartWidth, height, fmt, secondaryValues]
   );
 
   if (points.length === 0) return null;
@@ -100,6 +105,17 @@ export function LineChart({
 
           {showArea ? <Path d={geo.areaPath} fill={`url(#${gradId})`} /> : null}
           <Path d={geo.linePath} stroke={lineColor} strokeWidth={2.5} fill="none" strokeLinecap="round" />
+          {geo.secondaryPath ? (
+            <Path
+              testID="line-chart-secondary"
+              d={geo.secondaryPath}
+              stroke={secondaryColor ?? c.textSecondary}
+              strokeWidth={2}
+              strokeDasharray="6 4"
+              fill="none"
+              strokeLinecap="round"
+            />
+          ) : null}
 
           {geo.dots.map((d, i) => {
             const isLast = i === geo.dots.length - 1;

@@ -33,9 +33,11 @@ interface PerfilFeatureProps {
   dependencies: PerfilDependencies;
   onNameChange?: (name: string) => void;
   onPhotoChange?: (uri: string | null) => void;
+  /** Muda de valor a cada pedido de abrir a seção de peso. */
+  abrirPesoSinal?: number;
 }
 
-export function PerfilFeature({ dependencies, onNameChange, onPhotoChange }: PerfilFeatureProps) {
+export function PerfilFeature({ dependencies, onNameChange, onPhotoChange, abrirPesoSinal }: PerfilFeatureProps) {
   const t = useT();
   const peso = usePesoController(dependencies.peso);
   const perfil = usePerfilController(onNameChange, onPhotoChange);
@@ -102,6 +104,7 @@ export function PerfilFeature({ dependencies, onNameChange, onPhotoChange }: Per
       <PerfilScreen
         perfil={perfil}
         peso={peso}
+        abrirPesoSinal={abrirPesoSinal}
         statsState={statsState}
         isExporting={exp.isExporting}
         isResetting={isResetting}

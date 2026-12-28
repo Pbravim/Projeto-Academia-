@@ -1,19 +1,26 @@
-import { startTransition, useEffect, useState } from 'react';
+import { startTransition, useEffect, useMemo, useState } from 'react';
 
 import type { DeleteRegistroPesoUseCase } from '../../../application/peso/use-cases/DeleteRegistroPesoUseCase';
 import type { ListRegistrosPesoUseCase } from '../../../application/peso/use-cases/ListRegistrosPesoUseCase';
 import type { RegistrarPesoUseCase } from '../../../application/peso/use-cases/RegistrarPesoUseCase';
+import type { UpdateRegistroPesoUseCase } from '../../../application/peso/use-cases/UpdateRegistroPesoUseCase';
 import type { RegistroPesoPrimitives } from '../../../domain/peso/entities/RegistroPeso';
+import { DataFuturaError } from '../../../domain/peso/errors/DataFuturaError';
 import { PesoValidationError } from '../../../domain/peso/errors/PesoValidationError';
+import { RegistroPesoNotFoundError } from '../../../domain/peso/errors/RegistroPesoNotFoundError';
+import { chaveDiaLocal, dataDoDia, PERIODO_PESO_PADRAO, type PeriodoPeso } from '../../../domain/peso/estatisticasPeso';
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
 import { parseDecimalInput } from '../../../shared/utils/parseDecimalInput';
 import { translate, useLocale } from '../../shared/i18n';
+import { buildPesoEvolucaoViewModel, type PesoEvolucaoViewModel } from '../presenters/buildPesoEvolucaoViewModel';
 import { buildPesoViewModel, type PesoViewModel } from '../presenters/buildPesoViewModel';
 
 export interface PesoControllerDependencies {
   registrarPeso: RegistrarPesoUseCase;
   listRegistrosPeso: ListRegistrosPesoUseCase;
   deleteRegistroPeso: DeleteRegistroPesoUseCase;
+  /** Opcional: sem ele a tela não oferece edição. */
+  updateRegistroPeso?: UpdateRegistroPesoUseCase;
   logger: AppLogger;
 }
 
@@ -32,6 +39,13 @@ export interface PesoControllerState {
   onChangeDate: (date: Date) => void;
   onSubmit: () => Promise<void>;
   onDelete: (id: string) => Promise<void>;
+  // Campos opcionais: os testes antigos montam este estado literal sem eles.
+  evolucao?: PesoEvolucaoViewModel;
+  onChangePeriodo?: (periodo: PeriodoPeso) => void;
+  /** Id do registro em edição no formulário; `null` = formulário de registro novo. */
+  editingId?: string | null;
+  onStartEdit?: (id: string) => void;
+  onCancelEdit?: () => void;
 }
 
 export function parsePesoInput(input: string): number {
@@ -49,6 +63,8 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [periodo, setPeriodo] = useState<PeriodoPeso>(PERIODO_PESO_PADRAO);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const loadRegistros = async () => {
     try {
@@ -77,6 +93,29 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
     setObservacaoInput(value);
   };
 
+  const limparFormulario = () => {
+    setPesoKgInput('');
+    setObservacaoInput('');
+    setSelectedDate(new Date());
+    setEditingId(null);
+  };
+
+  const onStartEdit = (id: string) => {
+    const registro = registros.find((r) => r.id === id);
+    if (!registro) return;
+    setEditingId(id);
+    setPesoKgInput(String(registro.pesoKg));
+    setObservacaoInput(registro.observacao ?? '');
+    setSelectedDate(new Date(registro.dataRegistro));
+    setErrorMessage(null);
+    setFeedbackMessage(null);
+  };
+
+  const onCancelEdit = () => {
+    limparFormulario();
+    setErrorMessage(null);
+  };
+
   const onSubmit = async () => {
     setIsSubmitting(true);
     setErrorMessage(null);
@@ -84,16 +123,28 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
 
     try {
       const pesoKg = parsePesoInput(pesoKgInput);
-      await dependencies.registrarPeso.execute({ pesoKg, observacao: observacaoInput || undefined, dataRegistro: selectedDate });
-      setPesoKgInput('');
-      setObservacaoInput('');
-      setSelectedDate(new Date());
-      setFeedbackMessage(translate(locale, 'peso.feedback.saved'));
+      if (editingId !== null && dependencies.updateRegistroPeso) {
+        await dependencies.updateRegistroPeso.execute({
+          id: editingId, pesoKg, observacao: observacaoInput, dataRegistro: selectedDate,
+        });
+        setFeedbackMessage(translate(locale, 'peso.feedback.updated'));
+      } else {
+        await dependencies.registrarPeso.execute({ pesoKg, observacao: observacaoInput || undefined, dataRegistro: selectedDate });
+        setFeedbackMessage(translate(locale, 'peso.feedback.saved'));
+      }
+      limparFormulario();
       await loadRegistros();
     } catch (error) {
       dependencies.logger.error('peso.submit_failed', error);
       if (error instanceof PesoValidationError) {
         setErrorMessage(error.message);
+      } else if (error instanceof DataFuturaError) {
+        setErrorMessage(translate(locale, 'peso.feedback.dataFutura'));
+      } else if (error instanceof RegistroPesoNotFoundError) {
+        // O registro sumiu (apagado por sync): sai da edição em vez de falhar a cada tentativa.
+        limparFormulario();
+        setErrorMessage(translate(locale, 'peso.feedback.saveFailed'));
+        await loadRegistros();
       } else {
         setErrorMessage(translate(locale, 'peso.feedback.saveFailed'));
       }
@@ -110,6 +161,7 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
 
     try {
       await dependencies.deleteRegistroPeso.execute(id);
+      if (editingId === id) limparFormulario();
       setFeedbackMessage(translate(locale, 'peso.feedback.deleted'));
       await loadRegistros();
     } catch (error) {
@@ -120,7 +172,13 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
     }
   };
 
-  const viewModel = buildPesoViewModel(registros, locale);
+  const viewModel = useMemo(() => buildPesoViewModel(registros, locale), [registros, locale]);
+  // "Hoje" vem da chave do dia: com a aba montada de um dia para o outro, o memo é refeito na virada.
+  const hojeKey = chaveDiaLocal(new Date());
+  const evolucao = useMemo(
+    () => buildPesoEvolucaoViewModel(registros, periodo, dataDoDia(hojeKey), locale),
+    [registros, periodo, locale, hojeKey],
+  );
 
   return {
     viewModel,
@@ -137,5 +195,10 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
     onChangeDate: setSelectedDate,
     onSubmit,
     onDelete,
+    evolucao,
+    onChangePeriodo: setPeriodo,
+    editingId,
+    onStartEdit: dependencies.updateRegistroPeso ? onStartEdit : undefined,
+    onCancelEdit,
   };
 }
