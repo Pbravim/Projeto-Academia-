@@ -24,6 +24,7 @@ import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { LineChart, type LineChartPoint } from '../../shared/LineChart';
 import { useTheme, useThemePreference, type ThemePreference } from '../../shared/theme';
 import { useLocale, useLocalePreference, useT } from '../../shared/i18n';
+import { useTabActive } from '../../shared/tabActivity';
 import { SUPPORTED_LANGUAGES } from '../../shared/i18n/languages';
 import { LanguagePickerModal } from '../../shared/components/LanguagePickerModal';
 import { formatFullDate, formatTime } from '../../shared/i18n/formatters';
@@ -148,6 +149,11 @@ export function PerfilScreen({
   const [isLangPickerOpen, setIsLangPickerOpen] = useState(false);
   const [isPesoOpen, setIsPesoOpen] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
+  // #171: a aba fica montada (keep-alive); ao reabrir o Perfil, volta ao topo em vez da rolagem anterior.
+  const abaAtiva = useTabActive();
+  useEffect(() => {
+    if (abaAtiva) scrollRef.current?.scrollTo?.({ y: 0, animated: false });
+  }, [abaAtiva]);
   // Vindo do cartão de peso da aba Evolução: abre a seção de peso (fica no fim da tela) e rola até ela.
   useEffect(() => {
     if (!abrirPesoSinal) return;
