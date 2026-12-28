@@ -202,6 +202,7 @@ export const ptBR = {
     },
     addExercicio: {
       empty: 'Todos os exercícios já estão nesta sessão.',
+      carregando: 'Carregando exercícios…',
     },
     decisao: {
       salvarTitulo: 'Salvar como novo treino?',

@@ -201,6 +201,7 @@ export const enUS = {
     },
     addExercicio: {
       empty: 'All exercises are already in this session.',
+      carregando: 'Loading exercises…',
     },
     decisao: {
       salvarTitulo: 'Save as a new workout?',
