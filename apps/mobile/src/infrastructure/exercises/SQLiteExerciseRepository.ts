@@ -35,7 +35,29 @@ const EXERCISE_COLUMNS = `id, name, normalized_name, group_muscle, category, equ
 export class SQLiteExerciseRepository implements ExerciseRepository {
   constructor(private readonly database: SQLiteDatabaseClient) {}
 
+  // Catálogo inteiro já lido (500+ linhas, três JSON.parse cada). Toda tela que
+  // lista exercícios pede a mesma coisa; só relê depois de uma gravação.
+  private catalogoEmMemoria: Exercise[] | null = null;
+  private geracaoDoCatalogo = 0;
+
+  private descartarCatalogoEmMemoria(): void {
+    this.catalogoEmMemoria = null;
+    this.geracaoDoCatalogo += 1;
+  }
+
+  private async gravando<T>(gravacao: () => Promise<T>): Promise<T> {
+    try {
+      return await gravacao();
+    } finally {
+      this.descartarCatalogoEmMemoria();
+    }
+  }
+
   async save(exercise: Exercise): Promise<void> {
+    return this.gravando(() => this.saveSemCache(exercise));
+  }
+
+  private async saveSemCache(exercise: Exercise): Promise<void> {
     const p = exercise.toPrimitives();
     // NUNCA usar INSERT OR REPLACE aqui: o REPLACE deleta a linha e o ON DELETE
     // CASCADE das tabelas de alternativas apaga todos os links do exercício.
@@ -98,8 +120,14 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
       return rows.map((row) => Exercise.restore(mapRowToPrimitives(row)));
     }
 
+    if (this.catalogoEmMemoria) return this.catalogoEmMemoria;
+
+    const geracao = this.geracaoDoCatalogo;
     const rows = await this.database.getAll<ExerciseRow>(SELECT);
-    return rows.map((row) => Exercise.restore(mapRowToPrimitives(row)));
+    const catalogo = rows.map((row) => Exercise.restore(mapRowToPrimitives(row)));
+    // Uma gravação no meio da leitura deixa este resultado possivelmente velho: não guarda.
+    if (geracao === this.geracaoDoCatalogo) this.catalogoEmMemoria = catalogo;
+    return catalogo;
   }
 
   async findById(id: string): Promise<Exercise | null> {
@@ -150,6 +178,10 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
   }
 
   async delete(id: string): Promise<void> {
+    return this.gravando(() => this.deleteSemCache(id));
+  }
+
+  private async deleteSemCache(id: string): Promise<void> {
     await this.database.run(
       'UPDATE exercises SET deleted_at = ?, updated_at = ?, dirty = 1 WHERE id = ?',
       [nowIso(), nowIso(), id]
@@ -165,6 +197,10 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
   }
 
   async updateMedia(id: string, mediaOnline: string | null, mediaLocal: string | null): Promise<void> {
+    return this.gravando(() => this.updateMediaSemCache(id, mediaOnline, mediaLocal));
+  }
+
+  private async updateMediaSemCache(id: string, mediaOnline: string | null, mediaLocal: string | null): Promise<void> {
     await this.database.run(
       'UPDATE exercises SET media_online = ?, media_local = ?, updated_at = ?, dirty = 1 WHERE id = ?',
       [mediaOnline, mediaLocal, nowIso(), id]
@@ -247,6 +283,10 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
   }
 
   async upsertCatalogExercise(exercise: Exercise, equivalentIds: string[], muscleGroupIds: string[]): Promise<void> {
+    return this.gravando(() => this.upsertCatalogExerciseSemCache(exercise, equivalentIds, muscleGroupIds));
+  }
+
+  private async upsertCatalogExerciseSemCache(exercise: Exercise, equivalentIds: string[], muscleGroupIds: string[]): Promise<void> {
     const p = exercise.toPrimitives();
     const now = new Date().toISOString();
     // Mídia (#137): o catálogo PREENCHE o que está vazio e nunca substitui valor
@@ -351,6 +391,10 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
   }
 
   async applyServerRows(rows: import('@academia/contracts').ExerciseSyncRow[]): Promise<void> {
+    return this.gravando(() => this.applyServerRowsSemCache(rows));
+  }
+
+  private async applyServerRowsSemCache(rows: import('@academia/contracts').ExerciseSyncRow[]): Promise<void> {
     for (const incoming of rows) {
       // UNIQUE(normalized_name): dois devices podem criar customs homônimos com
       // ids distintos. Sem tratamento, o INSERT estoura e aborta o pull inteiro
