@@ -6,6 +6,7 @@ import { useLocale, useT } from '../../shared/i18n';
 import { formatFullDate, formatTime } from '../../shared/i18n/formatters';
 import { LineChart } from '../../shared/LineChart';
 import { useTheme } from '../../shared/theme';
+import { PesoEvolucaoCard } from '../components/PesoEvolucaoCard';
 import type { PesoControllerState } from '../hooks/usePesoController';
 import type { PesoChartPoint } from '../presenters/buildPesoViewModel';
 
@@ -24,6 +25,11 @@ export function PesoScreen({
   onChangeDate,
   onSubmit,
   onDelete,
+  evolucao,
+  onChangePeriodo,
+  editingId = null,
+  onStartEdit,
+  onCancelEdit,
 }: PesoControllerState) {
   const c = useTheme();
   const locale = useLocale();
@@ -46,7 +52,9 @@ export function PesoScreen({
         ) : null}
       </View>
 
-      {viewModel.chartPoints.length >= 2 ? (
+      {evolucao && viewModel.cards.length > 0 ? (
+        <PesoEvolucaoCard evolucao={evolucao} onChangePeriodo={onChangePeriodo} />
+      ) : viewModel.chartPoints.length >= 2 ? (
         <View style={styles.chartCard}>
           <Text style={styles.sectionTitle}>{t('peso.evolucao')}</Text>
           <PesoLineChart points={viewModel.chartPoints} />
@@ -54,7 +62,7 @@ export function PesoScreen({
       ) : null}
 
       <View style={styles.formCard}>
-        <Text style={styles.sectionTitle}>{t('peso.registrarPeso')}</Text>
+        <Text style={styles.sectionTitle}>{t(editingId !== null ? 'peso.editarTitulo' : 'peso.registrarPeso')}</Text>
 
         <View style={styles.field}>
           <Text style={styles.fieldLabel}>{t('peso.form.pesoKgLabel')}</Text>
@@ -135,9 +143,21 @@ export function PesoScreen({
           disabled={isSubmitting}
         >
           <Text style={styles.primaryButtonText}>
-            {isSubmitting ? t('peso.form.salvando') : t('peso.form.registrar')}
+            {isSubmitting ? t('peso.form.salvando') : t(editingId !== null ? 'peso.salvarEdicao' : 'peso.form.registrar')}
           </Text>
         </Pressable>
+
+        {editingId !== null ? (
+          <Pressable
+            testID="peso-cancelar-edicao"
+            accessibilityRole="button"
+            onPress={() => onCancelEdit?.()}
+            style={styles.secondaryButton}
+            disabled={isSubmitting}
+          >
+            <Text style={styles.secondaryButtonText}>{t('common.cancel')}</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <View style={styles.listCard}>
@@ -164,6 +184,18 @@ export function PesoScreen({
                     <Text style={[styles.registroDelta, card.pesoAumentou ? styles.deltaNegativo : styles.deltaPositivo]}>
                       {card.delta}
                     </Text>
+                  ) : null}
+
+                  {onStartEdit ? (
+                    <Pressable
+                      testID={`peso-editar-${card.id}`}
+                      accessibilityRole="button"
+                      onPress={() => onStartEdit(card.id)}
+                      disabled={isSubmitting || deletingId !== null}
+                      style={[styles.editButton, editingId === card.id ? styles.editButtonActive : null]}
+                    >
+                      <Text style={styles.editButtonText}>{t('peso.editar')}</Text>
+                    </Pressable>
                   ) : null}
 
                   <Pressable
@@ -371,6 +403,11 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       backgroundColor: c.errorBg,
     },
     deleteButtonLoading: { opacity: 0.5 },
+    editButton: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder },
+    editButtonActive: { borderColor: c.accent },
+    editButtonText: { color: c.textPrimary, fontSize: 12, fontWeight: '700' },
+    secondaryButton: { minHeight: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.cardBorder },
+    secondaryButtonText: { color: c.textPrimary, fontSize: 15, fontWeight: '700' },
     deleteButtonPressed: {
       opacity: 0.75,
     },

@@ -20,6 +20,8 @@ export interface ChartGeometry {
   yLabels: { text: string; y: number }[];
   xLabels: { text: string; x: number }[];
   maxIndex: number;
+  /** Linha da série secundária (ex.: média móvel), na mesma escala; só existe quando a série é passada. */
+  secondaryPath?: string;
 }
 
 export function buildChartGeometry(
@@ -27,13 +29,16 @@ export function buildChartGeometry(
   width: number,
   height: number,
   formatValue: (v: number) => string,
+  secondaryValues?: readonly (number | null)[],
 ): ChartGeometry | null {
   if (points.length < 2) return null;
 
   const plotH = height - CHART_PAD_V * 2;
   const vals = points.map((p) => p.value);
-  const minV = Math.min(...vals);
-  const maxV = Math.max(...vals);
+  // A série secundária entra na escala para a linha dela nunca sair da área do gráfico.
+  const secundarios = (secondaryValues ?? []).filter((v): v is number => v !== null);
+  const minV = Math.min(...vals, ...secundarios);
+  const maxV = Math.max(...vals, ...secundarios);
   const range = maxV === minV ? 1 : maxV - minV;
 
   const getX = (i: number) => (i / (points.length - 1)) * width;
@@ -57,7 +62,15 @@ export function buildChartGeometry(
 
   const xLabels = selectXLabelIndexes(points).map((i) => ({ text: points[i].label, x: getX(i) }));
 
-  return { linePath, areaPath, dots, gridYs, yLabels, xLabels, maxIndex: lastMaxIndex(vals) };
+  const geometry: ChartGeometry = { linePath, areaPath, dots, gridYs, yLabels, xLabels, maxIndex: lastMaxIndex(vals) };
+  if (secondaryValues) {
+    // Alinhada por índice com `points`; posição sem valor (null) é pulada, nunca tratada como zero.
+    const secondaryDots = secondaryValues
+      .slice(0, points.length)
+      .flatMap((v, i) => (v === null ? [] : [{ x: getX(i), y: getY(v) }]));
+    geometry.secondaryPath = secondaryDots.length > 1 ? buildSmoothPath(secondaryDots) : '';
+  }
+  return geometry;
 }
 
 export function selectXLabelIndexes(points: ChartPoint[]): number[] {
