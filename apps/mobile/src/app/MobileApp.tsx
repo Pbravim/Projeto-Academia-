@@ -211,6 +211,8 @@ function AppContent() {
           <DashboardFeature
             dependencies={mobileDependencies.dashboard}
             onGoToSessao={() => handleTabPress('sessao')}
+            peso={mobileDependencies.peso}
+            onAbrirPeso={() => setActiveModule('perfil')}
           />
         ))}
         {tabPage('perfil', (

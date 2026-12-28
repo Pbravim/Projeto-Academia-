@@ -1,7 +1,7 @@
 import type { RegistroPesoPrimitives } from '../../../domain/peso/entities/RegistroPeso';
 import {
-  chaveDiaLocal, filtrarPeriodo, mediaMensal, mediaMovel7Dias, mediaSemanal, type MediaComVariacao,
-  type PeriodoPeso, PERIODOS_PESO, valoresPorDia, variacaoPeriodo,
+  chaveDiaLocal, filtrarPeriodo, type MediaComVariacao,
+mediaMensal, mediaMovel7Dias, mediaSemanal,   type PeriodoPeso, PERIODOS_PESO, valoresPorDia, variacaoPeriodo,
 } from '../../../domain/peso/estatisticasPeso';
 import { type AppLocale, translate } from '../../shared/i18n/core';
 import { formatFixedDecimal, formatShortDate } from '../../shared/i18n/formatters';

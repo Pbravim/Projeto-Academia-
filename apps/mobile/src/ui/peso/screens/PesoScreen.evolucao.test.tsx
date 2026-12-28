@@ -49,7 +49,7 @@ const evolucao: PesoEvolucaoViewModel = {
 
 const card = { id: 'a', peso: '80 kg', data: '01/05/2026', observacao: null, delta: null, pesoAumentou: false };
 
-function props(extra: Partial<Props> = {}): Props {
+function montarProps(extra: Partial<Props> = {}): Props {
   return {
     viewModel: { cards: [card], emptyStateMessage: null, pesoAtual: '80 kg', chartPoints: [] },
     pesoKgInput: '', observacaoInput: '', selectedDate: new Date('2026-01-01T10:00:00'),
@@ -70,7 +70,7 @@ const textos = (renderer: ReactTestRenderer) =>
 
 describe('PesoScreen — evolução e edição', () => {
   it('desenha o gráfico com os pontos do período e a média móvel alinhada', async () => {
-    const renderer = await render(props());
+    const renderer = await render(montarProps());
     const chart = renderer.root.findByType('LineChart');
     expect(chart.props.points).toEqual([
       { value: 80, label: '01/05' }, { value: 81, label: '02/05' }, { value: 82, label: '03/05' },
@@ -82,21 +82,21 @@ describe('PesoScreen — evolução e edição', () => {
   });
 
   it('média sem dado mostra "sem dados", nunca zero', async () => {
-    const renderer = await render(props());
+    const renderer = await render(montarProps());
     expect(textos(renderer)).toContain('peso.semMedia');
     expect(textos(renderer)).not.toContain('0 kg');
   });
 
   it('tocar num período avisa o controller e marca o selecionado', async () => {
     const onChangePeriodo = vi.fn();
-    const renderer = await render(props({ onChangePeriodo }));
+    const renderer = await render(montarProps({ onChangePeriodo }));
     await act(async () => { porTestId(renderer, 'peso-periodo-7').props.onPress(); });
     expect(onChangePeriodo).toHaveBeenCalledWith(7);
     expect(porTestId(renderer, 'peso-periodo-30').props.accessibilityState).toEqual({ selected: true });
   });
 
   it('período sem pesagem troca o gráfico pelo aviso', async () => {
-    const renderer = await render(props({
+    const renderer = await render(montarProps({
       evolucao: { ...evolucao, chartPoints: [], mediaMovel: [], variacao: null, semDadosNoPeriodo: true },
     }));
     expect(renderer.root.findAllByType('LineChart')).toHaveLength(0);
@@ -104,7 +104,7 @@ describe('PesoScreen — evolução e edição', () => {
   });
 
   it('sem registro nenhum, o cartão de evolução não aparece', async () => {
-    const renderer = await render(props({
+    const renderer = await render(montarProps({
       viewModel: { cards: [], emptyStateMessage: 'Sem registros', pesoAtual: null, chartPoints: [] },
     }));
     expect(todosPorTestId(renderer, 'peso-periodo-30')).toHaveLength(0);
@@ -112,14 +112,14 @@ describe('PesoScreen — evolução e edição', () => {
 
   it('editar um registro chama o controller com o id', async () => {
     const onStartEdit = vi.fn();
-    const renderer = await render(props({ onStartEdit }));
+    const renderer = await render(montarProps({ onStartEdit }));
     await act(async () => { porTestId(renderer, 'peso-editar-a').props.onPress(); });
     expect(onStartEdit).toHaveBeenCalledWith('a');
   });
 
   it('em edição: título e botão mudam e cancelar chama o controller', async () => {
     const onCancelEdit = vi.fn();
-    const renderer = await render(props({ editingId: 'a', onCancelEdit }));
+    const renderer = await render(montarProps({ editingId: 'a', onCancelEdit }));
     expect(textos(renderer)).toEqual(expect.arrayContaining(['peso.editarTitulo', 'peso.salvarEdicao']));
     expect(textos(renderer)).not.toContain('peso.form.registrar');
     await act(async () => { porTestId(renderer, 'peso-cancelar-edicao').props.onPress(); });
@@ -127,7 +127,7 @@ describe('PesoScreen — evolução e edição', () => {
   });
 
   it('sem a ação de editar (controller antigo), não há botão de editar nem de cancelar', async () => {
-    const renderer = await render(props({ onStartEdit: undefined }));
+    const renderer = await render(montarProps({ onStartEdit: undefined }));
     expect(todosPorTestId(renderer, 'peso-editar-a')).toHaveLength(0);
     expect(todosPorTestId(renderer, 'peso-cancelar-edicao')).toHaveLength(0);
   });

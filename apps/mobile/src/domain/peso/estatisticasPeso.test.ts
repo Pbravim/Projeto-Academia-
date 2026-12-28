@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { RegistroPesoPrimitives } from './entities/RegistroPeso';
 import {
-  chaveDiaLocal, filtrarPeriodo, mediaMensal, mediaMovel7Dias, mediaSemanal, somarDias, valoresPorDia, variacaoPeriodo,
-  type ValorDia,
+  chaveDiaLocal, filtrarPeriodo, mediaMensal, mediaMovel7Dias, mediaSemanal, somarDias,   type ValorDia,
+valoresPorDia, variacaoPeriodo,
 } from './estatisticasPeso';
 
 let seq = 0;

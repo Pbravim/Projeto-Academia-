@@ -3,11 +3,13 @@ import { memo, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { EvolucaoPorTreino, SessaoComVolume } from '../../../application/dashboard/use-cases/GetDashboardStatsUseCase';
+import type { PesoResumoDependencies } from '../../peso/hooks/usePesoResumo';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useLocale, useT } from '../../shared/i18n';
 import { formatCompactDate, formatNumber,formatShortDate } from '../../shared/i18n/formatters';
 import { LineChart } from '../../shared/LineChart';
 import { useTheme } from '../../shared/theme';
+import { PesoResumoConectado } from '../components/PesoResumoConectado';
 import type { DashboardControllerState } from '../hooks/useDashboardController';
 
 type DashboardChartMode = 'orm' | 'volume';
@@ -25,9 +27,14 @@ export function DashboardScreen({
   onVerRecordes,
   onGerenciarSessoes,
   onGoToSessao,
+  peso,
+  onAbrirPeso,
 }: DashboardControllerState & {
   onGerenciarSessoes: (treinoId: string | null, treinoNome: string) => void;
   onGoToSessao?: () => void;
+  /** Peso corporal para o cartão-resumo; ausente = o cartão não aparece. */
+  peso?: PesoResumoDependencies;
+  onAbrirPeso?: () => void;
 }) {
   const c = useTheme();
   const t = useT();
@@ -53,6 +60,8 @@ export function DashboardScreen({
         <Text style={styles.title}>{t('dashboard.common.dashboardLabel')}</Text>
         <Text style={styles.description}>{t('dashboard.home.description')}</Text>
       </View>
+
+      {peso ? <PesoResumoConectado dependencies={peso} onPress={onAbrirPeso} /> : null}
 
       <View style={styles.actionRow}>
         <Pressable
