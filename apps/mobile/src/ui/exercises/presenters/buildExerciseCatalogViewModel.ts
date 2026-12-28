@@ -1,5 +1,6 @@
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import type { UltimaExecucaoValida } from '../../../domain/historico/repositories/HistoricoRepository';
+import { ordenarPorTexto } from '../../../domain/shared/ordenarPorTexto';
 import { type AppLocale,translate } from '../../shared/i18n/core';
 import { metadataLabel } from '../exerciseMetadataLabels';
 
@@ -102,15 +103,16 @@ export function buildExerciseCatalogViewModel(
     .map(([groupMuscle, cards]) => ({
       groupMuscle,
       cards: sortMode === 'ultimo_uso'
-        ? [...cards].sort((a, b) => {
+        ? // Já em ordem alfabética; a ordenação estável por data preserva essa ordem entre os sem uso.
+          ordenarPorTexto(cards, (card) => card.title).sort((a, b) => {
             const da = ultimosPesos.get(a.id)?.dataExecucao ?? '';
             const db = ultimosPesos.get(b.id)?.dataExecucao ?? '';
-            if (!da && !db) return a.title.localeCompare(b.title);
+            if (da === db) return 0;
             if (!da) return 1;
             if (!db) return -1;
-            return db.localeCompare(da);
+            return da < db ? 1 : -1;
           })
-        : [...cards].sort((a, b) => a.title.localeCompare(b.title)),
+        : ordenarPorTexto(cards, (card) => card.title),
     }));
 
   return {

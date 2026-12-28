@@ -1,4 +1,5 @@
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
+import { ordenarPorTexto } from '../../../domain/shared/ordenarPorTexto';
 
 const GROUP_ORDER = [
   'Peito', 'Costas', 'Ombros', 'Biceps', 'Triceps',
@@ -27,6 +28,6 @@ export function groupExercisesByMuscle(exercises: ExercisePrimitives[]): { group
     })
     .map(([group, items]) => ({
       group,
-      items: [...items].sort((a, b) => a.name.localeCompare(b.name)),
+      items: ordenarPorTexto(items, (item) => item.name),
     }));
 }
