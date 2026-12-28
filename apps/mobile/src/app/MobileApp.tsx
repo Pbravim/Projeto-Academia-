@@ -142,6 +142,7 @@ function AppContent() {
     }
   };
 
+  const [abrirPesoSinal, setAbrirPesoSinal] = useState(0);
   const profileOpen = activeModule === 'perfil';
   const initials = getInitials(displayName);
 
@@ -212,7 +213,7 @@ function AppContent() {
             dependencies={mobileDependencies.dashboard}
             onGoToSessao={() => handleTabPress('sessao')}
             peso={mobileDependencies.peso}
-            onAbrirPeso={() => setActiveModule('perfil')}
+            onAbrirPeso={() => { setAbrirPesoSinal((n) => n + 1); setActiveModule('perfil'); }}
           />
         ))}
         {tabPage('perfil', (
@@ -220,6 +221,7 @@ function AppContent() {
             dependencies={PERFIL_DEPS}
             onNameChange={setDisplayName}
             onPhotoChange={setPhotoUri}
+            abrirPesoSinal={abrirPesoSinal}
           />
         ))}
       </View>

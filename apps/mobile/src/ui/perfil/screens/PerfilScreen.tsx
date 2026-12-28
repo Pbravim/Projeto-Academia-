@@ -59,6 +59,8 @@ interface PerfilScreenProps {
   onImport: () => void;
   /** Optional Backup & Sync section rendered inside the settings panel. */
   backupSection?: ReactNode;
+  /** Muda de valor a cada pedido de abrir a seção de peso (cartão da aba Evolução). */
+  abrirPesoSinal?: number;
 }
 
 const THEME_OPTIONS: { value: Exclude<ThemePreference, 'system'>; icon: string; labelKey: string }[] = [
@@ -128,6 +130,7 @@ export function PerfilScreen({
   onBackup,
   onImport,
   backupSection,
+  abrirPesoSinal,
 }: PerfilScreenProps) {
   const c = useTheme();
   const locale = useLocale();
@@ -144,6 +147,13 @@ export function PerfilScreen({
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [isLangPickerOpen, setIsLangPickerOpen] = useState(false);
   const [isPesoOpen, setIsPesoOpen] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  // Vindo do cartão de peso da aba Evolução: abre a seção de peso (fica no fim da tela) e rola até ela.
+  useEffect(() => {
+    if (!abrirPesoSinal) return;
+    setIsPesoOpen(true);
+    scrollRef.current?.scrollToEnd?.({ animated: true });
+  }, [abrirPesoSinal]);
   const [activeMetricKey, setActiveMetricKey] = useState('peso');
   const [pickerStep, setPickerStep] = useState<'date' | 'time' | null>(null);
   const nameInputRef = useRef<TextInput>(null);
@@ -210,6 +220,7 @@ export function PerfilScreen({
     // de peso e o 1º toque no botão só fechava o teclado.
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
     <ScrollView
+      ref={scrollRef}
       style={styles.screen}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
@@ -835,20 +846,5 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     primaryButtonDisabled: { opacity: 0.6 },
     primaryButtonText: { color: c.accentText, fontSize: 15, fontWeight: '800' },
     loading: { marginVertical: 12 },
-
-    // ── Historico ──
-    registroCard: { backgroundColor: c.cardAlt, borderRadius: 16, padding: 14 },
-    registroMain: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    registroPeso: { color: c.textPrimary, fontSize: 20, fontWeight: '800' },
-    registroData: { color: c.textLabel, fontSize: 13, fontWeight: '600', marginTop: 2 },
-    registroObservacao: { color: c.textSecondary, fontSize: 12, marginTop: 2 },
-    registroRight: { alignItems: 'flex-end', gap: 8 },
-    registroDelta: { fontSize: 14, fontWeight: '700' },
-    deltaPositivo: { color: c.success },
-    deltaNegativo: { color: c.error },
-    deleteButton: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: c.errorBg },
-    deleteButtonLoading: { opacity: 0.5 },
-    deleteButtonPressed: { opacity: 0.75 },
-    deleteButtonText: { color: c.error, fontSize: 12, fontWeight: '700' },
   });
 }

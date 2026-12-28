@@ -122,4 +122,16 @@ describe('usePesoController — edição e período', () => {
     await act(async () => { hook.result.current.onChangePeriodo?.('tudo'); });
     expect(selecionado()).toBe('tudo');
   });
+
+  it('registro que sumiu durante a edição: sai da edição, avisa e recarrega a lista', async () => {
+    const { hook, repository } = await cenario();
+    await act(async () => { hook.result.current.onStartEdit?.('a'); });
+    await repository.delete('a'); // apagado por fora (sync)
+    await act(async () => { await hook.result.current.onSubmit(); });
+
+    expect(hook.result.current.editingId).toBeNull();
+    expect(hook.result.current.errorMessage).toBe('Não foi possível salvar o registro.');
+    expect(hook.result.current.viewModel.cards).toHaveLength(1);
+    expect(await repository.list()).toHaveLength(1); // não recriou o registro apagado
+  });
 });

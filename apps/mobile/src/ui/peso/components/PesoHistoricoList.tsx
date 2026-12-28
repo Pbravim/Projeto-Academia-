@@ -52,7 +52,7 @@ export function PesoHistoricoList({ cards, deletingId, editingId = null, disable
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => onDelete(card.id)}
-                  disabled={deletingId !== null}
+                  disabled={disabled || deletingId !== null}
                   style={({ pressed }) => [
                     styles.deleteButton,
                     pressed ? styles.pressed : null,

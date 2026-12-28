@@ -196,4 +196,19 @@ describe('PerfilScreen — peso corporal (#157)', () => {
     expect(porTestId(renderer, 'peso-editar-r2')).toHaveLength(0);
     expect(findPressableByText(renderer, 'common.delete')).toBeTruthy();
   });
+
+  it('sinal vindo do cartão da aba Evolução abre a seção de peso sem tocar nela', async () => {
+    const props = propsComPeso();
+    const renderer = await render(props);
+    expect(findPressableByText(renderer, 'peso.form.registrar')).toBeFalsy();
+    await act(async () => { renderer.update(createElement(PerfilScreen, { ...props, abrirPesoSinal: 1 })); });
+    expect(findPressableByText(renderer, 'peso.form.registrar')).toBeTruthy();
+  });
+
+  it('enquanto salva, editar e excluir ficam desabilitados (excluir no meio de uma edição ressuscitaria o registro)', async () => {
+    const renderer = await render(propsComPeso({ isSubmitting: true }));
+    await abrirPeso(renderer);
+    expect(porTestId(renderer, 'peso-editar-r2')[0].props.disabled).toBe(true);
+    expect(findPressableByText(renderer, 'common.delete')?.props.disabled).toBe(true);
+  });
 });

@@ -7,7 +7,8 @@ import type { UpdateRegistroPesoUseCase } from '../../../application/peso/use-ca
 import type { RegistroPesoPrimitives } from '../../../domain/peso/entities/RegistroPeso';
 import { DataFuturaError } from '../../../domain/peso/errors/DataFuturaError';
 import { PesoValidationError } from '../../../domain/peso/errors/PesoValidationError';
-import { PERIODO_PESO_PADRAO, type PeriodoPeso } from '../../../domain/peso/estatisticasPeso';
+import { RegistroPesoNotFoundError } from '../../../domain/peso/errors/RegistroPesoNotFoundError';
+import { chaveDiaLocal, dataDoDia, PERIODO_PESO_PADRAO, type PeriodoPeso } from '../../../domain/peso/estatisticasPeso';
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
 import { parseDecimalInput } from '../../../shared/utils/parseDecimalInput';
 import { translate, useLocale } from '../../shared/i18n';
@@ -139,6 +140,11 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
         setErrorMessage(error.message);
       } else if (error instanceof DataFuturaError) {
         setErrorMessage(translate(locale, 'peso.feedback.dataFutura'));
+      } else if (error instanceof RegistroPesoNotFoundError) {
+        // O registro sumiu (apagado por sync): sai da edição em vez de falhar a cada tentativa.
+        limparFormulario();
+        setErrorMessage(translate(locale, 'peso.feedback.saveFailed'));
+        await loadRegistros();
       } else {
         setErrorMessage(translate(locale, 'peso.feedback.saveFailed'));
       }
@@ -167,9 +173,11 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
   };
 
   const viewModel = useMemo(() => buildPesoViewModel(registros, locale), [registros, locale]);
+  // "Hoje" vem da chave do dia: com a aba montada de um dia para o outro, o memo é refeito na virada.
+  const hojeKey = chaveDiaLocal(new Date());
   const evolucao = useMemo(
-    () => buildPesoEvolucaoViewModel(registros, periodo, new Date(), locale),
-    [registros, periodo, locale],
+    () => buildPesoEvolucaoViewModel(registros, periodo, dataDoDia(hojeKey), locale),
+    [registros, periodo, locale, hojeKey],
   );
 
   return {

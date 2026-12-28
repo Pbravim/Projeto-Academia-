@@ -32,7 +32,8 @@ export function chaveDiaLocal(data: Date): string {
   return `${data.getFullYear()}-${mes}-${dia}`;
 }
 
-function dataDoDia(dia: string): Date {
+/** Início (00:00 local) do dia `YYYY-MM-DD`. */
+export function dataDoDia(dia: string): Date {
   const [ano, mes, d] = dia.split('-').map(Number);
   return new Date(ano, mes - 1, d);
 }
