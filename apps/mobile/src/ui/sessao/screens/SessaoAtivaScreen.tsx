@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { SessaoExercicioComSeries } from '../../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
 import { ExerciseMediaViewer } from '../../exercises/components/ExerciseMediaViewer';
 import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
+import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useLocale, useT } from '../../shared/i18n';
@@ -355,7 +356,7 @@ export function SessaoAtivaScreen({
                             </View>
                           ) : null}
                         </View>
-                        <Text style={styles.grupoItemMeta}>{item.sessaoExercicio.grupoMuscularSnapshot} · {metadataLabel('category', item.sessaoExercicio.categoriaSnapshot, locale)}</Text>
+                        <Text style={styles.grupoItemMeta}>{muscleGroupLabel(item.sessaoExercicio.grupoMuscularSnapshot, locale)} · {metadataLabel('category', item.sessaoExercicio.categoriaSnapshot, locale)}</Text>
                       </View>
                     </View>
                   </View>

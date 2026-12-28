@@ -1,11 +1,12 @@
 import { getLocales } from 'expo-localization';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import { databaseClient } from '../../../bootstrap/databaseClient';
 
 import { type AppLocale, type LocalePreference,translate } from './core';
+import { LocaleContext, useLocale } from './localeContext';
 
-export { type AppLocale, type LocalePreference,translate };
+export { type AppLocale, type LocalePreference,translate, useLocale };
 
 const SETTING_KEY = 'locale_preference';
 
@@ -13,13 +14,6 @@ function systemLocale(): AppLocale {
   const tag = getLocales()[0]?.languageTag ?? 'pt-BR';
   return tag.toLowerCase().startsWith('en') ? 'en-US' : 'pt-BR';
 }
-
-interface LocaleContextValue {
-  locale: AppLocale;
-  preference: LocalePreference;
-  setPreference: (p: LocalePreference) => void;
-}
-const LocaleContext = createContext<LocaleContextValue>({ locale: 'pt-BR', preference: 'system', setPreference: () => {} });
 
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const [preference, setPreferenceState] = useState<LocalePreference>('system');
@@ -37,7 +31,6 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
 }
 
-export function useLocale(): AppLocale { return useContext(LocaleContext).locale; }
 export function useLocalePreference() {
   const { preference, setPreference } = useContext(LocaleContext);
   return { preference, setPreference };

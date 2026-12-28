@@ -6,7 +6,7 @@ import type { EvolucaoPorTreino, SessaoComVolume } from '../../../application/da
 import type { PesoResumoDependencies } from '../../peso/hooks/usePesoResumo';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useLocale, useT } from '../../shared/i18n';
-import { formatCompactDate, formatNumber,formatShortDate } from '../../shared/i18n/formatters';
+import { formatCompactDate, formatKgCompacto, formatNumber, formatShortDate, formatVolumeCompacto } from '../../shared/i18n/formatters';
 import { LineChart } from '../../shared/LineChart';
 import { useTheme } from '../../shared/theme';
 import { PesoResumoConectado } from '../components/PesoResumoConectado';
@@ -263,8 +263,8 @@ const TreinoEvolucaoCard = memo(function TreinoEvolucaoCard({
   const activePoints = chartMode === 'orm' ? ormChartPoints : volumeChartPoints;
   const activeColor = chartMode === 'orm' ? undefined : c.success;
   const activeFormat = chartMode === 'orm'
-    ? (v: number) => `${v} kg`
-    : (v: number) => v >= 1000 ? `${(v / 1000).toFixed(1)}t` : `${v}kg`;
+    ? (v: number) => formatKgCompacto(v, locale)
+    : (v: number) => formatVolumeCompacto(v, locale);
 
   return (
     <View style={styles.card}>
@@ -428,7 +428,7 @@ function SessaoRow({
         {temVolume ? (
           <View style={[styles.volCell, styles.flex2]}>
             <Text style={[styles.sessaoVolText, sessao.arquivado ? styles.sessaoTextArquivada : null]}>
-              {sessao.volumeTotal > 0 ? `${formatNumber(sessao.volumeTotal, locale)}kg` : '—'}
+              {sessao.volumeTotal > 0 ? `${formatNumber(sessao.volumeTotal, locale)} kg` : '—'}
             </Text>
             {volDiff != null ? (
               <Text style={[styles.volDiff, volDiff > 0 ? styles.volDiffUp : volDiff < 0 ? styles.volDiffDown : styles.volDiffEqual]}>

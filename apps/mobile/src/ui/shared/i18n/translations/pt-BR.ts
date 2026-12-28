@@ -151,7 +151,7 @@ export const ptBR = {
       segPlaceholder: 'seg',
       opcionalPlaceholder: 'opcional',
       segundosPlaceholder: 'Segundos',
-      descansoCustomChip: '+ Custom',
+      descansoCustomChip: '+ Outro',
       tecnicaLabel: 'Técnica',
       editandoSerie: 'Editando série',
       seriesRegistradasTitle: 'Séries registradas',
@@ -255,7 +255,7 @@ export const ptBR = {
   },
   dashboard: {
     common: {
-      dashboardLabel: 'Dashboard',
+      dashboardLabel: 'Evolução',
       iniciarTreino: 'Iniciar treino',
       ormEstimado: '1RM estimado',
       sessoesCount: { one: '%{count} sessão', other: '%{count} sessões' },

@@ -4,8 +4,10 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
+import { muscleGroupLabel, muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
 import { groupExercisesByMuscle } from '../../treinos/presenters/groupExercisesByMuscle';
 
@@ -69,6 +71,7 @@ interface ExerciseGroupProps {
 
 function ExerciseGroup({ group, items, onAdd, aberto }: ExerciseGroupProps) {
   const c = useTheme();
+  const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
   const [expandido, setExpanded] = useState(false);
   const expanded = aberto || expandido;
@@ -81,7 +84,7 @@ function ExerciseGroup({ group, items, onAdd, aberto }: ExerciseGroupProps) {
         style={({ pressed }) => [styles.groupHeader, pressed ? { opacity: 0.85 } : null]}
       >
         <View style={styles.groupHeaderLeft}>
-          <Text style={styles.groupTitle}>{group}</Text>
+          <Text style={styles.groupTitle}>{muscleGroupLabel(group, locale)}</Text>
           <View style={styles.groupBadge}>
             <Text style={styles.groupBadgeText}>{items.length}</Text>
           </View>
@@ -117,7 +120,7 @@ function ExerciseGroup({ group, items, onAdd, aberto }: ExerciseGroupProps) {
                 )}
                 <View style={styles.exerciseInfo}>
                   <Text style={styles.exerciseName}>{ex.name}</Text>
-                  <Text style={styles.exerciseMeta}>{ex.category ? `${ex.groupMuscles.join(', ')} · ${ex.category}` : ex.groupMuscles.join(', ')}</Text>
+                  <Text style={styles.exerciseMeta}>{ex.category ? `${muscleGroupsLabel(ex.groupMuscles, locale)} · ${ex.category}` : muscleGroupsLabel(ex.groupMuscles, locale)}</Text>
                 </View>
               </Pressable>
             );

@@ -3,7 +3,9 @@ import { memo, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
+import { muscleGroupLabel, muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
 import { resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
 
 interface Props {
@@ -19,6 +21,7 @@ interface Props {
 
 export const ExercisePickerGroup = memo(function ExercisePickerGroup({ group, items, selected, forceExpanded, hasSelection, onToggleSelect, onAdd, onViewMedia }: Props) {
   const c = useTheme();
+  const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
 
   const [expanded, setExpanded] = useState(false);
@@ -31,7 +34,7 @@ export const ExercisePickerGroup = memo(function ExercisePickerGroup({ group, it
         style={({ pressed }) => [styles.pickerGroupHeader, pressed ? { opacity: 0.85 } : null]}
       >
         <View style={styles.pickerGroupHeaderLeft}>
-          <Text style={styles.pickerGroupTitle}>{group}</Text>
+          <Text style={styles.pickerGroupTitle}>{muscleGroupLabel(group, locale)}</Text>
           <View style={styles.pickerCountBadge}>
             <Text style={styles.pickerCountBadgeText}>{items.length}</Text>
           </View>
@@ -83,7 +86,7 @@ export const ExercisePickerGroup = memo(function ExercisePickerGroup({ group, it
                   )}
                   <View style={styles.flex1}>
                     <Text style={styles.availableName}>{exercise.name}</Text>
-                    <Text style={styles.availableMeta}>{exercise.category ? `${exercise.groupMuscles.join(', ')} · ${exercise.category}` : exercise.groupMuscles.join(', ')}</Text>
+                    <Text style={styles.availableMeta}>{exercise.category ? `${muscleGroupsLabel(exercise.groupMuscles, locale)} · ${exercise.category}` : muscleGroupsLabel(exercise.groupMuscles, locale)}</Text>
                   </View>
                   {isSelected ? (
                     <View style={styles.checkmark}><Text style={styles.checkmarkText}>✓</Text></View>

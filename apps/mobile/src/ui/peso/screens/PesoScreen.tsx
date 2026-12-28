@@ -1,9 +1,9 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useLocale, useT } from '../../shared/i18n';
-import { formatFullDate, formatTime } from '../../shared/i18n/formatters';
+import { formatFullDate, formatKgCompacto, formatTime } from '../../shared/i18n/formatters';
 import { LineChart } from '../../shared/LineChart';
 import { useTheme } from '../../shared/theme';
 import { PesoEvolucaoCard } from '../components/PesoEvolucaoCard';
@@ -223,10 +223,12 @@ export function PesoScreen({
 }
 
 function PesoLineChart({ points }: { points: PesoChartPoint[] }) {
+  const locale = useLocale();
+  const formatValue = useCallback((v: number) => formatKgCompacto(v, locale), [locale]);
   return (
     <LineChart
       points={points.map((p) => ({ value: p.pesoKg, label: p.label }))}
-      formatValue={(v) => `${v % 1 === 0 ? String(v) : v.toFixed(1)} kg`}
+      formatValue={formatValue}
     />
   );
 }

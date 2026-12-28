@@ -2,7 +2,9 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
+import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { useT } from '../../shared/i18n';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
 
 interface Props {
@@ -15,6 +17,7 @@ interface Props {
 /** Cabeçalho do exercício: o nome ocupa a própria linha; as ações ficam na linha de baixo (#165). */
 export function ExercicioHeader({ sessaoExercicio, onBack, onAbrirSubstituicao, onToggleRealizado }: Props) {
   const c = useTheme();
+  const locale = useLocale();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
   const { realizado } = sessaoExercicio;
@@ -28,7 +31,7 @@ export function ExercicioHeader({ sessaoExercicio, onBack, onAbrirSubstituicao, 
         <View style={styles.headerMeta}>
           <Text style={styles.headerTitle} numberOfLines={2}>{sessaoExercicio.nomeSnapshot}</Text>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {sessaoExercicio.grupoMuscularSnapshot}
+            {muscleGroupLabel(sessaoExercicio.grupoMuscularSnapshot, locale)}
             {sessaoExercicio.equipamentoSnapshot ? ` · ${sessaoExercicio.equipamentoSnapshot}` : ''}
           </Text>
           {sessaoExercicio.nomeOriginalSnapshot ? (

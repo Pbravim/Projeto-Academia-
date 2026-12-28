@@ -44,3 +44,14 @@ export function formatFixedDecimal(n: number, locale: AppLocale, fractionDigits:
   const fixed = n.toFixed(fractionDigits);
   return locale === 'pt-BR' ? fixed.replace('.', ',') : fixed;
 }
+
+/** Peso para eixo e rótulo de gráfico: inteiro sem casas, senão uma casa com o separador do idioma. */
+export function formatKgCompacto(n: number, locale: AppLocale): string {
+  return `${n % 1 === 0 ? formatNumber(n, locale) : formatFixedDecimal(n, locale, 1)} kg`;
+}
+
+/** Volume para eixo de gráfico: toneladas a partir de 1000 kg, sempre com espaço antes da unidade. */
+export function formatVolumeCompacto(kg: number, locale: AppLocale): string {
+  if (kg >= 1000) return `${formatFixedDecimal(kg / 1000, locale, 1)} t`;
+  return `${formatNumber(kg, locale)} kg`;
+}

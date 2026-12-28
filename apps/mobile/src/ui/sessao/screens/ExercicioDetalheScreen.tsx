@@ -600,7 +600,7 @@ export function ExercicioDetalheScreen({
               </View>
               <View style={styles.statDivider} />
               <View style={styles.statPill}>
-                <Text style={styles.statValue}>{formatNumber(totalVolume, locale)}kg</Text>
+                <Text style={styles.statValue}>{formatNumber(totalVolume, locale)} kg</Text>
                 <Text style={styles.statLabel}>{t('sessao.common.volume')}</Text>
               </View>
             </View>

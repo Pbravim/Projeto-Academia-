@@ -7,6 +7,7 @@ import type { RegistrarSerieInput } from '../../../application/sessoes/use-cases
 import type { SugestaoProgressao } from '../../../application/sessoes/use-cases/SugerirProgressaoUseCase';
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
 import { parseDecimalInput } from '../../../shared/utils/parseDecimalInput';
+import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
 import { useLocale, useT } from '../../shared/i18n';
@@ -396,7 +397,7 @@ export function BiSetDetalheScreen({
                   <View style={styles.exercicioBlockMeta}>
                     <Text style={styles.exercicioNome} numberOfLines={1}>{item.sessaoExercicio.nomeSnapshot}</Text>
                     <View style={styles.exercicioMetaRow}>
-                      <Text style={styles.exercicioMuscle} numberOfLines={1}>{item.sessaoExercicio.grupoMuscularSnapshot}</Text>
+                      <Text style={styles.exercicioMuscle} numberOfLines={1}>{muscleGroupLabel(item.sessaoExercicio.grupoMuscularSnapshot, locale)}</Text>
                     </View>
                   </View>
                   {!item.sessaoExercicio.realizado ? (

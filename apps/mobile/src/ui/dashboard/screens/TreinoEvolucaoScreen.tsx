@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { ExercicioEvolucao } from '../../../application/dashboard/use-cases/GetTreinoEvolucaoUseCase';
+import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { SessionSeriesTable } from '../../shared/components/SessionSeriesTable';
 import {
   buildSessionTableRows,
@@ -10,7 +11,7 @@ import {
 } from '../../shared/components/sessionSeriesTableModel';
 import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
 import { useLocale, useT } from '../../shared/i18n';
-import { formatShortDate } from '../../shared/i18n/formatters';
+import { formatKgCompacto, formatShortDate, formatVolumeCompacto } from '../../shared/i18n/formatters';
 import { LineChart } from '../../shared/LineChart';
 import { Sparkline } from '../../shared/Sparkline';
 import { useTheme } from '../../shared/theme';
@@ -129,7 +130,7 @@ function ExercicioEvolucaoCard({ exercicio }: { exercicio: ExercicioEvolucao }) 
       >
         <View style={styles.flex1}>
           <Text style={styles.exercicioNome}>{exercicio.exercicioNome}</Text>
-          <Text style={styles.exercicioMeta}>{exercicio.groupMuscle}</Text>
+          <Text style={styles.exercicioMeta}>{muscleGroupLabel(exercicio.groupMuscle, locale)}</Text>
           {!expanded && !(temDados && ormValues.length >= 2) ? (
             <Text style={styles.collapsedHint}>
               {temDados && ultima
@@ -214,6 +215,7 @@ interface ChartToggleProps {
 }
 
 function ChartToggle({ ormPoints, volumePoints }: ChartToggleProps) {
+  const locale = useLocale();
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -227,8 +229,8 @@ function ChartToggle({ ormPoints, volumePoints }: ChartToggleProps) {
   const activePoints = mode === 'orm' ? ormPoints : volumePoints;
   const activeColor = mode === 'orm' ? undefined : c.success;
   const activeFormat = mode === 'orm'
-    ? (v: number) => `${v} kg`
-    : (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)}t` : `${v}kg`);
+    ? (v: number) => formatKgCompacto(v, locale)
+    : (v: number) => formatVolumeCompacto(v, locale);
 
   return (
     <View style={styles.chartContainer}>

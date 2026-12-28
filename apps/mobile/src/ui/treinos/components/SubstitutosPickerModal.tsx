@@ -3,8 +3,10 @@ import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
+import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
 
 interface Props {
@@ -63,6 +65,7 @@ function CollapsibleGroup({
   styles: ReturnType<typeof makeStyles>;
   c: ReturnType<typeof useTheme>;
 }) {
+  const locale = useLocale();
   const [open, setOpen] = useState(isSearching);
   const [playingId, setPlayingId] = useState<string | null>(null);
 
@@ -76,7 +79,7 @@ function CollapsibleGroup({
         onPress={() => setOpen((v) => !v)}
         style={({ pressed }) => [styles.groupHeader, pressed ? { opacity: 0.7 } : null]}
       >
-        <Text style={styles.groupTitle}>{group}</Text>
+        <Text style={styles.groupTitle}>{muscleGroupLabel(group, locale)}</Text>
         <View style={styles.groupMeta}>
           {addedCount > 0 ? (
             <View style={styles.groupBadge}>
