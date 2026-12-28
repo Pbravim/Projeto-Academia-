@@ -154,6 +154,7 @@ export const enUS = {
       opcionalPlaceholder: 'optional',
       segundosPlaceholder: 'Seconds',
       descansoCustomChip: '+ Custom',
+      descansoOff: 'Off',
       tecnicaLabel: 'Technique',
       editandoSerie: 'Editing set',
       seriesRegistradasTitle: 'Sets recorded',

@@ -35,7 +35,7 @@ const PERFIL_DEPS = {
 
 function getInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return '?';
+  if (words.length === 0) return '';
   if (words.length === 1) return words[0].charAt(0).toUpperCase();
   return (words[0].charAt(0) + words[1].charAt(0)).toUpperCase();
 }
@@ -171,10 +171,12 @@ function AppContent() {
         >
           {photoUri ? (
             <Image source={{ uri: photoUri }} style={styles.profilePhoto} />
-          ) : (
+          ) : initials ? (
             <Text style={[styles.profileInitials, profileOpen ? styles.profileInitialsActive : null]}>
               {initials}
             </Text>
+          ) : (
+            <Ionicons name="person" size={18} color={profileOpen ? c.accentText : c.tabText} />
           )}
         </Pressable>
       </View>

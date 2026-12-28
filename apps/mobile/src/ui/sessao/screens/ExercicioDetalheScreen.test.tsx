@@ -349,7 +349,7 @@ describe('ExercicioDetalheScreen', () => {
     await act(async () => { mediaBtn.props.onPress(); });
     expect(pressableWithText(renderer, 'sessao.common.fechar')).toBeDefined();
 
-    const off = pressableWithText(renderer, 'Off')!;
+    const off = pressableWithText(renderer, 'sessao.detalhe.descansoOff')!;
     await act(async () => { off.props.onPress(); });
 
     const customChip = pressableWithText(renderer, 'sessao.detalhe.descansoCustomChip')!;

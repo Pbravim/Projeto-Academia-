@@ -158,7 +158,7 @@ describe('buildSessaoResumoViewModel', () => {
 
       expect(vm.exercicios[0].volume).toBe(1080);
       expect(vm.exercicios[0].totalSeriesValidas).toBe(1);
-      expect(vm.exercicios[0].melhorSerie).toBe('60kg × 8'); // nao '100kg × 3', mesmo tendo Epley maior
+      expect(vm.exercicios[0].melhorSerie).toBe('60 kg × 8'); // nao '100kg × 3', mesmo tendo Epley maior
     });
 
     it('e1RM/melhorSerie ignoram os degraus (so a serie-mae conta)', () => {
@@ -172,7 +172,7 @@ describe('buildSessaoResumoViewModel', () => {
         })
       );
 
-      expect(vm.exercicios[0].melhorSerie).toBe('60kg × 8');
+      expect(vm.exercicios[0].melhorSerie).toBe('60 kg × 8');
     });
   });
 
