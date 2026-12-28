@@ -47,6 +47,8 @@ export interface SessaoAtivaControllerState {
   detalhe: SessaoDetalhe | null;
   sugestoes: Record<string, SugestaoProgressao | null>;
   availableExercises: ExercisePrimitives[];
+  /** Catálogo do sheet "adicionar exercício" ainda sendo lido. */
+  exerciciosCarregando?: boolean;
   showAddExercise: boolean;
   errorMessage: string | null;
   feedbackMessage: string | null;
@@ -97,10 +99,20 @@ export function useSessaoAtivaController(
   // na primeira abertura do sheet "adicionar exercício" — não no mount de toda
   // sessão, que é o caminho mais quente do app.
   const exercisesLoadedRef = useRef(false);
+  const [exerciciosCarregando, setExerciciosCarregando] = useState(false);
   const ensureExercisesLoaded = () => {
     if (exercisesLoadedRef.current) return;
     exercisesLoadedRef.current = true;
-    void dependencies.listExercises.execute().then(setAllExercises);
+    setExerciciosCarregando(true);
+    dependencies.listExercises
+      .execute()
+      .then(setAllExercises)
+      .catch((error: unknown) => {
+        // Sem isto a falha ficava muda e o sheet nunca mais tentava carregar.
+        exercisesLoadedRef.current = false;
+        dependencies.logger.error('sessao_ativa.load_exercicios_failed', error);
+      })
+      .finally(() => setExerciciosCarregando(false));
   };
 
   const loadDetalhe = useCallback(async () => {
@@ -482,6 +494,7 @@ export function useSessaoAtivaController(
     detalhe,
     sugestoes,
     availableExercises,
+    exerciciosCarregando,
     showAddExercise,
     errorMessage,
     feedbackMessage,

@@ -10,15 +10,21 @@ import { groupExercisesByMuscle } from '../../treinos/presenters/groupExercisesB
 
 interface Props {
   availableExercises: ExercisePrimitives[];
+  /** Catálogo ainda sendo lido: lista vazia aqui não significa "tudo já está na sessão". */
+  carregando?: boolean;
   onAdd: (id: string) => Promise<void>;
 }
 
-export function AddExercicioSection({ availableExercises, onAdd }: Props) {
+export function AddExercicioSection({ availableExercises, carregando = false, onAdd }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
   // Agrupar e ordenar 500+ exercícios a cada render travava a sessão; só refaz quando a lista muda.
   const grupos = useMemo(() => groupExercisesByMuscle(availableExercises), [availableExercises]);
+
+  if (carregando) {
+    return <Text style={styles.emptyAddText}>{t('sessao.addExercicio.carregando')}</Text>;
+  }
 
   if (availableExercises.length === 0) {
     return <Text style={styles.emptyAddText}>{t('sessao.addExercicio.empty')}</Text>;
