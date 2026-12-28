@@ -5,6 +5,7 @@ import { Text } from 'react-native';
 import type { PropostasPlano } from '../../application/plano/PropostasPlano';
 import { DiaPlanejadoIndisponivelError } from '../../domain/plano/repositories/PlanoSemanalRepository';
 import { PrescricoesApiError } from '../../infrastructure/prescricoes/PrescricoesApi';
+import { acompanhamentoSomenteLeitura } from '../../infrastructure/vinculos-acompanhamento/recusaVinculoEmConsulta';
 import { ContentCard } from '../shared/components/ContentCard';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useT } from '../shared/i18n';
@@ -31,7 +32,7 @@ function ListaPropostas({ api }: { api: AcoesPropostasPlano }) {
   const consultar = useCallback(() => api.recebidas(), [api]);
   const { resultado, recarregar } = useConsultaPrescricao(consultar);
   const emEnvio = useRef(false);
-  const [estado, setEstado] = useState<'enviando' | 'aplicado' | 'erro' | 'indisponivel'>();
+  const [estado, setEstado] = useState<'enviando' | 'aplicado' | 'erro' | 'indisponivel' | 'somenteLeitura'>();
   const aplicar = async (id: string, dia: DiaDaSemana) => {
     if (emEnvio.current) return;
     emEnvio.current = true;
@@ -41,7 +42,7 @@ function ListaPropostas({ api }: { api: AcoesPropostasPlano }) {
       setEstado('aplicado');
     } catch (erro) {
       const indisponivel = erro instanceof DiaPlanejadoIndisponivelError || (erro instanceof PrescricoesApiError && erro.status === 409);
-      setEstado(indisponivel ? 'indisponivel' : 'erro');
+      setEstado(acompanhamentoSomenteLeitura(erro) ? 'somenteLeitura' : indisponivel ? 'indisponivel' : 'erro');
     } finally {
       emEnvio.current = false;
     }
@@ -52,6 +53,8 @@ function ListaPropostas({ api }: { api: AcoesPropostasPlano }) {
   return <>
     {estado === 'enviando' ? <CarregandoPrescricao /> : null}
     {estado === 'aplicado' ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.diaAplicado}</Text> : null}
+    {/* Só para leitura: tentar de novo não muda a resposta, então o aviso vem sem o botão. */}
+    {estado === 'somenteLeitura' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.acompanhamentoSomenteLeitura}</Text> : null}
     {estado === 'erro' || estado === 'indisponivel' ? <>
       <Text accessibilityRole="alert" style={estilos.erro}>{estado === 'indisponivel' ? texto.diaPropostoIndisponivel : texto.erroAplicarDia}</Text>
       <SecondaryButton label={texto.tentar} onPress={() => { setEstado(undefined); recarregar(); }} />

@@ -6,6 +6,7 @@ import type {
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
+import { exigirAcompanhamentoAtivoParaAluno } from '../assinatura-profissional/acompanhamento-somente-leitura';
 import { PrismaService } from '../prisma/prisma.service';
 
 import { ConfiguracaoCompartilhamentoDto } from './compartilhamento-sessoes.dto';
@@ -206,6 +207,8 @@ export class CompartilhamentoSessoesService {
     const limites = validarPeriodo(dados);
     return this.prisma.$transaction(async (tx) => {
       await this.exigirVinculoDoAluno(tx, alunoId, vinculoId);
+      // Conceder é conteúdo novo para o personal: recusado no Modo de consulta (#150). Consultar e revogar seguem abertos.
+      await exigirAcompanhamentoAtivoParaAluno(tx, vinculoId);
       const existente = await tx.compartilhamentoSessoes.findUnique({ where: { vinculoId } });
       const concessao = existente
         ? await tx.compartilhamentoSessoes.update({ where: { vinculoId }, data: {
