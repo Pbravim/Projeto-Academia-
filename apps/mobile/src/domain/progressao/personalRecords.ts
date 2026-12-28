@@ -89,7 +89,8 @@ export function calcularPRs(historico: ExecucaoExercicio[], ate?: Date): Persona
 }
 
 export function detectarPRsDaSerie(serie: SerieParaPR, historicoAnterior: ExecucaoExercicio[]): TipoPR[] {
-  if (!ehSerieForcaValida(serie)) return [];
+  // Série sem carga (0 kg) nunca é recorde (#168).
+  if (!ehSerieForcaValida(serie) || serie.cargaKg <= 0) return [];
   const records = calcularPRs(historicoAnterior);
   const result: TipoPR[] = [];
   if (records.prCarga !== null && serie.cargaKg > records.prCarga) result.push('carga');

@@ -42,6 +42,7 @@ import { IniciarSessaoUseCase } from '../application/sessoes/use-cases/IniciarSe
 import { RegistrarSegmentoUseCase } from '../application/sessoes/use-cases/RegistrarSegmentoUseCase';
 import { RegistrarSerieUseCase } from '../application/sessoes/use-cases/RegistrarSerieUseCase';
 import { RemoverSegmentoUseCase } from '../application/sessoes/use-cases/RemoverSegmentoUseCase';
+import { RestaurarSerieUseCase } from '../application/sessoes/use-cases/RestaurarSerieUseCase';
 import { SalvarSessaoComoTreinoUseCase } from '../application/sessoes/use-cases/SalvarSessaoComoTreinoUseCase';
 import { SubstituirExercicioSessaoUseCase } from '../application/sessoes/use-cases/SubstituirExercicioSessaoUseCase';
 import { SugerirProgressaoUseCase } from '../application/sessoes/use-cases/SugerirProgressaoUseCase';
@@ -575,6 +576,13 @@ export const mobileDependencies = {
         sessaoTreinoRepository,
       }),
       deleteSerie: new DeleteSerieUseCase({ serieRegistradaRepository }),
+      restaurarSerie: new RestaurarSerieUseCase({
+        serieRegistradaRepository,
+        serieSegmentoRepository,
+        sessaoExercicioRepository,
+        sessaoTreinoRepository,
+        database: databaseClient,
+      }),
       updateSerie: new UpdateSerieUseCase({
         serieRegistradaRepository,
         sessaoExercicioRepository,

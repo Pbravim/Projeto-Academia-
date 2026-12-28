@@ -80,6 +80,7 @@ export function buildSessionTableRows(
       const isBest =
         !x.muted &&
         valid.length > 1 &&
+        best > 0 &&
         !bestMarked &&
         calcularEstimativa1rm(x.cargaKg, x.repeticoes) === best;
       if (isBest) bestMarked = true;

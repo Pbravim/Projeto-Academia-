@@ -45,7 +45,7 @@ export const ptBR = {
     common: {
       concluir: 'Concluir',
       retomar: 'Retomar',
-      finalizar: 'Finalizar',
+      finalizar: 'Marcar feito',
       descanso: 'Descanso',
       trocarExercicio: 'Trocar exercício',
       digitar: 'Digitar',
@@ -120,6 +120,11 @@ export const ptBR = {
       seriesSuffix: 'séries',
       concluirTitle: 'Concluir exercício',
       concluirMessage: 'Marcar "%{nome}" como concluído?',
+    },
+    desfazer: {
+      apagada: 'Série apagada: %{serie}',
+      falhou: 'Não foi possível restaurar: %{serie}',
+      botao: 'Desfazer',
     },
     detalhe: {
       duracaoInvalidaCardio: 'Duração inválida. Informe minutos e/ou segundos maiores que 0.',
