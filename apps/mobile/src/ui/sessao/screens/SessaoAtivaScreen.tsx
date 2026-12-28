@@ -64,6 +64,7 @@ export function SessaoAtivaScreen({
   detalhe,
   sugestoes,
   availableExercises,
+  exerciciosCarregando,
   showAddExercise,
   errorMessage,
   isFinalizing,
@@ -419,6 +420,7 @@ export function SessaoAtivaScreen({
         {showAddExercise ? (
           <AddExercicioSection
             availableExercises={availableExercises}
+            carregando={exerciciosCarregando}
             onAdd={onAddExercicio}
           />
         ) : null}

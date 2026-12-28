@@ -207,6 +207,7 @@ export const ptBR = {
     },
     addExercicio: {
       empty: 'Todos os exercícios já estão nesta sessão.',
+      carregando: 'Carregando exercícios…',
     },
     decisao: {
       salvarTitulo: 'Salvar como novo treino?',
@@ -762,6 +763,25 @@ export const ptBR = {
     excluindo: 'Excluindo...',
     confirmDeleteTitle: 'Excluir registro?',
     confirmDeleteMessage: 'Este registro de peso será removido do histórico.',
+    periodo: { d7: '7 dias', d30: '30 dias', d90: '90 dias', d180: '180 dias', d365: '1 ano', tudo: 'Tudo' },
+    periodoLabel: 'Período do gráfico',
+    mediaMovel: 'Média de 7 dias',
+    mediaSemanal: 'Média da semana',
+    mediaMensal: 'Média do mês',
+    variacaoPeriodo: 'Variação no período',
+    vsAnterior: '%{delta} vs. anterior',
+    semMedia: 'Sem dados',
+    semDadosPeriodo: 'Nenhuma pesagem neste período.',
+    legendaMediaMovel: 'Linha tracejada: média de 7 dias',
+    editar: 'Editar',
+    editarTitulo: 'Editar registro',
+    salvarEdicao: 'Salvar alterações',
+    resumo: {
+      title: 'Peso corporal',
+      vazio: 'Registre seu peso para acompanhar a tendência.',
+      abrir: 'Abrir peso corporal',
+      registrar: 'Registrar peso',
+    },
     form: {
       pesoKgLabel: 'Peso (kg)',
       pesoPlaceholder: 'Ex.: 80.5',
@@ -778,6 +798,8 @@ export const ptBR = {
       saveFailed: 'Não foi possível salvar o registro.',
       deleted: 'Registro excluído.',
       deleteFailed: 'Não foi possível excluir o registro.',
+      updated: 'Registro atualizado.',
+      dataFutura: 'A data não pode ser no futuro.',
     },
   },
 } as const;

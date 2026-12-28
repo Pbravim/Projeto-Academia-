@@ -15,6 +15,8 @@ import {
 import DateTimePicker from '@react-native-community/datetimepicker';
 
 import type { PerfilControllerState } from '../hooks/usePerfilController';
+import { PesoEvolucaoCard } from '../../peso/components/PesoEvolucaoCard';
+import { PesoHistoricoList } from '../../peso/components/PesoHistoricoList';
 import type { PesoControllerState } from '../../peso/hooks/usePesoController';
 import type { StatsControllerState } from '../hooks/useStatsController';
 import { AderenciaCard } from '../../shared/components/AderenciaCard';
@@ -57,6 +59,8 @@ interface PerfilScreenProps {
   onImport: () => void;
   /** Optional Backup & Sync section rendered inside the settings panel. */
   backupSection?: ReactNode;
+  /** Muda de valor a cada pedido de abrir a seção de peso (cartão da aba Evolução). */
+  abrirPesoSinal?: number;
 }
 
 const THEME_OPTIONS: { value: Exclude<ThemePreference, 'system'>; icon: string; labelKey: string }[] = [
@@ -126,6 +130,7 @@ export function PerfilScreen({
   onBackup,
   onImport,
   backupSection,
+  abrirPesoSinal,
 }: PerfilScreenProps) {
   const c = useTheme();
   const locale = useLocale();
@@ -142,6 +147,13 @@ export function PerfilScreen({
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [isLangPickerOpen, setIsLangPickerOpen] = useState(false);
   const [isPesoOpen, setIsPesoOpen] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  // Vindo do cartão de peso da aba Evolução: abre a seção de peso (fica no fim da tela) e rola até ela.
+  useEffect(() => {
+    if (!abrirPesoSinal) return;
+    setIsPesoOpen(true);
+    scrollRef.current?.scrollToEnd?.({ animated: true });
+  }, [abrirPesoSinal]);
   const [activeMetricKey, setActiveMetricKey] = useState('peso');
   const [pickerStep, setPickerStep] = useState<'date' | 'time' | null>(null);
   const nameInputRef = useRef<TextInput>(null);
@@ -208,6 +220,7 @@ export function PerfilScreen({
     // de peso e o 1º toque no botão só fechava o teclado.
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
     <ScrollView
+      ref={scrollRef}
       style={styles.screen}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
@@ -465,7 +478,9 @@ export function PerfilScreen({
       ) : null}
 
       {/* ── Evolucao ── */}
-      {metricSeries.length > 0 ? (
+      {peso.evolucao && peso.viewModel.cards.length > 0 ? (
+        <PesoEvolucaoCard evolucao={peso.evolucao} onChangePeriodo={peso.onChangePeriodo} />
+      ) : metricSeries.length > 0 ? (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>{t('perfil.evolucaoPeso')}</Text>
           {metricSeries.length > 1 ? (
@@ -588,48 +603,27 @@ export function PerfilScreen({
               disabled={peso.isSubmitting}
             >
               <Text style={styles.primaryButtonText}>
-                {peso.isSubmitting ? t('peso.form.salvando') : t('peso.form.registrar')}
+                {peso.isSubmitting ? t('peso.form.salvando') : t(peso.editingId ? 'peso.salvarEdicao' : 'peso.form.registrar')}
               </Text>
             </Pressable>
+            {peso.editingId ? (
+              <Pressable testID="peso-cancelar-edicao" accessibilityRole="button" onPress={peso.onCancelEdit} disabled={peso.isSubmitting} style={styles.medicaoRow}>
+                <Text style={styles.medicaoLabel}>{t('common.cancel')}</Text>
+              </Pressable>
+            ) : null}
 
             {!peso.isLoading && !peso.viewModel.emptyStateMessage && peso.viewModel.cards.length > 0 ? (
               <>
                 <View style={styles.medicaoDivider} />
                 <Text style={styles.subSectionTitle}>{t('peso.historico')}</Text>
-                {peso.viewModel.cards.map((card) => (
-                  <View key={card.id} style={styles.registroCard}>
-                    <View style={styles.registroMain}>
-                      <View>
-                        <Text style={styles.registroPeso}>{card.peso}</Text>
-                        <Text style={styles.registroData}>{card.data}</Text>
-                        {card.observacao ? (
-                          <Text style={styles.registroObservacao}>{card.observacao}</Text>
-                        ) : null}
-                      </View>
-                      <View style={styles.registroRight}>
-                        {card.delta ? (
-                          <Text style={[styles.registroDelta, card.pesoAumentou ? styles.deltaNegativo : styles.deltaPositivo]}>
-                            {card.delta}
-                          </Text>
-                        ) : null}
-                        <Pressable
-                          accessibilityRole="button"
-                          onPress={() => setConfirmDeletePesoId(card.id)}
-                          disabled={peso.deletingId !== null}
-                          style={({ pressed }) => [
-                            styles.deleteButton,
-                            pressed ? styles.deleteButtonPressed : null,
-                            peso.deletingId === card.id ? styles.deleteButtonLoading : null,
-                          ]}
-                        >
-                          <Text style={styles.deleteButtonText}>
-                            {peso.deletingId === card.id ? t('peso.excluindo') : t('common.delete')}
-                          </Text>
-                        </Pressable>
-                      </View>
-                    </View>
-                  </View>
-                ))}
+                <PesoHistoricoList
+                  cards={peso.viewModel.cards}
+                  deletingId={peso.deletingId}
+                  editingId={peso.editingId}
+                  disabled={peso.isSubmitting}
+                  onEdit={peso.onStartEdit}
+                  onDelete={setConfirmDeletePesoId}
+                />
               </>
             ) : peso.isLoading ? (
               <ActivityIndicator size="small" color={c.accent} style={styles.loading} />
@@ -852,20 +846,5 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     primaryButtonDisabled: { opacity: 0.6 },
     primaryButtonText: { color: c.accentText, fontSize: 15, fontWeight: '800' },
     loading: { marginVertical: 12 },
-
-    // ── Historico ──
-    registroCard: { backgroundColor: c.cardAlt, borderRadius: 16, padding: 14 },
-    registroMain: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    registroPeso: { color: c.textPrimary, fontSize: 20, fontWeight: '800' },
-    registroData: { color: c.textLabel, fontSize: 13, fontWeight: '600', marginTop: 2 },
-    registroObservacao: { color: c.textSecondary, fontSize: 12, marginTop: 2 },
-    registroRight: { alignItems: 'flex-end', gap: 8 },
-    registroDelta: { fontSize: 14, fontWeight: '700' },
-    deltaPositivo: { color: c.success },
-    deltaNegativo: { color: c.error },
-    deleteButton: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: c.errorBg },
-    deleteButtonLoading: { opacity: 0.5 },
-    deleteButtonPressed: { opacity: 0.75 },
-    deleteButtonText: { color: c.error, fontSize: 12, fontWeight: '700' },
   });
 }

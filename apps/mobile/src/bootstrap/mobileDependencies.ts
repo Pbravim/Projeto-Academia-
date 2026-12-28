@@ -24,6 +24,7 @@ import { GetUltimasExecucoesValidasUseCase } from '../application/historico/use-
 import { DeleteRegistroPesoUseCase } from '../application/peso/use-cases/DeleteRegistroPesoUseCase';
 import { ListRegistrosPesoUseCase } from '../application/peso/use-cases/ListRegistrosPesoUseCase';
 import { RegistrarPesoUseCase } from '../application/peso/use-cases/RegistrarPesoUseCase';
+import { UpdateRegistroPesoUseCase } from '../application/peso/use-cases/UpdateRegistroPesoUseCase';
 import { PropostasPlano } from '../application/plano/PropostasPlano';
 import { GetPlanoSemanalUseCase } from '../application/plano/use-cases/GetPlanoSemanalUseCase';
 import { SetDiaPlanoUseCase } from '../application/plano/use-cases/SetDiaPlanoUseCase';
@@ -663,6 +664,7 @@ export const mobileDependencies = {
     }),
     listRegistrosPeso: new ListRegistrosPesoUseCase(registroPesoRepository),
     deleteRegistroPeso: new DeleteRegistroPesoUseCase(registroPesoRepository),
+    updateRegistroPeso: new UpdateRegistroPesoUseCase({ registroPesoRepository, now: () => new Date() }),
     logger,
   },
 
