@@ -77,7 +77,7 @@ export function buildSessaoResumoViewModel(
       realizado: validas.length > 0,
       totalSeriesValidas: validas.length,
       volume,
-      melhorSerie: melhor ? `${melhor.cargaKg}kg × ${melhor.repeticoes}` : null,
+      melhorSerie: melhor ? `${formatNumber(melhor.cargaKg, locale)} kg × ${melhor.repeticoes}` : null,
       e1rm: melhor ? calcularE1RM(melhor.cargaKg, melhor.repeticoes) : null,
       e1rmAproximado: melhor !== null && melhor.repeticoes > 12,
       prs: historicos && sessaoExercicio.trackingTypeSnapshot === 'reps_load'

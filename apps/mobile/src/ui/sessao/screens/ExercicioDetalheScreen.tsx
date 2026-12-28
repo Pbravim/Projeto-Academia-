@@ -55,7 +55,7 @@ interface TimerState { total: number; runId: number }
 const KG_VALUES = Array.from({ length: 81 }, (_, i) => i * 2.5);
 
 const DESCANSO_PRESETS: { label: string; value: number | null }[] = [
-  { label: 'Off', value: null },
+  { label: '', value: null },
   { label: '30s', value: 30 },
   { label: '45s', value: 45 },
   { label: '1min', value: 60 },
@@ -914,7 +914,7 @@ export function ExercicioDetalheScreen({
                     onPress={() => { setDescanso(preset.value); setCustomDescansoOpen(false); }}
                     style={[styles.chip, active ? styles.chipActive : null]}
                   >
-                    <Text style={[styles.chipText, active ? styles.chipTextActive : null]}>{preset.label}</Text>
+                    <Text style={[styles.chipText, active ? styles.chipTextActive : null]}>{preset.value === null ? t('sessao.detalhe.descansoOff') : preset.label}</Text>
                   </Pressable>
                 );
               })}

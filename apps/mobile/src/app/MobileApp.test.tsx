@@ -243,14 +243,21 @@ describe('MobileApp — identidade no topo', () => {
     ['João Pedro Silva', 'JP'],
     ['  ana   maria  ', 'AM'],
     ['Ana', 'A'],
-    ['', '?'],
-    ['   ', '?'],
   ])('nome %j vira as iniciais %j', async (nome, iniciais) => {
     state.storage.set('@perfil/nome', nome);
     await render();
 
     const botao = pressableByLabel('shell.profileLabel');
     expect(botao.findByType('Text').props.children).toBe(iniciais);
+  });
+
+  it.each([[''], ['   ']])('nome vazio %j mostra o ícone de pessoa em vez de "?"', async (nome) => {
+    state.storage.set('@perfil/nome', nome);
+    await render();
+
+    const botao = pressableByLabel('shell.profileLabel');
+    expect(botao.findByType('Ionicons').props.name).toBe('person');
+    expect(botao.findAllByType('Text')).toHaveLength(0);
   });
 
   it('com foto salva mostra a imagem no lugar das iniciais', async () => {
