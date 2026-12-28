@@ -7,7 +7,9 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { isYouTubeUrl } from '../../../application/exercises/use-cases/BaixarMidiaExercicioUseCase';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useT } from '../../shared/i18n';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
+import { muscleGroupLabel, muscleGroupsLabel } from '../muscleGroupLabel';
 
 function isImageMediaUri(uri: string): boolean {
   const lower = uri.split('?')[0]!.toLowerCase();
@@ -100,6 +102,7 @@ export function MultiChipPicker({
 }: MultiChipPickerProps) {
   const c = useTheme();
   const t = useT();
+  const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
   const [open, setOpen] = useState(false);
   const [customText, setCustomText] = useState('');
@@ -115,8 +118,8 @@ export function MultiChipPicker({
   const displayValue = selected.length === 0
     ? null
     : selected.length <= 2
-      ? selected.join(', ')
-      : `${selected.slice(0, 2).join(', ')} +${selected.length - 2}`;
+      ? muscleGroupsLabel(selected, locale)
+      : `${muscleGroupsLabel(selected.slice(0, 2), locale)} +${selected.length - 2}`;
 
   function buildValue(pred: string[], cust: string[]) {
     return [...pred, ...cust].join(', ');
@@ -167,7 +170,7 @@ export function MultiChipPicker({
                   onPress={() => toggle(group)}
                   style={({ pressed }) => [styles.sheetRow, pressed ? styles.sheetRowPressed : null]}
                 >
-                  <Text style={styles.sheetRowText}>{group}</Text>
+                  <Text style={styles.sheetRowText}>{muscleGroupLabel(group, locale)}</Text>
                   <View style={[styles.checkbox, active ? styles.checkboxActive : null]}>
                     {active ? <Text style={styles.checkmark}>✓</Text> : null}
                   </View>

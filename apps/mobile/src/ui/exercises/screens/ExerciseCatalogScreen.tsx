@@ -18,6 +18,7 @@ import { ExerciseMediaViewer } from '../components/ExerciseMediaViewer';
 import { ExerciseCardRow, ExerciseSectionHeader } from '../components/ExerciseSection';
 import { metadataLabel } from '../exerciseMetadataLabels';
 import type { ExerciseCatalogControllerState } from '../hooks/useExerciseCatalogController';
+import { muscleGroupsLabel } from '../muscleGroupLabel';
 import {
   buildExerciseCatalogViewModel,
   type CatalogSortMode,
@@ -280,7 +281,7 @@ export function ExerciseCatalogScreen({
               >
                 <View style={styles.flex1}>
                   <Text style={styles.suggestionName}>{ex.name}</Text>
-                  <Text style={styles.suggestionMeta}>{ex.category ? `${ex.groupMuscles.join(', ')} · ${ex.category}` : ex.groupMuscles.join(', ')}</Text>
+                  <Text style={styles.suggestionMeta}>{ex.category ? `${muscleGroupsLabel(ex.groupMuscles, locale)} · ${ex.category}` : muscleGroupsLabel(ex.groupMuscles, locale)}</Text>
                 </View>
                 <Text style={styles.suggestionEditHint}>{t('exercises.catalog.editArrow')}</Text>
               </Pressable>
@@ -431,7 +432,7 @@ export function ExerciseCatalogScreen({
                       style={({ pressed }) => [styles.substPickerRow, pressed ? { opacity: 0.75 } : null]}
                     >
                       <Text style={styles.substPickerName} numberOfLines={1}>{ex.name}</Text>
-                      <Text style={styles.substPickerMeta}>{ex.groupMuscles.join(', ')}</Text>
+                      <Text style={styles.substPickerMeta}>{muscleGroupsLabel(ex.groupMuscles, locale)}</Text>
                     </Pressable>
                   ))}
               </View>

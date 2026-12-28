@@ -27,7 +27,7 @@ import { useLocale, useLocalePreference, useT } from '../../shared/i18n';
 import { useTabActive } from '../../shared/tabActivity';
 import { SUPPORTED_LANGUAGES } from '../../shared/i18n/languages';
 import { LanguagePickerModal } from '../../shared/components/LanguagePickerModal';
-import { formatFullDate, formatTime } from '../../shared/i18n/formatters';
+import { formatFullDate, formatKgCompacto, formatTime } from '../../shared/i18n/formatters';
 
 // ─── Metric abstraction ──────────────────────────────────────────────────────
 // To add a new metric (arm, height, body fat…), push a MetricSeries into the
@@ -175,7 +175,7 @@ export function PerfilScreen({
         label: t('perfil.medidas.peso'),
         icon: '⚖',
         points: peso.viewModel.chartPoints.map((p) => ({ value: p.pesoKg, label: p.label })),
-        formatValue: (v) => `${v % 1 === 0 ? String(v) : v.toFixed(1)} kg`,
+        formatValue: (v) => formatKgCompacto(v, locale),
       });
     }
     // Future: push braco, altura, etc.

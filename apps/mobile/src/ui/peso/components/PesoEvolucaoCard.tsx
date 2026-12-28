@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { PeriodoPeso } from '../../../domain/peso/estatisticasPeso';
 import { useT } from '../../shared/i18n';
+import { formatKgCompacto } from '../../shared/i18n/formatters';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { LineChart } from '../../shared/LineChart';
 import { useTheme } from '../../shared/theme';
 import type { MediaPesoViewModel, PesoEvolucaoViewModel } from '../presenters/buildPesoEvolucaoViewModel';
@@ -12,12 +14,12 @@ interface PesoEvolucaoCardProps {
   onChangePeriodo?: (periodo: PeriodoPeso) => void;
 }
 
-const formatKgEixo = (v: number) => `${v % 1 === 0 ? String(v) : v.toFixed(1)} kg`;
-
 /** Tendência do peso: período, gráfico com a média móvel, médias e variação. */
 export function PesoEvolucaoCard({ evolucao, onChangePeriodo }: PesoEvolucaoCardProps) {
   const c = useTheme();
   const t = useT();
+  const locale = useLocale();
+  const formatKgEixo = useCallback((v: number) => formatKgCompacto(v, locale), [locale]);
   const styles = useMemo(() => makeStyles(c), [c]);
   const points = useMemo(
     () => evolucao.chartPoints.map((p) => ({ value: p.pesoKg, label: p.label })),

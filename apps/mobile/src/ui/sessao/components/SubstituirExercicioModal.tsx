@@ -5,8 +5,10 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import type { CandidatoSubstituto } from '../../../application/sessoes/use-cases/SugerirSubstitutosUseCase';
 import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
 import type { SubstituicaoMotivo } from '../../../domain/sessoes/entities/SessaoExercicio';
+import { muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
 
 const LIMITE_CATALOGO = 30;
@@ -228,6 +230,7 @@ function CandidatoRow({
   styles: ReturnType<typeof makeStyles>;
   theme: ReturnType<typeof useTheme>;
 }) {
+  const locale = useLocale();
   const t = useT();
   const ex = candidato.exercicio;
   const [playing, setPlaying] = useState(false);
@@ -257,7 +260,7 @@ function CandidatoRow({
           {ex.name}
         </Text>
         <Text style={styles.candidatoMeta}>
-          {ex.groupMuscles.join(', ')}{ex.equipment ? ` · ${ex.equipment}` : ''}
+          {muscleGroupsLabel(ex.groupMuscles, locale)}{ex.equipment ? ` · ${ex.equipment}` : ''}
         </Text>
         {candidato.ultimaExecucao ? (
           <Text style={styles.candidatoUltimo}>
