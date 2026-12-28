@@ -72,6 +72,9 @@ export function ExerciseCatalogScreen({
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set());
 
   const isEditing = editingExerciseId !== null;
+  // #163: o formulário só abre sob demanda — busca e grupos ficam no topo da aba.
+  const [formAberto, setFormAberto] = useState(false);
+  const mostrarFormulario = isEditing || formAberto || Boolean(errorMessage);
   const canSubmit = draft.name.trim().length > 0 && draft.groupMuscle.trim().length > 0 && !isSubmitting;
 
   // Opções únicas derivadas do catálogo real
@@ -218,16 +221,26 @@ export function ExerciseCatalogScreen({
         </Text>
       </View>
 
+      {!mostrarFormulario ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setFormAberto(true)}
+          style={({ pressed }) => [styles.novoExercicioBtn, pressed ? styles.primaryButtonPressed : null]}
+        >
+          <Text style={styles.novoExercicioBtnText}>{`+ ${t('exercises.catalog.newFormTitle')}`}</Text>
+        </Pressable>
+      ) : (
       <View style={styles.formCard}>
         <View style={styles.formHeader}>
           <Text style={styles.sectionTitle}>
             {isEditing ? t('exercises.catalog.editingFormTitle') : t('exercises.catalog.newFormTitle')}
           </Text>
-          {isEditing ? (
-            <Pressable onPress={onCancelEdit} hitSlop={8}>
-              <Text style={styles.cancelLink}>{t('common.cancel')}</Text>
-            </Pressable>
-          ) : null}
+          <Pressable
+            onPress={() => { setFormAberto(false); if (isEditing) onCancelEdit(); }}
+            hitSlop={8}
+          >
+            <Text style={styles.cancelLink}>{t('common.cancel')}</Text>
+          </Pressable>
         </View>
 
         {errorMessage ? (
@@ -447,6 +460,7 @@ export function ExerciseCatalogScreen({
           </Text>
         </Pressable>
       </View>
+      )}
 
       {isLoading ? (
         <ActivityIndicator size="small" color={c.accent} style={styles.loading} />
@@ -605,6 +619,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     errorBanner: { backgroundColor: c.errorBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: c.error },
     errorBannerText: { color: c.error, fontSize: 14, fontWeight: '700' },
     successMessage: { color: c.success, fontSize: 14, fontWeight: '600' },
+    novoExercicioBtn: { minHeight: 50, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.accent, backgroundColor: c.card },
+    novoExercicioBtnText: { color: c.accentInk, fontSize: 16, fontWeight: '700' },
     primaryButton: { minHeight: 50, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent },
     primaryButtonPressed: { opacity: 0.9 },
     primaryButtonDisabled: { opacity: 0.6 },

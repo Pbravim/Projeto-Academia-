@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
+import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
@@ -20,7 +21,15 @@ export function AddExercicioSection({ availableExercises, carregando = false, on
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
   // Agrupar e ordenar 500+ exercícios a cada render travava a sessão; só refaz quando a lista muda.
-  const grupos = useMemo(() => groupExercisesByMuscle(availableExercises), [availableExercises]);
+  const [busca, setBusca] = useState('');
+  // #169: a busca só filtra a partir de 2 letras — com 1 letra abriria quase o catálogo inteiro.
+  const buscaAtiva = busca.trim().length >= 2;
+  const grupos = useMemo(
+    () => groupExercisesByMuscle(
+      buscaAtiva ? availableExercises.filter((ex) => matchesExerciseQuery(busca, ex)) : availableExercises,
+    ),
+    [availableExercises, busca, buscaAtiva],
+  );
 
   if (carregando) {
     return <Text style={styles.emptyAddText}>{t('sessao.addExercicio.carregando')}</Text>;
@@ -32,8 +41,19 @@ export function AddExercicioSection({ availableExercises, carregando = false, on
 
   return (
     <View style={styles.addExercicioList}>
+      <TextInput
+        style={styles.searchInput}
+        placeholder={t('exercises.catalog.searchPlaceholder')}
+        placeholderTextColor={c.inputPlaceholder}
+        value={busca}
+        onChangeText={setBusca}
+        clearButtonMode="while-editing"
+      />
+      {buscaAtiva && grupos.length === 0 ? (
+        <Text style={styles.emptyAddText}>{t('exercises.catalog.noneFound')}</Text>
+      ) : null}
       {grupos.map(({ group, items }) => (
-        <ExerciseGroup key={group} group={group} items={items} onAdd={onAdd} />
+        <ExerciseGroup key={group} group={group} items={items} onAdd={onAdd} aberto={buscaAtiva} />
       ))}
     </View>
   );
@@ -43,12 +63,15 @@ interface ExerciseGroupProps {
   group: string;
   items: ExercisePrimitives[];
   onAdd: (id: string) => Promise<void>;
+  /** Busca ativa: o grupo aparece aberto para mostrar os resultados. */
+  aberto: boolean;
 }
 
-function ExerciseGroup({ group, items, onAdd }: ExerciseGroupProps) {
+function ExerciseGroup({ group, items, onAdd, aberto }: ExerciseGroupProps) {
   const c = useTheme();
   const styles = useMemo(() => makeStyles(c), [c]);
-  const [expanded, setExpanded] = useState(false);
+  const [expandido, setExpanded] = useState(false);
+  const expanded = aberto || expandido;
   const [playingId, setPlayingId] = useState<string | null>(null);
 
   return (
@@ -108,6 +131,7 @@ function ExerciseGroup({ group, items, onAdd }: ExerciseGroupProps) {
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     addExercicioList: { gap: 4 },
+    searchInput: { minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.card, color: c.inputText, paddingHorizontal: 12, fontSize: 14, marginBottom: 4 },
     emptyAddText: { color: c.textSecondary, fontSize: 13 },
     groupHeader: { flexDirection: 'row', alignItems: 'center', backgroundColor: c.hero, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 2 },
     groupHeaderLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
