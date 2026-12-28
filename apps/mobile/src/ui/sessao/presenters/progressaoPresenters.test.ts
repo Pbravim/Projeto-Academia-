@@ -29,7 +29,7 @@ describe('progression presenters', () => {
       id: 'seg', serieId: 'new', ordem: 2, cargaKg: 100, repeticoes: 15, descansoSegundos: null,
     }] })]);
     const vm = buildSessaoResumoViewModel(detalhe, 'en-US', new Map([['exercise', [progressaoExecucao()]]]));
-    expect(vm.exercicios[0]).toMatchObject({ volume: 1890, e1rm: 78, e1rmAproximado: false, melhorSerie: '65kg × 6' });
+    expect(vm.exercicios[0]).toMatchObject({ volume: 1890, e1rm: 78, e1rmAproximado: false, melhorSerie: '65 kg × 6' });
     expect(vm.exercicios[0].prs.map((p) => p.tipo)).toEqual(['carga', 'e1rm']);
     expect(buildSessaoResumoViewModel(detalhe).exercicios[0].prs).toEqual([]);
   });

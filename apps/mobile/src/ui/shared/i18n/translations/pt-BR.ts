@@ -152,6 +152,7 @@ export const ptBR = {
       opcionalPlaceholder: 'opcional',
       segundosPlaceholder: 'Segundos',
       descansoCustomChip: '+ Outro',
+      descansoOff: 'Sem',
       tecnicaLabel: 'Técnica',
       editandoSerie: 'Editando série',
       seriesRegistradasTitle: 'Séries registradas',
