@@ -112,7 +112,7 @@ export function SessaoInicioScreen({ treinos, treinosComExercicios, sugestao, er
             const buttonDisabled = isIniciando || semExercicios;
             return (
               <View key={treino.id} style={styles.treinoCard}>
-                <View>
+                <View style={styles.treinoInfo}>
                   <Text style={styles.treinoName}>{treino.name}</Text>
                   {treino.objetivo ? (
                     <Text style={styles.treinoObjetivo}>{treino.objetivo}</Text>
@@ -148,12 +148,12 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     screen: { flex: 1, backgroundColor: c.background },
     content: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 40, gap: 18 },
     sugestaoCard: { backgroundColor: c.card, borderRadius: 20, padding: 18, borderWidth: 2, borderColor: c.accent, flexDirection: 'row', alignItems: 'center', gap: 14 },
-    sugestaoInfo: { flex: 1, gap: 2 },
+    sugestaoInfo: { flex: 1, minWidth: 0, gap: 2 },
     sugestaoLabel: { color: c.accentInk, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.8 },
     sugestaoNome: { color: c.textPrimary, fontSize: 17, fontWeight: '800', marginTop: 2 },
     sugestaoObjetivo: { color: c.textLabel, fontSize: 13 },
     sugestaoUltimo: { color: c.textSecondary, fontSize: 12, marginTop: 4 },
-    sugestaoBtn: { backgroundColor: c.accent, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 14 },
+    sugestaoBtn: { flexShrink: 0, backgroundColor: c.accent, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 14 },
     sugestaoBtnText: { color: c.accentText, fontSize: 14, fontWeight: '800' },
     heroCard: { backgroundColor: c.hero, borderRadius: 24, padding: 22, gap: 10 },
     eyebrow: { color: c.heroSubtext, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1 },
@@ -173,11 +173,12 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     emptyCtaText: { color: c.accentText, fontSize: 15, fontWeight: '800' },
     listCard: { backgroundColor: c.card, borderRadius: 24, padding: 20, gap: 14, borderWidth: 1, borderColor: c.cardBorder },
     sectionTitle: { color: c.textPrimary, fontSize: 20, fontWeight: '800' },
-    treinoCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: c.cardAlt, borderRadius: 16, padding: 16 },
+    treinoCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: c.cardAlt, borderRadius: 16, padding: 16, gap: 12 },
+    treinoInfo: { flex: 1, minWidth: 0 },
     treinoName: { color: c.textPrimary, fontSize: 15, fontWeight: '800' },
     treinoObjetivo: { color: c.textLabel, fontSize: 13, marginTop: 2 },
     treinoSemExercicios: { color: c.error, fontSize: 12, marginTop: 3 },
-    iniciarButton: { backgroundColor: c.accent, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12 },
+    iniciarButton: { flexShrink: 0, backgroundColor: c.accent, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12 },
     iniciarButtonPressed: { opacity: 0.85 },
     iniciarButtonDisabled: { opacity: 0.5 },
     iniciarButtonText: { color: c.accentText, fontSize: 14, fontWeight: '800' },
