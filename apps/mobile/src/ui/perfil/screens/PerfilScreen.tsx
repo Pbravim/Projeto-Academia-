@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { Ionicons } from '@expo/vector-icons';
 
 import type { PerfilControllerState } from '../hooks/usePerfilController';
 import { PesoEvolucaoCard } from '../../peso/components/PesoEvolucaoCard';
@@ -71,7 +72,7 @@ const THEME_OPTIONS: { value: Exclude<ThemePreference, 'system'>; icon: string; 
 
 function getInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return '?';
+  if (words.length === 0) return '';
   if (words.length === 1) return words[0].charAt(0).toUpperCase();
   return (words[0].charAt(0) + words[1].charAt(0)).toUpperCase();
 }
@@ -246,7 +247,9 @@ export function PerfilScreen({
               <Image source={{ uri: perfil.photoUri }} style={styles.avatar} />
             ) : (
               <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{getInitials(perfil.displayName)}</Text>
+                {getInitials(perfil.displayName)
+                  ? <Text style={styles.avatarText}>{getInitials(perfil.displayName)}</Text>
+                  : <Ionicons name="person" size={34} color={c.accentText} />}
               </View>
             )}
             <View style={styles.avatarEditBadge}>

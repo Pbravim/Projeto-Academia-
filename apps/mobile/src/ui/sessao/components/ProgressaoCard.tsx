@@ -13,11 +13,10 @@ export function ProgressaoCard({ progressao }: { progressao: ProgressaoExercicio
     title: { color: c.accentInk, fontSize: 15, fontWeight: '800' },
     text: { color: c.textPrimary, fontSize: 14 },
   }), [c]);
-  if (!progressao.prs.length && !progressao.topSets.length) return null;
+  if (!progressao.prs.length) return null;
   return (
     <View style={styles.card} accessibilityLiveRegion="polite">
-      {progressao.topSets.map((s, i) => <Text key={i} style={styles.text}>{t(i === 0 ? 'progressao.last' : 'progressao.previous', { serie: s })}</Text>)}
-      {progressao.prs.length > 0 ? <Text style={styles.title}>{t('progressao.newPR')}</Text> : null}
+      <Text style={styles.title}>{t('progressao.newPR')}</Text>
       {progressao.prs.map((pr) => <Text key={`${pr.serieId}-${pr.tipo}`} style={styles.text}>{pr.label}: {pr.value}</Text>)}
     </View>
   );
