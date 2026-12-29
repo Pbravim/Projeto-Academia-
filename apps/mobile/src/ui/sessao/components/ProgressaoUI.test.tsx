@@ -68,8 +68,9 @@ describe('progression UI', () => {
     });
     const renderer = await render(el());
     expect(texts(renderer)).toContain('PR · New personal record');
-    expect(texts(renderer)).toContain('Last: 60 kg × 6');
-    expect(texts(renderer)).toContain('Previous: 60 kg × 6');
+    // "Last / Previous" saiu daqui: a última sessão aparece no UltimaSessaoCard.
+    expect(texts(renderer)).not.toContain('Last: 60 kg × 6');
+    expect(texts(renderer)).not.toContain('Previous: 60 kg × 6');
     detalhe = progressaoDetalhe([progressaoSerie({ cargaKg: 50 })]);
     await act(async () => { renderer.update(el()); });
     expect(texts(renderer)).not.toContain('PR · New personal record');

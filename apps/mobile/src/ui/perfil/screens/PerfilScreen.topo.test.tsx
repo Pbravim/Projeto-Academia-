@@ -55,6 +55,7 @@ vi.mock('../../shared/i18n', () => ({
   useLocalePreference: () => ({ preference: 'system', setPreference: vi.fn() }),
 }));
 
+vi.mock('@expo/vector-icons', () => ({ Ionicons: host('Ionicons') }));
 vi.mock('../../shared/components/ConfirmDialog', () => ({ ConfirmDialog: host('ConfirmDialog') }));
 vi.mock('../../shared/components/LanguagePickerModal', () => ({ LanguagePickerModal: host('LanguagePickerModal') }));
 
