@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
+import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
 import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { useT } from '../../shared/i18n';
 import { useLocale } from '../../shared/i18n/localeContext';
@@ -11,11 +12,10 @@ interface Props {
   sessaoExercicio: SessaoExercicioPrimitives;
   onBack: () => void;
   onAbrirSubstituicao: (id: string) => Promise<void>;
-  onToggleRealizado: (id: string) => Promise<void>;
 }
 
 /** Cabeçalho do exercício: o nome ocupa a própria linha; as ações ficam na linha de baixo (#165). */
-export function ExercicioHeader({ sessaoExercicio, onBack, onAbrirSubstituicao, onToggleRealizado }: Props) {
+export function ExercicioHeader({ sessaoExercicio, onBack, onAbrirSubstituicao }: Props) {
   const c = useTheme();
   const locale = useLocale();
   const t = useT();
@@ -32,7 +32,7 @@ export function ExercicioHeader({ sessaoExercicio, onBack, onAbrirSubstituicao, 
           <Text style={styles.headerTitle} numberOfLines={2}>{sessaoExercicio.nomeSnapshot}</Text>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
             {muscleGroupLabel(sessaoExercicio.grupoMuscularSnapshot, locale)}
-            {sessaoExercicio.equipamentoSnapshot ? ` · ${sessaoExercicio.equipamentoSnapshot}` : ''}
+            {sessaoExercicio.equipamentoSnapshot ? ` · ${metadataLabel('equipment', sessaoExercicio.equipamentoSnapshot, locale)}` : ''}
           </Text>
           {sessaoExercicio.nomeOriginalSnapshot ? (
             <Text style={styles.substituicaoBadge} numberOfLines={1}>
@@ -41,24 +41,16 @@ export function ExercicioHeader({ sessaoExercicio, onBack, onAbrirSubstituicao, 
           ) : null}
         </View>
       </View>
-      <View style={styles.acoesRow}>
-        {!realizado ? (
+      {!realizado ? (
+        <View style={styles.acoesRow}>
           <Pressable
             onPress={() => { void onAbrirSubstituicao(sessaoExercicio.id); }}
             style={({ pressed }) => [styles.substituirBtn, pressed ? { opacity: 0.7 } : null]}
           >
             <Text style={styles.substituirBtnText}>{t('sessao.common.trocarExercicio')}</Text>
           </Pressable>
-        ) : null}
-        <Pressable
-          onPress={() => { void onToggleRealizado(sessaoExercicio.id); }}
-          style={[styles.finalizadoToggle, realizado ? styles.finalizadoToggleOn : styles.finalizadoToggleOff]}
-        >
-          <Text style={[styles.finalizadoToggleText, realizado ? styles.finalizadoToggleTextOn : styles.finalizadoToggleTextOff]}>
-            {realizado ? t('sessao.common.retomar') : t('sessao.common.finalizar')}
-          </Text>
-        </Pressable>
-      </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -76,11 +68,5 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     substituicaoBadge: { color: c.accentInk, fontSize: 11, fontWeight: '600' },
     substituirBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: c.accentLight, borderWidth: 1, borderColor: c.accent },
     substituirBtnText: { color: c.accentInk, fontSize: 11, fontWeight: '700' },
-    finalizadoToggle: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10 },
-    finalizadoToggleOff: { backgroundColor: c.hero },
-    finalizadoToggleOn: { backgroundColor: c.cardAlt },
-    finalizadoToggleText: { fontSize: 12, fontWeight: '700' },
-    finalizadoToggleTextOff: { color: c.heroText },
-    finalizadoToggleTextOn: { color: c.textSecondary },
   });
 }

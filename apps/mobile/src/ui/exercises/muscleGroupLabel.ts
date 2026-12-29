@@ -23,8 +23,10 @@ const LABELS: Record<string, Record<LabelLocale, string>> = {
   Outros:       { 'pt-BR': 'Outros',       'en-US': 'Other' },
 };
 
+/** Aceita um grupo só ou vários já juntos por vírgula, como nos snapshots da sessão ("Quadriceps, Gluteos"). */
 export function muscleGroupLabel(value: string, locale: LabelLocale = 'pt-BR'): string {
-  return LABELS[value]?.[locale] ?? value;
+  if (!value.includes(',')) return LABELS[value.trim()]?.[locale] ?? value;
+  return value.split(',').map((parte) => LABELS[parte.trim()]?.[locale] ?? parte.trim()).join(', ');
 }
 
 export function muscleGroupsLabel(values: readonly string[], locale: LabelLocale = 'pt-BR'): string {

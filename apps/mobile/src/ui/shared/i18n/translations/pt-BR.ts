@@ -48,6 +48,7 @@ export const ptBR = {
     common: {
       concluir: 'Concluir',
       retomar: 'Retomar',
+      retomarExercicio: 'Retomar exercício',
       finalizar: 'Marcar feito',
       descanso: 'Descanso',
       trocarExercicio: 'Trocar exercício',
@@ -259,7 +260,7 @@ export const ptBR = {
   },
   dashboard: {
     common: {
-      dashboardLabel: 'Evolução',
+      dashboardLabel: 'Seu progresso',
       iniciarTreino: 'Iniciar treino',
       ormEstimado: '1RM estimado',
       sessoesCount: { one: '%{count} sessão', other: '%{count} sessões' },

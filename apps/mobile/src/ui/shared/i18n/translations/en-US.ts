@@ -47,6 +47,7 @@ export const enUS = {
     common: {
       concluir: 'Complete',
       retomar: 'Resume',
+      retomarExercicio: 'Resume exercise',
       finalizar: 'Mark done',
       descanso: 'Rest',
       trocarExercicio: 'Swap exercise',

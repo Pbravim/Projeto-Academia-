@@ -27,6 +27,7 @@ import { parseDecimalInput } from '../../../shared/utils/parseDecimalInput';
 import { useTheme } from '../../shared/theme';
 import { useLocale, useT } from '../../shared/i18n';
 import { formatNumber } from '../../shared/i18n/formatters';
+import { KG_VALUES, kgToIndex } from '../cargaValues';
 
 interface Props {
   sessaoExercicio: SessaoExercicioPrimitives;
@@ -53,7 +54,6 @@ interface Props {
 interface TimerState { total: number; runId: number }
 
 // 0, 2.5, 5, …, 200 kg
-const KG_VALUES = Array.from({ length: 81 }, (_, i) => i * 2.5);
 
 const DESCANSO_PRESETS: { label: string; value: number | null }[] = [
   { label: '', value: null },
@@ -66,7 +66,7 @@ const DESCANSO_PRESETS: { label: string; value: number | null }[] = [
 ];
 
 function kgIndexFor(kg: number): number {
-  return Math.max(0, Math.min(Math.round(kg / 2.5), KG_VALUES.length - 1));
+  return kgToIndex(kg);
 }
 
 export function ExercicioDetalheScreen({
@@ -470,7 +470,6 @@ export function ExercicioDetalheScreen({
         sessaoExercicio={sessaoExercicio}
         onBack={onBack}
         onAbrirSubstituicao={onAbrirSubstituicao}
-        onToggleRealizado={onToggleRealizado}
       />
 
       {/* Media — only shown while exercise is active */}
@@ -657,6 +656,13 @@ export function ExercicioDetalheScreen({
             <Text style={[styles.navegacaoBtnText, isLastExercicio ? styles.navegacaoBtnTextFinalizar : styles.navegacaoBtnTextProximo]}>
               {isLastExercicio ? t('sessao.common.finalizarSessao') : t('sessao.common.proximoExercicio')}
             </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => { void onToggleRealizado(sessaoExercicio.id); }}
+            style={({ pressed }) => [styles.navegacaoBtn, styles.retomarBtn, pressed ? { opacity: 0.7 } : null]}
+          >
+            <Text style={[styles.navegacaoBtnText, styles.retomarBtnText]}>{t('sessao.common.retomarExercicio')}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -1216,5 +1222,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     navegacaoBtnText: { fontSize: 15, fontWeight: '800' },
     navegacaoBtnTextProximo: { color: c.accentInk },
     navegacaoBtnTextFinalizar: { color: c.accentText },
+    retomarBtn: { marginTop: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder },
+    retomarBtnText: { color: c.textSecondary },
   });
 }
