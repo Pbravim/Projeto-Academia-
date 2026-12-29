@@ -278,13 +278,6 @@ export function BiSetDetalheScreen({
     }
   };
 
-  const handleToggleGrupo = () => {
-    const toToggle = allRealizado
-      ? grupoItens.map((i) => i.sessaoExercicio.id)
-      : grupoItens.filter((i) => !i.sessaoExercicio.realizado).map((i) => i.sessaoExercicio.id);
-    void onToggleRealizadoGrupo(toToggle);
-  };
-
   const handleConcluirComAutoFill = () => {
     setConfirmConcluirVisible(true);
   };
@@ -350,14 +343,6 @@ export function BiSetDetalheScreen({
               </Text>
             ))}
           </View>
-          <Pressable
-            onPress={handleToggleGrupo}
-            style={[styles.finalizadoToggle, allRealizado ? styles.finalizadoToggleOn : styles.finalizadoToggleOff]}
-          >
-            <Text style={[styles.finalizadoToggleText, allRealizado ? styles.finalizadoToggleTextOn : styles.finalizadoToggleTextOff]}>
-              {allRealizado ? t('sessao.common.retomar') : t('sessao.common.finalizar')}
-            </Text>
-          </Pressable>
         </View>
 
         {/* Series progress */}
@@ -633,6 +618,13 @@ export function BiSetDetalheScreen({
                 {isLastExercicio ? t('sessao.common.finalizarSessao') : t('sessao.common.proximoExercicio')}
               </Text>
             </Pressable>
+            <Pressable
+              onPress={() => { void onToggleRealizadoGrupo(grupoItens.map((i) => i.sessaoExercicio.id)); }}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.navegacaoBtn, styles.retomarBtn, pressed ? { opacity: 0.7 } : null]}
+            >
+              <Text style={[styles.navegacaoBtnText, styles.retomarBtnText]}>{t('sessao.common.retomarExercicio')}</Text>
+            </Pressable>
           </View>
         )}
 
@@ -756,12 +748,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     labelBadgeText: { color: '#fff', fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
     exerciciosHeader: { flex: 1, flexDirection: 'row', flexWrap: 'wrap' },
     headerExercicioNome: { color: c.textPrimary, fontSize: 12, fontWeight: '700', flexShrink: 1 },
-    finalizadoToggle: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, flexShrink: 0 },
-    finalizadoToggleOff: { backgroundColor: c.hero },
-    finalizadoToggleOn: { backgroundColor: c.cardAlt },
-    finalizadoToggleText: { fontSize: 12, fontWeight: '700' },
-    finalizadoToggleTextOff: { color: c.heroText },
-    finalizadoToggleTextOn: { color: c.textSecondary },
 
     seriesProgressRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     seriesProgressDots: { flexDirection: 'row', gap: 5, flexWrap: 'wrap' },
@@ -821,6 +807,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     navegacaoBtnFinalizar: { backgroundColor: c.accent },
     navegacaoBtnText: { fontSize: 15, fontWeight: '800' },
     navegacaoBtnTextProximo: { color: c.accentInk },
+    retomarBtn: { marginTop: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder },
+    retomarBtnText: { color: c.textSecondary },
     navegacaoBtnTextFinalizar: { color: c.accentText },
 
     seriesCard: { backgroundColor: c.card, borderRadius: 20, padding: 16, gap: 12, borderWidth: 1, borderColor: c.cardBorder },

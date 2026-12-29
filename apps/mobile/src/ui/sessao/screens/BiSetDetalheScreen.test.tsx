@@ -230,13 +230,30 @@ describe('BiSetDetalheScreen', () => {
     expect(onAbrirSubstituicao).toHaveBeenCalledWith('se1');
   });
 
-  it('toggles the whole group as realizado', async () => {
+  it('has no done/resume toggle at the top while the group is open', async () => {
     const onToggleRealizadoGrupo = vi.fn().mockResolvedValue(undefined);
     let renderer!: ReactTestRenderer;
     await act(async () => {
       renderer = TestRenderer.create(createElement(BiSetDetalheScreen, baseProps({ onToggleRealizadoGrupo })));
     });
-    await act(async () => { pressableWithText(renderer, 'sessao.common.finalizar')!.props.onPress(); });
+    expect(pressableWithText(renderer, 'sessao.common.finalizar')).toBeFalsy();
+    expect(pressableWithText(renderer, 'sessao.common.retomar')).toBeFalsy();
+    expect(pressableWithText(renderer, 'sessao.common.retomarExercicio')).toBeFalsy();
+    expect(onToggleRealizadoGrupo).not.toHaveBeenCalled();
+  });
+
+  it('grupo concluído: "Retomar exercício" abaixo do próximo reabre o grupo inteiro', async () => {
+    const onToggleRealizadoGrupo = vi.fn().mockResolvedValue(undefined);
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(createElement(BiSetDetalheScreen, baseProps({
+        grupoItens: [item({ id: 'se1', realizado: true }), item({ id: 'se2', realizado: true })],
+        onToggleRealizadoGrupo,
+      })));
+    });
+    const textos = renderer.root.findAllByType('Text' as never).map((n) => n.props.children);
+    expect(textos.indexOf('sessao.common.retomarExercicio')).toBeGreaterThan(textos.indexOf('sessao.common.proximoExercicio'));
+    await act(async () => { pressableWithText(renderer, 'sessao.common.retomarExercicio')!.props.onPress(); });
     expect(onToggleRealizadoGrupo).toHaveBeenCalledWith(['se1', 'se2']);
   });
 
