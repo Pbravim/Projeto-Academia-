@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { ExercicioEvolucao } from '../../../application/dashboard/use-cases/GetTreinoEvolucaoUseCase';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { SessionSeriesTable } from '../../shared/components/SessionSeriesTable';
 import {
@@ -129,7 +130,7 @@ function ExercicioEvolucaoCard({ exercicio }: { exercicio: ExercicioEvolucao }) 
         style={({ pressed }) => [styles.cardHeader, pressed ? { opacity: 0.7 } : null]}
       >
         <View style={styles.flex1}>
-          <Text style={styles.exercicioNome}>{exercicio.exercicioNome}</Text>
+          <Text style={styles.exercicioNome}>{exerciseNameLabel(exercicio.exercicioNome)}</Text>
           <Text style={styles.exercicioMeta}>{muscleGroupLabel(exercicio.groupMuscle, locale)}</Text>
           {!expanded && !(temDados && ormValues.length >= 2) ? (
             <Text style={styles.collapsedHint}>

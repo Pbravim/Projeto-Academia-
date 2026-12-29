@@ -17,6 +17,7 @@ MOVEMENT_PATTERNS, MultiChipPicker, PRIMARY_EQUIPMENTS,
 import { ExerciseMediaViewer } from '../components/ExerciseMediaViewer';
 import { ExerciseCardRow, ExerciseSectionHeader } from '../components/ExerciseSection';
 import { metadataLabel } from '../exerciseMetadataLabels';
+import { exerciseNameLabel } from '../exerciseNameLabel';
 import type { ExerciseCatalogControllerState } from '../hooks/useExerciseCatalogController';
 import { muscleGroupsLabel } from '../muscleGroupLabel';
 import {
@@ -280,7 +281,7 @@ export function ExerciseCatalogScreen({
                 ]}
               >
                 <View style={styles.flex1}>
-                  <Text style={styles.suggestionName}>{ex.name}</Text>
+                  <Text style={styles.suggestionName}>{exerciseNameLabel(ex.name)}</Text>
                   <Text style={styles.suggestionMeta}>{ex.category ? `${muscleGroupsLabel(ex.groupMuscles, locale)} · ${ex.category}` : muscleGroupsLabel(ex.groupMuscles, locale)}</Text>
                 </View>
                 <Text style={styles.suggestionEditHint}>{t('exercises.catalog.editArrow')}</Text>
@@ -378,7 +379,7 @@ export function ExerciseCatalogScreen({
               <View style={styles.substChips}>
                 {alternativas.map((alt) => (
                   <View key={alt.id} style={styles.substChip}>
-                    <Text style={styles.substChipText} numberOfLines={1}>{alt.name}</Text>
+                    <Text style={styles.substChipText} numberOfLines={1}>{exerciseNameLabel(alt.name)}</Text>
                     <Pressable
                       onPress={() => { void onRemoveAlternativa(alt.id); }}
                       hitSlop={6}
@@ -431,7 +432,7 @@ export function ExerciseCatalogScreen({
                       }}
                       style={({ pressed }) => [styles.substPickerRow, pressed ? { opacity: 0.75 } : null]}
                     >
-                      <Text style={styles.substPickerName} numberOfLines={1}>{ex.name}</Text>
+                      <Text style={styles.substPickerName} numberOfLines={1}>{exerciseNameLabel(ex.name)}</Text>
                       <Text style={styles.substPickerMeta}>{muscleGroupsLabel(ex.groupMuscles, locale)}</Text>
                     </Pressable>
                   ))}

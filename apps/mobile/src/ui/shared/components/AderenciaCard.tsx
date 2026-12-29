@@ -95,7 +95,9 @@ export function AderenciaCard({ semanal, mensal, anual }: AderenciaCardProps) {
   const MAX_BAR_H = 56;
   const MIN_BAR_H = 3;
   const subtitle = t(`aderencia.subtitle.${mode}`);
-  const footerUnit = mode === 'anual' ? t('aderencia.footerUnit.meses') : t('aderencia.footerUnit.dias');
+  const footerUnit = mode === 'anual'
+    ? t(totalAtivas === 1 ? 'aderencia.footerUnit.mes' : 'aderencia.footerUnit.meses')
+    : t(totalAtivas === 1 ? 'aderencia.footerUnit.dia' : 'aderencia.footerUnit.dias');
 
   return (
     <View style={styles.card}>
@@ -156,7 +158,7 @@ export function AderenciaCard({ semanal, mensal, anual }: AderenciaCardProps) {
       )}
 
       <View style={styles.footer}>
-        <Text style={styles.footerText}>{totalSessoes} {t('aderencia.footer.treinos')}</Text>
+        <Text style={styles.footerText}>{totalSessoes} {t(totalSessoes === 1 ? 'aderencia.footer.treino' : 'aderencia.footer.treinos')}</Text>
         <Text style={styles.footerDot}>·</Text>
         <Text style={styles.footerText}>{totalAtivas} {footerUnit}</Text>
       </View>

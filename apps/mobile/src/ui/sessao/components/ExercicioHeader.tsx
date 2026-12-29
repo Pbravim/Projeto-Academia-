@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
 import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { useT } from '../../shared/i18n';
 import { useLocale } from '../../shared/i18n/localeContext';
@@ -29,7 +30,7 @@ export function ExercicioHeader({ sessaoExercicio, onBack, onAbrirSubstituicao }
           <Text style={styles.backBtnText}>←</Text>
         </Pressable>
         <View style={styles.headerMeta}>
-          <Text style={styles.headerTitle} numberOfLines={2}>{sessaoExercicio.nomeSnapshot}</Text>
+          <Text style={styles.headerTitle} numberOfLines={2}>{exerciseNameLabel(sessaoExercicio.nomeSnapshot)}</Text>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
             {muscleGroupLabel(sessaoExercicio.grupoMuscularSnapshot, locale)}
             {sessaoExercicio.equipamentoSnapshot ? ` · ${metadataLabel('equipment', sessaoExercicio.equipamentoSnapshot, locale)}` : ''}

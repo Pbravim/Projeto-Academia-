@@ -33,8 +33,8 @@ export const enUS = {
     title: 'Adherence',
     subtitle: { semanal: 'Current week', mensal: 'Current month', anual: 'Current year' },
     mode: { semanal: 'Weekly', mensal: 'Monthly', anual: 'Yearly' },
-    footerUnit: { meses: 'active months', dias: 'active days' },
-    footer: { treinos: 'workouts' },
+    footerUnit: { meses: 'active months', dias: 'active days', mes: 'active month', dia: 'active day' },
+    footer: { treinos: 'workouts', treino: 'workout' },
     weekday: { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' },
   },
   sessao: {
@@ -164,6 +164,7 @@ export const enUS = {
       registrarSerieBtn: '+ Record set',
       concluirTitle: 'Complete exercise',
       concluirMessage: 'Mark "%{nome}" as complete?',
+      concluirMessageAutoFill: 'Mark "%{nome}" as complete? The missing sets (%{count}) will be logged as %{serie}.',
     },
     degrau: {
       adicionar: '+ drop',

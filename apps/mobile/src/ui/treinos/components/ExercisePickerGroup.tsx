@@ -3,6 +3,7 @@ import { memo, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel, muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
 import { resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useLocale } from '../../shared/i18n/localeContext';
@@ -85,7 +86,7 @@ export const ExercisePickerGroup = memo(function ExercisePickerGroup({ group, it
                     </View>
                   )}
                   <View style={styles.flex1}>
-                    <Text style={styles.availableName}>{exercise.name}</Text>
+                    <Text style={styles.availableName}>{exerciseNameLabel(exercise.name)}</Text>
                     <Text style={styles.availableMeta}>{exercise.category ? `${muscleGroupsLabel(exercise.groupMuscles, locale)} · ${exercise.category}` : muscleGroupsLabel(exercise.groupMuscles, locale)}</Text>
                   </View>
                   {isSelected ? (
