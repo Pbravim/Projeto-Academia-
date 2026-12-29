@@ -6,7 +6,7 @@ import type { RegistrarSerieInput } from '../../../application/sessoes/use-cases
 import type { SugestaoProgressao } from '../../../application/sessoes/use-cases/SugerirProgressaoUseCase';
 import type { SerieComSegmentos } from '../../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
 import { melhorSerieDaSessaoId } from '../../../domain/progressao/melhorSerie';
-import { cargaDeReferencia } from '../../../domain/progressao/sessoesAnteriores';
+import { cargaDeReferencia, repsDeReferencia } from '../../../domain/progressao/sessoesAnteriores';
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
 
 type MetodoSessao = SessaoExercicioPrimitives['metodo'];
@@ -156,6 +156,7 @@ export function ExercicioDetalheScreen({
   // A contagem por segundo vive no RestTimerBanner; aqui só existe o "há um
   // descanso ativo" — o ecrã inteiro não re-renderiza a cada tick.
   const cargaTocadaRef = useRef(false);
+  const repsTocadaRef = useRef(false);
   const [timer, setTimer] = useState<TimerState | null>(null);
   const [timerMinimized, setTimerMinimized] = useState(false);
   const timerRunIdRef = useRef(0);
@@ -163,6 +164,7 @@ export function ExercicioDetalheScreen({
 
   useEffect(() => {
     cargaTocadaRef.current = false;
+    repsTocadaRef.current = false;
     setCargaMode('carousel');
     setCargaIndex(sessaoExercicio.cargaPadrao != null ? kgIndexFor(sessaoExercicio.cargaPadrao) : 0);
     setCargaText(sessaoExercicio.cargaPadrao != null ? String(sessaoExercicio.cargaPadrao) : '');
@@ -206,6 +208,18 @@ export function ExercicioDetalheScreen({
     setCargaIndex(kgIndexFor(cargaReferencia));
     setCargaText(String(cargaReferencia));
   }, [cargaReferencia, sessaoExercicio.id]);
+  // As repetições seguem a mesma ideia: abrem no que foi feito na última sessão
+  // (o número a superar), não na meta do treino, até a pessoa mexer nelas.
+  const repsReferencia = useMemo(
+    () => (trackingType === 'reps_load' && historicoDoExercicio ? repsDeReferencia(historicoDoExercicio, series.length) : null),
+    [trackingType, historicoDoExercicio, series.length],
+  );
+  useEffect(() => {
+    if (repsReferencia == null || repsTocadaRef.current || repsReferencia < 1 || repsReferencia > 30) return;
+    setRepsIndex(repsReferencia - 1);
+    setRepsText(String(repsReferencia));
+  }, [repsReferencia, sessaoExercicio.id]);
+  const mudarRepsIndex = useCallback((index: number) => { repsTocadaRef.current = true; setRepsIndex(index); }, []);
   const mudarCargaIndex = useCallback((index: number) => { cargaTocadaRef.current = true; setCargaIndex(index); }, []);
   const mudarCargaText = useCallback((texto: string) => { cargaTocadaRef.current = true; setCargaText(texto); }, []);
 
@@ -921,7 +935,7 @@ export function ExercicioDetalheScreen({
                 <PickerCarousel
                   count={30}
                   selectedIndex={repsIndex}
-                  onChangeIndex={setRepsIndex}
+                  onChangeIndex={mudarRepsIndex}
                   formatItem={formatRepsItem}
                 />
               </View>
@@ -936,7 +950,7 @@ export function ExercicioDetalheScreen({
                 <TextInput
                   style={styles.cargaInput}
                   value={repsText}
-                  onChangeText={setRepsText}
+                  onChangeText={(texto) => { repsTocadaRef.current = true; setRepsText(texto); }}
                   keyboardType="number-pad"
                   placeholder="0"
                   placeholderTextColor={c.inputPlaceholder}

@@ -10,6 +10,7 @@ import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import { TreinoValidationError } from '../../../domain/treinos/errors/TreinoValidationError';
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
 import { translate, useLocale } from '../../shared/i18n';
+import type { TreinoResumo } from '../presenters/treinoCardMeta';
 
 export interface TreinoDraft {
   name: string;
@@ -24,6 +25,8 @@ export interface TreinoListControllerDependencies {
   deleteTreino: DeleteTreinoUseCase;
   duplicarTreino: DuplicarTreinoUseCase;
   countExerciciosByTreino: () => Promise<Record<string, number>>;
+  /** Início da última sessão finalizada de cada treino; ausente = o cartão não mostra a data. */
+  ultimaSessaoPorTreino?: () => Promise<Record<string, string>>;
   logger: AppLogger;
 }
 
@@ -31,6 +34,8 @@ export interface TreinoListControllerState {
   draft: TreinoDraft;
   treinos: TreinoPrimitives[];
   treinosVazios: Set<string>;
+  /** Quantos exercícios cada treino tem e quando foi feito pela última vez. */
+  resumos?: Record<string, TreinoResumo>;
   errorMessage: string | null;
   feedbackMessage: string | null;
   isLoading: boolean;
@@ -59,6 +64,7 @@ export function useTreinoListController(
   const [draft, setDraft] = useState<TreinoDraft>(initialDraft);
   const [treinos, setTreinos] = useState<TreinoPrimitives[]>([]);
   const [treinosVazios, setTreinosVazios] = useState<Set<string>>(new Set());
+  const [resumos, setResumos] = useState<Record<string, TreinoResumo>>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -72,14 +78,20 @@ export function useTreinoListController(
   const loadTreinos = useCallback(async () => {
     const atual = ++leitura.current;
     try {
-      const [result, counts] = await Promise.all([
+      const [result, counts, ultimas] = await Promise.all([
         dependencies.listTreinos.execute(),
         dependencies.countExerciciosByTreino(),
+        // A data é enfeite do cartão: se a leitura falhar, a lista abre sem ela.
+        dependencies.ultimaSessaoPorTreino?.().catch((error) => {
+          dependencies.logger.error('treino_list.ultima_sessao_failed', error);
+          return {} as Record<string, string>;
+        }) ?? Promise.resolve({} as Record<string, string>),
       ]);
       if (atual !== leitura.current) return;
       startTransition(() => {
         setTreinos(result);
         setTreinosVazios(new Set(result.filter((t) => !counts[t.id]).map((t) => t.id)));
+        setResumos(Object.fromEntries(result.map((t) => [t.id, { exercicios: counts[t.id] ?? 0, ultimaSessao: ultimas[t.id] ?? null }])));
       });
     } catch (error) {
       dependencies.logger.error('treino_list.load_failed', error);
@@ -187,6 +199,7 @@ export function useTreinoListController(
     draft,
     treinos,
     treinosVazios,
+    resumos,
     errorMessage,
     feedbackMessage,
     isLoading,

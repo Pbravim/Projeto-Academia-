@@ -460,6 +460,14 @@ export const mobileDependencies = {
         now: () => new Date(),
       }),
       countExerciciosByTreino: () => treinoExercicioRepository.countAllByTreino(),
+      ultimaSessaoPorTreino: async () => {
+        const rows = await databaseClient.getAll<{ treino_id: string; ultima: string }>(
+          `SELECT treino_id, MAX(data_hora_inicio) AS ultima FROM sessao_treinos
+           WHERE status = 'finalizada' AND deleted_at IS NULL GROUP BY treino_id`,
+          [],
+        );
+        return Object.fromEntries(rows.map((r) => [r.treino_id, r.ultima]));
+      },
       importarTreino: new ImportarTreinoUseCase({ exerciseRepository }),
       confirmarImportacao: new ConfirmarImportacaoTreinoUseCase({
         createTreino: new CreateTreinoUseCase({

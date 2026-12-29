@@ -17,6 +17,7 @@ import { useTheme } from '../../shared/theme';
 import { AddExercicioSection } from '../components/AddExercicioSection';
 import { AvisoSeriesApagadas } from '../components/AvisoSeriesApagadas';
 import { ExercicioCard } from '../components/ExercicioCard';
+import { SessaoAndamentoResumo } from '../components/SessaoAndamentoResumo';
 import { SubstituirExercicioModal } from '../components/SubstituirExercicioModal';
 import type { SessaoAtivaControllerState } from '../hooks/useSessaoAtivaController';
 
@@ -218,6 +219,12 @@ export function SessaoAtivaScreen({
         <Text style={styles.eyebrow}>{t('sessao.ativa.emAndamento')}</Text>
         <Text style={styles.title}>{detalhe.sessao.treinoNomeSnapshot}</Text>
         <Text style={styles.description}>{t('sessao.ativa.inicio', { hora: horaInicio })}</Text>
+        <SessaoAndamentoResumo
+          dataHoraInicio={detalhe.sessao.dataHoraInicio}
+          concluidos={detalhe.exercicios.filter((e) => e.sessaoExercicio.realizado).length}
+          total={detalhe.exercicios.length}
+          style={styles.description}
+        />
       </View>
 
       {errorMessage ? <Text style={styles.errorMessage}>{errorMessage}</Text> : null}

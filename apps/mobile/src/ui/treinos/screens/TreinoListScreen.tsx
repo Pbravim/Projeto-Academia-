@@ -22,6 +22,7 @@ import { PlanoSemanalCard } from '../components/PlanoSemanalCard';
 import type { PlanoControllerState } from '../hooks/usePlanoController';
 import type { TreinoListControllerState } from '../hooks/useTreinoListController';
 import { buildTreinoListViewModel } from '../presenters/buildTreinoListViewModel';
+import { treinoCardMeta } from '../presenters/treinoCardMeta';
 
 interface TreinoListScreenProps extends TreinoListControllerState {
   plano: PlanoControllerState;
@@ -34,6 +35,7 @@ export function TreinoListScreen({
   draft,
   treinos,
   treinosVazios,
+  resumos,
   errorMessage,
   feedbackMessage,
   isLoading,
@@ -255,6 +257,9 @@ export function TreinoListScreen({
                 <View>
                   <Text style={styles.treinoTitle}>{card.title}</Text>
                   <Text style={styles.treinoSubtitle}>{card.subtitle}</Text>
+                  {treinoCardMeta(resumos?.[card.id], locale) ? (
+                    <Text style={styles.treinoMeta}>{treinoCardMeta(resumos?.[card.id], locale)}</Text>
+                  ) : null}
                 </View>
                 <Text style={styles.treinoArrow}>›</Text>
               </Pressable>
@@ -713,6 +718,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       justifyContent: 'space-between',
     },
     treinoTitle: { color: c.textPrimary, fontSize: 16, fontWeight: '800' },
+    treinoMeta: { color: c.textLabel, fontSize: 12, marginTop: 2 },
     treinoSubtitle: {
       color: c.textLabel,
       fontSize: 14,

@@ -88,11 +88,13 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     card: { backgroundColor: c.card, borderRadius: 24, padding: 20, gap: 14, borderWidth: 1, borderColor: c.cardBorder },
     cardTitle: { color: c.textPrimary, fontSize: 16, fontWeight: '800' },
     loader: { marginVertical: 16 },
-    row: { gap: 8, paddingBottom: 4 },
+    // Os 7 dias cabem na largura da tela (antes o 5º saía cortado, sem indicar
+    // que rolava); em tela estreita continuam rolando.
+    row: { gap: 4, paddingBottom: 4, flexGrow: 1 },
     cell: {
-      alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 10,
+      alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 2, flexGrow: 1,
       borderRadius: 14, borderWidth: 1.5, borderColor: c.cardBorder,
-      backgroundColor: c.cardAlt, minWidth: 58,
+      backgroundColor: c.cardAlt, minWidth: 42,
     },
     cellHoje: { borderColor: c.accent },
     cellPressed: { opacity: 0.7 },
@@ -104,7 +106,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     badgeText: { fontSize: 11, fontWeight: '800' },
     badgeTextFilled: { color: c.accentText },
     badgeTextEmpty: { color: c.textSecondary },
-    treinoName: { color: c.textPrimary, fontSize: 10, fontWeight: '600', maxWidth: 58, textAlign: 'center' },
+    treinoName: { color: c.textPrimary, fontSize: 10, fontWeight: '600', maxWidth: 44, textAlign: 'center' },
     treinoNameEmpty: { color: c.textSecondary },
   });
 }

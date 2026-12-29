@@ -126,3 +126,13 @@ export function variacaoPeriodo(noPeriodo: readonly ValorDia[], todos: readonly 
   const [de, para] = mmInicio !== null && mmFim !== null ? [mmInicio, mmFim] : [primeiro.pesoKg, ultimo.pesoKg];
   return { kg: para - de, percentual: ((para - de) / de) * 100 };
 }
+
+/**
+ * Período com que abrir o gráfico: o padrão, ou o primeiro maior que tenha
+ * alguma pesagem — para não abrir em "nenhuma pesagem neste período" quando há peso
+ * cadastrado mais atrás.
+ */
+export function periodoInicialComDados(valores: readonly ValorDia[], hoje: Date): PeriodoPeso {
+  const aPartirDoPadrao = PERIODOS_PESO.slice(PERIODOS_PESO.indexOf(PERIODO_PESO_PADRAO));
+  return aPartirDoPadrao.find((periodo) => filtrarPeriodo(valores, periodo, hoje).length > 0) ?? PERIODO_PESO_PADRAO;
+}
