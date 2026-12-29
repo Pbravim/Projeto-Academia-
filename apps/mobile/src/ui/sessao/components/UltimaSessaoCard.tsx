@@ -1,10 +1,11 @@
 import { useContext, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { SerieParaPR } from '../../../domain/progressao/personalRecords';
 import { useT } from '../../shared/i18n';
 import type { AppLocale } from '../../shared/i18n/core';
 import { useTheme } from '../../shared/theme';
+import { VerEvolucaoExercicioContext } from '../../shared/verEvolucaoExercicio';
 import { buildUltimaSessaoViewModel } from '../presenters/buildUltimaSessaoViewModel';
 
 import { SessaoProgressaoContext } from './SessaoProgressaoContext';
@@ -13,17 +14,22 @@ interface Props {
   sessaoExercicioId: string;
   series: SerieParaPR[];
   locale: AppLocale;
+  /** Exercício do catálogo e nome, para o atalho "Ver evolução"; ausentes = sem atalho. */
+  exercicioId?: string;
+  exercicioNome?: string;
 }
 
 /**
  * O que foi feito de fato na última sessão deste exercício, série a série, para
  * tentar ir além hoje — a prescrição do treino é meta, não o que aconteceu.
  */
-export function UltimaSessaoCard({ sessaoExercicioId, series, locale }: Props) {
+export function UltimaSessaoCard({ sessaoExercicioId, series, locale, exercicioId, exercicioNome }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
   const [anterioresAbertas, setAnterioresAbertas] = useState(false);
+  const [evolucaoAberta, setEvolucaoAberta] = useState(false);
+  const renderEvolucao = useContext(VerEvolucaoExercicioContext);
   const historico = useContext(SessaoProgressaoContext)?.get(sessaoExercicioId);
   const ultima = useMemo(
     () => (historico ? buildUltimaSessaoViewModel(series, historico, locale) : null),
@@ -61,6 +67,22 @@ export function UltimaSessaoCard({ sessaoExercicioId, series, locale }: Props) {
           <Text style={styles.anteriorData}>{sessao.data}</Text>{`  ${sessao.resumo}`}
         </Text>
       )) : null}
+      {renderEvolucao && exercicioId && exercicioNome ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setEvolucaoAberta(true)}
+            hitSlop={8}
+            style={({ pressed }) => (pressed ? styles.pressionado : null)}
+          >
+            <Text style={styles.link}>{t('progressao.verEvolucao')}</Text>
+          </Pressable>
+          {/* Por cima do treino: fechar volta exatamente para onde a pessoa estava. */}
+          <Modal visible={evolucaoAberta} animationType="slide" onRequestClose={() => setEvolucaoAberta(false)}>
+            {evolucaoAberta ? renderEvolucao(exercicioId, exercicioNome, () => setEvolucaoAberta(false)) : null}
+          </Modal>
+        </>
+      ) : null}
     </View>
   );
 }

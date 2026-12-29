@@ -698,7 +698,13 @@ export function ExercicioDetalheScreen({
       ) : null}
 
       {trackingType === 'reps_load' ? (
-        <UltimaSessaoCard sessaoExercicioId={sessaoExercicio.id} series={series} locale={locale} />
+        <UltimaSessaoCard
+          sessaoExercicioId={sessaoExercicio.id}
+          series={series}
+          locale={locale}
+          exercicioId={sessaoExercicio.exercicioId}
+          exercicioNome={sessaoExercicio.nomeSnapshot}
+        />
       ) : null}
 
       {/* Registration form */}

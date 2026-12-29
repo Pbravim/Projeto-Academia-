@@ -8,10 +8,12 @@ import { useT } from '../../shared/i18n';
 import { LineChart } from '../../shared/LineChart';
 import { useTheme } from '../../shared/theme';
 import { HistoricoProgressaoPanel } from '../components/HistoricoProgressaoPanel';
+import { UltimaAnteriorCard } from '../components/UltimaAnteriorCard';
 import type { HistoricoExercicioControllerState } from '../hooks/useHistoricoExercicioController';
 
 export function HistoricoExercicioScreen({
   viewModel,
+  resumo,
   isLoading,
   errorMessage,
   onRetry,
@@ -34,6 +36,8 @@ export function HistoricoExercicioScreen({
         <Text style={styles.eyebrow}>{t('historico.exercicio.eyebrow')}</Text>
         <Text style={styles.title}>{exerciseNameLabel(viewModel.exercicioNome)}</Text>
       </View>
+
+      {!isLoading && !errorMessage && resumo ? <UltimaAnteriorCard resumo={resumo} /> : null}
 
       {!isLoading && viewModel.plateau ? (
         <View style={styles.plateauBanner}>
