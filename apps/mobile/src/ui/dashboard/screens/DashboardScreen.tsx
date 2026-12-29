@@ -38,6 +38,7 @@ export function DashboardScreen({
 }) {
   const c = useTheme();
   const t = useT();
+  const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
 
   const [confirmResetVisible, setConfirmResetVisible] = useState(false);
@@ -113,7 +114,7 @@ export function DashboardScreen({
                     {i + 1}
                   </Text>
                   <Text style={styles.recordeNome} numberOfLines={1}>{r.exercicioNome}</Text>
-                  <Text style={styles.recordeValor}>{r.melhorOrmKg} kg</Text>
+                  <Text style={styles.recordeValor}>{formatKgCompacto(r.melhorOrmKg, locale)}</Text>
                 </View>
               ))}
               {stats.recordesPessoais.length > 3 ? (

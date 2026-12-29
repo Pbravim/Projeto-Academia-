@@ -30,7 +30,7 @@ export function sessoesAnterioresDoExercicio(historico: ExecucaoExercicio[], lim
     sessoes.set(execucao.sessaoTreinoId, sessao);
   }
 
-  return [...sessoes.entries()]
+  const comSerieValida = [...sessoes.entries()]
     .map(([sessaoTreinoId, sessao]) => ({
       sessaoTreinoId,
       dataExecucao: sessao.dataExecucao,
@@ -39,7 +39,14 @@ export function sessoesAnterioresDoExercicio(historico: ExecucaoExercicio[], lim
         .sort((a, b) => a.ordem - b.ordem || a.id.localeCompare(b.id))
         .map((serie) => ({ cargaKg: serie.cargaKg, repeticoes: serie.repeticoes })),
     }))
-    .filter((sessao) => sessao.series.length > 0)
+    .filter((sessao) => sessao.series.length > 0);
+
+  // Sessão registrada só com 0 kg não serve de referência a superar quando o
+  // exercício já teve carga; se nunca teve (peso corporal), todas valem.
+  const temCarga = (sessao: SessaoAnterior) => sessao.series.some((serie) => serie.cargaKg > 0);
+  const referencias = comSerieValida.some(temCarga) ? comSerieValida.filter(temCarga) : comSerieValida;
+
+  return referencias
     .sort((a, b) => Date.parse(b.dataExecucao) - Date.parse(a.dataExecucao)
       || b.sessaoTreinoId.localeCompare(a.sessaoTreinoId))
     .slice(0, limite);

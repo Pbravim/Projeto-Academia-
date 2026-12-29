@@ -733,6 +733,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     arquivoTabSelecionada: { backgroundColor: c.cardAlt, borderColor: c.accentInk },
     arquivoAction: { minHeight: 44, justifyContent: 'center' },
     duplicateButton: {
+      minHeight: 44,
+      justifyContent: 'center',
       paddingHorizontal: 14,
       paddingVertical: 7,
       borderRadius: 10,
@@ -748,6 +750,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       fontWeight: '700',
     },
     deleteButton: {
+      minHeight: 44,
+      justifyContent: 'center',
       paddingHorizontal: 14,
       paddingVertical: 7,
       borderRadius: 10,

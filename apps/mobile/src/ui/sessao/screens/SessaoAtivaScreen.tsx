@@ -279,7 +279,7 @@ export function SessaoAtivaScreen({
   const horaInicio = formatTime(detalhe.sessao.dataHoraInicio, locale);
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View style={styles.heroCard}>
         <Text style={styles.eyebrow}>{t('sessao.ativa.emAndamento')}</Text>
         <Text style={styles.title}>{detalhe.sessao.treinoNomeSnapshot}</Text>

@@ -13,6 +13,7 @@ import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
 import { useLocale, useT } from '../../shared/i18n';
 import { type AppLocale,translate } from '../../shared/i18n/core';
 import { useTheme } from '../../shared/theme';
+import { KG_VALUES, kgToIndex } from '../cargaValues';
 import { DegrauForm } from '../components/DegrauForm';
 import { MetodoSelector } from '../components/MetodoSelector';
 import { PickerCarousel } from '../components/PickerCarousel';
@@ -21,7 +22,6 @@ import { DegrauChip } from '../components/SerieRow';
 import { parseDegrauInput, useDegrauForm } from '../hooks/useDegrauForm';
 import { mostraDescanso, precisaDegrauPrescrito } from '../presenters/segmentosPresentation';
 
-const KG_VALUES = Array.from({ length: 81 }, (_, i) => i * 2.5);
 
 const DESCANSO_PRESETS: { label: string; value: number | null }[] = [
   { label: '', value: null },
@@ -34,7 +34,7 @@ const DESCANSO_PRESETS: { label: string; value: number | null }[] = [
 ];
 
 function kgIndexFor(kg: number): number {
-  return Math.max(0, Math.min(Math.round(kg / 2.5), KG_VALUES.length - 1));
+  return kgToIndex(kg);
 }
 
 function grupoLabel(count: number, locale: AppLocale): string {

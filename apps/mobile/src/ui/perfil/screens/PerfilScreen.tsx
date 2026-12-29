@@ -466,7 +466,7 @@ export function PerfilScreen({
                 <Text style={styles.statsRowLabel}>{t('perfil.stats.melhorRecorde')}</Text>
                 <Text style={styles.statsRowValue} numberOfLines={1}>
                   {topRecord.exercicioNome}
-                  <Text style={styles.statsRowMeta}> · {topRecord.melhorOrmKg}kg</Text>
+                  <Text style={styles.statsRowMeta}> · {formatKgCompacto(topRecord.melhorOrmKg, locale)}</Text>
                 </Text>
               </View>
             </View>

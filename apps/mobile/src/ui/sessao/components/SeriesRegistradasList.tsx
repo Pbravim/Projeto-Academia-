@@ -8,6 +8,7 @@ import { useT } from '../../shared/i18n';
 import type { AppLocale } from '../../shared/i18n/core';
 import { formatNumber } from '../../shared/i18n/formatters';
 import { useTheme } from '../../shared/theme';
+import { cargaEstaNoSeletor, KG_VALUES } from '../cargaValues';
 import { useDegrauForm } from '../hooks/useDegrauForm';
 import { buildProgressaoExercicioViewModel } from '../presenters/buildProgressaoExercicioViewModel';
 import { buildUltimaSessaoViewModel } from '../presenters/buildUltimaSessaoViewModel';
@@ -18,7 +19,6 @@ import { SerieEditor } from './SerieEditor';
 import { SerieRow } from './SerieRow';
 import { SessaoProgressaoContext } from './SessaoProgressaoContext';
 
-const KG_VALUES = Array.from({ length: 81 }, (_, i) => i * 2.5);
 
 interface Props {
   series: SerieComSegmentos[];
@@ -140,7 +140,7 @@ export function SeriesRegistradasList({
                   setEditingSerieId(serie.id);
                   setEditKg(serie.cargaKg);
                   setEditReps(serie.repeticoes);
-                  setEditKgText(serie.cargaKg % 2.5 !== 0 ? String(serie.cargaKg) : null);
+                  setEditKgText(cargaEstaNoSeletor(serie.cargaKg) ? null : String(serie.cargaKg));
                 }
               }}
               onDelete={() => {
