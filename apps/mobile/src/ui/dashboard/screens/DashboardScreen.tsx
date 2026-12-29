@@ -10,8 +10,10 @@ import { useLocale, useT } from '../../shared/i18n';
 import { formatCompactDate, formatKgCompacto, formatNumber, formatShortDate, formatVolumeCompacto } from '../../shared/i18n/formatters';
 import { LineChart } from '../../shared/LineChart';
 import { useTheme } from '../../shared/theme';
+import { ExerciciosEvolucaoCard } from '../components/ExerciciosEvolucaoCard';
 import { PesoResumoConectado } from '../components/PesoResumoConectado';
 import type { DashboardControllerState } from '../hooks/useDashboardController';
+import type { ExercicioEvolucaoItem } from '../presenters/buildExerciciosEvolucaoViewModel';
 
 type DashboardChartMode = 'orm' | 'volume';
 
@@ -30,12 +32,17 @@ export function DashboardScreen({
   onGoToSessao,
   peso,
   onAbrirPeso,
+  exerciciosEvolucao,
+  onAbrirExercicio,
 }: DashboardControllerState & {
   onGerenciarSessoes: (treinoId: string | null, treinoNome: string) => void;
   onGoToSessao?: () => void;
   /** Peso corporal para o cartão-resumo; ausente = o cartão não aparece. */
   peso?: PesoResumoDependencies;
   onAbrirPeso?: () => void;
+  /** Evolução por exercício no topo da aba; ausente = a lista não aparece. */
+  exerciciosEvolucao?: ExercicioEvolucaoItem[];
+  onAbrirExercicio?: (exercicioId: string, nome: string) => void;
 }) {
   const c = useTheme();
   const t = useT();
@@ -62,6 +69,8 @@ export function DashboardScreen({
         <Text style={styles.title}>{t('dashboard.common.dashboardLabel')}</Text>
         <Text style={styles.description}>{t('dashboard.home.description')}</Text>
       </View>
+
+      {exerciciosEvolucao && onAbrirExercicio ? <ExerciciosEvolucaoCard itens={exerciciosEvolucao} onAbrir={onAbrirExercicio} /> : null}
 
       {peso ? <PesoResumoConectado dependencies={peso} onPress={onAbrirPeso} /> : null}
 

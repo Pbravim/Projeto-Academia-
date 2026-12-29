@@ -10,6 +10,7 @@ import { registerGlobalErrorHandler } from '../infrastructure/logging/registerGl
 import { EntradaConvite } from '../ui/convites-acompanhamento/EntradaConvite';
 import { DashboardFeature } from '../ui/dashboard/DashboardFeature';
 import { ExerciseCatalogFeature } from '../ui/exercises/ExerciseCatalogFeature';
+import { HistoricoExercicioView } from '../ui/historico/HistoricoExercicioView';
 import { PERFIL_FOTO_KEY,PERFIL_NOME_KEY } from '../ui/perfil/hooks/usePerfilController';
 import { PerfilFeature } from '../ui/perfil/PerfilFeature';
 import { PrescricoesRecebidas } from '../ui/prescricoes/PrescricoesRecebidas';
@@ -17,6 +18,7 @@ import { SessaoFeature } from '../ui/sessao/SessaoFeature';
 import { LocaleProvider, useT } from '../ui/shared/i18n';
 import { TabActivityContext } from '../ui/shared/tabActivity';
 import { ThemeContext, useTheme, useThemeProvider } from '../ui/shared/theme';
+import { type RenderEvolucaoExercicio, VerEvolucaoExercicioContext } from '../ui/shared/verEvolucaoExercicio';
 import { TreinoFeature } from '../ui/treinos/TreinoFeature';
 
 type ActiveModule = 'sessao' | 'exercicios' | 'treinos' | 'evolucao' | 'perfil';
@@ -39,6 +41,16 @@ function getInitials(name: string): string {
   if (words.length === 1) return words[0].charAt(0).toUpperCase();
   return (words[0].charAt(0) + words[1].charAt(0)).toUpperCase();
 }
+
+/** A tela de um exercício, a mesma na aba Evolução e no atalho do treino. */
+const renderExercicio: RenderEvolucaoExercicio = (exercicioId, nome, onBack) => (
+  <HistoricoExercicioView
+    exercicioId={exercicioId}
+    nome={nome}
+    dependencies={mobileDependencies.exerciseCatalog}
+    onBack={onBack}
+  />
+);
 
 export function MobileApp() {
   const themeValue = useThemeProvider();
@@ -184,10 +196,12 @@ function AppContent() {
       {/* ── Content ── */}
       <View style={styles.container}>
         {tabPage('sessao', (
-          <SessaoFeature
-            dependencies={mobileDependencies.sessao}
-            onGoToTreinos={() => handleTabPress('treinos')}
-          />
+          <VerEvolucaoExercicioContext.Provider value={renderExercicio}>
+            <SessaoFeature
+              dependencies={mobileDependencies.sessao}
+              onGoToTreinos={() => handleTabPress('treinos')}
+            />
+          </VerEvolucaoExercicioContext.Provider>
         ))}
         {tabPage('treinos', (
           <TreinoFeature
@@ -216,6 +230,7 @@ function AppContent() {
             onGoToSessao={() => handleTabPress('sessao')}
             peso={mobileDependencies.peso}
             onAbrirPeso={() => { setAbrirPesoSinal((n) => n + 1); setActiveModule('perfil'); }}
+            renderExercicio={renderExercicio}
           />
         ))}
         {tabPage('perfil', (

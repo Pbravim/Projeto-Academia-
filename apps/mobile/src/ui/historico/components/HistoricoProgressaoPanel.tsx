@@ -38,6 +38,7 @@ export function HistoricoProgressaoPanel({ progressao }: { progressao: Historico
           ))}
         </View>
         <Text style={styles.title}>{t(points.length === 1 ? 'progressao.firstExecution' : 'progressao.chart', { metrica: t(`progressao.${metrica}`) })}</Text>
+        {metrica === 'e1rm' ? <Text style={styles.label}>{t('progressao.e1rmExplica')}</Text> : null}
         <LineChart key={metrica} points={points} formatValue={(v) => `${metrica === 'e1rm' && points.some((p) => p.value === v && p.aproximado) ? '~' : ''}${v} kg`} markMax />
       </View>
       <View style={styles.card}>

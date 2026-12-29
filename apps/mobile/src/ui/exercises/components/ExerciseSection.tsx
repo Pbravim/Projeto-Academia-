@@ -81,14 +81,19 @@ export const ExerciseCardRow = memo(function ExerciseCardRow({ card, isFirst, is
               </View>
             ) : null}
           </Pressable>
-          <View style={styles.exerciseInfo}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${exerciseNameLabel(card.title)}, ${t('exercises.card.historico')}`}
+            onPress={() => onViewHistorico(card.id, card.title)}
+            style={({ pressed }) => [styles.exerciseInfo, pressed ? styles.actionButtonPressed : null]}
+          >
             <Text style={styles.exerciseTitle}>{exerciseNameLabel(card.title)}</Text>
             <Text style={styles.exerciseSubtitle}>{card.subtitle}</Text>
             <Text style={styles.exerciseMeta}>{card.meta}</Text>
             {card.ultimoPeso ? (
               <Text style={styles.exerciseUltimoPeso}>{card.ultimoPeso}</Text>
             ) : null}
-          </View>
+          </Pressable>
         </View>
 
         <View style={styles.cardActions}>
