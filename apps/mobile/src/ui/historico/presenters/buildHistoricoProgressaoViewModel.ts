@@ -14,7 +14,12 @@ export interface HistoricoProgressaoViewModel {
 export function buildHistoricoProgressaoViewModel(execucoes: ExecucaoExercicio[], locale: AppLocale): HistoricoProgressaoViewModel {
   const charts: HistoricoProgressaoViewModel['charts'] = { carga: [], volume: [], e1rm: [] };
   const sorted = [...execucoes].sort((a, b) => Date.parse(a.dataExecucao) - Date.parse(b.dataExecucao));
-  for (const ex of sorted.filter((e) => e.series.some(ehSerieForcaValida)).slice(-14)) {
+  const validas = sorted.filter((e) => e.series.some(ehSerieForcaValida));
+  // Sessão só com 0 kg num exercício que já teve carga é registro incompleto, não
+  // queda: fora do gráfico, como já fica fora da referência "última sessão".
+  const temCarga = (e: ExecucaoExercicio) => e.series.some((s) => ehSerieForcaValida(s) && s.cargaKg > 0);
+  const noGrafico = validas.some(temCarga) ? validas.filter(temCarga) : validas;
+  for (const ex of noGrafico.slice(-14)) {
     const records = calcularPRs([ex]);
     const label = formatShortDate(ex.dataExecucao, locale);
     charts.carga.push({ label, value: records.prCarga! });
