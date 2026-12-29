@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { SessaoExercicioComSeries } from '../../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
 import { ExerciseMediaViewer } from '../../exercises/components/ExerciseMediaViewer';
 import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
@@ -281,7 +282,7 @@ export function SessaoAtivaScreen({
                       )}
                       <View style={styles.grupoItemInfo}>
                         <View style={styles.grupoItemNameRow}>
-                          <Text style={styles.grupoItemNome}>{item.sessaoExercicio.nomeSnapshot}</Text>
+                          <Text style={styles.grupoItemNome}>{exerciseNameLabel(item.sessaoExercicio.nomeSnapshot)}</Text>
                           {item.sessaoExercicio.metodo !== 'normal' ? (
                             <View style={[styles.grupoItemTecnicaBadge, { backgroundColor: METODO_CONFIG[item.sessaoExercicio.metodo].color }]}>
                               <Text style={styles.grupoItemTecnicaBadgeText}>{metodoLabel(item.sessaoExercicio.metodo, locale)}</Text>

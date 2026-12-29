@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 import { EscolherExercicioModal } from '../components/EscolherExercicioModal';
@@ -91,7 +92,7 @@ export function ImportarTreinoScreen({
               return (
               <View key={index} style={styles.itemCard}>
                 <View style={styles.itemHeader}>
-                  <Text style={styles.itemNome}>{it.item.nome}</Text>
+                  <Text style={styles.itemNome}>{exerciseNameLabel(it.item.nome)}</Text>
                   <View style={[styles.badge, resolvido ? styles.badgeCasado : styles.badgeNaoCasado]}>
                     <Text style={[styles.badgeText, resolvido ? styles.badgeTextCasado : styles.badgeTextNaoCasado]}>
                       {resolvido ? t('treinos.importar.casado') : t('treinos.importar.naoCasado')}

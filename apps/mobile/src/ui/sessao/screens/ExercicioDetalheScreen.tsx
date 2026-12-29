@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { RegistrarSegmentoInput } from '../../../application/sessoes/use-cases/RegistrarSegmentoUseCase';
@@ -6,6 +6,7 @@ import type { RegistrarSerieInput } from '../../../application/sessoes/use-cases
 import type { SugestaoProgressao } from '../../../application/sessoes/use-cases/SugerirProgressaoUseCase';
 import type { SerieComSegmentos } from '../../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
 import { melhorSerieDaSessaoId } from '../../../domain/progressao/melhorSerie';
+import { cargaDeReferencia } from '../../../domain/progressao/sessoesAnteriores';
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
 
 type MetodoSessao = SessaoExercicioPrimitives['metodo'];
@@ -16,6 +17,7 @@ import { MetodoSelector } from '../components/MetodoSelector';
 import { DegrauForm } from '../components/DegrauForm';
 import { ExercicioHeader } from '../components/ExercicioHeader';
 import { SeriesRegistradasList } from '../components/SeriesRegistradasList';
+import { SessaoProgressaoContext } from '../components/SessaoProgressaoContext';
 import { UltimaSessaoCard } from '../components/UltimaSessaoCard';
 import { useDegrauForm } from '../hooks/useDegrauForm';
 import { precisaDegrauPrescrito, mostraDescanso, formatSerieMetric } from '../presenters/segmentosPresentation';
@@ -153,12 +155,14 @@ export function ExercicioDetalheScreen({
   // --- timer ---
   // A contagem por segundo vive no RestTimerBanner; aqui só existe o "há um
   // descanso ativo" — o ecrã inteiro não re-renderiza a cada tick.
+  const cargaTocadaRef = useRef(false);
   const [timer, setTimer] = useState<TimerState | null>(null);
   const [timerMinimized, setTimerMinimized] = useState(false);
   const timerRunIdRef = useRef(0);
   const timerMinimizedByScrollRef = useRef(false);
 
   useEffect(() => {
+    cargaTocadaRef.current = false;
     setCargaMode('carousel');
     setCargaIndex(sessaoExercicio.cargaPadrao != null ? kgIndexFor(sessaoExercicio.cargaPadrao) : 0);
     setCargaText(sessaoExercicio.cargaPadrao != null ? String(sessaoExercicio.cargaPadrao) : '');
@@ -187,6 +191,23 @@ export function ExercicioDetalheScreen({
       degrau2.reset();
     }
   }, [sessaoExercicio.id]);
+
+  // Sem carga prescrita, o seletor abre na carga da última sessão (a série "a
+  // superar"), e não em 0 kg. Depois que a pessoa mexe na carga, não é mais trocada.
+  const historicoDoExercicio = useContext(SessaoProgressaoContext)?.get(sessaoExercicio.id);
+  const cargaReferencia = useMemo(
+    () => (trackingType === 'reps_load' && sessaoExercicio.cargaPadrao == null && historicoDoExercicio
+      ? cargaDeReferencia(historicoDoExercicio, series.length)
+      : null),
+    [trackingType, sessaoExercicio.cargaPadrao, historicoDoExercicio, series.length],
+  );
+  useEffect(() => {
+    if (cargaReferencia == null || cargaTocadaRef.current) return;
+    setCargaIndex(kgIndexFor(cargaReferencia));
+    setCargaText(String(cargaReferencia));
+  }, [cargaReferencia, sessaoExercicio.id]);
+  const mudarCargaIndex = useCallback((index: number) => { cargaTocadaRef.current = true; setCargaIndex(index); }, []);
+  const mudarCargaText = useCallback((texto: string) => { cargaTocadaRef.current = true; setCargaText(texto); }, []);
 
   const startTimer = (segundos: number) => {
     timerMinimizedByScrollRef.current = false;
@@ -233,12 +254,13 @@ export function ExercicioDetalheScreen({
     const ref = sessaoExercicio.cargaPadrao;
     if (ref != null) {
       const delta = sugestao.cargaSugerida - ref;
-      return delta !== 0 ? `${delta > 0 ? '+' : ''}${delta}kg` : `${sugestao.cargaSugerida}kg`;
+      return delta !== 0 ? `${delta > 0 ? '+' : ''}${formatNumber(delta, locale)} kg` : `${formatNumber(sugestao.cargaSugerida, locale)} kg`;
     }
-    return `${sugestao.cargaSugerida}kg`;
+    return `${formatNumber(sugestao.cargaSugerida, locale)} kg`;
   })();
 
   const adjustCarga = (delta: number) => {
+    cargaTocadaRef.current = true;
     const current = parseDecimalInput(cargaText);
     const base = Number.isFinite(current) && current >= 0 ? current : 0;
     const result = Math.max(0, Math.round((base + delta) * 10) / 10);
@@ -383,8 +405,24 @@ export function ExercicioDetalheScreen({
     }
   };
 
-  const formatKgItem = useCallback((i: number) => String(KG_VALUES[i]), []);
+  const formatKgItem = useCallback((i: number) => formatNumber(KG_VALUES[i], locale), [locale]);
   const formatRepsItem = useCallback((i: number) => String(i + 1), []);
+
+  const valoresDoFormularioDeForca = () => {
+    const cargaNum = cargaMode === 'carousel' ? KG_VALUES[cargaIndex] : parseDecimalInput(cargaText);
+    const repsNum = repsMode === 'carousel' ? repsIndex + 1 : parseInt(repsText, 10);
+    return {
+      cargaFinal: Number.isFinite(cargaNum) && cargaNum >= 0 ? cargaNum : (sessaoExercicio.cargaPadrao ?? 0),
+      repsFinal: Number.isInteger(repsNum) && repsNum >= 1 ? repsNum : (sessaoExercicio.execucoesRecomendadas ?? 1),
+    };
+  };
+  // O que o "Concluir exercício" vai registrar sozinho, para a confirmação dizer antes de gravar.
+  const seriesAPreencher = (() => {
+    const count = Math.max(0, (sessaoExercicio.seriesRecomendadas ?? 0) - series.length);
+    if (trackingType !== 'reps_load' || count === 0) return null;
+    const { cargaFinal, repsFinal } = valoresDoFormularioDeForca();
+    return { count, serie: `${formatNumber(cargaFinal, locale)} kg × ${repsFinal}` };
+  })();
 
   // Completa as series que faltam (com os valores atuais do formulario) e marca o exercicio como realizado.
   const concluirExercicio = async () => {
@@ -430,15 +468,7 @@ export function ExercicioDetalheScreen({
           observacao: '',
         };
       } else {
-        const cargaNum = cargaMode === 'carousel'
-          ? KG_VALUES[cargaIndex]
-          : parseDecimalInput(cargaText);
-        const repsNum = repsMode === 'carousel'
-          ? repsIndex + 1
-          : parseInt(repsText, 10);
-
-        const cargaFinal = Number.isFinite(cargaNum) && cargaNum >= 0 ? cargaNum : (sessaoExercicio.cargaPadrao ?? 0);
-        const repsFinal = Number.isInteger(repsNum) && repsNum >= 1 ? repsNum : (sessaoExercicio.execucoesRecomendadas ?? 1);
+        const { cargaFinal, repsFinal } = valoresDoFormularioDeForca();
         baseInput = {
           sessaoExercicioId: sessaoExercicio.id,
           cargaKg: cargaFinal,
@@ -512,7 +542,7 @@ export function ExercicioDetalheScreen({
               ) : null}
               {sessaoExercicio.cargaPadrao != null ? (
                 <View style={styles.statPill}>
-                  <Text style={styles.statValueMuted}>{sessaoExercicio.cargaPadrao}kg</Text>
+                  <Text style={styles.statValueMuted}>{formatNumber(sessaoExercicio.cargaPadrao, locale)} kg</Text>
                   <Text style={styles.statLabel}>{t('sessao.detalhe.cargaLabel')}</Text>
                 </View>
               ) : null}
@@ -595,7 +625,7 @@ export function ExercicioDetalheScreen({
               </View>
               <View style={styles.statDivider} />
               <View style={styles.statPill}>
-                <Text style={styles.statValue}>{maxCarga}kg</Text>
+                <Text style={styles.statValue}>{formatNumber(maxCarga, locale)} kg</Text>
                 <Text style={styles.statLabel}>{t('sessao.detalhe.maxLabel')}</Text>
               </View>
               <View style={styles.statDivider} />
@@ -615,7 +645,7 @@ export function ExercicioDetalheScreen({
                 const barH = Math.max(12, (vol / maxVolume) * BARS_H);
                 return (
                   <View key={serie.id} style={styles.barCol}>
-                    <Text style={styles.chartBarTopLabel}>{serie.cargaKg}kg</Text>
+                    <Text style={styles.chartBarTopLabel}>{formatNumber(serie.cargaKg ?? 0, locale)} kg</Text>
                     <View style={[styles.chartBar, { height: barH }]} />
                   </View>
                 );
@@ -835,7 +865,7 @@ export function ExercicioDetalheScreen({
                 <PickerCarousel
                   count={KG_VALUES.length}
                   selectedIndex={cargaIndex}
-                  onChangeIndex={setCargaIndex}
+                  onChangeIndex={mudarCargaIndex}
                   formatItem={formatKgItem}
                 />
               </View>
@@ -850,7 +880,7 @@ export function ExercicioDetalheScreen({
                 <TextInput
                   style={styles.cargaInput}
                   value={cargaText}
-                  onChangeText={setCargaText}
+                  onChangeText={mudarCargaText}
                   keyboardType="decimal-pad"
                   placeholder="0"
                   placeholderTextColor={c.inputPlaceholder}
@@ -1055,7 +1085,9 @@ export function ExercicioDetalheScreen({
     <ConfirmDialog
       visible={confirmConcluirVisible}
       title={t('sessao.detalhe.concluirTitle')}
-      message={t('sessao.detalhe.concluirMessage', { nome: sessaoExercicio.nomeSnapshot })}
+      message={seriesAPreencher
+        ? t('sessao.detalhe.concluirMessageAutoFill', { nome: sessaoExercicio.nomeSnapshot, count: seriesAPreencher.count, serie: seriesAPreencher.serie })
+        : t('sessao.detalhe.concluirMessage', { nome: sessaoExercicio.nomeSnapshot })}
       confirmLabel={t('sessao.common.concluir')}
       cancelLabel={t('common.cancel')}
       onConfirm={() => {
@@ -1108,10 +1140,11 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     statValue: { color: c.textPrimary, fontSize: 20, fontWeight: '800' },
     statValueMuted: { color: c.textSecondary, fontSize: 18, fontWeight: '700' },
     statLabel: { color: c.textSecondary, fontSize: 10, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.4 },
-    chartBarTopLabel: { color: c.textSecondary, fontSize: 10, fontWeight: '700' },
+    // Largura da coluna inteira: com a largura só do texto, o Android cortava o último dígito ("×30" virava "×3").
+    chartBarTopLabel: { color: c.textSecondary, fontSize: 10, fontWeight: '700', alignSelf: 'stretch', textAlign: 'center' },
     chartBar: { width: '100%', backgroundColor: c.accent, borderRadius: 5 },
-    chartBarBotLabel: { color: c.textSecondary, fontSize: 10 },
-    chartBarXLabel: { color: c.textLabel, fontSize: 10, fontWeight: '700' },
+    chartBarBotLabel: { color: c.textSecondary, fontSize: 10, alignSelf: 'stretch', textAlign: 'center' },
+    chartBarXLabel: { color: c.textLabel, fontSize: 10, fontWeight: '700', alignSelf: 'stretch', textAlign: 'center' },
     barsContainer: { height: 80, flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
     barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: '100%' },
     barLabelRow: { flexDirection: 'row', gap: 8 },

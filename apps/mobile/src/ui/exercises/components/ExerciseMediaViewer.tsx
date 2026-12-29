@@ -7,6 +7,7 @@ import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import { isYouTubeUrl } from '../../../application/exercises/use-cases/BaixarMidiaExercicioUseCase';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
+import { exerciseNameLabel } from '../exerciseNameLabel';
 
 import { gifAssets } from './gifAssets';
 
@@ -70,7 +71,7 @@ export function ExerciseMediaViewer({ visible, exercicioNome, mediaOnline, media
   const conteudo = (
         <View style={styles.container}>
           <View style={styles.header}>
-            <Text style={styles.title} numberOfLines={1}>{exercicioNome}</Text>
+            <Text style={styles.title} numberOfLines={1}>{exerciseNameLabel(exercicioNome)}</Text>
             <Pressable onPress={onClose} hitSlop={10} style={styles.closeBtn}>
               <Text style={styles.closeText}>✕</Text>
             </Pressable>

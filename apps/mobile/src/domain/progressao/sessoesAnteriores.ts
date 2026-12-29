@@ -68,3 +68,13 @@ export function compararSerie(atual: SerieFeita, anterior: SerieFeita): Tendenci
   if (Math.abs(diferenca) < 0.05) return 'igual';
   return diferenca > 0 ? 'acima' : 'abaixo';
 }
+
+/**
+ * Carga com que abrir o seletor: a da série de mesma posição na última sessão
+ * (ou a da última série dela, se hoje já passou do número de séries de então).
+ */
+export function cargaDeReferencia(historico: ExecucaoExercicio[], posicao: number): number | null {
+  const [ultima] = sessoesAnterioresDoExercicio(historico, 1);
+  if (!ultima || ultima.series.length === 0) return null;
+  return ultima.series[Math.min(Math.max(0, posicao), ultima.series.length - 1)].cargaKg;
+}

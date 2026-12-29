@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { SessionSeriesTable } from '../../shared/components/SessionSeriesTable';
 import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
 import { useT } from '../../shared/i18n';
@@ -31,7 +32,7 @@ export function HistoricoExercicioScreen({
 
       <View style={styles.heroCard}>
         <Text style={styles.eyebrow}>{t('historico.exercicio.eyebrow')}</Text>
-        <Text style={styles.title}>{viewModel.exercicioNome}</Text>
+        <Text style={styles.title}>{exerciseNameLabel(viewModel.exercicioNome)}</Text>
       </View>
 
       {!isLoading && viewModel.plateau ? (

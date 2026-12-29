@@ -7,11 +7,13 @@ import type { RegistrarSerieInput } from '../../../application/sessoes/use-cases
 import type { SugestaoProgressao } from '../../../application/sessoes/use-cases/SugerirProgressaoUseCase';
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
 import { parseDecimalInput } from '../../../shared/utils/parseDecimalInput';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
 import { useLocale, useT } from '../../shared/i18n';
 import { type AppLocale,translate } from '../../shared/i18n/core';
+import { formatNumber } from '../../shared/i18n/formatters';
 import { useTheme } from '../../shared/theme';
 import { KG_VALUES, kgToIndex } from '../cargaValues';
 import { DegrauForm } from '../components/DegrauForm';
@@ -312,7 +314,7 @@ export function BiSetDetalheScreen({
   const label = grupoLabel(grupoItens.length, locale);
   const isCustomDescanso = descanso !== null && !DESCANSO_PRESETS.some((p) => p.value === descanso);
 
-  const formatKgItem = useCallback((idx: number) => String(KG_VALUES[idx]), []);
+  const formatKgItem = useCallback((idx: number) => formatNumber(KG_VALUES[idx], locale), [locale]);
   const formatRepsItem = useCallback((idx: number) => String(idx + 1), []);
 
   return (
@@ -339,7 +341,7 @@ export function BiSetDetalheScreen({
           <View style={styles.exerciciosHeader}>
             {grupoItens.map((item, i) => (
               <Text key={item.sessaoExercicio.id} style={styles.headerExercicioNome} numberOfLines={1}>
-                {i > 0 ? ' + ' : ''}{item.sessaoExercicio.nomeSnapshot}
+                {i > 0 ? ' + ' : ''}{exerciseNameLabel(item.sessaoExercicio.nomeSnapshot)}
               </Text>
             ))}
           </View>
@@ -380,7 +382,7 @@ export function BiSetDetalheScreen({
               <View key={item.sessaoExercicio.id} style={[styles.exercicioBlock, i > 0 ? styles.exercicioBlockSeparator : null]}>
                 <View style={styles.exercicioBlockHeader}>
                   <View style={styles.exercicioBlockMeta}>
-                    <Text style={styles.exercicioNome} numberOfLines={1}>{item.sessaoExercicio.nomeSnapshot}</Text>
+                    <Text style={styles.exercicioNome} numberOfLines={1}>{exerciseNameLabel(item.sessaoExercicio.nomeSnapshot)}</Text>
                     <View style={styles.exercicioMetaRow}>
                       <Text style={styles.exercicioMuscle} numberOfLines={1}>{muscleGroupLabel(item.sessaoExercicio.grupoMuscularSnapshot, locale)}</Text>
                     </View>
@@ -400,8 +402,8 @@ export function BiSetDetalheScreen({
                   const ref = item.sessaoExercicio.cargaPadrao;
                   const delta = ref != null ? sug.cargaSugerida - ref : null;
                   const sugLabel = delta != null
-                    ? (delta !== 0 ? `${delta > 0 ? '+' : ''}${delta}kg` : `${sug.cargaSugerida}kg`)
-                    : `${sug.cargaSugerida}kg`;
+                    ? (delta !== 0 ? `${delta > 0 ? '+' : ''}${formatNumber(delta, locale)} kg` : `${formatNumber(sug.cargaSugerida, locale)} kg`)
+                    : `${formatNumber(sug.cargaSugerida, locale)} kg`;
                   return (
                     <Pressable
                       onPress={() => {
@@ -648,7 +650,7 @@ export function BiSetDetalheScreen({
                           <View key={item.sessaoExercicio.id}>
                             <View style={styles.setLine}>
                               <Text style={styles.setExercicioNome} numberOfLines={1}>{firstName}</Text>
-                              <Text style={styles.setMetric}>{`${serie.cargaKg}kg × ${serie.repeticoes}`}</Text>
+                              <Text style={styles.setMetric}>{`${formatNumber(serie.cargaKg ?? 0, locale)} kg × ${serie.repeticoes}`}</Text>
                               {[...(serie.segmentos ?? [])].sort((a, b) => a.ordem - b.ordem).map((segmento, idx) => (
                                 <DegrauChip
                                   key={segmento.id}

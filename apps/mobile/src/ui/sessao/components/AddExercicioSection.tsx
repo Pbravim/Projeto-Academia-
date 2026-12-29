@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel, muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
@@ -119,7 +120,7 @@ function ExerciseGroup({ group, items, onAdd, aberto }: ExerciseGroupProps) {
                   </View>
                 )}
                 <View style={styles.exerciseInfo}>
-                  <Text style={styles.exerciseName}>{ex.name}</Text>
+                  <Text style={styles.exerciseName}>{exerciseNameLabel(ex.name)}</Text>
                   <Text style={styles.exerciseMeta}>{ex.category ? `${muscleGroupsLabel(ex.groupMuscles, locale)} · ${ex.category}` : muscleGroupsLabel(ex.groupMuscles, locale)}</Text>
                 </View>
               </Pressable>

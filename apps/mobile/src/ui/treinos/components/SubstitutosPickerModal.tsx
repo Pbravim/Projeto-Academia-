@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
@@ -125,7 +126,7 @@ function CollapsibleGroup({
                 )}
                 <View style={styles.itemInfo}>
                   <Text style={[styles.itemName, alreadyAdded ? styles.itemNameAdded : null]}>
-                    {ex.name}
+                    {exerciseNameLabel(ex.name)}
                   </Text>
                   {ex.category ? <Text style={styles.itemMeta}>{ex.category}</Text> : null}
                 </View>

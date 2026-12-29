@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import type { MetodoExercicio } from '../../../domain/treinos/entities/TreinoExercicio';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel, muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
 import { resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
@@ -134,7 +135,7 @@ export function ExercicioCardTreino({
         </Pressable>
 
         <View style={styles.nameBlock}>
-          <Text style={styles.name}>{item.name}</Text>
+          <Text style={styles.name}>{exerciseNameLabel(item.name)}</Text>
           <Text style={styles.meta} numberOfLines={1}>
             {muscleGroupLabel(item.groupMuscle, locale)}{item.category ? ` · ${item.category}` : ''}
           </Text>
@@ -288,7 +289,7 @@ export function ExercicioCardTreino({
             {alternativas.map((alt) => (
               <View key={alt.id} style={styles.substitutoRow}>
                 <View style={styles.substitutoInfo}>
-                  <Text style={styles.substitutoName} numberOfLines={1}>{alt.name}</Text>
+                  <Text style={styles.substitutoName} numberOfLines={1}>{exerciseNameLabel(alt.name)}</Text>
                   <Text style={styles.substitutoMeta} numberOfLines={1}>{muscleGroupsLabel(alt.groupMuscles, locale)}</Text>
                 </View>
                 <Pressable

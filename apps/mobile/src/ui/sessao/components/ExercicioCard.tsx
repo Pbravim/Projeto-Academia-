@@ -6,6 +6,7 @@ import type { SerieRegistradaPrimitives } from '../../../domain/sessoes/entities
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
 import { ExerciseMediaViewer } from '../../exercises/components/ExerciseMediaViewer';
 import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useLocale, useT } from '../../shared/i18n';
@@ -75,7 +76,7 @@ export function ExercicioCard({ sessaoExercicio, series, mediaLocal, mediaOnline
         />
       ) : null}
       <View style={styles.info}>
-        <Text style={styles.name}>{sessaoExercicio.nomeSnapshot}</Text>
+        <Text style={styles.name}>{exerciseNameLabel(sessaoExercicio.nomeSnapshot)}</Text>
         <Text style={styles.meta}>
           {muscleGroupLabel(sessaoExercicio.grupoMuscularSnapshot, locale)} · {metadataLabel('category', sessaoExercicio.categoriaSnapshot, locale)}
         </Text>

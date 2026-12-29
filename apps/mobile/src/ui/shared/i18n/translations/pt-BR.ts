@@ -34,8 +34,8 @@ export const ptBR = {
     title: 'Aderência',
     subtitle: { semanal: 'Semana atual', mensal: 'Mês atual', anual: 'Ano atual' },
     mode: { semanal: 'Semanal', mensal: 'Mensal', anual: 'Anual' },
-    footerUnit: { meses: 'meses ativos', dias: 'dias ativos' },
-    footer: { treinos: 'treinos' },
+    footerUnit: { meses: 'meses ativos', dias: 'dias ativos', mes: 'mês ativo', dia: 'dia ativo' },
+    footer: { treinos: 'treinos', treino: 'treino' },
     weekday: { mon: 'Seg', tue: 'Ter', wed: 'Qua', thu: 'Qui', fri: 'Sex', sat: 'Sáb', sun: 'Dom' },
   },
   sessao: {
@@ -165,6 +165,7 @@ export const ptBR = {
       registrarSerieBtn: '+ Registrar série',
       concluirTitle: 'Concluir exercício',
       concluirMessage: 'Marcar "%{nome}" como concluído?',
+      concluirMessageAutoFill: 'Marcar "%{nome}" como concluído? As séries que faltam (%{count}) serão registradas com %{serie}.',
     },
     degrau: {
       adicionar: '+ degrau',

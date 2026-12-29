@@ -63,7 +63,7 @@ export function SeriesRegistradasList({
   const [degrauAbertoSerieId, setDegrauAbertoSerieId] = useState<string | null>(null);
   const degrauForm = useDegrauForm(locale);
 
-  const formatKgItem = useCallback((i: number) => String(KG_VALUES[i]), []);
+  const formatKgItem = useCallback((i: number) => formatNumber(KG_VALUES[i], locale), [locale]);
   const formatRepsItem = useCallback((i: number) => String(i + 1), []);
 
   if (series.length === 0) return null;

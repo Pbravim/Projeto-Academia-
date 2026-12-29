@@ -3,6 +3,7 @@ import { memo, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { EvolucaoPorTreino, SessaoComVolume } from '../../../application/dashboard/use-cases/GetDashboardStatsUseCase';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import type { PesoResumoDependencies } from '../../peso/hooks/usePesoResumo';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useLocale, useT } from '../../shared/i18n';
@@ -109,11 +110,11 @@ export function DashboardScreen({
                 ) : null}
               </View>
               {stats.recordesPessoais.slice(0, 3).map((r, i) => (
-                <View key={r.exercicioNome} style={styles.recordeRow}>
+                <View key={exerciseNameLabel(r.exercicioNome)} style={styles.recordeRow}>
                   <Text style={[styles.recordeRank, i === 0 ? styles.recordeRank1 : i === 1 ? styles.recordeRank2 : styles.recordeRank3]}>
                     {i + 1}
                   </Text>
-                  <Text style={styles.recordeNome} numberOfLines={1}>{r.exercicioNome}</Text>
+                  <Text style={styles.recordeNome} numberOfLines={1}>{exerciseNameLabel(r.exercicioNome)}</Text>
                   <Text style={styles.recordeValor}>{formatKgCompacto(r.melhorOrmKg, locale)}</Text>
                 </View>
               ))}
