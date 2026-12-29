@@ -1,0 +1,41 @@
+import type { AppLocale } from '../../shared/i18n';
+import { formatNumber } from '../../shared/i18n/formatters';
+
+export interface PrescricaoTexto {
+  series: string;
+  repeticoes: string;
+  carga: string;
+  descanso: string;
+}
+
+/** 180 → "3 min"; 90 → "1 min 30 s"; 45 → "45 s". */
+export function formatDescanso(segundos: number): string {
+  const min = Math.floor(segundos / 60);
+  const seg = segundos % 60;
+  if (min === 0) return `${seg} s`;
+  return seg === 0 ? `${min} min` : `${min} min ${seg} s`;
+}
+
+const inteiro = (texto: string): number | null => {
+  const n = Number.parseInt(texto, 10);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+
+/**
+ * A prescrição do exercício numa linha, para o cartão recolhido do editor:
+ * "3 × 10 · 20 kg · 3 min". Campos vazios ficam de fora; sem nada, `null`.
+ */
+export function resumoPrescricao(valores: PrescricaoTexto, locale: AppLocale, noGrupo = false): string | null {
+  const series = noGrupo ? null : inteiro(valores.series);
+  const reps = inteiro(valores.repeticoes);
+  const carga = Number.parseFloat(valores.carga.replace(',', '.'));
+  const descanso = noGrupo ? null : inteiro(valores.descanso);
+
+  const partes: string[] = [];
+  if (series && reps) partes.push(`${series} × ${reps}`);
+  else if (series) partes.push(`${series} ×`);
+  else if (reps) partes.push(`× ${reps}`);
+  if (Number.isFinite(carga) && carga > 0) partes.push(`${formatNumber(carga, locale)} kg`);
+  if (descanso) partes.push(formatDescanso(descanso));
+  return partes.length > 0 ? partes.join(' · ') : null;
+}

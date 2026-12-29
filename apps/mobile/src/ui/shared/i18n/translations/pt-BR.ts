@@ -542,6 +542,7 @@ export const ptBR = {
       },
     },
     card: {
+      editar: 'Editar', recolher: 'Fechar', semPrescricao: 'Sem séries definidas',
       tecnica: {
         normal: 'Normal',
         dropSet: 'Drop-set',

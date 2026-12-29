@@ -10,6 +10,7 @@ import { resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../share
 import { useT } from '../../shared/i18n';
 import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
+import { resumoPrescricao } from '../presenters/resumoPrescricao';
 
 function useTecnicas(): { value: Exclude<MetodoExercicio, 'normal'>; label: string; color: string }[] {
   const t = useT();
@@ -94,6 +95,13 @@ export function ExercicioCardTreino({
   const [cargaText,    setCargaText]    = useState(cargaPadrao           != null ? String(cargaPadrao)           : '');
   const [descansoText, setDescansoText] = useState(tempoDescansoSegundos != null ? String(tempoDescansoSegundos) : '');
 
+  // Recolhido por padrão: com tudo aberto cada exercício ocupava quase uma tela
+  // e o treino inteiro virava uma rolagem longa.
+  const [aberto, setAberto] = useState(false);
+  const resumo = resumoPrescricao(
+    { series: seriesText, repeticoes: execText, carga: cargaText, descanso: descansoText }, locale, inGroup,
+  );
+
   const tecnicaAtiva = TECNICAS.find((tec) => tec.value === item.metodo);
   const isNormal = item.metodo === 'normal';
   const gifSource = resolveThumbSource(item.mediaLocal, item.exercicioId);
@@ -162,6 +170,23 @@ export function ExercicioCardTreino({
         </View>
       </View>
 
+      {/* ── Resumo da prescrição: toque para abrir/fechar a edição ── */}
+      <Pressable
+        testID={`resumo-${item.treinoExercicioId}`}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: aberto }}
+        accessibilityLabel={t(aberto ? 'treinos.card.recolher' : 'treinos.card.editar')}
+        onPress={() => setAberto((v) => !v)}
+        style={({ pressed }) => [styles.resumoRow, pressed ? { opacity: 0.7 } : null]}
+      >
+        <Text style={[styles.resumoText, !resumo ? styles.resumoVazio : null]} numberOfLines={1}>
+          {[resumo ?? t('treinos.card.semPrescricao'), tecnicaAtiva?.label].filter(Boolean).join(' · ')}
+        </Text>
+        <Text style={styles.resumoAcao}>{t(aberto ? 'treinos.card.recolher' : 'treinos.card.editar')}</Text>
+      </Pressable>
+
+      {aberto ? (
+      <>
       {/* ── Técnica de série (toggle chips) ── */}
       <View style={styles.tecnicaRow}>
         <Pressable
@@ -304,6 +329,8 @@ export function ExercicioCardTreino({
           </View>
         ) : null}
       </View>
+      </>
+      ) : null}
 
     </View>
   );
@@ -330,6 +357,14 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     iconBtnText: { color: c.textPrimary, fontSize: 13, fontWeight: '700' },
     removeBtn: { marginLeft: 12, width: 26, height: 26, borderRadius: 6, backgroundColor: c.errorBg, alignItems: 'center', justifyContent: 'center' },
     removeBtnText: { color: c.error, fontSize: 13, fontWeight: '800' },
+
+    resumoRow: {
+      flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44,
+      paddingHorizontal: 10, borderRadius: 8, backgroundColor: c.card,
+    },
+    resumoText: { flex: 1, color: c.textPrimary, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+    resumoVazio: { color: c.textSecondary, fontWeight: '500' },
+    resumoAcao: { color: c.accentInk, fontSize: 12, fontWeight: '700' },
 
     tecnicaRow: { flexDirection: 'row', gap: 5 },
     tecnicaChip: {

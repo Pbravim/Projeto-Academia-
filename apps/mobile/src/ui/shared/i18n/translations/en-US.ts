@@ -541,6 +541,7 @@ export const enUS = {
       },
     },
     card: {
+      editar: 'Edit', recolher: 'Close', semPrescricao: 'No sets defined',
       tecnica: {
         normal: 'Normal',
         dropSet: 'Drop set',
