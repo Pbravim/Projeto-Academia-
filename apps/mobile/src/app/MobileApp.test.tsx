@@ -203,7 +203,9 @@ describe('MobileApp — boot', () => {
   });
 
   it('adia o download de mídias em 3500ms (não compete com o boot)', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // Relógio falso puro: com `shouldAdvanceTime` ele acompanha o relógio real e,
+    // numa máquina carregada, o render sozinho já passava dos 3500ms.
+    vi.useFakeTimers();
     await render();
 
     await act(async () => {
