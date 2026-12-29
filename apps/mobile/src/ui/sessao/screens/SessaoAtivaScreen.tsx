@@ -101,73 +101,6 @@ export function SessaoAtivaScreen({
   const [selectedExercicioId, setSelectedExercicioId] = useState<string | null>(null);
   const [mediaViewerItem, setMediaViewerItem] = useState<{ nome: string; mediaLocal: string | null } | null>(null);
   const [confirmCancelarVisible, setConfirmCancelarVisible] = useState(false);
-  const [confirmConcluirGrupo, setConfirmConcluirGrupo] = useState<Grupo | null>(null);
-  // Guard de in-flight: sem ele, dois toques no checkbox (o patch é assíncrono)
-  // gravavam as séries auto-preenchidas em dobro e desfaziam o toggle.
-  const [concluindoIds, setConcluindoIds] = useState<Set<string>>(new Set());
-
-  const handleConcluirExercicio = async (item: SessaoExercicioComSeries) => {
-    const { sessaoExercicio, series } = item;
-    if (concluindoIds.has(sessaoExercicio.id)) return;
-    setConcluindoIds((prev) => new Set(prev).add(sessaoExercicio.id));
-    try {
-      const validCount = series.length;
-      const recomendadas = sessaoExercicio.seriesRecomendadas ?? 0;
-      const missing = Math.max(0, recomendadas - validCount);
-      if (missing > 0) {
-        const inputs = Array.from({ length: missing }, () => ({
-          sessaoExercicioId: sessaoExercicio.id,
-          cargaKg: sessaoExercicio.cargaPadrao ?? 0,
-          repeticoes: sessaoExercicio.execucoesRecomendadas ?? 1,
-          observacao: '',
-        }));
-        await onRegistrarSeriesEmLote(inputs);
-      }
-      await onToggleRealizado(sessaoExercicio.id);
-    } finally {
-      setConcluindoIds((prev) => {
-        const next = new Set(prev);
-        next.delete(sessaoExercicio.id);
-        return next;
-      });
-    }
-  };
-
-  const handleConcluirGrupo = async (grupo: Grupo) => {
-    const grupoKey = grupo.grupoId ?? '__sem_grupo__';
-    if (concluindoIds.has(grupoKey)) return;
-    setConcluindoIds((prev) => new Set(prev).add(grupoKey));
-    try {
-      const allRealizado = grupo.itens.every((i) => i.sessaoExercicio.realizado);
-      const toToggle = allRealizado
-        ? grupo.itens.map((i) => i.sessaoExercicio.id)
-        : grupo.itens.filter((i) => !i.sessaoExercicio.realizado).map((i) => i.sessaoExercicio.id);
-
-      if (!allRealizado) {
-        const allInputs = grupo.itens.flatMap((item) => {
-          if (item.sessaoExercicio.realizado) return [];
-          const validCount = item.series.length;
-          const recomendadas = item.sessaoExercicio.seriesRecomendadas ?? 0;
-          const missing = Math.max(0, recomendadas - validCount);
-          return Array.from({ length: missing }, () => ({
-            sessaoExercicioId: item.sessaoExercicio.id,
-            cargaKg: item.sessaoExercicio.cargaPadrao ?? 0,
-            repeticoes: item.sessaoExercicio.execucoesRecomendadas ?? 1,
-            observacao: '',
-          }));
-        });
-        if (allInputs.length > 0) await onRegistrarSeriesEmLote(allInputs);
-      }
-      await onToggleRealizadoGrupo(toToggle);
-    } finally {
-      setConcluindoIds((prev) => {
-        const next = new Set(prev);
-        next.delete(grupoKey);
-        return next;
-      });
-    }
-  };
-
   const handleCancelar = () => {
     setConfirmCancelarVisible(true);
   };
@@ -298,7 +231,6 @@ export function SessaoAtivaScreen({
               series={item.series}
               mediaLocal={item.mediaLocal}
               onPress={() => setSelectedExercicioId(item.sessaoExercicio.id)}
-              onToggleRealizado={() => { void handleConcluirExercicio(item); }}
             />
           );
         }
@@ -378,22 +310,7 @@ export function SessaoAtivaScreen({
                   </Text>
                 </View>
               ) : null}
-              <Pressable
-                onPress={() => {
-                  if (!allRealizado) {
-                    setConfirmConcluirGrupo(grupo);
-                  } else {
-                    void handleConcluirGrupo(grupo);
-                  }
-                }}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: allRealizado }}
-                accessibilityLabel={t('sessao.a11y.concluirGrupo')}
-                style={({ pressed }) => [styles.grupoCheckbox, allRealizado ? styles.grupoCheckboxDone : styles.grupoCheckboxPending, pressed ? { opacity: 0.7 } : null]}
-                hitSlop={8}
-              >
-                <Text style={[styles.grupoCheckboxText, allRealizado ? styles.grupoCheckboxTextDone : styles.grupoCheckboxTextPending]}>{allRealizado ? '✓' : ''}</Text>
-              </Pressable>
+              {allRealizado ? <Text style={styles.grupoFeitoBadge}>✓</Text> : null}
               <Text style={styles.grupoArrow}>›</Text>
             </View>
           </Pressable>
@@ -456,20 +373,6 @@ export function SessaoAtivaScreen({
       </View>
 
       <ConfirmDialog
-        visible={confirmConcluirGrupo !== null}
-        title={confirmConcluirGrupo ? t('sessao.grupo.concluirTitle', { label: grupoLabelFor(confirmConcluirGrupo.metodo, confirmConcluirGrupo.itens.length, locale) }) : ''}
-        message={t('sessao.ativa.concluirGrupoMessage')}
-        confirmLabel={t('sessao.common.concluir')}
-        cancelLabel={t('common.cancel')}
-        onConfirm={() => {
-          const grupo = confirmConcluirGrupo;
-          setConfirmConcluirGrupo(null);
-          if (grupo) void handleConcluirGrupo(grupo);
-        }}
-        onCancel={() => setConfirmConcluirGrupo(null)}
-      />
-
-      <ConfirmDialog
         visible={confirmCancelarVisible}
         title={t('sessao.ativa.cancelarSessaoBtn')}
         message={t('sessao.ativa.cancelarSessaoMessage')}
@@ -513,12 +416,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     grupoCardRealizado: { opacity: 0.55 },
     grupoHeader: { paddingHorizontal: 14, paddingVertical: 6 },
     grupoHeaderText: { color: '#fff', fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.8 },
-    grupoCheckbox: { width: 26, height: 26, borderRadius: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
-    grupoCheckboxPending: { borderColor: c.cardBorder, backgroundColor: 'transparent' },
-    grupoCheckboxDone: { borderColor: c.success, backgroundColor: c.success },
-    grupoCheckboxText: { fontSize: 14, fontWeight: '800' },
-    grupoCheckboxTextPending: { color: 'transparent' },
-    grupoCheckboxTextDone: { color: '#fff' },
+    grupoFeitoBadge: { color: c.accentInk, fontSize: 15, fontWeight: '800' },
     grupoBody: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
     grupoExercicios: { flex: 1 },
     grupoItemRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 5, gap: 10 },
