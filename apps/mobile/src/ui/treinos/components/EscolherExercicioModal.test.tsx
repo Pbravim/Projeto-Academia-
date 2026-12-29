@@ -132,12 +132,13 @@ describe('EscolherExercicioModal', () => {
     await act(async () => { searchInput.props.onChangeText('triceps'); });
 
     const texts = renderer.root.findAllByType('Text').map((n) => n.props.children);
-    expect(texts.flat()).toContain('Triceps corda');
+    // Gravado "Triceps corda"; a tela mostra com acento, e a busca sem acento continua achando.
+    expect(texts.flat()).toContain('Tríceps corda');
     expect(texts.flat()).not.toContain('Supino reto');
 
     const resultado = renderer.root
       .findAllByType('Pressable')
-      .find((n) => n.findAllByType('Text').some((t2) => t2.props.children === 'Triceps corda'))!;
+      .find((n) => n.findAllByType('Text').some((t2) => t2.props.children === 'Tríceps corda'))!;
     expect(resultado.props.style({ pressed: true })).toContainEqual({ opacity: 0.75 });
     expect(resultado.props.style({ pressed: false })).not.toContainEqual({ opacity: 0.75 });
     await act(async () => { resultado.props.onPress(); });

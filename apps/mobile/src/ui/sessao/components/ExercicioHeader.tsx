@@ -15,7 +15,7 @@ interface Props {
   onAbrirSubstituicao: (id: string) => Promise<void>;
 }
 
-/** Cabeçalho do exercício: o nome ocupa a própria linha; as ações ficam na linha de baixo (#165). */
+/** Cabeçalho do exercício: voltar, nome (até duas linhas) e "Trocar exercício" na mesma linha, alinhados pelo centro. */
 export function ExercicioHeader({ sessaoExercicio, onBack, onAbrirSubstituicao }: Props) {
   const c = useTheme();
   const locale = useLocale();
@@ -41,17 +41,17 @@ export function ExercicioHeader({ sessaoExercicio, onBack, onAbrirSubstituicao }
             </Text>
           ) : null}
         </View>
-      </View>
-      {!realizado ? (
-        <View style={styles.acoesRow}>
+        {!realizado ? (
           <Pressable
             onPress={() => { void onAbrirSubstituicao(sessaoExercicio.id); }}
+            accessibilityRole="button"
+            hitSlop={8}
             style={({ pressed }) => [styles.substituirBtn, pressed ? { opacity: 0.7 } : null]}
           >
             <Text style={styles.substituirBtnText}>{t('sessao.common.trocarExercicio')}</Text>
           </Pressable>
-        </View>
-      ) : null}
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -60,14 +60,13 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     header: { gap: 8 },
     tituloRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    acoesRow: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8 },
     backBtn: { padding: 6 },
     backBtnText: { color: c.accentInk, fontSize: 20, fontWeight: '700', lineHeight: 22 },
     headerMeta: { flex: 1, gap: 2 },
     headerTitle: { color: c.textPrimary, fontSize: 15, fontWeight: '800' },
     headerSubtitle: { color: c.textSecondary, fontSize: 12 },
     substituicaoBadge: { color: c.accentInk, fontSize: 11, fontWeight: '600' },
-    substituirBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: c.accentLight, borderWidth: 1, borderColor: c.accent },
+    substituirBtn: { flexShrink: 0, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: c.accentLight, borderWidth: 1, borderColor: c.accent },
     substituirBtnText: { color: c.accentInk, fontSize: 11, fontWeight: '700' },
   });
 }

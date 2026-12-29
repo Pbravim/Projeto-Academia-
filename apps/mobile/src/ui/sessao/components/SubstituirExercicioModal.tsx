@@ -5,6 +5,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import type { CandidatoSubstituto } from '../../../application/sessoes/use-cases/SugerirSubstitutosUseCase';
 import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
 import type { SubstituicaoMotivo } from '../../../domain/sessoes/entities/SessaoExercicio';
+import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
@@ -261,7 +262,7 @@ function CandidatoRow({
           {exerciseNameLabel(ex.name)}
         </Text>
         <Text style={styles.candidatoMeta}>
-          {muscleGroupsLabel(ex.groupMuscles, locale)}{ex.equipment ? ` · ${ex.equipment}` : ''}
+          {muscleGroupsLabel(ex.groupMuscles, locale)}{ex.equipment ? ` · ${metadataLabel('equipment', ex.equipment, locale)}` : ''}
         </Text>
         {candidato.ultimaExecucao ? (
           <Text style={styles.candidatoUltimo}>
