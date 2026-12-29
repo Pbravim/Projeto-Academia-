@@ -7,6 +7,7 @@ import { resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../share
 import { useT } from '../../shared/i18n';
 import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
+import { exerciseNameLabel } from '../exerciseNameLabel';
 import { muscleGroupLabel } from '../muscleGroupLabel';
 import type { ExerciseCardViewModel } from '../presenters/buildExerciseCatalogViewModel';
 
@@ -81,7 +82,7 @@ export const ExerciseCardRow = memo(function ExerciseCardRow({ card, isFirst, is
             ) : null}
           </Pressable>
           <View style={styles.exerciseInfo}>
-            <Text style={styles.exerciseTitle}>{card.title}</Text>
+            <Text style={styles.exerciseTitle}>{exerciseNameLabel(card.title)}</Text>
             <Text style={styles.exerciseSubtitle}>{card.subtitle}</Text>
             <Text style={styles.exerciseMeta}>{card.meta}</Text>
             {card.ultimoPeso ? (

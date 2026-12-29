@@ -5,8 +5,11 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import { type ExerciseQueryFields, matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
 import { ChipPicker, Field, MultiChipPicker } from '../../exercises/components/ExerciseFormFields';
+import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
 
 interface Props {
@@ -41,6 +44,7 @@ export function EscolherExercicioModal({
 }: Props) {
   const c = useTheme();
   const t = useT();
+  const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
 
   const [tab, setTab] = useState<'buscar' | 'custom'>('buscar');
@@ -120,7 +124,7 @@ export function EscolherExercicioModal({
                   key={exercise.id}
                   onPress={() => onSelect(exercise.id)}
                   accessibilityRole="button"
-                  accessibilityLabel={exercise.name}
+                  accessibilityLabel={exerciseNameLabel(exercise.name)}
                   style={({ pressed }) => [styles.item, styles.itemLinha, pressed ? styles.itemPressed : null]}
                 >
                   {/* #119: miniatura para distinguir variações; sem mídia, placeholder. */}
@@ -131,8 +135,8 @@ export function EscolherExercicioModal({
                     autoplay={false}
                   />
                   <View style={styles.itemTexto}>
-                    <Text style={styles.itemName}>{exercise.name}</Text>
-                    {exercise.equipment ? <Text style={styles.itemMeta}>{exercise.equipment}</Text> : null}
+                    <Text style={styles.itemName}>{exerciseNameLabel(exercise.name)}</Text>
+                    {exercise.equipment ? <Text style={styles.itemMeta}>{metadataLabel('equipment', exercise.equipment, locale)}</Text> : null}
                   </View>
                 </Pressable>
               ))}

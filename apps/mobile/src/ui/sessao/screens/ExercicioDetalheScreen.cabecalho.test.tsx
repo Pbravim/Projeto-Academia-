@@ -64,13 +64,13 @@ const temTexto = (node: ReactTestInstance, texto: string) =>
   node.findAll((n) => n.type === ('Text' as never) && n.props.children === texto).length > 0;
 
 describe('ExercicioDetalheScreen — cabeçalho e finalização (#165)', () => {
-  it('mostra o nome em até duas linhas, sem dividir a linha com os botões', async () => {
+  it('mostra o nome em até duas linhas, com "Trocar exercício" na mesma linha e sem botão de marcar feito', async () => {
     const renderer = await render();
     const nome = renderer.root.find((n) => n.type === ('Text' as never) && n.props.children === NOME);
     expect(nome.props.numberOfLines).toBe(2);
     let linha = nome.parent!;
     while (linha.type !== ('View' as never) || linha.props.testID !== 'cabecalho-titulo') linha = linha.parent!;
-    expect(temTexto(linha, 'sessao.common.trocarExercicio')).toBe(false);
+    expect(temTexto(linha, 'sessao.common.trocarExercicio')).toBe(true);
     expect(temTexto(linha, 'sessao.common.finalizar')).toBe(false);
   });
 
