@@ -268,6 +268,7 @@ export const enUS = {
       ordemRecentes: 'Recent',
       ordemAz: 'A–Z',
       igual: 'same',
+      rep: '%{count} rep',
       reps: '%{count} reps',
       primeiraSessao: '1 session',
       nenhum: 'No exercise found.',

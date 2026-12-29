@@ -43,7 +43,7 @@ export function textoDaVariacao(variacao: VariacaoDeTopo, locale: AppLocale): Va
     direcao,
     texto: variacao.tipo === 'carga'
       ? `${seta} ${valor} kg`
-      : `${seta} ${translate(locale, 'dashboard.exercicios.reps', { count: valor })}`,
+      : `${seta} ${translate(locale, Math.abs(variacao.valor) === 1 ? 'dashboard.exercicios.rep' : 'dashboard.exercicios.reps', { count: valor })}`,
   };
 }
 
@@ -52,9 +52,12 @@ export function buildExerciciosEvolucaoViewModel(exercicios: ExercicioEvolucao[]
   const itens: ExercicioEvolucaoItem[] = [];
   for (const exercicio of exercicios) {
     // As sessões chegam da mais recente para a mais antiga.
-    const topos = exercicio.sessoes
+    const todos = exercicio.sessoes
       .map((sessao) => ({ data: sessao.dataHoraInicio, topo: serieDeTopo(sessao.series) }))
       .filter((s): s is { data: string; topo: NonNullable<ReturnType<typeof serieDeTopo>> } => s.topo !== null);
+    // Sessão só com 0 kg não entra na comparação quando o exercício já teve carga
+    // (mesma regra de `sessoesAnterioresDoExercicio`); peso corporal puro vale inteiro.
+    const topos = todos.some((s) => s.topo.cargaKg > 0) ? todos.filter((s) => s.topo.cargaKg > 0) : todos;
     const [ultima, anterior] = topos;
     if (!ultima) continue;
     const grupo = muscleGroupLabel(exercicio.groupMuscle, locale);

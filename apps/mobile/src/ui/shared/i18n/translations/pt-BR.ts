@@ -269,6 +269,7 @@ export const ptBR = {
       ordemRecentes: 'Recentes',
       ordemAz: 'A–Z',
       igual: 'igual',
+      rep: '%{count} rep',
       reps: '%{count} reps',
       primeiraSessao: '1 sessão',
       nenhum: 'Nenhum exercício encontrado.',

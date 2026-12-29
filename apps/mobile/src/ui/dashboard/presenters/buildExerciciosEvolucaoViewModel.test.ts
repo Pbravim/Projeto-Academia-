@@ -54,6 +54,24 @@ describe('buildExerciciosEvolucaoViewModel', () => {
     expect(buildExerciciosEvolucaoViewModel([antigo, vazio, supino], 'pt-BR').map((i) => i.exercicioId)).toEqual(['ex-1', 'ex-6']);
   });
 
+  it('uma repetição a mais ou a menos fica no singular', () => {
+    const [item] = buildExerciciosEvolucaoViewModel([exercicio('ex-8', 'Barra', [['2026-12-28T10:00:00Z', [[25, 6]]], ['2026-12-09T10:00:00Z', [[25, 7]]]])], 'pt-BR');
+    expect(item.variacao).toEqual({ direcao: 'caiu', texto: '↓ 1 rep' });
+  });
+
+  it('sessão só com 0 kg não vira a última de um exercício que já teve carga', () => {
+    const [item] = buildExerciciosEvolucaoViewModel([exercicio('ex-9', 'Leg Press 45', [['2026-12-20T10:00:00Z', [[0, 30]]], ['2026-12-11T10:00:00Z', [[120, 8]]]])], 'pt-BR');
+    expect(item.ultimaSerie).toBe('120 kg × 8');
+    expect(item.variacao).toBeNull();
+    expect(item.cargas).toEqual([120]);
+  });
+
+  it('exercício de peso corporal (sempre 0 kg) continua aparecendo', () => {
+    const [item] = buildExerciciosEvolucaoViewModel([exercicio('ex-10', 'Flexao', [['2026-12-20T10:00:00Z', [[0, 15]]], ['2026-12-11T10:00:00Z', [[0, 12]]]])], 'pt-BR');
+    expect(item.ultimaSerie).toBe('0 kg × 15');
+    expect(item.variacao).toEqual({ direcao: 'subiu', texto: '↑ 3 reps' });
+  });
+
   it('a busca acha pelo nome sem acento e pelo grupo', () => {
     const [item] = buildExerciciosEvolucaoViewModel([exercicio('ex-5', 'Elevacao Lateral', [['2026-12-20T10:00:00Z', [[8, 12]]]])], 'pt-BR');
     expect(item.busca).toContain('elevacao lateral');
