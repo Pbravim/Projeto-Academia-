@@ -47,6 +47,12 @@ async function render(props: Parameters<typeof ExercicioCardTreino>[0]): Promise
   return renderer;
 }
 
+/** O cartão abre recolhido: técnica, campos e substitutos só existem depois de tocar no resumo. */
+async function abrir(renderer: ReactTestRenderer): Promise<void> {
+  const resumo = renderer.root.find((n) => n.type === 'Pressable' && n.props.testID === 'resumo-te-1');
+  await act(async () => { (resumo.props as { onPress: () => void }).onPress(); });
+}
+
 const baseProps: Parameters<typeof ExercicioCardTreino>[0] = {
   item: {
     treinoExercicioId: 'te-1',
@@ -98,6 +104,7 @@ describe('ExercicioCardTreino', () => {
   it('chama onOpenSubstitutoPicker ao pressionar +', async () => {
     const onOpenSubstitutoPicker = vi.fn();
     const renderer = await render({ ...baseProps, onOpenSubstitutoPicker });
+    await abrir(renderer);
 
     const add = renderer.root
       .findAllByType('Pressable')
@@ -113,6 +120,7 @@ describe('ExercicioCardTreino', () => {
     const onMoveDown = vi.fn();
     const onUpdateMetodo = vi.fn(async () => {});
     const renderer = await render({ ...baseProps, onMoveUp, onMoveDown, onUpdateMetodo });
+    await abrir(renderer);
 
     const up = renderer.root
       .findAllByType('Pressable')
@@ -136,6 +144,7 @@ describe('ExercicioCardTreino', () => {
   it('editar reps chama onChangeRecs com os valores atuais', async () => {
     const onChangeRecs = vi.fn();
     const renderer = await render({ ...baseProps, onChangeRecs });
+    await abrir(renderer);
 
     const repsInput = renderer.root.findAllByType('TextInput')[1];
     await act(async () => { (repsInput.props as { onChangeText: (v: string) => void }).onChangeText('10'); });
@@ -160,6 +169,7 @@ describe('ExercicioCardTreino', () => {
       onRemoveAlternativa,
       alternativas: [{ id: 'alt-1', name: 'Crucifixo', groupMuscles: ['Peito'] } as never],
     });
+    await abrir(renderer);
 
     const upGroup = renderer.root
       .findAllByType('Pressable')
@@ -187,5 +197,18 @@ describe('ExercicioCardTreino', () => {
       .filter((p) => p.findAllByType('Text').some((t) => t.props.children === '✕'));
     await act(async () => { (removeButtons[removeButtons.length - 1].props as { onPress: () => void }).onPress(); });
     expect(onRemoveAlternativa).toHaveBeenCalledWith('alt-1');
+  });
+
+  it('abre recolhido, com a prescrição numa linha, e expande ao tocar no resumo', async () => {
+    const renderer = await render(baseProps);
+    const textos = () => renderer.root.findAllByType('Text').map((n) => n.props.children);
+
+    expect(textos()).toContain('3 × 8 · 80 kg · 1 min 30 s');
+    expect(renderer.root.findAllByType('TextInput')).toHaveLength(0);
+    expect(textos()).not.toContain('treinos.card.tecnica.dropSet');
+
+    await abrir(renderer);
+    expect(renderer.root.findAllByType('TextInput')).toHaveLength(4);
+    expect(textos()).toContain('treinos.card.tecnica.dropSet');
   });
 });
