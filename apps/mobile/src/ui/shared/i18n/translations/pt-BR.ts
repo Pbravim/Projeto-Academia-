@@ -112,6 +112,7 @@ export const ptBR = {
       carregando: 'Carregando sessão...',
       emAndamento: 'Sessão em andamento',
       inicio: 'Início: %{hora}',
+      progresso: '%{feitos} de %{total} exercícios',
       adicionarExercicio: '+ Adicionar exercício a esta sessão',
       finalizando: 'Finalizando...',
       finalizarSessaoBtn: 'Finalizar sessão',
@@ -424,6 +425,10 @@ export const ptBR = {
       descansoS: 'Descanso (s)',
     },
     list: {
+      meta: {
+        exercicio: '%{count} exercício', exercicios: '%{count} exercícios', semExercicios: 'sem exercícios',
+        ultimo: 'último treino %{data}', nuncaFeito: 'ainda não feito',
+      },
       emptyStateMessage: 'Nenhum treino criado ainda. Crie o primeiro para começar.',
       arquivo: {
         ativos: 'Ativos',
@@ -780,7 +785,7 @@ export const ptBR = {
     eyebrow: 'Acompanhamento',
     title: 'Peso corporal',
     pesoAtualAgora: '%{peso} agora',
-    evolucao: 'Evolução',
+    evolucao: 'Evolução do peso',
     registrarPeso: 'Registrar peso',
     historico: 'Histórico',
     emptyStateMessage: 'Nenhum registro ainda. Comece pesando-se hoje.',

@@ -371,21 +371,6 @@ export function PerfilScreen({
                       {isExporting ? t('dashboard.home.exportando') : t('perfil.config.exportarHistorico')}
                     </Text>
                   </Pressable>
-
-                  <Pressable
-                    onPress={handleReset}
-                    disabled={busy}
-                    style={({ pressed }) => [
-                      styles.configActionBtn,
-                      styles.configActionBtnDanger,
-                      pressed ? styles.configActionBtnPressed : null,
-                      busy ? styles.configActionBtnDisabled : null,
-                    ]}
-                  >
-                    <Text style={[styles.configActionBtnText, styles.configActionBtnTextDanger]}>
-                      {isResetting ? t('perfil.config.apagando') : t('perfil.config.apagarHistorico')}
-                    </Text>
-                  </Pressable>
                 </View>
 
                 <View style={styles.configActionsRow}>
@@ -417,6 +402,22 @@ export function PerfilScreen({
                     </Text>
                   </Pressable>
                 </View>
+
+                {/* Apagar tudo fica por último e sozinho, longe de "Exportar" (#164). */}
+                <Pressable
+                  onPress={handleReset}
+                  disabled={busy}
+                  style={({ pressed }) => [
+                    styles.configActionBtn,
+                    styles.configActionBtnDanger,
+                    pressed ? styles.configActionBtnPressed : null,
+                    busy ? styles.configActionBtnDisabled : null,
+                  ]}
+                >
+                  <Text style={[styles.configActionBtnText, styles.configActionBtnTextDanger]}>
+                    {isResetting ? t('perfil.config.apagando') : t('perfil.config.apagarHistorico')}
+                  </Text>
+                </Pressable>
               </>
             );
           })()}
@@ -751,7 +752,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       alignItems: 'center', backgroundColor: c.card,
       borderWidth: 1, borderColor: c.cardBorder,
     },
-    configActionBtnDanger: { borderColor: c.error, backgroundColor: c.errorBg },
+    configActionBtnDanger: { borderColor: c.error, backgroundColor: 'transparent', flex: 0, marginTop: 8 },
     configActionBtnPressed: { opacity: 0.7 },
     configActionBtnDisabled: { opacity: 0.4 },
     configActionBtnText: { color: c.textPrimary, fontSize: 13, fontWeight: '700' },

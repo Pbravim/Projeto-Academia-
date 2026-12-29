@@ -111,6 +111,7 @@ export const enUS = {
       carregando: 'Loading session...',
       emAndamento: 'Session in progress',
       inicio: 'Start: %{hora}',
+      progresso: '%{feitos} of %{total} exercises',
       adicionarExercicio: '+ Add exercise to this session',
       finalizando: 'Finishing...',
       finalizarSessaoBtn: 'Finish session',
@@ -423,6 +424,10 @@ export const enUS = {
       descansoS: 'Rest (s)',
     },
     list: {
+      meta: {
+        exercicio: '%{count} exercise', exercicios: '%{count} exercises', semExercicios: 'no exercises',
+        ultimo: 'last done %{data}', nuncaFeito: 'not done yet',
+      },
       emptyStateMessage: 'No workouts created yet. Create the first one to get started.',
       arquivo: {
         ativos: 'Active',
@@ -779,7 +784,7 @@ export const enUS = {
     eyebrow: 'Tracking',
     title: 'Body weight',
     pesoAtualAgora: '%{peso} now',
-    evolucao: 'Progress',
+    evolucao: 'Weight progress',
     registrarPeso: 'Log weight',
     historico: 'History',
     emptyStateMessage: 'No records yet. Start by weighing yourself today.',

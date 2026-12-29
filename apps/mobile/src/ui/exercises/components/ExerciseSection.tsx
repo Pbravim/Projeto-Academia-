@@ -160,11 +160,13 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     cardActions: { flexDirection: 'row', gap: 8, marginTop: 8 },
     actionButton: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10, backgroundColor: c.cardAlt },
     actionButtonPressed: { opacity: 0.75 },
-    deleteButton: { backgroundColor: c.errorBg },
+    // Excluir é raro e destrutivo: discreto e afastado de Editar/Histórico, para
+    // não disputar atenção em todo cartão nem ser tocado por engano.
+    deleteButton: { backgroundColor: 'transparent', marginLeft: 'auto' },
     historicoButton: { backgroundColor: c.cardAlt },
     deleteButtonLoading: { opacity: 0.6 },
     editButtonText: { color: c.textPrimary, fontSize: 13, fontWeight: '700' },
-    deleteButtonText: { color: c.error, fontSize: 13, fontWeight: '700' },
+    deleteButtonText: { color: c.textSecondary, fontSize: 13, fontWeight: '600' },
     historicoButtonText: { color: c.textPrimary, fontSize: 13, fontWeight: '700' },
   });
 }

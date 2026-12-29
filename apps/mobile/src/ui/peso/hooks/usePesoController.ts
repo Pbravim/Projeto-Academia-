@@ -8,7 +8,7 @@ import type { RegistroPesoPrimitives } from '../../../domain/peso/entities/Regis
 import { DataFuturaError } from '../../../domain/peso/errors/DataFuturaError';
 import { PesoValidationError } from '../../../domain/peso/errors/PesoValidationError';
 import { RegistroPesoNotFoundError } from '../../../domain/peso/errors/RegistroPesoNotFoundError';
-import { chaveDiaLocal, dataDoDia, PERIODO_PESO_PADRAO, type PeriodoPeso } from '../../../domain/peso/estatisticasPeso';
+import { chaveDiaLocal, dataDoDia, periodoInicialComDados, type PeriodoPeso, valoresPorDia } from '../../../domain/peso/estatisticasPeso';
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
 import { parseDecimalInput } from '../../../shared/utils/parseDecimalInput';
 import { translate, useLocale } from '../../shared/i18n';
@@ -63,7 +63,8 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [periodo, setPeriodo] = useState<PeriodoPeso>(PERIODO_PESO_PADRAO);
+  // Enquanto a pessoa não escolhe, o período é o primeiro que tem pesagem.
+  const [periodoEscolhido, setPeriodo] = useState<PeriodoPeso | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const loadRegistros = async () => {
@@ -175,6 +176,10 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
   const viewModel = useMemo(() => buildPesoViewModel(registros, locale), [registros, locale]);
   // "Hoje" vem da chave do dia: com a aba montada de um dia para o outro, o memo é refeito na virada.
   const hojeKey = chaveDiaLocal(new Date());
+  const periodo = useMemo(
+    () => periodoEscolhido ?? periodoInicialComDados(valoresPorDia(registros), dataDoDia(hojeKey)),
+    [periodoEscolhido, registros, hojeKey],
+  );
   const evolucao = useMemo(
     () => buildPesoEvolucaoViewModel(registros, periodo, dataDoDia(hojeKey), locale),
     [registros, periodo, locale, hojeKey],

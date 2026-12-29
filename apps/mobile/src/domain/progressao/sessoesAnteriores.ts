@@ -78,3 +78,10 @@ export function cargaDeReferencia(historico: ExecucaoExercicio[], posicao: numbe
   if (!ultima || ultima.series.length === 0) return null;
   return ultima.series[Math.min(Math.max(0, posicao), ultima.series.length - 1)].cargaKg;
 }
+
+/** Repetições com que abrir o seletor: as da série de mesma posição na última sessão. */
+export function repsDeReferencia(historico: ExecucaoExercicio[], posicao: number): number | null {
+  const [ultima] = sessoesAnterioresDoExercicio(historico, 1);
+  if (!ultima || ultima.series.length === 0) return null;
+  return ultima.series[Math.min(Math.max(0, posicao), ultima.series.length - 1)].repeticoes;
+}

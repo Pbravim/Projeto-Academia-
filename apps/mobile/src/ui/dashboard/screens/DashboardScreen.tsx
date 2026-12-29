@@ -82,13 +82,6 @@ export function DashboardScreen({
         >
           <Text style={styles.exportBtnText}>{isExporting ? t('dashboard.home.exportando') : t('dashboard.home.exportarHistorico')}</Text>
         </Pressable>
-        <Pressable
-          onPress={() => setConfirmResetVisible(true)}
-          disabled={isResetting || isLoading || isExporting}
-          style={({ pressed }) => [styles.resetBtn, pressed ? { opacity: 0.8 } : null, (isResetting || isLoading || isExporting) ? styles.resetBtnDisabled : null]}
-        >
-          <Text style={styles.resetBtnText}>{isResetting ? t('dashboard.home.resetando') : t('dashboard.home.resetarHistorico')}</Text>
-        </Pressable>
       </View>
 
       {errorMessage ? (
@@ -201,6 +194,15 @@ export function DashboardScreen({
           ) : null}
         </View>
       ) : null}
+
+      {/* Apagar tudo fica no fim da tela, longe de "Exportar" (#164). */}
+      <Pressable
+        onPress={() => setConfirmResetVisible(true)}
+        disabled={isResetting || isLoading || isExporting}
+        style={({ pressed }) => [styles.resetBtn, pressed ? { opacity: 0.8 } : null, (isResetting || isLoading || isExporting) ? styles.resetBtnDisabled : null]}
+      >
+        <Text style={styles.resetBtnText}>{isResetting ? t('dashboard.home.resetando') : t('dashboard.home.resetarHistorico')}</Text>
+      </Pressable>
 
       <ConfirmDialog
         visible={confirmResetVisible}
@@ -468,9 +470,9 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     exportBtn: { flex: 1, borderRadius: 16, paddingVertical: 12, alignItems: 'center', borderWidth: 1.5, borderColor: c.accent },
     exportBtnDisabled: { opacity: 0.5 },
     exportBtnText: { color: c.accentInk, fontSize: 14, fontWeight: '700' },
-    resetBtn: { flex: 1, borderRadius: 16, paddingVertical: 12, alignItems: 'center', borderWidth: 1.5, borderColor: c.error },
+    resetBtn: { alignSelf: 'center', minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' },
     resetBtnDisabled: { opacity: 0.5 },
-    resetBtnText: { color: c.error, fontSize: 14, fontWeight: '700' },
+    resetBtnText: { color: c.error, fontSize: 13, fontWeight: '600' },
     title: { color: c.heroText, fontSize: 30, fontWeight: '800' },
     description: { color: c.heroDescription, fontSize: 15, lineHeight: 22 },
     loader: { marginTop: 40 },
