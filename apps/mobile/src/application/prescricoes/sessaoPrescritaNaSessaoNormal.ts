@@ -10,14 +10,24 @@ const MAX_DURACAO_SEGUNDOS = 86400;
 
 /**
  * Id do exercício criado no aparelho do aluno para um exercício da ficha que não
- * está no catálogo. Não reaproveita o id do personal: o exercício dele é outra
- * linha na conta dele, e o backup do aluno não pode disputá-la.
+ * está no catálogo. Leva a conta do aluno: no backup o id do exercício é único
+ * entre todas as contas, e dois alunos do mesmo personal não podem disputá-lo
+ * (nem o aluno disputar a linha do próprio personal).
  */
-export function idLocalDoExercicioPrescrito(exercicioPrescritoId: string): string {
-  return `prescrito-${exercicioPrescritoId}`;
+export function idLocalDoExercicioPrescrito(contaId: string, exercicioPrescritoId: string): string {
+  return `prescrito-${contaId}-${exercicioPrescritoId}`;
 }
 
-interface ExercicioDaSessao { id: string; exercicioId: string }
+/**
+ * Id da linha da sessão normal que executa um exercício da ficha. É calculado, e
+ * não sorteado, para que ao finalizar cada série volte ao exercício certo da
+ * ficha sem depender de nome nem de qual exercício do aparelho foi usado.
+ */
+export function idDoExercicioNaSessao(sessaoId: string, exercicioPrescritoId: string): string {
+  return `${sessaoId}:${exercicioPrescritoId}`;
+}
+
+interface ExercicioDaSessao { id: string; substituidoPorExercicioId: string | null }
 
 function registroDaSerie(exercicio: ExercicioDePrescricao, serie: SerieRegistradaPrimitives): RegistroExercicioPrescrito | null {
   const exercicioId = exercicio.id;
@@ -35,24 +45,24 @@ function registroDaSerie(exercicio: ExercicioDePrescricao, serie: SerieRegistrad
 
 /**
  * O que foi feito na sessão normal, no formato que o personal recebe: uma linha
- * por série válida, na ordem da ficha. `idLocalPara` diz qual exercício do
- * aparelho representou cada exercício da ficha. Ficam de fora o aquecimento, os
+ * por série válida, na ordem da ficha. Ficam de fora o aquecimento, os
  * exercícios acrescentados ou trocados durante a sessão e as séries que a API
  * recusaria.
  */
 export function registrosParaOPersonal(
   exercicios: readonly ExercicioDePrescricao[],
-  idLocalPara: ReadonlyMap<string, string>,
+  sessaoId: string,
   exerciciosDaSessao: readonly ExercicioDaSessao[],
   series: readonly SerieRegistradaPrimitives[],
 ): RegistroExercicioPrescrito[] {
   const registros: RegistroExercicioPrescrito[] = [];
   for (const exercicio of exercicios) {
-    const idLocal = idLocalPara.get(exercicio.id);
-    if (!idLocal) continue;
-    const daSessao = new Set(exerciciosDaSessao.filter((e) => e.exercicioId === idLocal).map((e) => e.id));
+    const linhaId = idDoExercicioNaSessao(sessaoId, exercicio.id);
+    const linha = exerciciosDaSessao.find((e) => e.id === linhaId);
+    // Exercício trocado durante a sessão: o que foi feito não é o que o personal prescreveu.
+    if (!linha || linha.substituidoPorExercicioId) continue;
     const feitas = series
-      .filter((serie) => daSessao.has(serie.sessaoExercicioId) && serie.tipoSerie === 'valida')
+      .filter((serie) => serie.sessaoExercicioId === linhaId && serie.tipoSerie === 'valida')
       .sort((a, b) => a.ordem - b.ordem || a.id.localeCompare(b.id));
     for (const serie of feitas) {
       const registro = registroDaSerie(exercicio, serie);

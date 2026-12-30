@@ -11,7 +11,7 @@ import { normalizeText } from '../../shared/utils/normalizeText';
 import { SessaoJaAtivaError } from '../sessoes/errors/SessaoJaAtivaError';
 import { TreinoSemExerciciosError } from '../sessoes/errors/TreinoSemExerciciosError';
 
-import { idLocalDoExercicioPrescrito } from './sessaoPrescritaNaSessaoNormal';
+import { idDoExercicioNaSessao, idLocalDoExercicioPrescrito } from './sessaoPrescritaNaSessaoNormal';
 
 /** Grupo muscular do exercício criado para a ficha: a prescrição não informa o grupo. */
 export const GRUPO_DO_EXERCICIO_PRESCRITO = 'Outros';
@@ -38,12 +38,12 @@ type Exercicios = Pick<ExerciseRepository, 'findById' | 'findByNormalizedName'>;
  * o do catálogo, o criado numa sessão anterior desta ficha ou um do aluno com
  * o mesmo nome (o nome é único no aparelho).
  */
-export async function exercicioLocalDoPrescrito(exercicios: Exercicios, item: ExercicioDePrescricao): Promise<Exercise | null> {
+export async function exercicioLocalDoPrescrito(exercicios: Exercicios, contaId: string, item: ExercicioDePrescricao): Promise<Exercise | null> {
   if (!item.proprio) {
     const doCatalogo = await exercicios.findById(item.id);
     if (doCatalogo) return doCatalogo;
   }
-  return (await exercicios.findById(idLocalDoExercicioPrescrito(item.id)))
+  return (await exercicios.findById(idLocalDoExercicioPrescrito(contaId, item.id)))
     ?? (await exercicios.findByNormalizedName(normalizeText(item.nome)));
 }
 
@@ -75,18 +75,12 @@ export class IniciarSessaoPrescritaUseCase {
     const salvar = async () => {
       await d.sessaoTreinoRepository.save(sessao);
       for (const [ordem, item] of ficha.exercicios.entries()) {
-        let exercicio = await exercicioLocalDoPrescrito(d.exerciseRepository, item);
-        if (!exercicio) {
-          exercicio = Exercise.create({
-            id: idLocalDoExercicioPrescrito(item.id), name: item.nome, groupMuscles: [GRUPO_DO_EXERCICIO_PRESCRITO],
-            category: '', equipment: null, isCustom: true, trackingType: item.tipo, createdAt: agora,
-          });
-          await d.exerciseRepository.save(exercicio);
-        }
+        const exercicio = (await exercicioLocalDoPrescrito(d.exerciseRepository, ficha.aluno.id, item))
+          ?? (await this.criarExercicio(ficha, item, agora));
         const ex = exercicio.toPrimitives();
         const recomendacao = item.recomendacao ?? {};
         await d.sessaoExercicioRepository.save(SessaoExercicio.create({
-          id: d.idGenerator(),
+          id: idDoExercicioNaSessao(id, item.id),
           sessaoTreinoId: id,
           exercicioId: ex.id,
           ordem,
@@ -118,5 +112,28 @@ export class IniciarSessaoPrescritaUseCase {
     else await salvar();
 
     return sessao.toPrimitives();
+  }
+
+  /**
+   * Cria no aparelho o exercício da ficha. O nome é único no aparelho e um
+   * exercício apagado continua ocupando o nome dele; nesse caso o exercício
+   * novo leva o nome do personal (ou, ainda colidindo, um trecho do id).
+   */
+  private async criarExercicio(ficha: PrescricaoRecebida, item: ExercicioDePrescricao, agora: Date): Promise<Exercise> {
+    const nomes = [item.nome, `${item.nome} (${ficha.autor.nome})`, `${item.nome} (${item.id.slice(0, 8)})`];
+    let falha: unknown;
+    for (const name of nomes) {
+      const exercicio = Exercise.create({
+        id: idLocalDoExercicioPrescrito(ficha.aluno.id, item.id), name, groupMuscles: [GRUPO_DO_EXERCICIO_PRESCRITO],
+        category: '', equipment: null, isCustom: true, trackingType: item.tipo, createdAt: agora,
+      });
+      try {
+        await this.dependencies.exerciseRepository.save(exercicio);
+        return exercicio;
+      } catch (erro) {
+        falha = erro;
+      }
+    }
+    throw falha;
   }
 }

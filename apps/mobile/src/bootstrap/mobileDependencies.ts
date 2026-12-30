@@ -306,8 +306,21 @@ const prescricoesRecebidas = new PrescricoesOffline(
 );
 
 // A ficha do personal roda como sessão normal; ao finalizar, o resumo entra na fila de envio a ele.
-const iniciarSessaoPrescrita = new IniciarSessaoPrescritaUseCase({
+const enviarSessaoPrescrita = new EnviarSessaoPrescritaUseCase({
   prescricoes: prescricoesRecebidas,
+  sessaoTreinoRepository,
+  sessaoExercicioRepository,
+  serieRegistradaRepository,
+});
+const iniciarSessaoPrescrita = new IniciarSessaoPrescritaUseCase({
+  prescricoes: {
+    iniciar: (prescricaoId, sessaoId) => prescricoesRecebidas.iniciar(prescricaoId, sessaoId),
+    // Antes de descartar o que ficou aberto, envia o resumo do que já foi finalizado e não saiu.
+    descartarAbertas: async (prescricaoId) => {
+      await enviarSessaoPrescrita.recuperarEsquecidas();
+      await prescricoesRecebidas.descartarAbertas(prescricaoId);
+    },
+  },
   sessaoTreinoRepository,
   sessaoExercicioRepository,
   exerciseRepository,
@@ -315,16 +328,14 @@ const iniciarSessaoPrescrita = new IniciarSessaoPrescritaUseCase({
   now: () => new Date(),
   database: databaseClient,
 });
-const enviarSessaoPrescrita = new EnviarSessaoPrescritaUseCase({
-  prescricoes: prescricoesRecebidas,
-  sessaoExercicioRepository,
-  serieRegistradaRepository,
-  exerciseRepository,
-});
 
 function iniciarSyncPrescricoes() {
   const sincronizar = () => {
-    if (AppState.currentState === 'active') void prescricoesRecebidas.sincronizar();
+    if (AppState.currentState !== 'active') return;
+    // Primeiro o resumo de sessões finalizadas que não entrou na fila; depois, a fila.
+    void enviarSessaoPrescrita.recuperarEsquecidas()
+      .catch((erro) => logger.error('prescricoes.recuperacao_failed', erro instanceof Error ? erro : new Error(String(erro))))
+      .then(() => prescricoesRecebidas.sincronizar());
   };
   const atualizar = () => {
     if (AppState.currentState === 'active') void prescricoesRecebidas.verificarAvisos();

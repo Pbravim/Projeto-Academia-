@@ -40,6 +40,8 @@ let series: SQLiteSerieRegistradaRepository;
 let exercicios: SQLiteExerciseRepository;
 let iniciar: IniciarSessaoPrescritaUseCase;
 let finalizar: FinalizarSessaoUseCase;
+let enviar: EnviarSessaoPrescritaUseCase;
+let conta: string | null;
 
 beforeEach(async () => {
   db = createTestDatabase();
@@ -47,10 +49,11 @@ beforeEach(async () => {
   agora = Date.parse(INICIO);
   proximoId = 0;
   enviadas = [];
+  conta = 'aluno';
   const rede = <T,>(valor: () => T) => (conectada ? Promise.resolve(valor()) : Promise.reject(new TypeError('Sem rede')));
   const confirmada = (id: string, corpo: Partial<SessaoPrescritaRecebida>): SessaoPrescritaRecebida =>
     ({ id, ficha, iniciadaEm: INICIO, concluidaEm: null, registros: [], ...corpo });
-  offline = new PrescricoesOffline(new SQLitePrescricoesLocais(db), () => 'aluno', () => ({
+  offline = new PrescricoesOffline(new SQLitePrescricoesLocais(db), () => conta, () => ({
     recebidas: () => rede(() => [ficha]),
     consultar: () => rede(() => ficha),
     historico: () => rede(() => []),
@@ -71,8 +74,8 @@ beforeEach(async () => {
     prescricoes: offline, sessaoTreinoRepository: sessoes, sessaoExercicioRepository: exerciciosDaSessao,
     exerciseRepository: exercicios, idGenerator: () => `id-${++proximoId}`, now: () => new Date(agora), database: db,
   });
-  const enviar = new EnviarSessaoPrescritaUseCase({
-    prescricoes: offline, sessaoExercicioRepository: exerciciosDaSessao, serieRegistradaRepository: series, exerciseRepository: exercicios,
+  enviar = new EnviarSessaoPrescritaUseCase({
+    prescricoes: offline, sessaoTreinoRepository: sessoes, sessaoExercicioRepository: exerciciosDaSessao, serieRegistradaRepository: series,
   });
   finalizar = new FinalizarSessaoUseCase({
     sessaoTreinoRepository: sessoes, now: () => new Date(agora),
@@ -80,9 +83,9 @@ beforeEach(async () => {
   });
 });
 
-async function registrar(sessaoId: string, exercicioId: string, serie: Partial<Parameters<typeof SerieRegistrada.create>[0]>) {
-  const alvo = (await exerciciosDaSessao.findBySessaoIdAndExercicioId(sessaoId, exercicioId))!.toPrimitives();
-  await series.save(SerieRegistrada.create({ id: `serie-${++proximoId}`, sessaoExercicioId: alvo.id, ordem: proximoId, ...serie }));
+/** Registra uma série no exercício da ficha (`ex-catalogo`, `ex-proprio`, `ex-prancha`). */
+async function registrar(sessaoId: string, daFicha: string, serie: Partial<Parameters<typeof SerieRegistrada.create>[0]>) {
+  await series.save(SerieRegistrada.create({ id: `serie-${++proximoId}`, sessaoExercicioId: `${sessaoId}:${daFicha}`, ordem: proximoId, ...serie }));
 }
 const pendentes = async () => (await offline.historico('ficha')).filter((s) => s.sincronizacao);
 
@@ -95,8 +98,8 @@ describe('ficha do personal na sessão normal', () => {
     const itens = (await exerciciosDaSessao.listBySessaoId(sessao.id)).map((e) => e.toPrimitives());
     expect(itens.map((e) => [e.ordem, e.exercicioId, e.nomeSnapshot, e.trackingTypeSnapshot])).toEqual([
       [0, 'ex-catalogo', 'Supino do personal', 'reps_load'],
-      [1, 'prescrito-ex-proprio', 'Remada invertida na argola', 'reps_only'],
-      [2, 'prescrito-ex-prancha', 'Prancha', 'hold'],
+      [1, 'prescrito-aluno-ex-proprio', 'Remada invertida na argola', 'reps_only'],
+      [2, 'prescrito-aluno-ex-prancha', 'Prancha', 'hold'],
     ]);
     expect(itens[0]).toMatchObject({
       seriesRecomendadas: 3, execucoesRecomendadas: 8, cargaPadrao: 40, tempoDescansoSegundos: 90,
@@ -112,14 +115,14 @@ describe('ficha do personal na sessão normal', () => {
 
   it('exercício fora do catálogo vira exercício personalizado do aluno, reaproveitado na sessão seguinte', async () => {
     const primeira = await iniciar.execute('ficha');
-    const criado = (await exercicios.findById('prescrito-ex-proprio'))!.toPrimitives();
+    const criado = (await exercicios.findById('prescrito-aluno-ex-proprio'))!.toPrimitives();
     expect(criado).toMatchObject({ name: 'Remada invertida na argola', isCustom: true, trackingType: 'reps_only', groupMuscles: ['Outros'] });
 
     await finalizar.execute(primeira.id);
     agora += 86_400_000;
     const segunda = await iniciar.execute('ficha');
     const itens = (await exerciciosDaSessao.listBySessaoId(segunda.id)).map((e) => e.toPrimitives().exercicioId);
-    expect(itens).toEqual(['ex-catalogo', 'prescrito-ex-proprio', 'prescrito-ex-prancha']);
+    expect(itens).toEqual(['ex-catalogo', 'prescrito-aluno-ex-proprio', 'prescrito-aluno-ex-prancha']);
   });
 
   it('exercício com o mesmo nome de um que o aluno já tem usa o do aluno', async () => {
@@ -129,7 +132,7 @@ describe('ficha do personal na sessão normal', () => {
     const sessao = await iniciar.execute('ficha');
     const itens = (await exerciciosDaSessao.listBySessaoId(sessao.id)).map((e) => e.toPrimitives());
     expect(itens[2]).toMatchObject({ exercicioId: 'meu', grupoMuscularSnapshot: 'Abdômen' });
-    await expect(exercicios.findById('prescrito-ex-prancha')).resolves.toBeNull();
+    await expect(exercicios.findById('prescrito-aluno-ex-prancha')).resolves.toBeNull();
   });
 
   it('com outra sessão em andamento, recusa sem abrir a sessão do personal', async () => {
@@ -142,8 +145,8 @@ describe('ficha do personal na sessão normal', () => {
     const sessao = await iniciar.execute('ficha');
     await registrar(sessao.id, 'ex-catalogo', { cargaKg: 40, repeticoes: 8 });
     await registrar(sessao.id, 'ex-catalogo', { cargaKg: 42.5, repeticoes: 6 });
-    await registrar(sessao.id, 'prescrito-ex-proprio', { repeticoes: 12, trackingType: 'reps_only' });
-    await registrar(sessao.id, 'prescrito-ex-prancha', { duracaoSegundos: 50, trackingType: 'hold' });
+    await registrar(sessao.id, 'ex-proprio', { repeticoes: 12, trackingType: 'reps_only' });
+    await registrar(sessao.id, 'ex-prancha', { duracaoSegundos: 50, trackingType: 'hold' });
     agora += 30 * 60_000;
 
     await finalizar.execute(sessao.id);
@@ -204,11 +207,99 @@ describe('ficha do personal na sessão normal', () => {
   });
 });
 
+describe('casos achados na revisão', () => {
+  it('exercício apagado pelo aluno continua ocupando o nome: a ficha inicia mesmo assim', async () => {
+    await exercicios.delete('ex-catalogo');
+    await exercicios.save(Exercise.create({
+      id: 'antigo', name: 'Prancha', groupMuscles: ['Abdômen'], category: '', equipment: null, trackingType: 'hold', createdAt: new Date(INICIO),
+    }));
+    await exercicios.delete('antigo');
+
+    const sessao = await iniciar.execute('ficha');
+    const itens = (await exerciciosDaSessao.listBySessaoId(sessao.id)).map((e) => e.toPrimitives());
+    expect(itens.map((e) => e.nomeSnapshot)).toEqual(['Supino do personal', 'Remada invertida na argola', 'Prancha']);
+    expect(itens[2].exercicioId).toBe('prescrito-aluno-ex-prancha');
+    expect((await exercicios.findById('prescrito-aluno-ex-prancha'))?.toPrimitives().name).toBe('Prancha (Personal)');
+  });
+
+  it('dois exercícios da ficha que caem no mesmo exercício do aparelho não duplicam séries', async () => {
+    const repetida: PrescricaoRecebida = {
+      ...ficha, id: 'ficha-2',
+      exercicios: [
+        { id: 'x', nome: 'Rosca direta', tipo: 'reps_load', proprio: true },
+        { id: 'y', nome: 'Rosca  DIRETA', tipo: 'reps_load', proprio: true },
+      ],
+    };
+    const outra = new PrescricoesOffline(new SQLitePrescricoesLocais(db), () => conta, () => ({
+      recebidas: async () => [repetida], consultar: async () => repetida, historico: async () => [],
+      iniciar: async (_p, id) => ({ id, ficha: repetida, iniciadaEm: INICIO, concluidaEm: null, registros: [] }),
+      sincronizar: async (_p, corpo) => { enviadas.push(corpo); return { ...corpo, ficha: repetida }; },
+    }), () => agora);
+    const iniciarOutra = new IniciarSessaoPrescritaUseCase({
+      prescricoes: outra, sessaoTreinoRepository: sessoes, sessaoExercicioRepository: exerciciosDaSessao,
+      exerciseRepository: exercicios, idGenerator: () => `id-${++proximoId}`, now: () => new Date(agora), database: db,
+    });
+    const enviarOutra = new EnviarSessaoPrescritaUseCase({
+      prescricoes: outra, sessaoTreinoRepository: sessoes, sessaoExercicioRepository: exerciciosDaSessao, serieRegistradaRepository: series,
+    });
+
+    const sessao = await iniciarOutra.execute('ficha-2');
+    const itens = (await exerciciosDaSessao.listBySessaoId(sessao.id)).map((e) => e.toPrimitives());
+    expect(new Set(itens.map((e) => e.exercicioId)).size).toBe(1);
+    await registrar(sessao.id, 'x', { cargaKg: 10, repeticoes: 10 });
+    await registrar(sessao.id, 'y', { cargaKg: 12, repeticoes: 8 });
+    await new FinalizarSessaoUseCase({ sessaoTreinoRepository: sessoes, now: () => new Date(agora) }).execute(sessao.id);
+    await expect(enviarOutra.execute(sessao.id)).resolves.toBe('enviada');
+    await outra.sincronizar();
+
+    expect(enviadas[0].registros).toEqual([
+      { exercicioId: 'x', repeticoes: 10, cargaKg: 10 },
+      { exercicioId: 'y', repeticoes: 8, cargaKg: 12 },
+    ]);
+  });
+
+  it('exercício renomeado no meio da sessão continua indo no resumo', async () => {
+    await exercicios.save(Exercise.create({
+      id: 'meu', name: 'Prancha', groupMuscles: ['Abdômen'], category: '', equipment: null, trackingType: 'hold', createdAt: new Date(INICIO),
+    }));
+    const sessao = await iniciar.execute('ficha');
+    await registrar(sessao.id, 'ex-prancha', { duracaoSegundos: 40, trackingType: 'hold' });
+    await db.run("UPDATE exercises SET name = 'Prancha frontal', normalized_name = 'prancha frontal' WHERE id = 'meu'");
+
+    await finalizar.execute(sessao.id);
+    await offline.sincronizar();
+    expect(enviadas[0].registros).toEqual([{ exercicioId: 'ex-prancha', duracaoSegundos: 40 }]);
+  });
+
+  it('sessão finalizada sem conta no aparelho: o resumo sai depois, com a hora em que a sessão acabou', async () => {
+    const sessao = await iniciar.execute('ficha');
+    await registrar(sessao.id, 'ex-catalogo', { cargaKg: 40, repeticoes: 8 });
+    agora += 30 * 60_000;
+    conta = null;
+    await expect(finalizar.execute(sessao.id)).resolves.toMatchObject({ status: 'finalizada' });
+    expect(enviadas).toEqual([]);
+
+    conta = 'aluno';
+    agora += 3 * 86_400_000;
+    await expect(enviar.recuperarEsquecidas()).resolves.toBe(1);
+    await offline.sincronizar();
+    expect(enviadas).toEqual([expect.objectContaining({
+      id: sessao.id, concluidaEm: '2026-12-30T15:30:00.000Z',
+      registros: [{ exercicioId: 'ex-catalogo', repeticoes: 8, cargaKg: 40 }],
+    })]);
+    await expect(enviar.recuperarEsquecidas()).resolves.toBe(0);
+  });
+
+  it('a recuperação não envia sessão ainda em andamento', async () => {
+    const sessao = await iniciar.execute('ficha');
+    await registrar(sessao.id, 'ex-catalogo', { cargaKg: 40, repeticoes: 8 });
+    await expect(enviar.recuperarEsquecidas()).resolves.toBe(0);
+    await expect(enviar.execute(sessao.id)).resolves.toBe('nao-finalizada');
+  });
+});
+
 describe('finalizar uma sessão', () => {
   it('sessão que não veio de ficha do personal não tem o que enviar', async () => {
-    const enviar = new EnviarSessaoPrescritaUseCase({
-      prescricoes: offline, sessaoExercicioRepository: exerciciosDaSessao, serieRegistradaRepository: series, exerciseRepository: exercicios,
-    });
     await expect(enviar.execute('sessao-de-ficha-propria')).resolves.toBe('nao-prescrita');
   });
 
