@@ -884,6 +884,7 @@ export const ptBR = {
     excluir: 'Excluir',
     concluir: 'Concluir',
     fechar: 'Fechar',
+    tentarDeNovo: 'Tentar de novo',
     salvando: 'Salvando…',
     comFoto: 'Com foto',
     semFoto: 'Sem foto',
@@ -897,6 +898,7 @@ export const ptBR = {
       semPermissao: 'O app está sem permissão para usar a câmera. Libere nas configurações do aparelho ou escolha da galeria.',
       salvar: 'Não foi possível guardar a foto. Tente de novo.',
       excluir: 'Não foi possível excluir a foto. Tente de novo.',
+      ler: 'Não foi possível ler as fotos deste aparelho.',
     },
   },
   medidas: {

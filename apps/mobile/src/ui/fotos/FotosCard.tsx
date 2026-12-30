@@ -38,12 +38,15 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
   const [erro, setErro] = useState<string | null>(null);
   const [excluir, setExcluir] = useState<FotoDeProgresso | null>(null);
   const [comparando, setComparando] = useState<Escolha | null>(null);
+  const [falhaAoLer, setFalhaAoLer] = useState(false);
 
   const carregar = useCallback(async () => {
     try {
       setFotos(await dependencies.fotos.listar());
+      setFalhaAoLer(false);
     } catch (e) {
       dependencies.registrarErro('fotos.carregar', e);
+      setFalhaAoLer(true);
     }
   }, [dependencies]);
 
@@ -120,6 +123,7 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
         source={{ uri: foto.uri }}
         style={styles.fotoGrande}
         contentFit="contain"
+        cachePolicy="none"
         accessibilityLabel={t('fotos.descricao', { pose: t(`fotos.pose.${foto.pose}`), data: dataNaTela(foto.data) })}
       />
       <Text style={styles.linhaData}>{dataNaTela(foto.data)}</Text>
@@ -149,7 +153,7 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
                 <View key={pose} style={styles.celula}>
                   {foto ? (
                     <View testID={`fotos-miniatura-${pose}`}>
-                      <Image source={{ uri: foto.uri }} style={styles.miniatura} contentFit="cover" />
+                      <Image source={{ uri: foto.uri }} style={styles.miniatura} contentFit="cover" cachePolicy="none" />
                     </View>
                   ) : (
                     <View style={[styles.miniatura, styles.semFoto]}><Text style={styles.semFotoTexto}>+</Text></View>
@@ -158,6 +162,13 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
                 </View>
               );
             })}
+          </Pressable>
+        </>
+      ) : falhaAoLer ? (
+        <>
+          <Text style={styles.erro} accessibilityLiveRegion="polite">{t('fotos.erro.ler')}</Text>
+          <Pressable testID="fotos-tentar" accessibilityRole="button" onPress={() => { void carregar(); }} style={styles.botaoSecundario}>
+            <Text style={styles.botaoSecundarioTexto}>{t('fotos.tentarDeNovo')}</Text>
           </Pressable>
         </>
       ) : (
@@ -208,7 +219,7 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
               return (
                 <View key={pose} style={styles.linha} testID={`fotos-pose-${pose}`}>
                   {foto ? (
-                    <Image source={{ uri: foto.uri }} style={styles.previa} contentFit="cover" />
+                    <Image source={{ uri: foto.uri }} style={styles.previa} contentFit="cover" cachePolicy="none" />
                   ) : (
                     <View style={[styles.previa, styles.semFoto]}><Text style={styles.semFotoTexto}>+</Text></View>
                   )}
@@ -242,11 +253,22 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
               );
             })}
 
-            {erro ? <Text style={styles.erro} testID="fotos-erro">{erro}</Text> : null}
+            {erro ? <Text style={styles.erro} testID="fotos-erro" accessibilityLiveRegion="polite">{erro}</Text> : null}
 
             <Pressable testID="fotos-concluir" accessibilityRole="button" onPress={fecharDia} style={styles.botao}>
               <Text style={styles.botaoTexto}>{t('fotos.concluir')}</Text>
             </Pressable>
+            {/* Dentro do editor: no iOS um segundo Modal irmão não abre por cima do primeiro. */}
+            <ConfirmDialog
+              visible={excluir !== null}
+              title={t('fotos.confirmarExclusaoTitulo')}
+              message={t('fotos.confirmarExclusaoMensagem')}
+              confirmLabel={t('fotos.excluir')}
+              cancelLabel={t('common.cancel')}
+              destructive
+              onConfirm={() => { void confirmarExclusao(); }}
+              onCancel={() => setExcluir(null)}
+            />
           </ScrollView>
         ) : null}
       </Modal>
@@ -292,16 +314,6 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
         ) : null}
       </Modal>
 
-      <ConfirmDialog
-        visible={excluir !== null}
-        title={t('fotos.confirmarExclusaoTitulo')}
-        message={t('fotos.confirmarExclusaoMensagem')}
-        confirmLabel={t('fotos.excluir')}
-        cancelLabel={t('common.cancel')}
-        destructive
-        onConfirm={() => { void confirmarExclusao(); }}
-        onCancel={() => setExcluir(null)}
-      />
     </View>
   );
 }

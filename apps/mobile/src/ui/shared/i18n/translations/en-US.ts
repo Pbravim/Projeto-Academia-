@@ -883,6 +883,7 @@ export const enUS = {
     excluir: 'Delete',
     concluir: 'Done',
     fechar: 'Close',
+    tentarDeNovo: 'Try again',
     salvando: 'Saving…',
     comFoto: 'Has photo',
     semFoto: 'No photo',
@@ -896,6 +897,7 @@ export const enUS = {
       semPermissao: 'The app has no permission to use the camera. Allow it in the device settings or pick from the gallery.',
       salvar: 'Could not save the photo. Try again.',
       excluir: 'Could not delete the photo. Try again.',
+      ler: 'Could not read the photos on this device.',
     },
   },
   medidas: {

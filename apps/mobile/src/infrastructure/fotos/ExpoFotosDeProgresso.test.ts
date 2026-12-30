@@ -4,7 +4,7 @@ import { FotoSemPermissaoError } from '../../domain/fotos/fotosDeProgresso';
 
 import { ExpoFotosDeProgresso } from './ExpoFotosDeProgresso';
 
-const fs = vi.hoisted(() => ({ arquivos: new Set<string>(), pastas: new Set<string>(), falharCopia: false }));
+const fs = vi.hoisted(() => ({ arquivos: new Set<string>(), pastas: new Set<string>(), falharCopia: false, falharApagar: '' }));
 const expo = vi.hoisted(() => ({
   permissao: vi.fn(), camera: vi.fn(), galeria: vi.fn(), manipular: vi.fn(), resize: vi.fn(), salvar: vi.fn(),
 }));
@@ -13,14 +13,23 @@ vi.mock('expo-file-system', () => {
   const juntar = (partes: unknown[]) => partes.map((parte) => (typeof parte === 'string' ? parte : (parte as { uri: string }).uri))
     .map((parte, i) => (i === 0 ? parte.replace(/\/$/, '') : parte.replace(/^\/|\/$/g, ''))).join('/');
   class File {
-    readonly uri: string;
     constructor(...partes: unknown[]) { this.uri = juntar(partes); }
     get name() { return this.uri.split('/').at(-1)!; }
     get exists() { return fs.arquivos.has(this.uri); }
-    delete() { fs.arquivos.delete(this.uri); }
+    uri: string;
+    delete() {
+      if (fs.falharApagar && this.uri.endsWith(fs.falharApagar)) throw new Error('arquivo em uso');
+      fs.arquivos.delete(this.uri);
+    }
     copySync(destino: File) {
-      if (fs.falharCopia) throw new Error('disco cheio');
+      // Como no aparelho: a cópia que falha no meio deixa um arquivo truncado para trás.
       fs.arquivos.add(destino.uri);
+      if (fs.falharCopia) throw new Error('disco cheio');
+    }
+    rename(nome: string) {
+      fs.arquivos.delete(this.uri);
+      this.uri = `${this.uri.slice(0, this.uri.lastIndexOf('/'))}/${nome}`;
+      fs.arquivos.add(this.uri);
     }
   }
   class Directory {
@@ -51,6 +60,7 @@ beforeEach(() => {
   fs.arquivos.clear();
   fs.pastas.clear();
   fs.falharCopia = false;
+  fs.falharApagar = '';
   agora = 1000;
   vi.clearAllMocks();
   expo.permissao.mockResolvedValue({ granted: true });
@@ -160,5 +170,22 @@ describe('Fotos de progresso no aparelho (Expo)', () => {
     await fotos().remover(frente!);
     await expect(fotos().listar()).resolves.toEqual([costas]);
     await expect(fotos().remover(frente!)).resolves.toBeUndefined();
+  });
+
+  it('falha ao apagar a foto sobe para a tela avisar', async () => {
+    expo.galeria.mockResolvedValue(escolhida('content://a'));
+    const frente = await fotos().adicionar('galeria', '2026-12-30', 'frente');
+    fs.falharApagar = '.jpg';
+    await expect(fotos().remover(frente!)).rejects.toThrow('arquivo em uso');
+    fs.falharApagar = '';
+    await expect(fotos().listar()).resolves.toEqual([frente]);
+  });
+
+  it('cópia interrompida de uma execução anterior não vira foto nem derruba a foto boa', async () => {
+    fs.pastas.add(RAIZ);
+    fs.arquivos.add(`${RAIZ}/2026-12-30_frente_5.jpg`);
+    fs.arquivos.add(`${RAIZ}/2026-12-30_frente_9.jpg.parcial`);
+    await expect(fotos().listar()).resolves.toEqual([{ data: '2026-12-30', pose: 'frente', uri: `${RAIZ}/2026-12-30_frente_5.jpg` }]);
+    expect([...fs.arquivos]).toEqual([`${RAIZ}/2026-12-30_frente_5.jpg`]);
   });
 });

@@ -255,4 +255,31 @@ describe('FotosCard', () => {
     await act(async () => { r.update(<FotosCard dependencies={quebrado} />); });
     expect(deps.registrarErro).toHaveBeenCalledWith('fotos.carregar', falha);
   });
+
+  it('falha na primeira leitura não se passa por "sem fotos" e oferece nova tentativa', async () => {
+    let falhar = true;
+    guardadas = [foto('2026-12-30', 'frente')];
+    deps.fotos.listar = async () => {
+      if (falhar) throw new Error('sem acesso');
+      return [...guardadas];
+    };
+    const r = await montar();
+    expect(textos(r)).toContain('fotos.erro.ler');
+    expect(textos(r)).not.toContain('fotos.vazio');
+
+    falhar = false;
+    await tocar(r, 'fotos-tentar');
+    expect(textos(r)).not.toContain('fotos.erro.ler');
+    expect(por(r, 'fotos-miniatura-frente')).toHaveLength(1);
+  });
+
+  it('a confirmação de exclusão abre dentro do editor e as fotos não vão para o cache de disco', async () => {
+    guardadas = [foto('2026-12-30', 'frente')];
+    const r = await montar();
+    await tocar(r, 'fotos-abrir-dia');
+    await tocar(r, 'fotos-excluir-frente');
+    const editor = r.root.findAll((n) => n.type === 'Modal')[0];
+    expect(editor.findAll((n) => n.type === 'ConfirmDialog')).toHaveLength(1);
+    for (const imagem of r.root.findAll((n) => n.type === 'Image')) expect(imagem.props.cachePolicy).toBe('none');
+  });
 });

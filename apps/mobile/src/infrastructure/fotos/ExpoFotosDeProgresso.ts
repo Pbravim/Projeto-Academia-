@@ -10,6 +10,8 @@ import {
 /** Lado maior da foto guardada: nítida em tela cheia sem ocupar o aparelho com o original da câmera. */
 export const LADO_MAXIMO_DA_FOTO = 1600;
 
+const SUFIXO_PARCIAL = '.parcial';
+
 function apagar(arquivo: File) {
   try { if (arquivo.exists) arquivo.delete(); } catch { /* Sobra de arquivo não impede o uso; a próxima troca tenta de novo. */ }
 }
@@ -30,6 +32,7 @@ export class ExpoFotosDeProgresso implements FotosDeProgresso {
     if (!asset) return null;
     const original = new File(asset.uri);
     let temporario: File | null = null;
+    let parcial: File | null = null;
     try {
       const contexto = ImageManipulator.manipulate(asset.uri);
       if (Math.max(asset.width, asset.height) > LADO_MAXIMO_DA_FOTO) {
@@ -44,21 +47,27 @@ export class ExpoFotosDeProgresso implements FotosDeProgresso {
       const anteriores = this.lerPasta().filter((f) => f.data === data && f.pose === pose);
       // Carimbo sempre maior que o da foto trocada, mesmo com o relógio do aparelho atrasado.
       const carimbo = Math.max(this.agora(), ...anteriores.map((f) => f.carimbo + 1));
-      const destino = new File(raiz, nomeDoArquivo(data, pose, carimbo));
-      temporario.copySync(destino);
+      const nome = nomeDoArquivo(data, pose, carimbo);
+      // Copia com nome provisório e só então renomeia: cópia interrompida nunca passa por foto válida.
+      parcial = new File(raiz, `${nome}${SUFIXO_PARCIAL}`);
+      apagar(parcial);
+      temporario.copySync(parcial);
+      parcial.rename(nome);
+      parcial = null;
       for (const anterior of anteriores) apagar(anterior.arquivo);
-      return { data, pose, uri: destino.uri };
+      return { data, pose, uri: new File(raiz, nome).uri };
     } finally {
+      if (parcial) apagar(parcial);
       if (temporario) apagar(temporario);
       if (this.noCache(original)) apagar(original);
     }
   }
 
-  remover(foto: FotoDeProgresso): Promise<void> {
+  async remover(foto: FotoDeProgresso): Promise<void> {
+    // Aqui a falha sobe: dizer que apagou uma foto que continua no aparelho seria mentira.
     for (const item of this.lerPasta()) {
-      if (item.data === foto.data && item.pose === foto.pose) apagar(item.arquivo);
+      if (item.data === foto.data && item.pose === foto.pose && item.arquivo.exists) item.arquivo.delete();
     }
-    return Promise.resolve();
   }
 
   private raiz() {
@@ -72,6 +81,10 @@ export class ExpoFotosDeProgresso implements FotosDeProgresso {
     const porChave = new Map<string, { data: string; pose: Pose; carimbo: number; arquivo: File }>();
     for (const item of raiz.list()) {
       if (!(item instanceof File)) continue;
+      if (item.name.endsWith(SUFIXO_PARCIAL)) {
+        apagar(item);
+        continue;
+      }
       const lido = lerNomeDoArquivo(item.name);
       if (!lido) continue;
       const chave = `${lido.data}_${lido.pose}`;
