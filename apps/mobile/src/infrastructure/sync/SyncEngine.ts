@@ -1,6 +1,8 @@
 import type {
   ExerciseAlternativeSyncRow,
   ExerciseSyncRow,
+  PlanoBlocoSyncRow,
+  PlanoSyncRow,
   RegistroPesoSyncRow,
   SerieRegistradaSyncRow,
   SerieSegmentoSyncRow,
@@ -31,6 +33,12 @@ interface SyncableRepo<T> {
 
 interface TreinoSyncRepo extends SyncableRepo<TreinoSyncRow> {
   applyServerRows(rows: TreinoSyncRow[], enviados?: TreinoSyncRow[]): Promise<void>;
+}
+
+/** Plano em blocos: plano e blocos saem e chegam juntos (o bloco depende do plano). */
+interface PlanoSyncRepo {
+  getDirty(): Promise<{ planos: PlanoSyncRow[]; planoBlocos: PlanoBlocoSyncRow[] }>;
+  applyServerRows(planos: PlanoSyncRow[], planoBlocos: PlanoBlocoSyncRow[]): Promise<void>;
 }
 
 interface TransactionRunner {
@@ -78,6 +86,8 @@ export class SyncEngine {
       current: () => string | null;
       onSwitch: () => Promise<void>;
     },
+    /** Ausente = aparelho sem plano em blocos no sync (o pedido sai sem esses campos). */
+    private readonly planoRepo?: PlanoSyncRepo,
   ) {}
 
   subscribeTreinos(listener: () => void): () => void {
@@ -130,24 +140,38 @@ export class SyncEngine {
       this.pesoRepo.getDirty(),
       this.exerciseAlternativeRepo.getDirty(),
     ]);
+    const plano = this.planoRepo ? await this.planoRepo.getDirty() : null;
+
+    // Os campos do plano só vão quando há o que enviar: servidor anterior ao plano
+    // em blocos recusa campo desconhecido (400) e derrubaria o sync inteiro.
+    const temPlano = plano != null && (plano.planos.length > 0 || plano.planoBlocos.length > 0);
+    const enviar = (comPlano: boolean) => this.syncWithRetry({
+      since,
+      changes: {
+        exercises,
+        treinos,
+        treinoExercicios,
+        sessaoTreinos,
+        sessaoExercicios,
+        seriesRegistradas,
+        serieSegmentos,
+        registrosPeso,
+        userSettings: [],
+        exerciseAlternatives,
+        ...(comPlano && plano ? plano : {}),
+      },
+    });
 
     let response: SyncResponse;
     try {
-      response = await this.syncWithRetry({
-        since,
-        changes: {
-          exercises,
-          treinos,
-          treinoExercicios,
-          sessaoTreinos,
-          sessaoExercicios,
-          seriesRegistradas,
-          serieSegmentos,
-          registrosPeso,
-          userSettings: [],
-          exerciseAlternatives,
-        },
-      });
+      try {
+        response = await enviar(temPlano);
+      } catch (err: unknown) {
+        // Recusado com o plano junto: o resto do backup segue sem ele, e o plano
+        // continua pendente para quando o servidor passar a aceitá-lo.
+        if (!temPlano || (err as { status?: number }).status !== 400) throw err;
+        response = await enviar(false);
+      }
     } catch (err: unknown) {
       // Esgotadas as tentativas com backoff: offline continua silencioso
       // (o auto-sync do foreground tenta de novo depois).
@@ -156,6 +180,8 @@ export class SyncEngine {
     }
 
     const { serverChanges, newCursor } = response;
+
+    const planoMudou = (serverChanges.planos?.length ?? 0) > 0 || (serverChanges.planoBlocos?.length ?? 0) > 0;
 
     const applyIfAny = <T>(rows: T[], repo: { applyServerRows(r: T[]): Promise<void> }) =>
       rows.length > 0 ? repo.applyServerRows(rows) : Promise.resolve();
@@ -179,6 +205,10 @@ export class SyncEngine {
       // Imediatamente após seriesRegistradas (FK): o degrau não pode chegar antes da mãe.
       await applyIfAny(serverChanges.serieSegmentos ?? [], this.serieSegmentoRepo);
       await applyIfAny(serverChanges.registrosPeso, this.pesoRepo);
+      // Depois dos treinos: a semana do bloco aponta para eles. `?? []`: servidor anterior ao plano em blocos.
+      if (this.planoRepo && planoMudou) {
+        await this.planoRepo.applyServerRows(serverChanges.planos ?? [], serverChanges.planoBlocos ?? []);
+      }
     };
 
     if (this.database) {
@@ -189,7 +219,7 @@ export class SyncEngine {
 
     await this.storage.setItem(SYNC_CURSOR_KEY, newCursor);
     if (account) await this.storage.setItem(SYNC_ACCOUNT_KEY, account);
-    if (serverChanges.treinos.length > 0 || serverChanges.treinoExercicios.length > 0) {
+    if (serverChanges.treinos.length > 0 || serverChanges.treinoExercicios.length > 0 || (this.planoRepo && planoMudou)) {
       this.treinoListeners.forEach((listener) => listener());
     }
   }

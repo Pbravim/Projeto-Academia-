@@ -46,6 +46,8 @@ const makePrisma = () => ({
   exerciseAlternative: { upsert: jest.fn(), findMany: jest.fn().mockImplementation(() => {
     return Promise.resolve([]);
   }) },
+  plano: { upsert: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+  planoBloco: { upsert: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
 });
 
 describe('SyncService', () => {

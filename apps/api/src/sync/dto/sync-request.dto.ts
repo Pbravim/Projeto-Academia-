@@ -1,12 +1,12 @@
 import type {
-ExerciseAlternativeSyncRow,   ExerciseSyncRow, RegistroPesoSyncRow,
+ExerciseAlternativeSyncRow,   ExerciseSyncRow, PlanoBlocoSyncRow, PlanoSemanaSync, PlanoSyncRow, RegistroPesoSyncRow,
 SerieRegistradaSyncRow, SerieSegmentoSyncRow,   SessaoExercicioSyncRow, SessaoTreinoSyncRow,
 SyncChanges, SyncRequest,
 TreinoExercicioSyncRow, TreinoSyncRow,   UserSettingSyncRow, } from '@academia/contracts';
 import { Type } from 'class-transformer';
 import {
-  IsArray, IsBoolean, IsDefined, IsInt, IsISO8601, IsNumber, IsObject,
-  IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested,
+  IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsISO8601, IsNumber, IsObject,
+  IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested,
 } from 'class-validator';
 
 // Wire DTOs for POST /sync. Same shape as the @academia/contracts interfaces, but as
@@ -402,6 +402,87 @@ export class ExerciseAlternativeSyncRowDto implements ExerciseAlternativeSyncRow
   deletedAt: string | null;
 }
 
+export class PlanoSyncRowDto implements PlanoSyncRow {
+  @IsString() @MinLength(1) @MaxLength(255)
+  id: string;
+
+  @IsISO8601()
+  updatedAt: string;
+
+  @IsOptional() @IsISO8601()
+  deletedAt: string | null;
+
+  @IsString() @MaxLength(255)
+  nome: string;
+
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  dataInicio: string | null;
+
+  @IsBoolean()
+  ativo: boolean;
+
+  @IsISO8601()
+  createdAt: string;
+}
+
+export class PlanoSemanaSyncDto implements PlanoSemanaSync {
+  @IsOptional() @IsString() @MaxLength(255)
+  seg: string | null;
+
+  @IsOptional() @IsString() @MaxLength(255)
+  ter: string | null;
+
+  @IsOptional() @IsString() @MaxLength(255)
+  qua: string | null;
+
+  @IsOptional() @IsString() @MaxLength(255)
+  qui: string | null;
+
+  @IsOptional() @IsString() @MaxLength(255)
+  sex: string | null;
+
+  @IsOptional() @IsString() @MaxLength(255)
+  sab: string | null;
+
+  @IsOptional() @IsString() @MaxLength(255)
+  dom: string | null;
+}
+
+export class PlanoBlocoSyncRowDto implements PlanoBlocoSyncRow {
+  @IsString() @MinLength(1) @MaxLength(255)
+  id: string;
+
+  @IsISO8601()
+  updatedAt: string;
+
+  @IsOptional() @IsISO8601()
+  deletedAt: string | null;
+
+  @IsString() @MinLength(1) @MaxLength(255)
+  planoId: string;
+
+  @IsInt() @Min(0) @Max(1000)
+  ordem: number;
+
+  @IsString() @MaxLength(255)
+  nome: string;
+
+  @IsIn(['hipertrofia', 'forca', 'resistencia', 'deload', 'livre'])
+  objetivo: string;
+
+  @IsOptional() @IsInt() @Min(1) @Max(52)
+  semanas: number | null;
+
+  @IsIn(['dupla', 'linear', 'deload', 'livre'])
+  regra: string;
+
+  @IsOptional() @IsString() @MaxLength(TEXT_MAX)
+  regraParams: string | null;
+
+  @IsDefined() @IsObject() @ValidateNested() @Type(() => PlanoSemanaSyncDto)
+  semana: PlanoSemanaSyncDto;
+}
+
 export class SyncChangesDto implements SyncChanges {
   @IsArray() @ValidateNested({ each: true }) @Type(() => ExerciseSyncRowDto)
   exercises: ExerciseSyncRowDto[];
@@ -434,6 +515,14 @@ export class SyncChangesDto implements SyncChanges {
   // @IsOptional: clientes anteriores a este campo não o enviam.
   @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => ExerciseAlternativeSyncRowDto)
   exerciseAlternatives: ExerciseAlternativeSyncRowDto[];
+
+  // @IsOptional: clientes anteriores ao plano em blocos não enviam.
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => PlanoSyncRowDto)
+  planos?: PlanoSyncRowDto[];
+
+  // @IsOptional: clientes anteriores ao plano em blocos não enviam.
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => PlanoBlocoSyncRowDto)
+  planoBlocos?: PlanoBlocoSyncRowDto[];
 }
 
 export class SyncRequestDto implements SyncRequest {

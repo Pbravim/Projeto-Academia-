@@ -135,6 +135,45 @@ export interface ExerciseAlternativeSyncRow {
   deletedAt: string | null;
 }
 
+/** Treino de cada dia da semana de um bloco (`null` = descanso). */
+export interface PlanoSemanaSync {
+  seg: string | null;
+  ter: string | null;
+  qua: string | null;
+  qui: string | null;
+  sex: string | null;
+  sab: string | null;
+  dom: string | null;
+}
+
+/** Plano de treino em blocos. O id é único por usuário, não global. */
+export interface PlanoSyncRow {
+  id: string;
+  updatedAt: string;
+  deletedAt: string | null;
+  nome: string;
+  /** Data local (AAAA-MM-DD) em que o ciclo começa; `null` em plano sem calendário. */
+  dataInicio: string | null;
+  ativo: boolean;
+  createdAt: string;
+}
+
+/** Bloco de um plano, com a sua semana modelo. O id é único por usuário, não global. */
+export interface PlanoBlocoSyncRow {
+  id: string;
+  updatedAt: string;
+  deletedAt: string | null;
+  planoId: string;
+  ordem: number;
+  nome: string;
+  objetivo: string;
+  /** Duração em semanas; `null` = sem fim. */
+  semanas: number | null;
+  regra: string;
+  regraParams: string | null;
+  semana: PlanoSemanaSync;
+}
+
 export interface SyncChanges {
   exercises: ExerciseSyncRow[];
   treinos: TreinoSyncRow[];
@@ -146,6 +185,10 @@ export interface SyncChanges {
   registrosPeso: RegistroPesoSyncRow[];
   userSettings: UserSettingSyncRow[];
   exerciseAlternatives: ExerciseAlternativeSyncRow[];
+  /** Opcional: clientes e servidores anteriores ao plano em blocos não enviam. */
+  planos?: PlanoSyncRow[];
+  /** Opcional: clientes e servidores anteriores ao plano em blocos não enviam. */
+  planoBlocos?: PlanoBlocoSyncRow[];
 }
 
 export interface SyncRequest {

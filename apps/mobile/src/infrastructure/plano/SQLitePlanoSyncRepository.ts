@@ -1,0 +1,128 @@
+import type { PlanoBlocoSyncRow, PlanoSemanaSync, PlanoSyncRow } from '@academia/contracts';
+
+import { DIAS_SEMANA } from '../../domain/plano/entities/DiaSemana';
+import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
+
+interface PlanoRow {
+  id: string; nome: string; data_inicio: string | null; ativo: number;
+  created_at: string; updated_at: string; deleted_at: string | null;
+}
+interface BlocoRow {
+  id: string; plano_id: string; ordem: number; nome: string; objetivo: string; semanas: number | null;
+  regra: string; regra_params: string | null; updated_at: string; deleted_at: string | null; aplicado: number;
+}
+
+// Treino que não existe (mais) neste aparelho vira descanso, em vez de quebrar a chave estrangeira.
+const TREINO_VIVO = '(SELECT id FROM treinos WHERE id = ? AND deleted_at IS NULL)';
+
+function semanaVazia(): PlanoSemanaSync {
+  return { seg: null, ter: null, qua: null, qui: null, sex: null, sab: null, dom: null };
+}
+
+/**
+ * Ida e volta do plano em blocos no sync. No fio, cada bloco leva a sua semana
+ * inteira; no aparelho, a semana do bloco em uso mora em `plano_semanal` e a
+ * dos demais em `plano_bloco_dias` (ver `SQLitePlanoRepository`). Qual bloco
+ * está em uso é assunto de cada aparelho e não é sincronizado.
+ */
+export class SQLitePlanoSyncRepository {
+  constructor(private readonly db: SQLiteDatabaseClient) {}
+
+  async getDirty(): Promise<{ planos: PlanoSyncRow[]; planoBlocos: PlanoBlocoSyncRow[] }> {
+    const blocos = await this.db.getAll<BlocoRow>(
+      `SELECT b.id, b.plano_id, b.ordem, b.nome, b.objetivo, b.semanas, b.regra, b.regra_params, b.updated_at, b.deleted_at,
+              (p.bloco_aplicado_id IS NOT NULL AND p.bloco_aplicado_id = b.id) AS aplicado
+       FROM plano_blocos b JOIN planos p ON p.id = b.plano_id WHERE b.dirty = 1 ORDER BY b.plano_id, b.ordem, b.id`,
+    );
+    // O plano acompanha qualquer bloco que sobe: a conta não aceita bloco sem o plano dele.
+    const planos = await this.db.getAll<PlanoRow>(
+      `SELECT id, nome, data_inicio, ativo, created_at, updated_at, deleted_at FROM planos p
+       WHERE p.dirty = 1 OR EXISTS (SELECT 1 FROM plano_blocos b WHERE b.plano_id = p.id AND b.dirty = 1) ORDER BY p.id`,
+    );
+
+    const planoBlocos: PlanoBlocoSyncRow[] = [];
+    for (const b of blocos) {
+      planoBlocos.push({
+        id: b.id, planoId: b.plano_id, ordem: b.ordem, nome: b.nome, objetivo: b.objetivo, semanas: b.semanas,
+        regra: b.regra, regraParams: b.regra_params, semana: await this.semanaDoBloco(b.id, b.aplicado === 1),
+        updatedAt: b.updated_at, deletedAt: b.deleted_at,
+      });
+    }
+    return {
+      planos: planos.map((p) => ({
+        id: p.id, nome: p.nome, dataInicio: p.data_inicio, ativo: p.ativo === 1,
+        createdAt: p.created_at, updatedAt: p.updated_at, deletedAt: p.deleted_at,
+      })),
+      planoBlocos,
+    };
+  }
+
+  /** Plano antes dos blocos. Chamar dentro da transação do sync, depois dos treinos. */
+  async applyServerRows(planos: PlanoSyncRow[], planoBlocos: PlanoBlocoSyncRow[]): Promise<void> {
+    for (const p of planos) {
+      await this.db.run(
+        // Linha local com mudança ainda não enviada e mais nova que a do servidor fica como está.
+        `INSERT INTO planos (id, nome, data_inicio, ativo, bloco_aplicado_id, created_at, updated_at, deleted_at, dirty, server_rev)
+         VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 0, 1)
+         ON CONFLICT (id) DO UPDATE SET
+           nome = excluded.nome, data_inicio = excluded.data_inicio, ativo = excluded.ativo,
+           updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, dirty = 0, server_rev = 1
+         WHERE planos.dirty = 0 OR excluded.updated_at >= planos.updated_at`,
+        [p.id, p.nome, p.dataInicio, p.ativo ? 1 : 0, p.createdAt, p.updatedAt, p.deletedAt],
+      );
+    }
+
+    for (const b of planoBlocos) {
+      const temPlano = await this.db.getFirst<{ id: string }>('SELECT id FROM planos WHERE id = ?', [b.planoId]);
+      if (!temPlano) continue;
+      const mudou = await this.db.runWithChanges(
+        `INSERT INTO plano_blocos (id, plano_id, ordem, nome, objetivo, semanas, regra, regra_params, updated_at, deleted_at, dirty, server_rev)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1)
+         ON CONFLICT (id) DO UPDATE SET
+           plano_id = excluded.plano_id, ordem = excluded.ordem, nome = excluded.nome, objetivo = excluded.objetivo,
+           semanas = excluded.semanas, regra = excluded.regra, regra_params = excluded.regra_params,
+           updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, dirty = 0, server_rev = 1
+         WHERE plano_blocos.dirty = 0 OR excluded.updated_at >= plano_blocos.updated_at`,
+        [b.id, b.planoId, b.ordem, b.nome, b.objetivo, b.semanas, b.regra, b.regraParams, b.updatedAt, b.deletedAt],
+      );
+      // A semana só entra junto com o bloco: se a edição local venceu, a semana local também fica.
+      if (mudou > 0 && !b.deletedAt) await this.gravarSemana(b);
+    }
+  }
+
+  /** Troca de conta: o que estava por subir era da conta anterior e não vai para a nova. */
+  async descartarPendencias(): Promise<void> {
+    await this.db.run('UPDATE planos SET dirty = 0');
+    await this.db.run('UPDATE plano_blocos SET dirty = 0');
+  }
+
+  private async semanaDoBloco(blocoId: string, aplicado: boolean): Promise<PlanoSemanaSync> {
+    const rows = aplicado
+      ? await this.db.getAll<{ dia_semana: string; treino_id: string | null }>('SELECT dia_semana, treino_id FROM plano_semanal')
+      : await this.db.getAll<{ dia_semana: string; treino_id: string | null }>(
+        'SELECT dia_semana, treino_id FROM plano_bloco_dias WHERE bloco_id = ?', [blocoId]);
+    const semana = semanaVazia();
+    for (const row of rows) {
+      if ((DIAS_SEMANA as readonly string[]).includes(row.dia_semana)) semana[row.dia_semana as keyof PlanoSemanaSync] = row.treino_id ?? null;
+    }
+    return semana;
+  }
+
+  private async gravarSemana(bloco: PlanoBlocoSyncRow): Promise<void> {
+    const aplicado = await this.db.getFirst<{ id: string }>(
+      'SELECT id FROM planos WHERE bloco_aplicado_id = ? AND ativo = 1 AND deleted_at IS NULL', [bloco.id],
+    );
+    for (const dia of DIAS_SEMANA) {
+      const treinoId = bloco.semana?.[dia] ?? null;
+      if (aplicado) {
+        await this.db.run(`INSERT OR REPLACE INTO plano_semanal (dia_semana, treino_id) VALUES (?, ${TREINO_VIVO})`, [dia, treinoId]);
+      } else {
+        await this.db.run(
+          `INSERT INTO plano_bloco_dias (bloco_id, dia_semana, treino_id) VALUES (?, ?, ${TREINO_VIVO})
+           ON CONFLICT (bloco_id, dia_semana) DO UPDATE SET treino_id = excluded.treino_id`,
+          [bloco.id, dia, treinoId],
+        );
+      }
+    }
+  }
+}
