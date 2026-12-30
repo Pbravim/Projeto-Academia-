@@ -80,3 +80,8 @@ button.linha:hover { border-color: var(--acento); }
 textarea { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--borda); background: var(--fundo); color: var(--texto); font: inherit; resize: vertical; }
 textarea:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
 .area button { justify-self: start; padding: 0 18px; margin-top: 8px; }
+.linha-com-acao { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.linha-texto { display: grid; gap: 2px; }
+button.acao { height: 40px; margin: 0; padding: 0 16px; font-size: 14px; }
+button.perigo { background: var(--erro); color: #fff; }
+.confirmar { display: flex; gap: 8px; flex-wrap: wrap; }

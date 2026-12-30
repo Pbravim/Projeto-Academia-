@@ -1,9 +1,11 @@
 import type {
   ConsultaEquipePilotoProfissional,
   ConsultaPilotoProfissional,
+  ContaEquipePilotoProfissional,
   LiberacaoPilotoProfissional,
+  ListaEquipePilotoProfissional,
 } from '@academia/contracts';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { EstadoCadastroProfissional } from '@prisma/client';
 
 export class ConsultaPilotoProfissionalDto implements ConsultaPilotoProfissional {
@@ -34,4 +36,23 @@ export class ConsultaEquipePilotoProfissionalDto extends ConsultaPilotoProfissio
 
   @ApiProperty({ type: () => LiberacaoPilotoProfissionalDto, nullable: true })
   ultimaLiberacao!: LiberacaoPilotoProfissional | null;
+}
+
+export class ContaEquipePilotoProfissionalDto extends ConsultaEquipePilotoProfissionalDto implements ContaEquipePilotoProfissional {
+  @ApiProperty()
+  nome!: string;
+
+  @ApiProperty()
+  numeroRegistro!: string;
+
+  @ApiProperty()
+  conselhoRegional!: string;
+}
+
+export class ListaEquipePilotoProfissionalDto implements ListaEquipePilotoProfissional {
+  @ApiProperty({ type: [ContaEquipePilotoProfissionalDto] })
+  contas!: ContaEquipePilotoProfissional[];
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  proximoCursor?: string;
 }

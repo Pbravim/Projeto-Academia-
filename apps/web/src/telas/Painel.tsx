@@ -2,8 +2,10 @@ import { useState } from 'react';
 
 import type { ApiDeCadastros } from '../api/cadastros';
 import type { ContaAtual } from '../api/cliente';
+import type { ApiDoPiloto } from '../api/piloto';
 
 import { Cadastros } from './cadastros/Cadastros';
+import { Piloto } from './piloto/Piloto';
 
 interface Area { titulo: string; descricao: string; liberada: boolean }
 
@@ -22,9 +24,17 @@ export function areasDoPainel(conta: ContaAtual): Area[] {
   ];
 }
 
-export function Painel({ conta, onSair, cadastros }: { conta: ContaAtual; onSair: () => void; cadastros?: ApiDeCadastros }) {
-  const [naFila, setNaFila] = useState(false);
-  const podeRevisar = Boolean(cadastros) && conta.permissoes.revisarCadastros;
+type Tela = 'inicio' | 'cadastros' | 'piloto';
+
+export function Painel({ conta, onSair, cadastros, piloto }: {
+  conta: ContaAtual; onSair: () => void; cadastros?: ApiDeCadastros; piloto?: ApiDoPiloto;
+}) {
+  const [tela, setTela] = useState<Tela>('inicio');
+  // Na ordem de `areasDoPainel`: a tela que cada área abre, quando a conta pode e a API foi ligada.
+  const destinos: (Tela | null)[] = [
+    cadastros && conta.permissoes.revisarCadastros ? 'cadastros' : null,
+    piloto && conta.permissoes.administrarPiloto ? 'piloto' : null,
+  ];
 
   return (
     <div className="painel">
@@ -39,26 +49,27 @@ export function Painel({ conta, onSair, cadastros }: { conta: ContaAtual; onSair
         </div>
       </header>
 
-      {naFila && cadastros ? (
-        <main className="tela">
-          <button type="button" className="discreto" onClick={() => setNaFila(false)}>← Início</button>
-          <h1>Cadastros de personal</h1>
-          <Cadastros api={cadastros} />
-        </main>
-      ) : (
+      {tela === 'inicio' ? (
         <main className="areas">
           {areasDoPainel(conta).map((area, indice) => {
-            const abre = indice === 0 && podeRevisar;
+            const destino = destinos[indice];
             return (
               <section key={area.titulo} className={area.liberada ? 'area' : 'area area-fechada'}>
                 <h2>{area.titulo}</h2>
                 <p>{area.descricao}</p>
-                {abre
-                  ? <button type="button" onClick={() => setNaFila(true)}>Abrir a fila</button>
-                  : <p className="estado">{area.liberada ? 'Tela em construção — chega na próxima entrega.' : 'Sua conta não tem esta permissão.'}</p>}
+                {destino
+                  ? <button type="button" onClick={() => setTela(destino)}>Abrir</button>
+                  : <p className="estado">{area.liberada ? 'Indisponível nesta instalação do painel.' : 'Sua conta não tem esta permissão.'}</p>}
               </section>
             );
           })}
+        </main>
+      ) : (
+        <main className="tela">
+          <button type="button" className="discreto" onClick={() => setTela('inicio')}>← Início</button>
+          <h1>{tela === 'cadastros' ? 'Cadastros de personal' : 'Piloto profissional'}</h1>
+          {tela === 'cadastros' && cadastros && <Cadastros api={cadastros} />}
+          {tela === 'piloto' && piloto && <Piloto api={piloto} />}
         </main>
       )}
     </div>
