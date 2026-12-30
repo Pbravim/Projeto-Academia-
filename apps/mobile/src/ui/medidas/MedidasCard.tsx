@@ -7,6 +7,7 @@ import {
   chaveDaCircunferencia, chaveDaDobra, type ChaveDeMedida, CIRCUNFERENCIAS, DOBRAS, MedidaCorporal,
   type MedidaCorporalPrimitives, type MedidaCorporalRepository, MedidaValidationError, OBSERVACAO_MAXIMA,
 } from '../../domain/medidas/medidas';
+import type { FotosDependencies } from '../fotos/FotosCard';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { useLocale, useT } from '../shared/i18n';
 import { formatFixedDecimal, formatMediumDate } from '../shared/i18n/formatters';
@@ -25,6 +26,8 @@ export interface MedidasDependencies {
   idGenerator: () => string;
   now: () => Date;
   registrarErro: (onde: string, erro: unknown) => void;
+  /** Ausente = perfil sem o cartão de fotos de progresso. */
+  fotos?: FotosDependencies;
 }
 
 interface Formulario {

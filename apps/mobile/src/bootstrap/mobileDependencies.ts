@@ -118,6 +118,7 @@ import tricepsOverheadJson from '../infrastructure/exercises/seeds/triceps_overh
 import tricepsPushDownJson from '../infrastructure/exercises/seeds/triceps_push_down.json';
 import { SQLiteExerciseAlternativeSyncRepository } from '../infrastructure/exercises/SQLiteExerciseAlternativeSyncRepository';
 import { SQLiteExerciseRepository } from '../infrastructure/exercises/SQLiteExerciseRepository';
+import { ExpoFotosDeProgresso } from '../infrastructure/fotos/ExpoFotosDeProgresso';
 import { SQLiteHistoricoRepository } from '../infrastructure/historico/SQLiteHistoricoRepository';
 import { AvaliacaoTreinoIaApi } from '../infrastructure/ia-treino/AvaliacaoTreinoIaApi';
 import { GeracaoTreinoIaApi } from '../infrastructure/ia-treino/GeracaoTreinoIaApi';
@@ -728,6 +729,12 @@ export const mobileDependencies = {
     idGenerator: () => generateId('medida'),
     now: () => new Date(),
     registrarErro: (onde: string, erro: unknown) => logger.error(onde, erro instanceof Error ? erro : new Error(String(erro))),
+    // Fotos de progresso: só no aparelho, fora do banco e do sync.
+    fotos: {
+      fotos: new ExpoFotosDeProgresso(),
+      now: () => new Date(),
+      registrarErro: (onde: string, erro: unknown) => logger.error(onde, erro instanceof Error ? erro : new Error(String(erro))),
+    },
   },
 
   peso: {
