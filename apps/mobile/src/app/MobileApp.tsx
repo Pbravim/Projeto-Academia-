@@ -13,6 +13,7 @@ import { ExerciseCatalogFeature } from '../ui/exercises/ExerciseCatalogFeature';
 import { HistoricoExercicioView } from '../ui/historico/HistoricoExercicioView';
 import { PERFIL_FOTO_KEY,PERFIL_NOME_KEY } from '../ui/perfil/hooks/usePerfilController';
 import { PerfilFeature } from '../ui/perfil/PerfilFeature';
+import { useCicloDosTreinos } from '../ui/plano/useCicloDosTreinos';
 import { PrescricoesRecebidas } from '../ui/prescricoes/PrescricoesRecebidas';
 import { SessaoFeature } from '../ui/sessao/SessaoFeature';
 import { LocaleProvider, useT } from '../ui/shared/i18n';
@@ -23,6 +24,11 @@ import { TreinoFeature } from '../ui/treinos/TreinoFeature';
 
 type ActiveModule = 'sessao' | 'exercicios' | 'treinos' | 'evolucao' | 'perfil';
 type TabModule = Exclude<ActiveModule, 'perfil'>;
+
+/** Plano em blocos na aba Treinos; no nível do módulo para ter identidade estável entre renders. */
+function useCicloDaAbaTreinos(onSemanaMudou: () => void, abaAtiva: boolean) {
+  return useCicloDosTreinos(mobileDependencies.treinos.ciclo, onSemanaMudou, abaAtiva);
+}
 
 const PERFIL_DEPS = {
   peso: mobileDependencies.peso,
@@ -210,6 +216,7 @@ function AppContent() {
               detail: mobileDependencies.treinos.detail,
               plano: mobileDependencies.treinos.plano,
             }}
+            useCiclo={useCicloDaAbaTreinos}
             onGoToSessao={() => handleTabPress('sessao')}
             onAbrirFichaPlanejada={(fichaId) => {
               const contaId = mobileDependencies.backup.session.accountId;
