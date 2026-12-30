@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { DiaSemana } from '../../../domain/plano/entities/DiaSemana';
 import { DIAS_SEMANA, diaSemanaHoje } from '../../../domain/plano/entities/DiaSemana';
@@ -33,7 +33,7 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
       {isLoading ? (
         <ActivityIndicator size="small" color={c.accent} style={styles.loader} />
       ) : (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+      <View style={styles.row}>
         {DIAS_SEMANA.map((dia) => {
           const treinoId = plano[dia];
           const conectado = diasConectados?.[dia];
@@ -73,7 +73,7 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
       )}
       {diaHoje?.aguardandoSubstituicao ? <SecondaryButton label={t('treinos.plano.substituirFichaHoje')}
         onPress={() => onSelectDia(hoje)} /> : null}
@@ -88,25 +88,26 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     card: { backgroundColor: c.card, borderRadius: 24, padding: 20, gap: 14, borderWidth: 1, borderColor: c.cardBorder },
     cardTitle: { color: c.textPrimary, fontSize: 16, fontWeight: '800' },
     loader: { marginVertical: 16 },
-    // Os 7 dias cabem na largura da tela (antes o 5º saía cortado, sem indicar
-    // que rolava); em tela estreita continuam rolando.
-    row: { gap: 4, paddingBottom: 4, flexGrow: 1 },
+    // Os 7 dias dividem a largura do cartão em partes iguais: sem rolagem, o
+    // domingo nunca sai cortado, qualquer que seja a tela.
+    row: { flexDirection: 'row', gap: 4 },
     cell: {
-      alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 2, flexGrow: 1,
+      alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 2,
+      flex: 1, minWidth: 0,
       borderRadius: 14, borderWidth: 1.5, borderColor: c.cardBorder,
-      backgroundColor: c.cardAlt, minWidth: 42,
+      backgroundColor: c.cardAlt,
     },
     cellHoje: { borderColor: c.accent },
     cellPressed: { opacity: 0.7 },
     dayLabel: { color: c.textSecondary, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
     dayLabelHoje: { color: c.accentInk },
-    badge: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+    badge: { alignSelf: 'stretch', maxWidth: 36, marginHorizontal: 'auto', height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
     badgeFilled: { backgroundColor: c.accent },
     badgeEmpty: { backgroundColor: c.background, borderWidth: 1, borderColor: c.cardBorder },
     badgeText: { fontSize: 11, fontWeight: '800' },
     badgeTextFilled: { color: c.accentText },
     badgeTextEmpty: { color: c.textSecondary },
-    treinoName: { color: c.textPrimary, fontSize: 10, fontWeight: '600', maxWidth: 44, textAlign: 'center' },
+    treinoName: { color: c.textPrimary, fontSize: 10, fontWeight: '600', alignSelf: 'stretch', textAlign: 'center' },
     treinoNameEmpty: { color: c.textSecondary },
   });
 }

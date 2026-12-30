@@ -763,6 +763,9 @@ export const ptBR = {
     },
     backup: {
       sectionLabel: 'Backup na nuvem',
+      avisoTitulo: 'Sem backup na nuvem',
+      avisoTexto: 'Seus treinos estão só neste aparelho.',
+      avisoAcao: 'Entrar',
       conectadoComo: 'Conectado como',
       sincronizarAgora: 'Sincronizar agora',
       sair: 'Sair',

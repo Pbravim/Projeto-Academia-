@@ -16,6 +16,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 
 import type { PerfilControllerState } from '../hooks/usePerfilController';
+import { AvisoSemBackup } from '../components/AvisoSemBackup';
 import { PesoEvolucaoCard } from '../../peso/components/PesoEvolucaoCard';
 import { PesoHistoricoList } from '../../peso/components/PesoHistoricoList';
 import type { PesoControllerState } from '../../peso/hooks/usePesoController';
@@ -61,6 +62,8 @@ interface PerfilScreenProps {
   onImport: () => void;
   /** Optional Backup & Sync section rendered inside the settings panel. */
   backupSection?: ReactNode;
+  /** Sem conta conectada: mostra o lembrete de que não há backup na nuvem. */
+  semBackup?: boolean;
   /** Muda de valor a cada pedido de abrir a seção de peso (cartão da aba Evolução). */
   abrirPesoSinal?: number;
 }
@@ -132,6 +135,7 @@ export function PerfilScreen({
   onBackup,
   onImport,
   backupSection,
+  semBackup,
   abrirPesoSinal,
 }: PerfilScreenProps) {
   const c = useTheme();
@@ -296,6 +300,8 @@ export function PerfilScreen({
           </Pressable>
         </View>
       </View>
+
+      {semBackup && !isConfigOpen ? <AvisoSemBackup onAbrir={() => setIsConfigOpen(true)} /> : null}
 
       {/* ── Configuracoes ── */}
       {isConfigOpen ? (

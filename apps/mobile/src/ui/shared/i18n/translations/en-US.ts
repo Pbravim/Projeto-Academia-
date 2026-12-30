@@ -762,6 +762,9 @@ export const enUS = {
     },
     backup: {
       sectionLabel: 'Cloud backup',
+      avisoTitulo: 'No cloud backup',
+      avisoTexto: 'Your workouts are only on this device.',
+      avisoAcao: 'Sign in',
       conectadoComo: 'Signed in as',
       sincronizarAgora: 'Sync now',
       sair: 'Sign out',
