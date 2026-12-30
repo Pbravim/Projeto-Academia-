@@ -123,6 +123,7 @@ import { ConsoleAppLogger } from '../infrastructure/logging/AppLogger';
 import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegistroPesoRepository';
 import { SQLitePlanoRepository } from '../infrastructure/plano/SQLitePlanoRepository';
 import { SQLitePlanoSemanalRepository } from '../infrastructure/plano/SQLitePlanoSemanalRepository';
+import { SQLitePlanoSyncRepository } from '../infrastructure/plano/SQLitePlanoSyncRepository';
 import { localizarMidiaPropria } from '../infrastructure/prescricoes/midiaPrescritaLocal';
 import { PrescricoesApi } from '../infrastructure/prescricoes/PrescricoesApi';
 import { PrescricoesOffline } from '../infrastructure/prescricoes/PrescricoesOffline';
@@ -248,6 +249,7 @@ const authSession = new AuthSession(
   () => syncStorage.setItem(SYNC_CURSOR_KEY, ''),
   () => chatPushRef.current?.revogarAntesDoLogout() ?? Promise.resolve(),
 );
+const planoSyncRepository = new SQLitePlanoSyncRepository(databaseClient);
 const syncEngine = new SyncEngine(
   new SyncApiClient(API_BASE_URL, () => authSession.getAccessToken()),
   syncStorage,
@@ -272,8 +274,10 @@ const syncEngine = new SyncEngine(
           await databaseClient.run(`UPDATE ${table} SET dirty = 0 WHERE dirty = 1`);
         }
         await databaseClient.run('UPDATE treinos SET arquivado_dirty = 0 WHERE arquivado_dirty = 1');
+        await planoSyncRepository.descartarPendencias();
       }),
   },
+  planoSyncRepository,
 );
 const backupSync = new BackupSyncService(authSession, syncEngine);
 const onTreinosSincronizados = (listener: () => void) => syncEngine.subscribeTreinos(listener);
@@ -353,7 +357,7 @@ const baixarTodasMidias = new BaixarTodasMidiasUseCase({
   baixarMidia: baixarMidiaExercicio,
 });
 const listTreinos = new ListTreinosUseCase(treinoRepository);
-const planoSemanalRepository = new SQLitePlanoSemanalRepository(databaseClient, contaAtual);
+const planoSemanalRepository = new SQLitePlanoSemanalRepository(databaseClient, contaAtual, () => new Date().toISOString());
 const planoRepository = new SQLitePlanoRepository(databaseClient);
 const propostasPlano = new PropostasPlano(contaAtual, prescricoesDaConta, planoSemanalRepository);
 

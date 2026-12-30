@@ -744,6 +744,21 @@ export const migrations: string[] = [
    INSERT INTO plano_blocos (id, plano_id, ordem, nome, objetivo, semanas, regra, updated_at)
      VALUES ('bloco-padrao', 'plano-padrao', 1, 'Bloco 1', 'livre', NULL, 'livre',
        strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));`,
+
+  // Sync do plano em blocos (#196). O plano padrão que ninguém editou não pode
+  // vencer, por ter sido criado "agora", o plano de verdade guardado na conta:
+  // ele passa a valer como o mais antigo possível. Só sobe para a conta se o
+  // aparelho já tinha uma semana montada; plano padrão vazio não sobe.
+  `UPDATE plano_blocos SET
+     updated_at = '1970-01-01T00:00:00.000Z',
+     dirty = CASE WHEN EXISTS (SELECT 1 FROM plano_semanal WHERE treino_id IS NOT NULL) THEN 1 ELSE 0 END
+   WHERE id = 'bloco-padrao' AND deleted_at IS NULL
+     AND (SELECT COUNT(*) FROM plano_blocos WHERE plano_id = 'plano-padrao') = 1
+     AND julianday(updated_at) - julianday((SELECT created_at FROM planos WHERE id = 'plano-padrao')) < 2.0 / 86400;
+   UPDATE planos SET updated_at = '1970-01-01T00:00:00.000Z', dirty = 0
+   WHERE id = 'plano-padrao' AND deleted_at IS NULL AND data_inicio IS NULL
+     AND julianday(updated_at) - julianday(created_at) < 2.0 / 86400
+     AND (SELECT COUNT(*) FROM plano_blocos WHERE plano_id = 'plano-padrao') = 1;`,
 ];
 
 /**

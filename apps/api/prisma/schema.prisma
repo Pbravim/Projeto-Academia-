@@ -20,6 +20,7 @@ model User {
   treinos        Treino[]
   sessaoTreinos  SessaoTreino[]
   registrosPeso  RegistroPeso[]
+  planos         Plano[]
   settings       UserSetting[]
   refreshTokens  RefreshToken[]
   exerciseAlternatives ExerciseAlternative[]
@@ -876,6 +877,49 @@ model RegistroPeso {
 
   @@index([serverUpdatedAt])
   @@map("registros_peso")
+}
+
+// Plano de treino em blocos do aluno. O id vem do aparelho e todo aparelho
+// nasce com o mesmo plano padrão ("plano-padrao"), então a chave é por usuário.
+model Plano {
+  userId          String    @map("user_id")
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id              String
+  nome            String
+  dataInicio      String?   @map("data_inicio")
+  ativo           Boolean   @default(true)
+  createdAt       String    @map("created_at")
+  updatedAt       String    @map("updated_at")
+  deletedAt       String?   @map("deleted_at")
+  serverUpdatedAt DateTime? @map("server_updated_at") @db.Timestamptz
+  blocos          PlanoBloco[]
+
+  @@id([userId, id])
+  @@index([serverUpdatedAt])
+  @@map("planos")
+}
+
+model PlanoBloco {
+  userId          String    @map("user_id")
+  id              String
+  planoId         String    @map("plano_id")
+  plano           Plano     @relation(fields: [userId, planoId], references: [userId, id], onDelete: Cascade)
+  ordem           Int
+  nome            String
+  objetivo        String    @default("livre")
+  semanas         Int?
+  regra           String    @default("livre")
+  regraParams     String?   @map("regra_params")
+  // Treino de cada dia da semana do bloco: { seg: id | null, ..., dom: id | null }.
+  semana          Json
+  updatedAt       String    @map("updated_at")
+  deletedAt       String?   @map("deleted_at")
+  serverUpdatedAt DateTime? @map("server_updated_at") @db.Timestamptz
+
+  @@id([userId, id])
+  @@index([serverUpdatedAt])
+  @@index([userId, planoId])
+  @@map("plano_blocos")
 }
 
 model ExerciseAlternative {
