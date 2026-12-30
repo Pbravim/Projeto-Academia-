@@ -26,6 +26,8 @@ vi.mock('../shared/i18n', () => ({
   useLocale: () => 'pt-BR',
 }));
 vi.mock('../shared/theme', () => ({ useTheme: () => new Proxy({}, { get: (_t, prop) => String(prop) }) }));
+const aba = vi.hoisted(() => ({ ativa: true }));
+vi.mock('../shared/tabActivity', () => ({ useTabActive: () => aba.ativa }));
 
 const AGORA = new Date(2026, 11, 30, 10);
 let guardadas: MedidaCorporal[];
@@ -34,6 +36,7 @@ let deps: MedidasDependencies;
 let salvarPerfil: ReturnType<typeof vi.fn<(novo: PerfilCorporal) => Promise<void>>>;
 
 beforeEach(() => {
+  aba.ativa = true;
   guardadas = [];
   perfil = null;
   salvarPerfil = vi.fn(async (novo: PerfilCorporal) => { perfil = novo; });
@@ -158,6 +161,34 @@ describe('MedidasCard', () => {
     await act(async () => { dialogo.props.onConfirm(); });
     expect(guardadas).toEqual([]);
     expect(por(r, 'medida-item-a')).toHaveLength(0);
+  });
+
+  it('só sexo ou só nascimento: avisa em vez de descartar calado', async () => {
+    const r = await montar();
+    await tocar(r, 'medidas-registrar');
+    await digitar(r, 'medida-circ.cintura', '80');
+    await tocar(r, 'medidas-sexo-feminino');
+    await tocar(r, 'medidas-salvar');
+    expect(guardadas).toEqual([]);
+    expect(por(r, 'medidas-erro')[0].props.children).toBe('medidas.erro.perfilIncompleto');
+
+    // Tocar de novo no sexo desmarca; sem os dois, salva só a medida.
+    await tocar(r, 'medidas-sexo-feminino');
+    await tocar(r, 'medidas-salvar');
+    expect(guardadas).toHaveLength(1);
+    expect(salvarPerfil).not.toHaveBeenCalled();
+  });
+
+  it('ao voltar para a aba, mostra o que o backup trouxe nesse meio-tempo', async () => {
+    const r = await montar();
+    expect(por(r, 'medida-item-a')).toHaveLength(0);
+
+    aba.ativa = false;
+    await act(async () => { r.update(<MedidasCard dependencies={deps} />); });
+    guardadas = [medida('a', 10, { 'circ.cintura': 84 })];
+    aba.ativa = true;
+    await act(async () => { r.update(<MedidasCard dependencies={deps} />); });
+    expect(por(r, 'medida-item-a')).toHaveLength(1);
   });
 
   it('cancelar fecha o formulário sem salvar', async () => {

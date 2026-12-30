@@ -24,6 +24,16 @@ describe('MedidaCorporal', () => {
     expect(() => MedidaCorporal.create({ id: 'm1', dataRegistro: DIA, valores: { 'circ.cintura': valor } })).toThrow(MedidaValidationError);
   });
 
+  it('valor que arredonda para zero é recusado, em vez de guardado como 0', () => {
+    expect(() => MedidaCorporal.create({ id: 'm1', dataRegistro: DIA, valores: { 'dobra.coxa': 0.04 } })).toThrow(MedidaValidationError);
+    expect(MedidaCorporal.create({ id: 'm1', dataRegistro: DIA, valores: { 'dobra.coxa': 0.05 } }).toPrimitives().valores).toEqual({ 'dobra.coxa': 0.1 });
+  });
+
+  it('observação longa é cortada em 500 caracteres', () => {
+    const medida = MedidaCorporal.create({ id: 'm1', dataRegistro: DIA, valores: { 'circ.cintura': 80 }, observacao: 'x'.repeat(900) });
+    expect(medida.toPrimitives().observacao).toHaveLength(500);
+  });
+
   it('recusa data futura quando sabe que horas são', () => {
     const amanha = new Date(DIA.getTime() + 86_400_000);
     expect(() => MedidaCorporal.create({ id: 'm1', dataRegistro: amanha, valores: { 'circ.cintura': 80 }, agora: DIA })).toThrow(MedidaValidationError);

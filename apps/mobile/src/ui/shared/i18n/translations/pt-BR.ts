@@ -910,6 +910,7 @@ export const ptBR = {
       valorInvalido: 'Valor inválido em %{medida}. Use um número entre 0 e 500.',
       dataFutura: 'A data da medição não pode ser no futuro.',
       nascimentoInvalido: 'Data de nascimento inválida. Use o formato DD/MM/AAAA.',
+      perfilIncompleto: 'Informe sexo e data de nascimento juntos, ou deixe os dois em branco.',
       salvar: 'Não foi possível salvar a medição. Tente novamente.',
     },
     circ: {

@@ -171,11 +171,12 @@ export class SyncEngine {
 
     let response: SyncResponse;
     try {
-      // Recusado (400) com um campo novo junto: tenta sem as medidas e, ainda
-      // recusado, sem o plano. O resto do backup segue, e o que ficou de fora
-      // continua pendente para quando o servidor passar a aceitá-lo.
+      // Recusado (400) com um campo novo junto: tenta sem as medidas, depois sem
+      // o plano e por fim sem os dois. O resto do backup segue, e o que ficou de
+      // fora continua pendente para quando o servidor passar a aceitá-lo.
       const tentativas: [boolean, boolean][] = [[temPlano, temMedidas]];
       if (temMedidas) tentativas.push([temPlano, false]);
+      if (temPlano && temMedidas) tentativas.push([false, true]);
       if (temPlano) tentativas.push([false, false]);
       for (let i = 0; ; i += 1) {
         try {

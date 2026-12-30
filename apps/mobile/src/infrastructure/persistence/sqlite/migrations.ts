@@ -775,7 +775,9 @@ export const migrations: string[] = [
      deleted_at TEXT,
      dirty INTEGER NOT NULL DEFAULT 1
    );
-   CREATE INDEX IF NOT EXISTS idx_medidas_corporais_data ON medidas_corporais (data_registro);`,
+   CREATE INDEX IF NOT EXISTS idx_medidas_corporais_data ON medidas_corporais (data_registro);
+   -- A versão anterior do app pode ter avançado o cursor sem ler as medidas que outro aparelho enviou.
+   DELETE FROM settings WHERE key = '@sync/cursor';`,
 ];
 
 /**

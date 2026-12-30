@@ -58,8 +58,8 @@ export class SQLiteMedidaCorporalRepository implements MedidaCorporalRepository 
         id: l.id, dataRegistro: l.data_registro, valores: ler(l.valores) as Record<string, number>, observacao: l.observacao,
         createdAt: l.created_at, updatedAt: l.updated_at, deletedAt: l.deleted_at,
       }))
-      // A API recusa medição sem valores, e uma recusa derrubaria o backup inteiro.
-      .filter((l) => Object.keys(l.valores).length > 0);
+      // A API recusa medição viva sem valores, e uma recusa derrubaria o backup inteiro. Exclusão sobe sempre.
+      .filter((l) => l.deletedAt != null || Object.keys(l.valores).length > 0);
   }
 
   async applyServerRows(rows: MedidaCorporalSyncRow[]): Promise<void> {

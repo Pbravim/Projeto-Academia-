@@ -59,7 +59,7 @@ describe('SyncEngine — medidas corporais', () => {
     expect(storage.setItem).toHaveBeenCalled();
   });
 
-  it('recusado com medidas e plano: tenta sem as medidas e depois sem o plano', async () => {
+  it('recusado com medidas e plano: tenta sem as medidas e depois só sem o plano', async () => {
     const { engine, sync } = montar(vazio(), { planos: [plano] });
     sync.mockRejectedValueOnce(recusa()).mockRejectedValueOnce(recusa());
     await engine.run();
@@ -67,6 +67,17 @@ describe('SyncEngine — medidas corporais', () => {
     expect(sync.mock.calls[1][0].changes).toHaveProperty('planos');
     expect(sync.mock.calls[1][0].changes).not.toHaveProperty('medidasCorporais');
     expect(sync.mock.calls[2][0].changes).not.toHaveProperty('planos');
+    // O plano é que era recusado: as medidas sobem sem ele.
+    expect(sync.mock.calls[2][0].changes.medidasCorporais).toEqual([medida]);
+  });
+
+  it('recusado de todo jeito com os campos novos: o backup segue sem os dois', async () => {
+    const { engine, sync } = montar(vazio(), { planos: [plano] });
+    sync.mockRejectedValueOnce(recusa()).mockRejectedValueOnce(recusa()).mockRejectedValueOnce(recusa());
+    await engine.run();
+    expect(sync).toHaveBeenCalledTimes(4);
+    expect(sync.mock.calls[3][0].changes).not.toHaveProperty('planos');
+    expect(sync.mock.calls[3][0].changes).not.toHaveProperty('medidasCorporais');
   });
 
   it('recusa que persiste sem os campos novos é erro de verdade', async () => {

@@ -5,12 +5,13 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import type { PerfilCorporal, Sexo } from '../../domain/medidas/gorduraCorporal';
 import {
   chaveDaCircunferencia, chaveDaDobra, type ChaveDeMedida, CIRCUNFERENCIAS, DOBRAS, MedidaCorporal,
-  type MedidaCorporalPrimitives, type MedidaCorporalRepository, MedidaValidationError,
+  type MedidaCorporalPrimitives, type MedidaCorporalRepository, MedidaValidationError, OBSERVACAO_MAXIMA,
 } from '../../domain/medidas/medidas';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { useLocale, useT } from '../shared/i18n';
 import { formatFixedDecimal, formatMediumDate } from '../shared/i18n/formatters';
 import { LineChart } from '../shared/LineChart';
+import { useTabActive } from '../shared/tabActivity';
 import { useTheme } from '../shared/theme';
 
 import {
@@ -64,7 +65,9 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
     }
   }, [dependencies]);
 
-  useEffect(() => { void carregar(); }, [carregar]);
+  // Recarrega a cada volta à aba: o backup pode ter trazido medições de outro aparelho.
+  const abaAtiva = useTabActive();
+  useEffect(() => { if (abaAtiva) void carregar(); }, [abaAtiva, carregar]);
 
   const vm = useMemo(() => buildMedidasViewModel(medidas, perfil, locale, serie), [medidas, perfil, locale, serie]);
   const formatarEixo = useCallback(
@@ -99,6 +102,11 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
     const nascimento = formulario.nascimento.trim() ? nascimentoDoTexto(formulario.nascimento, agora) : null;
     if (formulario.nascimento.trim() && !nascimento) {
       setErro(t('medidas.erro.nascimentoInvalido'));
+      return;
+    }
+    // Só um dos dois não serve ao cálculo; avisar é melhor que descartar calado.
+    if (Boolean(formulario.sexo) !== Boolean(nascimento)) {
+      setErro(t('medidas.erro.perfilIncompleto'));
       return;
     }
     setSalvando(true);
@@ -272,7 +280,7 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
                   testID={`medidas-sexo-${sexo}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: formulario.sexo === sexo }}
-                  onPress={() => mudar({ sexo })}
+                  onPress={() => mudar({ sexo: formulario.sexo === sexo ? null : sexo })}
                   style={[styles.chip, formulario.sexo === sexo ? styles.chipSelecionado : null]}
                 >
                   <Text style={[styles.chipTexto, formulario.sexo === sexo ? styles.chipTextoSelecionado : null]}>{t(`medidas.sexo.${sexo}`)}</Text>
@@ -297,6 +305,7 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
               style={styles.input}
               value={formulario.observacao}
               onChangeText={(observacao) => mudar({ observacao })}
+              maxLength={OBSERVACAO_MAXIMA}
               placeholderTextColor={c.inputPlaceholder}
               editable={!salvando}
             />

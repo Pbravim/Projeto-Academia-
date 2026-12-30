@@ -95,6 +95,22 @@ describe('medidas corporais no backup', () => {
     expect(await repo.getDirty()).toEqual([]);
   });
 
+  it('exclusão sobe mesmo quando a linha ficou sem valores legíveis', async () => {
+    await repo.save(medida('m1', T1));
+    await db.run("UPDATE medidas_corporais SET valores = '{}'");
+    await repo.delete('m1');
+    const pendentes = await repo.getDirty();
+    expect(pendentes).toHaveLength(1);
+    expect(pendentes[0]).toMatchObject({ id: 'm1', valores: {} });
+    expect(pendentes[0].deletedAt).not.toBeNull();
+  });
+
+  it('a migração zera o cursor do backup, para o aparelho reler as medidas que a versão antiga ignorou', async () => {
+    const { migrations } = await import('../persistence/sqlite/migrations');
+    const criacao = migrations.find((sql) => sql.includes('CREATE TABLE IF NOT EXISTS medidas_corporais'));
+    expect(criacao).toContain("DELETE FROM settings WHERE key = '@sync/cursor'");
+  });
+
   it('troca de conta: o pendente não sobe para a conta nova', async () => {
     await repo.save(medida('m1', T1));
     await repo.descartarPendencias();

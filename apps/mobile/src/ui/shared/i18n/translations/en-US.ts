@@ -909,6 +909,7 @@ export const enUS = {
       valorInvalido: 'Invalid value in %{medida}. Use a number between 0 and 500.',
       dataFutura: 'The entry date cannot be in the future.',
       nascimentoInvalido: 'Invalid date of birth. Use the DD/MM/YYYY format.',
+      perfilIncompleto: 'Enter both sex and date of birth, or leave both blank.',
       salvar: 'Could not save the entry. Try again.',
     },
     circ: {

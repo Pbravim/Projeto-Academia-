@@ -20,6 +20,9 @@ export const CHAVES_DE_MEDIDA: readonly ChaveDeMedida[] = [
   ...DOBRAS.map(chaveDaDobra),
 ];
 
+/** Bem abaixo do teto de texto da API: uma observação maior faria o backup recusar a medição. */
+export const OBSERVACAO_MAXIMA = 500;
+
 /** O mesmo teto que a API aplica a qualquer medida. */
 export const VALOR_MAXIMO_DE_MEDIDA = 500;
 
@@ -57,12 +60,14 @@ export class MedidaCorporal {
     for (const chave of CHAVES_DE_MEDIDA) {
       const valor = input.valores[chave];
       if (valor == null) continue;
-      if (!Number.isFinite(valor) || valor <= 0 || valor > VALOR_MAXIMO_DE_MEDIDA) throw new MedidaValidationError('valor-invalido');
-      valores[chave] = Math.round(valor * 10) / 10;
+      // Confere depois de arredondar: 0,04 viraria 0, que nem a API nem o gráfico aceitam.
+      const arredondado = Math.round(valor * 10) / 10;
+      if (!Number.isFinite(arredondado) || arredondado <= 0 || arredondado > VALOR_MAXIMO_DE_MEDIDA) throw new MedidaValidationError('valor-invalido');
+      valores[chave] = arredondado;
     }
     if (Object.keys(valores).length === 0) throw new MedidaValidationError('vazia');
     if (input.agora && input.dataRegistro.getTime() > input.agora.getTime()) throw new MedidaValidationError('data-futura');
-    const observacao = input.observacao?.trim().replace(/\s+/g, ' ') || null;
+    const observacao = input.observacao?.trim().replace(/\s+/g, ' ').slice(0, OBSERVACAO_MAXIMA) || null;
     return new MedidaCorporal({ id: input.id, dataRegistro: input.dataRegistro.toISOString(), valores, observacao });
   }
 
