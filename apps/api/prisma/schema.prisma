@@ -738,6 +738,8 @@ model TreinoExercicio {
   ordem                 Int
   seriesRecomendadas    Int?      @map("series_recomendadas")
   execucoesRecomendadas Int?      @map("execucoes_recomendadas")
+  execucoesMaximas      Int?      @map("execucoes_maximas")
+  rirAlvo               Int?      @map("rir_alvo")
   cargaPadrao           Float?    @map("carga_padrao")
   tempoDescansoSegundos Int?      @map("tempo_descanso_segundos")
   metodo                String    @default("normal")
@@ -795,6 +797,8 @@ model SessaoExercicio {
   realizado                Boolean   @default(true)
   seriesRecomendadas       Int?      @map("series_recomendadas")
   execucoesRecomendadas    Int?      @map("execucoes_recomendadas")
+  execucoesMaximas         Int?      @map("execucoes_maximas")
+  rirAlvo                  Int?      @map("rir_alvo")
   cargaPadrao              Float?    @map("carga_padrao")
   tempoDescansoSegundos    Int?      @map("tempo_descanso_segundos")
   metodo                   String    @default("normal")
