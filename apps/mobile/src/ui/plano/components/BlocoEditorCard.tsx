@@ -5,6 +5,7 @@ import { DIAS_SEMANA, type DiaSemana } from '../../../domain/plano/entities/DiaS
 import { type ObjetivoBloco, OBJETIVOS_BLOCO, type RegraProgressao,REGRAS_PROGRESSAO } from '../../../domain/plano/entities/Plano';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
+import { siglaDoTreino } from '../../treinos/presenters/siglaDoTreino';
 import type { BlocoRascunho } from '../presenters/rascunhoPlano';
 
 interface Props {
@@ -31,6 +32,11 @@ export function BlocoEditorCard(props: Props) {
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
   const semanas = bloco.semanas;
+  const nomesDaSemana = DIAS_SEMANA.flatMap((dia) => {
+    const id = bloco.semana[dia];
+    const nome = id ? nomeDoTreino(id) : undefined;
+    return nome ? [nome] : [];
+  });
 
   return (
     <View style={[styles.card, atual ? styles.cardAtual : null]} testID={`bloco-${bloco.chave}`}>
@@ -113,7 +119,7 @@ export function BlocoEditorCard(props: Props) {
               style={({ pressed }) => [styles.dia, nome ? styles.diaCheio : null, pressed ? styles.pressionado : null]}>
               <Text style={styles.diaRotulo}>{rotuloDia}</Text>
               <Text style={[styles.diaTreino, nome ? styles.diaTreinoCheio : null]} numberOfLines={1}>
-                {nome ? nome.substring(0, 3).toUpperCase() : '—'}
+                {nome ? siglaDoTreino(nome, nomesDaSemana) : '—'}
               </Text>
             </Pressable>
           );

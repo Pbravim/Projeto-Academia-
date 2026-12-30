@@ -8,6 +8,7 @@ import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import { SecondaryButton } from '../../shared/components/SecondaryButton';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
+import { siglaDoTreino } from '../presenters/siglaDoTreino';
 
 interface Props {
   plano: PlanoSemanal;
@@ -30,6 +31,10 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
   const diaHoje = diasConectados?.[hoje];
   const fichaHoje = diaHoje?.prescricaoId;
   const treinoMap = useMemo(() => new Map(treinos.map((tr) => [tr.id, tr])), [treinos]);
+  const nomesDaSemana = useMemo(() => DIAS_SEMANA.flatMap((dia) => {
+    const nome = diasConectados?.[dia]?.nome ?? (plano[dia] ? treinoMap.get(plano[dia])?.name : undefined);
+    return nome ? [nome] : [];
+  }), [diasConectados, plano, treinoMap]);
 
   return (
     <View style={styles.card}>
@@ -79,7 +84,7 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
                   style={[styles.badgeText, nomeTreino ? styles.badgeTextFilled : styles.badgeTextEmpty]}
                   numberOfLines={1}
                 >
-                  {nomeTreino ? nomeTreino.substring(0, 3).toUpperCase() : '—'}
+                  {nomeTreino ? siglaDoTreino(nomeTreino, nomesDaSemana) : '—'}
                 </Text>
               </View>
               <Text style={[styles.treinoName, !nomeTreino ? styles.treinoNameEmpty : null]} numberOfLines={pendente ? 2 : 1}>

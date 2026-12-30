@@ -828,6 +828,9 @@ export const enUS = {
       descer: 'Move block down',
       totalSemanas: { one: '%{count}-week cycle', other: '%{count}-week cycle' },
       totalSemFim: 'Cycle with no end date',
+      sairSemSalvar: 'Leave without saving? Changes to this plan will be lost.',
+      continuarEditando: 'Keep editing',
+      descartar: 'Leave without saving',
       salvar: 'Save plan',
       salvando: 'Saving...',
       errors: {
