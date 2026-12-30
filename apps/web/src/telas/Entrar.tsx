@@ -1,0 +1,42 @@
+import { type FormEvent, useState } from 'react';
+
+import type { ErroDeEntrada } from '../sessao/sessao';
+
+const MENSAGENS: Record<ErroDeEntrada, string> = {
+  credenciais: 'E-mail ou senha incorretos.',
+  'sem-acesso': 'Esta conta não tem acesso ao painel.',
+  rede: 'Sem resposta do servidor. Confira a conexão e tente de novo.',
+  servidor: 'Não foi possível entrar agora. Tente de novo em instantes.',
+};
+
+export function Entrar({ erro, onEntrar }: { erro: ErroDeEntrada | null; onEntrar: (email: string, senha: string) => Promise<void> }) {
+  const [email, setEmail] = useState('');
+  const [senha, setSenha] = useState('');
+  const [enviando, setEnviando] = useState(false);
+
+  const enviar = async (evento: FormEvent) => {
+    evento.preventDefault();
+    if (enviando) return;
+    setEnviando(true);
+    try { await onEntrar(email, senha); } finally { setEnviando(false); }
+  };
+
+  return (
+    <main className="entrar">
+      <form className="cartao" onSubmit={(evento) => { void enviar(evento); }}>
+        <p className="sobretitulo">Academia</p>
+        <h1>Painel</h1>
+        <p className="apoio">Entre com a conta do aplicativo. Só administradores têm acesso.</p>
+
+        <label htmlFor="email">E-mail</label>
+        <input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+
+        <label htmlFor="senha">Senha</label>
+        <input id="senha" type="password" autoComplete="current-password" required value={senha} onChange={(e) => setSenha(e.target.value)} />
+
+        {erro ? <p className="erro" role="alert">{MENSAGENS[erro]}</p> : null}
+        <button type="submit" disabled={enviando}>{enviando ? 'Entrando…' : 'Entrar'}</button>
+      </form>
+    </main>
+  );
+}
