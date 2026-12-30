@@ -519,6 +519,8 @@ export const mobileDependencies = {
       listExercises,
       updateRecomendacoes: (id: string, series: number | null, execucoes: number | null, cargaPadrao: number | null, tempoDescansoSegundos: number | null) =>
         treinoExercicioRepository.updateRecomendacoes(id, series, execucoes, cargaPadrao, tempoDescansoSegundos),
+      updateFaixa: (id: string, execucoesMaximas: number | null, rirAlvo: number | null) =>
+        treinoExercicioRepository.updateFaixa(id, execucoesMaximas, rirAlvo),
       updateMetodoGrupo: (id: string, metodo: MetodoExercicio, grupoId: string | null) =>
         treinoExercicioRepository.updateMetodoGrupo(id, metodo, grupoId),
       listAlternativas: async (exercicioId: string) => {

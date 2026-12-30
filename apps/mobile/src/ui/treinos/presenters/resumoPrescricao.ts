@@ -1,11 +1,17 @@
 import type { AppLocale } from '../../shared/i18n';
 import { formatNumber } from '../../shared/i18n/formatters';
 
+import { formatFaixa, interpretarFaixa } from './faixaReps';
+
 export interface PrescricaoTexto {
   series: string;
   repeticoes: string;
   carga: string;
   descanso: string;
+  /** Teto da faixa de repetições (opcional). */
+  repeticoesMax?: string;
+  /** Esforço alvo, repetições na reserva (opcional). */
+  rir?: string;
 }
 
 /** Descansos mais usados, em segundos, oferecidos como atalho no editor do treino. */
@@ -30,7 +36,9 @@ const inteiro = (texto: string): number | null => {
  */
 export function resumoPrescricao(valores: PrescricaoTexto, locale: AppLocale, noGrupo = false): string | null {
   const series = noGrupo ? null : inteiro(valores.series);
-  const reps = inteiro(valores.repeticoes);
+  const piso = inteiro(valores.repeticoes);
+  const { execucoesMaximas, rirAlvo } = interpretarFaixa(valores.repeticoes, { max: valores.repeticoesMax ?? '', rir: valores.rir ?? '' });
+  const reps = piso ? formatFaixa(piso, execucoesMaximas) : null;
   const carga = Number.parseFloat(valores.carga.replace(',', '.'));
   const descanso = noGrupo ? null : inteiro(valores.descanso);
 
@@ -39,6 +47,7 @@ export function resumoPrescricao(valores: PrescricaoTexto, locale: AppLocale, no
   else if (series) partes.push(`${series} ×`);
   else if (reps) partes.push(`× ${reps}`);
   if (Number.isFinite(carga) && carga > 0) partes.push(`${formatNumber(carga, locale)} kg`);
+  if (rirAlvo !== null) partes.push(`RIR ${rirAlvo}`);
   if (descanso) partes.push(formatDescanso(descanso));
   return partes.length > 0 ? partes.join(' · ') : null;
 }

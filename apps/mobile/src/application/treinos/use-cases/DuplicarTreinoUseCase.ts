@@ -54,6 +54,8 @@ export class DuplicarTreinoUseCase {
           ordem: ep.ordem,
           seriesRecomendadas: ep.seriesRecomendadas,
           execucoesRecomendadas: ep.execucoesRecomendadas,
+          ...(ep.execucoesMaximas != null && { execucoesMaximas: ep.execucoesMaximas }),
+          ...(ep.rirAlvo != null && { rirAlvo: ep.rirAlvo }),
           cargaPadrao: ep.cargaPadrao,
           tempoDescansoSegundos: ep.tempoDescansoSegundos,
           metodo: ep.metodo,

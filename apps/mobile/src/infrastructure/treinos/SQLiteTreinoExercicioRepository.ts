@@ -17,6 +17,8 @@ interface TreinoExercicioRow {
   duracao_recomendada_segundos: number | null;
   distancia_recomendada_metros: number | null;
   intensidade_recomendada: number | null;
+  execucoes_maximas?: number | null;
+  rir_alvo?: number | null;
 }
 
 export class SQLiteTreinoExercicioRepository implements TreinoExercicioRepository {
@@ -26,8 +28,8 @@ export class SQLiteTreinoExercicioRepository implements TreinoExercicioRepositor
     const p = treinoExercicio.toPrimitives();
 
     await this.database.run(
-      `INSERT INTO treino_exercicios (id, treino_id, exercicio_id, ordem, series_recomendadas, execucoes_recomendadas, carga_padrao, tempo_descanso_segundos, metodo, grupo_id, duracao_recomendada_segundos, distancia_recomendada_metros, intensidade_recomendada, updated_at, deleted_at, dirty)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1)
+      `INSERT INTO treino_exercicios (id, treino_id, exercicio_id, ordem, series_recomendadas, execucoes_recomendadas, carga_padrao, tempo_descanso_segundos, metodo, grupo_id, duracao_recomendada_segundos, distancia_recomendada_metros, intensidade_recomendada, execucoes_maximas, rir_alvo, updated_at, deleted_at, dirty)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1)
        ON CONFLICT(id) DO UPDATE SET
          treino_id = excluded.treino_id,
          exercicio_id = excluded.exercicio_id,
@@ -41,16 +43,18 @@ export class SQLiteTreinoExercicioRepository implements TreinoExercicioRepositor
          duracao_recomendada_segundos = excluded.duracao_recomendada_segundos,
          distancia_recomendada_metros = excluded.distancia_recomendada_metros,
          intensidade_recomendada = excluded.intensidade_recomendada,
+         execucoes_maximas = excluded.execucoes_maximas,
+         rir_alvo = excluded.rir_alvo,
          updated_at = excluded.updated_at,
          deleted_at = NULL,
          dirty = 1`,
-      [p.id, p.treinoId, p.exercicioId, p.ordem, p.seriesRecomendadas ?? null, p.execucoesRecomendadas ?? null, p.cargaPadrao ?? null, p.tempoDescansoSegundos ?? null, p.metodo, p.grupoId ?? null, p.duracaoRecomendadaSegundos ?? null, p.distanciaRecomendadaMetros ?? null, p.intensidadeRecomendada ?? null, nowIso()]
+      [p.id, p.treinoId, p.exercicioId, p.ordem, p.seriesRecomendadas ?? null, p.execucoesRecomendadas ?? null, p.cargaPadrao ?? null, p.tempoDescansoSegundos ?? null, p.metodo, p.grupoId ?? null, p.duracaoRecomendadaSegundos ?? null, p.distanciaRecomendadaMetros ?? null, p.intensidadeRecomendada ?? null, p.execucoesMaximas ?? null, p.rirAlvo ?? null, nowIso()]
     );
   }
 
   async listByTreinoId(treinoId: string): Promise<TreinoExercicio[]> {
     const rows = await this.database.getAll<TreinoExercicioRow>(
-      'SELECT id, treino_id, exercicio_id, ordem, series_recomendadas, execucoes_recomendadas, carga_padrao, tempo_descanso_segundos, metodo, grupo_id, duracao_recomendada_segundos, distancia_recomendada_metros, intensidade_recomendada FROM treino_exercicios WHERE treino_id = ? AND deleted_at IS NULL ORDER BY ordem ASC',
+      'SELECT id, treino_id, exercicio_id, ordem, series_recomendadas, execucoes_recomendadas, carga_padrao, tempo_descanso_segundos, metodo, grupo_id, duracao_recomendada_segundos, distancia_recomendada_metros, intensidade_recomendada, execucoes_maximas, rir_alvo FROM treino_exercicios WHERE treino_id = ? AND deleted_at IS NULL ORDER BY ordem ASC',
       [treinoId]
     );
 
@@ -59,7 +63,7 @@ export class SQLiteTreinoExercicioRepository implements TreinoExercicioRepositor
 
   async findById(id: string): Promise<TreinoExercicio | null> {
     const row = await this.database.getFirst<TreinoExercicioRow>(
-      'SELECT id, treino_id, exercicio_id, ordem, series_recomendadas, execucoes_recomendadas, carga_padrao, tempo_descanso_segundos, metodo, grupo_id, duracao_recomendada_segundos, distancia_recomendada_metros, intensidade_recomendada FROM treino_exercicios WHERE id = ? AND deleted_at IS NULL LIMIT 1',
+      'SELECT id, treino_id, exercicio_id, ordem, series_recomendadas, execucoes_recomendadas, carga_padrao, tempo_descanso_segundos, metodo, grupo_id, duracao_recomendada_segundos, distancia_recomendada_metros, intensidade_recomendada, execucoes_maximas, rir_alvo FROM treino_exercicios WHERE id = ? AND deleted_at IS NULL LIMIT 1',
       [id]
     );
 
@@ -71,7 +75,7 @@ export class SQLiteTreinoExercicioRepository implements TreinoExercicioRepositor
     exercicioId: string
   ): Promise<TreinoExercicio | null> {
     const row = await this.database.getFirst<TreinoExercicioRow>(
-      'SELECT id, treino_id, exercicio_id, ordem, series_recomendadas, execucoes_recomendadas, carga_padrao, tempo_descanso_segundos, metodo, grupo_id, duracao_recomendada_segundos, distancia_recomendada_metros, intensidade_recomendada FROM treino_exercicios WHERE treino_id = ? AND exercicio_id = ? AND deleted_at IS NULL LIMIT 1',
+      'SELECT id, treino_id, exercicio_id, ordem, series_recomendadas, execucoes_recomendadas, carga_padrao, tempo_descanso_segundos, metodo, grupo_id, duracao_recomendada_segundos, distancia_recomendada_metros, intensidade_recomendada, execucoes_maximas, rir_alvo FROM treino_exercicios WHERE treino_id = ? AND exercicio_id = ? AND deleted_at IS NULL LIMIT 1',
       [treinoId, exercicioId]
     );
 
@@ -116,6 +120,14 @@ export class SQLiteTreinoExercicioRepository implements TreinoExercicioRepositor
     await this.database.run(
       'UPDATE treino_exercicios SET ordem = ?, updated_at = ?, dirty = 1 WHERE id = ?',
       [ordem, nowIso(), id]
+    );
+  }
+
+  /** Faixa de repetições (teto) e esforço alvo do exercício na ficha. */
+  async updateFaixa(id: string, execucoesMaximas: number | null, rirAlvo: number | null): Promise<void> {
+    await this.database.run(
+      'UPDATE treino_exercicios SET execucoes_maximas = ?, rir_alvo = ?, updated_at = ?, dirty = 1 WHERE id = ?',
+      [execucoesMaximas, rirAlvo, nowIso(), id],
     );
   }
 
@@ -245,5 +257,7 @@ function mapRowToPrimitives(row: TreinoExercicioRow): TreinoExercicioPrimitives 
     duracaoRecomendadaSegundos: row.duracao_recomendada_segundos ?? null,
     distanciaRecomendadaMetros: row.distancia_recomendada_metros ?? null,
     intensidadeRecomendada: row.intensidade_recomendada ?? null,
+    ...(row.execucoes_maximas != null && { execucoesMaximas: row.execucoes_maximas }),
+    ...(row.rir_alvo != null && { rirAlvo: row.rir_alvo }),
   };
 }

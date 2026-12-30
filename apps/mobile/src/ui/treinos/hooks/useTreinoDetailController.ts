@@ -22,6 +22,8 @@ export interface TreinoDetailControllerDependencies {
   updateTreino: UpdateTreinoUseCase;
   listExercises: ListExercisesUseCase;
   updateRecomendacoes: (id: string, series: number | null, execucoes: number | null, cargaPadrao: number | null, tempoDescansoSegundos: number | null) => Promise<void>;
+  /** Faixa de repetições (teto) e esforço alvo; ausente = a tela não oferece os campos. */
+  updateFaixa?: (id: string, execucoesMaximas: number | null, rirAlvo: number | null) => Promise<void>;
   updateMetodoGrupo: (id: string, metodo: MetodoExercicio, grupoId: string | null) => Promise<void>;
   listAlternativas: (exercicioId: string) => Promise<ExercisePrimitives[]>;
   addAlternativa: (exercicioId: string, alternativaId: string) => Promise<void>;
@@ -52,6 +54,7 @@ export interface TreinoDetailControllerState {
   onMoveUpInGroup: (treinoExercicioId: string) => Promise<void>;
   onMoveDownInGroup: (treinoExercicioId: string) => Promise<void>;
   onUpdateRecomendacoes: (treinoExercicioId: string, series: number | null, execucoes: number | null, cargaPadrao: number | null, tempoDescansoSegundos: number | null) => Promise<void>;
+  onUpdateFaixa?: (treinoExercicioId: string, execucoesMaximas: number | null, rirAlvo: number | null) => Promise<void>;
   onUpdateMetodoGrupo: (treinoExercicioId: string, metodo: MetodoExercicio, grupoId: string | null) => Promise<void>;
   onUpdateNome: (novoNome: string) => Promise<void>;
   onUpdateObjetivo: (novoObjetivo: string | null) => Promise<void>;
@@ -304,6 +307,17 @@ export function useTreinoDetailController(
     await reorder(newIds);
   };
 
+  const updateFaixa = dependencies.updateFaixa;
+  const onUpdateFaixa = updateFaixa ? async (treinoExercicioId: string, execucoesMaximas: number | null, rirAlvo: number | null) => {
+    try {
+      await updateFaixa(treinoExercicioId, execucoesMaximas, rirAlvo);
+      setTreinoExercicios((prev) => prev.map((te) => (te.id === treinoExercicioId ? { ...te, execucoesMaximas, rirAlvo } : te)));
+    } catch (error) {
+      dependencies.logger.error('treino_detail.update_faixa_failed', error);
+      setErrorMessage(translate(locale, 'treinos.detail.errors.updateRecomendacoes'));
+    }
+  } : undefined;
+
   const onUpdateRecomendacoes = async (treinoExercicioId: string, series: number | null, execucoes: number | null, cargaPadrao: number | null, tempoDescansoSegundos: number | null) => {
     try {
       await dependencies.updateRecomendacoes(treinoExercicioId, series, execucoes, cargaPadrao, tempoDescansoSegundos);
@@ -416,6 +430,7 @@ export function useTreinoDetailController(
     onMoveUpInGroup,
     onMoveDownInGroup,
     onUpdateRecomendacoes,
+    onUpdateFaixa,
     onUpdateMetodoGrupo,
     onUpdateNome,
     onUpdateObjetivo,

@@ -40,6 +40,10 @@ interface Props {
   execucoesRecomendadas: number | null;
   cargaPadrao: number | null;
   tempoDescansoSegundos: number | null;
+  /** Teto da faixa de repetições e esforço alvo (A3); sem `onChangeFaixa` os campos não aparecem. */
+  execucoesMaximas?: number | null;
+  rirAlvo?: number | null;
+  onChangeFaixa?: (max: string, rir: string) => void;
   // When true: this card is inside a group — series+descanso are handled at group level
   inGroup?: boolean;
   isFirstInGroup?: boolean;
@@ -66,6 +70,9 @@ export function ExercicioCardTreino({
   execucoesRecomendadas,
   cargaPadrao,
   tempoDescansoSegundos,
+  execucoesMaximas,
+  rirAlvo,
+  onChangeFaixa,
   inGroup = false,
   isFirstInGroup = false,
   isLastInGroup = false,
@@ -94,12 +101,14 @@ export function ExercicioCardTreino({
   const [execText,     setExecText]     = useState(execucoesRecomendadas != null ? String(execucoesRecomendadas) : '');
   const [cargaText,    setCargaText]    = useState(cargaPadrao           != null ? String(cargaPadrao)           : '');
   const [descansoText, setDescansoText] = useState(tempoDescansoSegundos != null ? String(tempoDescansoSegundos) : '');
+  const [maxText, setMaxText] = useState(execucoesMaximas != null ? String(execucoesMaximas) : '');
+  const [rirText, setRirText] = useState(rirAlvo != null ? String(rirAlvo) : '');
 
   // Recolhido por padrão: com tudo aberto cada exercício ocupava quase uma tela
   // e o treino inteiro virava uma rolagem longa.
   const [aberto, setAberto] = useState(false);
   const resumo = resumoPrescricao(
-    { series: seriesText, repeticoes: execText, carga: cargaText, descanso: descansoText }, locale, inGroup,
+    { series: seriesText, repeticoes: execText, carga: cargaText, descanso: descansoText, repeticoesMax: maxText, rir: rirText }, locale, inGroup,
   );
 
   const tecnicaAtiva = TECNICAS.find((tec) => tec.value === item.metodo);
@@ -236,7 +245,30 @@ export function ExercicioCardTreino({
             />
           </View>
         </View>
-      ) : (
+      ) : null}
+      {inGroup && onChangeFaixa ? (
+        <View style={styles.recsRow}>
+          <View style={styles.recCellHalf}>
+            <Text style={styles.recLabel}>{t('treinos.rec.repsMax')}</Text>
+            <TextInput
+              style={styles.recInput} testID="rec-reps-max"
+              value={maxText}
+              onChangeText={(v) => { setMaxText(v); onChangeFaixa?.(v, rirText); }}
+              keyboardType="number-pad" placeholder="—" placeholderTextColor={c.inputPlaceholder}
+            />
+          </View>
+          <View style={styles.recCellHalf}>
+            <Text style={styles.recLabel}>{t('treinos.rec.rir')}</Text>
+            <TextInput
+              style={styles.recInput} testID="rec-rir"
+              value={rirText}
+              onChangeText={(v) => { setRirText(v); onChangeFaixa?.(maxText, v); }}
+              keyboardType="number-pad" placeholder="—" placeholderTextColor={c.inputPlaceholder} maxLength={1}
+            />
+          </View>
+        </View>
+      ) : null}
+      {inGroup ? null : (
         // Standalone: full 2×2 grid
         <View style={styles.recsGrid}>
           <View style={styles.recCell}>
@@ -257,6 +289,28 @@ export function ExercicioCardTreino({
               keyboardType="number-pad" placeholder="—" placeholderTextColor={c.inputPlaceholder}
             />
           </View>
+          {onChangeFaixa ? (
+            <>
+            <View style={styles.recCell}>
+              <Text style={styles.recLabel}>{t('treinos.rec.repsMax')}</Text>
+              <TextInput
+                style={styles.recInput} testID="rec-reps-max"
+                value={maxText}
+                onChangeText={(v) => { setMaxText(v); onChangeFaixa?.(v, rirText); }}
+                keyboardType="number-pad" placeholder="—" placeholderTextColor={c.inputPlaceholder}
+              />
+            </View>
+            <View style={styles.recCell}>
+              <Text style={styles.recLabel}>{t('treinos.rec.rir')}</Text>
+              <TextInput
+                style={styles.recInput} testID="rec-rir"
+                value={rirText}
+                onChangeText={(v) => { setRirText(v); onChangeFaixa?.(maxText, v); }}
+                keyboardType="number-pad" placeholder="—" placeholderTextColor={c.inputPlaceholder} maxLength={1}
+              />
+            </View>
+            </>
+          ) : null}
           <View style={styles.recCell}>
             <Text style={styles.recLabel}>{t('treinos.rec.cargaKg')}</Text>
             <TextInput

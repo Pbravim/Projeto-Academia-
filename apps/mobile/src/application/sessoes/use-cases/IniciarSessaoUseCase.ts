@@ -84,6 +84,8 @@ export class IniciarSessaoUseCase {
           realizado: false,
           seriesRecomendadas: p.seriesRecomendadas,
           execucoesRecomendadas: p.execucoesRecomendadas,
+          ...(p.execucoesMaximas != null && { execucoesMaximas: p.execucoesMaximas }),
+          ...(p.rirAlvo != null && { rirAlvo: p.rirAlvo }),
           cargaPadrao: p.cargaPadrao,
           tempoDescansoSegundos: p.tempoDescansoSegundos,
           metodo: p.metodo,

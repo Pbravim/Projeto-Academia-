@@ -18,6 +18,8 @@ interface SessaoExercicioRow {
   realizado: number;
   series_recomendadas: number | null;
   execucoes_recomendadas: number | null;
+  execucoes_maximas?: number | null;
+  rir_alvo?: number | null;
   carga_padrao: number | null;
   tempo_descanso_segundos: number | null;
   metodo: string | null;
@@ -38,8 +40,8 @@ export class SQLiteSessaoExercicioRepository implements SessaoExercicioRepositor
     const p = se.toPrimitives();
     await this.database.run(
       `INSERT INTO sessao_exercicios
-        (id, sessao_treino_id, exercicio_id, ordem, nome_snapshot, grupo_muscular_snapshot, categoria_snapshot, equipamento_snapshot, musculo_alvo_snapshot, movement_pattern_snapshot, realizado, series_recomendadas, execucoes_recomendadas, carga_padrao, tempo_descanso_segundos, metodo, grupo_id, tracking_type_snapshot, duracao_recomendada_segundos, distancia_recomendada_metros, intensidade_recomendada, substituido_por_exercicio_id, substituicao_motivo, nome_original_snapshot, updated_at, deleted_at, dirty)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1)
+        (id, sessao_treino_id, exercicio_id, ordem, nome_snapshot, grupo_muscular_snapshot, categoria_snapshot, equipamento_snapshot, musculo_alvo_snapshot, movement_pattern_snapshot, realizado, series_recomendadas, execucoes_recomendadas, carga_padrao, tempo_descanso_segundos, metodo, grupo_id, tracking_type_snapshot, duracao_recomendada_segundos, distancia_recomendada_metros, intensidade_recomendada, substituido_por_exercicio_id, substituicao_motivo, nome_original_snapshot, execucoes_maximas, rir_alvo, updated_at, deleted_at, dirty)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1)
        ON CONFLICT(id) DO UPDATE SET
          sessao_treino_id = excluded.sessao_treino_id,
          exercicio_id = excluded.exercicio_id,
@@ -64,10 +66,12 @@ export class SQLiteSessaoExercicioRepository implements SessaoExercicioRepositor
          substituido_por_exercicio_id = excluded.substituido_por_exercicio_id,
          substituicao_motivo = excluded.substituicao_motivo,
          nome_original_snapshot = excluded.nome_original_snapshot,
+         execucoes_maximas = excluded.execucoes_maximas,
+         rir_alvo = excluded.rir_alvo,
          updated_at = excluded.updated_at,
          deleted_at = NULL,
          dirty = 1`,
-      [p.id, p.sessaoTreinoId, p.exercicioId, p.ordem, p.nomeSnapshot, p.grupoMuscularSnapshot, p.categoriaSnapshot, p.equipamentoSnapshot, JSON.stringify(p.musculoAlvoSnapshot), p.movementPatternSnapshot ?? null, p.realizado ? 1 : 0, p.seriesRecomendadas ?? null, p.execucoesRecomendadas ?? null, p.cargaPadrao ?? null, p.tempoDescansoSegundos ?? null, p.metodo, p.grupoId ?? null, p.trackingTypeSnapshot ?? null, p.duracaoRecomendadaSegundos ?? null, p.distanciaRecomendadaMetros ?? null, p.intensidadeRecomendada ?? null, p.substituidoPorExercicioId ?? null, p.substituicaoMotivo ?? null, p.nomeOriginalSnapshot ?? null, nowIso()]
+      [p.id, p.sessaoTreinoId, p.exercicioId, p.ordem, p.nomeSnapshot, p.grupoMuscularSnapshot, p.categoriaSnapshot, p.equipamentoSnapshot, JSON.stringify(p.musculoAlvoSnapshot), p.movementPatternSnapshot ?? null, p.realizado ? 1 : 0, p.seriesRecomendadas ?? null, p.execucoesRecomendadas ?? null, p.cargaPadrao ?? null, p.tempoDescansoSegundos ?? null, p.metodo, p.grupoId ?? null, p.trackingTypeSnapshot ?? null, p.duracaoRecomendadaSegundos ?? null, p.distanciaRecomendadaMetros ?? null, p.intensidadeRecomendada ?? null, p.substituidoPorExercicioId ?? null, p.substituicaoMotivo ?? null, p.nomeOriginalSnapshot ?? null, p.execucoesMaximas ?? null, p.rirAlvo ?? null, nowIso()]
     );
   }
 
@@ -260,5 +264,7 @@ function mapRow(row: SessaoExercicioRow): SessaoExercicioPrimitives {
     substituidoPorExercicioId: row.substituido_por_exercicio_id ?? null,
     substituicaoMotivo: (row.substituicao_motivo as SessaoExercicioPrimitives['substituicaoMotivo']) ?? null,
     nomeOriginalSnapshot: row.nome_original_snapshot ?? null,
+    ...(row.execucoes_maximas != null && { execucoesMaximas: row.execucoes_maximas }),
+    ...(row.rir_alvo != null && { rirAlvo: row.rir_alvo }),
   };
 }

@@ -9,6 +9,9 @@ import { SQLitePlanoRepository } from './SQLitePlanoRepository';
 import { SQLitePlanoSemanalRepository } from './SQLitePlanoSemanalRepository';
 import { SQLitePlanoSyncRepository } from './SQLitePlanoSyncRepository';
 
+// Posição fixa da migração que marca o plano para subir; outras vêm depois dela.
+const MIGRACAO_PLANO_SYNC = migrations.findIndex((sql) => sql.includes('UPDATE plano_blocos SET'));
+
 const EPOCA = '1970-01-01T00:00:00.000Z';
 const T1 = '2026-12-29T10:00:00.000Z';
 const T2 = '2026-12-29T11:00:00.000Z';
@@ -53,10 +56,10 @@ describe('migração: estado de sync do plano padrão', () => {
   });
 
   it('aparelho que já tinha a semana montada: ela sobe, mas sem vencer o que a conta já guarda', async () => {
-    const antes = createTestDatabaseAtVersion(migrations.length - 1);
+    const antes = createTestDatabaseAtVersion(MIGRACAO_PLANO_SYNC);
     await criarTreino(antes, 'tr-a');
     await antes.run("UPDATE plano_semanal SET treino_id = 'tr-a' WHERE dia_semana = 'qua'");
-    for (const sql of splitSqlStatements(migrations[migrations.length - 1])) await antes.run(sql);
+    for (const sql of splitSqlStatements(migrations[MIGRACAO_PLANO_SYNC])) await antes.run(sql);
 
     const enviado = await new SQLitePlanoSyncRepository(antes).getDirty();
     expect(enviado.planos).toEqual([expect.objectContaining({ id: 'plano-padrao', updatedAt: EPOCA })]);
@@ -66,10 +69,10 @@ describe('migração: estado de sync do plano padrão', () => {
   });
 
   it('plano já editado antes da migração mantém a própria data', async () => {
-    const antes = createTestDatabaseAtVersion(migrations.length - 1);
+    const antes = createTestDatabaseAtVersion(MIGRACAO_PLANO_SYNC);
     await antes.run("UPDATE planos SET nome = 'Ciclo', data_inicio = '2026-12-28', updated_at = ? WHERE id = 'plano-padrao'", [FUTURO]);
     await antes.run("UPDATE plano_blocos SET nome = 'Base', updated_at = ? WHERE id = 'bloco-padrao'", [FUTURO]);
-    for (const sql of splitSqlStatements(migrations[migrations.length - 1])) await antes.run(sql);
+    for (const sql of splitSqlStatements(migrations[MIGRACAO_PLANO_SYNC])) await antes.run(sql);
     await expect(antes.getFirst('SELECT updated_at, dirty FROM planos')).resolves.toEqual({ updated_at: FUTURO, dirty: 1 });
     await expect(antes.getFirst('SELECT updated_at, dirty FROM plano_blocos')).resolves.toEqual({ updated_at: FUTURO, dirty: 1 });
   });
