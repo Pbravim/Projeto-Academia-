@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import type { PerfilControllerState } from '../hooks/usePerfilController';
 import { AvisoSemBackup } from '../components/AvisoSemBackup';
+import { FotosCard } from '../../fotos/FotosCard';
 import { MedidasCard, type MedidasDependencies } from '../../medidas/MedidasCard';
 import { PesoEvolucaoCard } from '../../peso/components/PesoEvolucaoCard';
 import { PesoHistoricoList } from '../../peso/components/PesoHistoricoList';
@@ -653,6 +654,7 @@ export function PerfilScreen({
       </View>
 
       {medidas ? <MedidasCard dependencies={medidas} /> : null}
+      {medidas?.fotos ? <FotosCard dependencies={medidas.fotos} /> : null}
 
       <LanguagePickerModal
         visible={isLangPickerOpen}
