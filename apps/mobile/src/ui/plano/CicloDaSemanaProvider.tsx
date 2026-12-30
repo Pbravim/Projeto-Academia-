@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { CicloDaSemanaContext } from '../shared/cicloDaSemana';
 import { useT } from '../shared/i18n';
 import { useLocale } from '../shared/i18n/localeContext';
+import { RegraDoBlocoContext } from '../shared/regraDoBloco';
 import { useTabActive } from '../shared/tabActivity';
 
 import { type PlanoCicloDependencies, usePlanoCicloController } from './hooks/usePlanoCicloController';
@@ -28,5 +29,11 @@ export function CicloDaSemanaProvider({ deps, children }: { deps: PlanoCicloDepe
   }, [ativa, reload]);
 
   const valor = useMemo(() => cicloDaSemana(plano, posicao, t, locale), [plano, posicao, t, locale]);
-  return <CicloDaSemanaContext.Provider value={valor}>{children}</CicloDaSemanaContext.Provider>;
+  // A regra só vale com o ciclo em andamento: antes do início e depois do fim nada é sugerido.
+  const regra = valor && posicao && !posicao.naoIniciado && !posicao.encerrado ? posicao.bloco.regra : null;
+  return (
+    <CicloDaSemanaContext.Provider value={valor}>
+      <RegraDoBlocoContext.Provider value={regra}>{children}</RegraDoBlocoContext.Provider>
+    </CicloDaSemanaContext.Provider>
+  );
 }

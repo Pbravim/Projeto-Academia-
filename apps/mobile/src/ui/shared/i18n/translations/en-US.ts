@@ -805,6 +805,14 @@ export const enUS = {
       alvoReps: '%{faixa} reps',
       alvoRir: 'stop with %{count} in reserve',
       alvoRirZero: 'go to the limit',
+      sugestao: 'Block suggestion',
+      sugestaoValor: '%{carga} kg × %{reps}',
+      sugestaoMotivo: {
+        'subir-carga': 'You completed every set with %{carga} kg last session: go up in load.',
+        'subir-reps': 'Same load as last session; aim for %{reps} reps on every set.',
+        repetir: 'You missed reps last session: repeat %{carga} kg.',
+        deload: 'Deload week: about 60% of last session’s %{carga} kg.',
+      },
     },
     editor: {
       title: 'My plan',

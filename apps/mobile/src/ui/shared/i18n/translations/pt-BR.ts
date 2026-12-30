@@ -806,6 +806,14 @@ export const ptBR = {
       alvoReps: '%{faixa} repetições',
       alvoRir: 'parar com %{count} na reserva',
       alvoRirZero: 'ir até o limite',
+      sugestao: 'Sugestão do bloco',
+      sugestaoValor: '%{carga} kg × %{reps}',
+      sugestaoMotivo: {
+        'subir-carga': 'Você fechou todas as séries com %{carga} kg na última sessão: suba a carga.',
+        'subir-reps': 'Mesma carga da última sessão; busque %{reps} repetições em todas as séries.',
+        repetir: 'Faltou repetição na última sessão: repita os %{carga} kg.',
+        deload: 'Semana de deload: cerca de 60% dos %{carga} kg da última sessão.',
+      },
     },
     editor: {
       title: 'Meu plano',
