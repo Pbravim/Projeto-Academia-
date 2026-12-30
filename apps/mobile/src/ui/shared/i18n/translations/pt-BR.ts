@@ -113,6 +113,7 @@ export const ptBR = {
       emAndamento: 'Sessão em andamento',
       inicio: 'Início: %{hora}',
       progresso: '%{feitos} de %{total} exercícios',
+      progressoUm: '%{feitos} de 1 exercício',
       adicionarExercicio: '+ Adicionar exercício a esta sessão',
       finalizando: 'Finalizando...',
       finalizarSessaoBtn: 'Finalizar sessão',
