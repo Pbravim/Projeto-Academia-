@@ -10,7 +10,7 @@ import { resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../share
 import { useT } from '../../shared/i18n';
 import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
-import { resumoPrescricao } from '../presenters/resumoPrescricao';
+import { ATALHOS_DESCANSO, formatDescanso, resumoPrescricao } from '../presenters/resumoPrescricao';
 
 function useTecnicas(): { value: Exclude<MetodoExercicio, 'normal'>; label: string; color: string }[] {
   const t = useT();
@@ -275,6 +275,28 @@ export function ExercicioCardTreino({
               keyboardType="number-pad" placeholder="—" placeholderTextColor={c.inputPlaceholder}
             />
           </View>
+          {/* Atalhos em minutos: ninguém pensa "180" para três minutos de descanso. */}
+          <View style={styles.atalhosRow}>
+            {ATALHOS_DESCANSO.map((segundos) => {
+              const ativo = descansoText === String(segundos);
+              return (
+                <Pressable
+                  key={segundos}
+                  testID={`descanso-${segundos}-${item.treinoExercicioId}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: ativo }}
+                  onPress={() => {
+                    const v = String(segundos);
+                    setDescansoText(v);
+                    onChangeRecs(seriesText, execText, cargaText, v);
+                  }}
+                  style={({ pressed }) => [styles.atalho, ativo ? styles.atalhoAtivo : null, pressed ? { opacity: 0.7 } : null]}
+                >
+                  <Text style={[styles.atalhoText, ativo ? styles.atalhoTextAtivo : null]}>{formatDescanso(segundos)}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       )}
 
@@ -391,6 +413,15 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg,
       textAlign: 'center', color: c.inputText, fontSize: 14, fontWeight: '700',
     },
+
+    atalhosRow: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    atalho: {
+      paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999, minHeight: 30, justifyContent: 'center',
+      borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.card,
+    },
+    atalhoAtivo: { backgroundColor: c.accent, borderColor: c.accent },
+    atalhoText: { color: c.textSecondary, fontSize: 11, fontWeight: '700' },
+    atalhoTextAtivo: { color: c.accentText },
 
     footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
     sairBtn: {

@@ -8,6 +8,9 @@ export interface PrescricaoTexto {
   descanso: string;
 }
 
+/** Descansos mais usados, em segundos, oferecidos como atalho no editor do treino. */
+export const ATALHOS_DESCANSO = [30, 45, 60, 90, 120, 180] as const;
+
 /** 180 → "3 min"; 90 → "1 min 30 s"; 45 → "45 s". */
 export function formatDescanso(segundos: number): string {
   const min = Math.floor(segundos / 60);
