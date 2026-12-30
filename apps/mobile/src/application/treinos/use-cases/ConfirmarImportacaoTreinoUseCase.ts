@@ -69,6 +69,8 @@ export class ConfirmarImportacaoTreinoUseCase {
         ordem: ordem++,
         seriesRecomendadas: item.seriesAlvo ?? null,
         execucoesRecomendadas: item.repsAlvo ?? null,
+        ...(item.repsMax !== undefined && { execucoesMaximas: item.repsMax }),
+        ...(item.rirAlvo !== undefined && { rirAlvo: item.rirAlvo }),
         cargaPadrao: null,
         tempoDescansoSegundos: item.descansoSegundos ?? null,
         metodo: item.metodo,

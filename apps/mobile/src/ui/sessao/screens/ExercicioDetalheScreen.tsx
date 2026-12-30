@@ -19,8 +19,10 @@ import { ExercicioHeader } from '../components/ExercicioHeader';
 import { SeriesRegistradasList } from '../components/SeriesRegistradasList';
 import { SessaoProgressaoContext } from '../components/SessaoProgressaoContext';
 import { UltimaSessaoCard } from '../components/UltimaSessaoCard';
+import { AlvoDaFicha } from '../components/AlvoDaFicha';
 import { MetaDaSemana } from '../components/MetaDaSemana';
 import { useDegrauForm } from '../hooks/useDegrauForm';
+import { formatFaixa } from '../../treinos/presenters/faixaReps';
 import { precisaDegrauPrescrito, mostraDescanso, formatSerieMetric } from '../presenters/segmentosPresentation';
 import { formatDuracao } from '../../shared/degrauFormatters';
 import { ExerciseMediaViewer } from '../../exercises/components/ExerciseMediaViewer';
@@ -551,7 +553,7 @@ export function ExercicioDetalheScreen({
               ) : null}
               {sessaoExercicio.execucoesRecomendadas != null ? (
                 <View style={styles.statPill}>
-                  <Text style={styles.statValueMuted}>{sessaoExercicio.execucoesRecomendadas}</Text>
+                  <Text style={styles.statValueMuted}>{formatFaixa(sessaoExercicio.execucoesRecomendadas, sessaoExercicio.execucoesMaximas)}</Text>
                   <Text style={styles.statLabel}>{t('sessao.detalhe.repsPorSerie')}</Text>
                 </View>
               ) : null}
@@ -710,6 +712,14 @@ export function ExercicioDetalheScreen({
             <Text style={[styles.navegacaoBtnText, styles.retomarBtnText]}>{t('sessao.common.retomarExercicio')}</Text>
           </Pressable>
         </View>
+      ) : null}
+
+      {trackingType === 'reps_load' ? (
+        <AlvoDaFicha
+          repeticoes={sessaoExercicio.execucoesRecomendadas}
+          repeticoesMax={sessaoExercicio.execucoesMaximas ?? null}
+          rirAlvo={sessaoExercicio.rirAlvo ?? null}
+        />
       ) : null}
 
       {trackingType === 'reps_load' ? (

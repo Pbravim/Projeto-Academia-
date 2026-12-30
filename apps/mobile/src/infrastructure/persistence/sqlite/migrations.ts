@@ -759,6 +759,11 @@ export const migrations: string[] = [
    WHERE id = 'plano-padrao' AND deleted_at IS NULL AND data_inicio IS NULL
      AND julianday(updated_at) - julianday(created_at) < 2.0 / 86400
      AND (SELECT COUNT(*) FROM plano_blocos WHERE plano_id = 'plano-padrao') = 1;`,
+  // A3: faixa de repetições (teto; execucoes_recomendadas é o piso) e esforço alvo (RIR).
+  `ALTER TABLE treino_exercicios ADD COLUMN execucoes_maximas INTEGER;
+   ALTER TABLE treino_exercicios ADD COLUMN rir_alvo INTEGER;
+   ALTER TABLE sessao_exercicios ADD COLUMN execucoes_maximas INTEGER;
+   ALTER TABLE sessao_exercicios ADD COLUMN rir_alvo INTEGER;`,
 ];
 
 /**

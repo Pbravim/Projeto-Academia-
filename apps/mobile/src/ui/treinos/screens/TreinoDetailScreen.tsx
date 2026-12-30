@@ -14,6 +14,7 @@ import { SubstitutosPickerModal } from '../components/SubstitutosPickerModal';
 import { TreinoDetailHeader } from '../components/TreinoDetailHeader';
 import type { TreinoDetailControllerState } from '../hooks/useTreinoDetailController';
 import { buildTreinoDetailViewModel } from '../presenters/buildTreinoDetailViewModel';
+import { faixaComoTexto, type FaixaTexto, interpretarFaixa } from '../presenters/faixaReps';
 import { groupExercisesByMuscle } from '../presenters/groupExercisesByMuscle';
 
 interface Recs { series: string; execucoes: string; carga: string; descanso: string }
@@ -68,6 +69,7 @@ export function TreinoDetailScreen({
   onMoveUpInGroup,
   onMoveDownInGroup,
   onUpdateRecomendacoes,
+  onUpdateFaixa,
   onUpdateMetodoGrupo,
   onUpdateNome,
   onUpdateObjetivo,
@@ -103,6 +105,8 @@ export function TreinoDetailScreen({
   const [mediaViewerInfo, setMediaViewerInfo] = useState<{ name: string; mediaLocal: string | null; mediaOnline: string | null } | null>(null);
 
   const recsRef = useRef<Map<string, Recs>>(new Map());
+  // Faixa de repetições e esforço alvo: só o que o aluno mexeu entra aqui.
+  const faixaRef = useRef<Map<string, FaixaTexto>>(new Map());
   useEffect(() => {
     for (const te of treinoExercicios) {
       if (!recsRef.current.has(te.id)) recsRef.current.set(te.id, recsIniciais(te));
@@ -111,7 +115,10 @@ export function TreinoDetailScreen({
   // #121: só há o que salvar se alguma recomendação mudou desde a abertura.
   const temAlteracoes = () => treinoExercicios.some((te) => {
     const atual = recsRef.current.get(te.id);
-    return atual !== undefined && !recsIguais(atual, recsIniciais(te));
+    if (atual !== undefined && !recsIguais(atual, recsIniciais(te))) return true;
+    const faixa = faixaRef.current.get(te.id);
+    const inicial = faixaComoTexto(te);
+    return faixa !== undefined && (faixa.max !== inicial.max || faixa.rir !== inicial.rir);
   });
 
   const [isSaving, setIsSaving] = useState(false);
@@ -134,6 +141,13 @@ export function TreinoDetailScreen({
         Number.isFinite(cv) && cv >= 0 ? cv : null,
         Number.isInteger(d) && d > 0 ? d : null,
       );
+      // O teto depende do piso recém-salvo: mexer só nas repetições também revalida a faixa.
+      if (onUpdateFaixa) {
+        const faixa = interpretarFaixa(vals.execucoes, faixaRef.current.get(te.id) ?? faixaComoTexto(te));
+        if (faixa.execucoesMaximas !== (te.execucoesMaximas ?? null) || faixa.rirAlvo !== (te.rirAlvo ?? null)) {
+          await onUpdateFaixa(te.id, faixa.execucoesMaximas, faixa.rirAlvo);
+        }
+      }
     }
     setIsSaving(false);
     onBack();
@@ -285,6 +299,9 @@ export function TreinoDetailScreen({
                   execucoesRecomendadas={te.execucoesRecomendadas}
                   cargaPadrao={te.cargaPadrao}
                   tempoDescansoSegundos={te.tempoDescansoSegundos}
+                  execucoesMaximas={te.execucoesMaximas}
+                  rirAlvo={te.rirAlvo}
+                  onChangeFaixa={onUpdateFaixa ? (max, rir) => { faixaRef.current.set(te.id, { max, rir }); } : undefined}
                   alternativas={alternativasByExercicioId.get(te.exercicioId) ?? []}
                   canVincular={canVincular}
                   onMoveUp={() => { void onMoveUp(te.id); }}
@@ -402,6 +419,9 @@ export function TreinoDetailScreen({
                           execucoesRecomendadas={te.execucoesRecomendadas}
                           cargaPadrao={te.cargaPadrao}
                           tempoDescansoSegundos={te.tempoDescansoSegundos}
+                  execucoesMaximas={te.execucoesMaximas}
+                  rirAlvo={te.rirAlvo}
+                  onChangeFaixa={onUpdateFaixa ? (max, rir) => { faixaRef.current.set(te.id, { max, rir }); } : undefined}
                           alternativas={alternativasByExercicioId.get(te.exercicioId) ?? []}
                           inGroup
                           isFirstInGroup={idx === 0}

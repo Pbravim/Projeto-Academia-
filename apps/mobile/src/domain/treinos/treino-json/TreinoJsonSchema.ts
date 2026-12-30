@@ -9,6 +9,10 @@ export interface TreinoJsonExercicioV1 {
   equipamento?: string;
   seriesAlvo?: number;
   repsAlvo?: number;
+  /** Teto da faixa de repetições (`repsAlvo` é o piso). */
+  repsMax?: number;
+  /** Esforço alvo: repetições na reserva (0 a 5). */
+  rirAlvo?: number;
   metodo: MetodoExercicio;
   descansoSegundos?: number;
   grupo?: string;
