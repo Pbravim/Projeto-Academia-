@@ -42,9 +42,12 @@ export function PlanoEditorScreen({ plano, semanas, treinos, blocoAtualId, onSal
   const [escolhendoData, setEscolhendoData] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [alterado, setAlterado] = useState(false);
+  const [confirmandoSaida, setConfirmandoSaida] = useState(false);
 
   const nomes = useMemo(() => new Map(treinos.map((tr) => [tr.id, tr.name])), [treinos]);
-  const mudar = (fn: (r: RascunhoPlano) => RascunhoPlano) => { setErro(null); setRascunho(fn); };
+  const mudar = (fn: (r: RascunhoPlano) => RascunhoPlano) => { setErro(null); setAlterado(true); setConfirmandoSaida(false); setRascunho(fn); };
+  const voltar = () => { if (alterado && !salvando) setConfirmandoSaida(true); else onVoltar(); };
   const total = totalSemanasDoPlano(rascunho.blocos.map((b, i) => ({ ...b, id: b.chave, ordem: i })));
   const andaNoCalendario = precisaDeDataInicio(rascunho.blocos);
   const blocoDoDia = diaAberto ? rascunho.blocos.find((b) => b.chave === diaAberto.chave) : undefined;
@@ -64,9 +67,25 @@ export function PlanoEditorScreen({ plano, semanas, treinos, blocoAtualId, onSal
 
   return (
     <ScrollView style={styles.tela} contentContainerStyle={styles.conteudo} keyboardShouldPersistTaps="handled">
-      <Pressable accessibilityRole="button" onPress={onVoltar} style={styles.voltar} hitSlop={8}>
+      <Pressable accessibilityRole="button" testID="voltar-plano" onPress={voltar} style={styles.voltar} hitSlop={8}>
         <Text style={styles.voltarTexto}>{t('common.backArrow')}</Text>
       </Pressable>
+
+      {confirmandoSaida ? (
+        <View style={styles.saida} accessibilityRole="alert">
+          <Text style={styles.saidaTexto}>{t('plano.editor.sairSemSalvar')}</Text>
+          <View style={styles.saidaAcoes}>
+            <Pressable accessibilityRole="button" testID="continuar-editando" onPress={() => setConfirmandoSaida(false)}
+              style={({ pressed }) => [styles.saidaBotao, pressed ? styles.pressionado : null]}>
+              <Text style={styles.saidaContinuar}>{t('plano.editor.continuarEditando')}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" testID="descartar-plano" onPress={onVoltar}
+              style={({ pressed }) => [styles.saidaBotao, styles.saidaDescartarBotao, pressed ? styles.pressionado : null]}>
+              <Text style={styles.saidaDescartar}>{t('plano.editor.descartar')}</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
 
       <View style={styles.hero}>
         <Text style={styles.heroTitulo}>{t('plano.editor.title')}</Text>
@@ -175,6 +194,16 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     conteudo: { padding: 20, gap: 14, paddingBottom: 48 },
     voltar: { alignSelf: 'flex-start', minHeight: 40, justifyContent: 'center' },
     voltarTexto: { color: c.accentInk, fontSize: 15, fontWeight: '700' },
+    saida: { backgroundColor: c.card, borderRadius: 14, padding: 14, gap: 10, borderWidth: 1.5, borderColor: c.error },
+    saidaTexto: { color: c.textPrimary, fontSize: 14, fontWeight: '700', lineHeight: 20 },
+    saidaAcoes: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+    saidaBotao: {
+      flexGrow: 1, minHeight: 44, borderRadius: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center',
+      borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.cardAlt,
+    },
+    saidaContinuar: { color: c.textPrimary, fontSize: 14, fontWeight: '700' },
+    saidaDescartarBotao: { backgroundColor: c.errorBg, borderColor: c.errorBg },
+    saidaDescartar: { color: c.error, fontSize: 14, fontWeight: '800' },
     hero: { backgroundColor: c.hero, borderRadius: 24, padding: 20, gap: 8 },
     heroTitulo: { color: c.heroText, fontSize: 26, fontWeight: '800' },
     heroTexto: { color: c.heroDescription, fontSize: 14, lineHeight: 20 },

@@ -829,6 +829,9 @@ export const ptBR = {
       descer: 'Mover bloco para baixo',
       totalSemanas: { one: 'Ciclo de %{count} semana', other: 'Ciclo de %{count} semanas' },
       totalSemFim: 'Ciclo sem data de fim',
+      sairSemSalvar: 'Sair sem salvar? As mudanças neste plano serão perdidas.',
+      continuarEditando: 'Continuar editando',
+      descartar: 'Sair sem salvar',
       salvar: 'Salvar plano',
       salvando: 'Salvando...',
       errors: {
