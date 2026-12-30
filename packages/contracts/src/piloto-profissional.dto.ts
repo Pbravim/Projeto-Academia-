@@ -16,3 +16,15 @@ export interface ConsultaEquipePilotoProfissional extends ConsultaPilotoProfissi
   estadoCadastro: EstadoCadastroProfissional | null;
   ultimaLiberacao: LiberacaoPilotoProfissional | null;
 }
+
+/** Uma conta na lista que a equipe usa para liberar ou revogar o piloto. */
+export interface ContaEquipePilotoProfissional extends ConsultaEquipePilotoProfissional {
+  nome: string;
+  numeroRegistro: string;
+  conselhoRegional: string;
+}
+
+export interface ListaEquipePilotoProfissional {
+  contas: ContaEquipePilotoProfissional[];
+  proximoCursor?: string;
+}

@@ -1,4 +1,4 @@
-import type { ConsultaEquipePilotoProfissional, ConsultaPilotoProfissional } from '@academia/contracts';
+import type { ConsultaEquipePilotoProfissional, ConsultaPilotoProfissional, ListaEquipePilotoProfissional } from '@academia/contracts';
 import { ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { type CadastroProfissional, type LiberacaoPilotoProfissional, Prisma } from '@prisma/client';
 
@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 
 type Aprovacao = Pick<CadastroProfissional, 'estado' | 'aprovadoEm'>;
 const selecionarAprovacao = { estado: true, aprovadoEm: true } as const;
+const tamanhoDaLista = 50;
 
 function podeConsultarPiloto(cadastro: Aprovacao | null | undefined): boolean {
   return Boolean(cadastro && cadastro.estado !== 'RECUSADO' && temAprovacao(cadastro));
@@ -103,6 +104,37 @@ export class PilotoProfissionalService {
     })], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     if (!conta) throw new NotFoundException('Conta não encontrada.');
     return consultaEquipeDto(userId, conta.cadastroProfissional, conta.liberacoesPilotoProfissional[0] ?? null);
+  }
+
+  /**
+   * Contas que a equipe pode liberar (cadastro aprovado) ou revogar (liberação ainda ativa,
+   * mesmo que o cadastro tenha voltado para revisão). Paginada pelo id do cadastro.
+   */
+  async listarEquipe(operadorId: string, cursor?: string): Promise<ListaEquipePilotoProfissional> {
+    await this.exigirEquipe(operadorId);
+    const cadastros = await this.prisma.cadastroProfissional.findMany({
+      where: {
+        ...(cursor && { id: { gt: cursor } }),
+        OR: [
+          { estado: 'APROVADO' },
+          { estado: { not: 'ENCERRADO' }, user: { liberacoesPilotoProfissional: { some: { revogadoEm: null } } } },
+        ],
+      },
+      orderBy: { id: 'asc' },
+      take: tamanhoDaLista + 1,
+      select: {
+        id: true, userId: true, nome: true, numeroRegistro: true, conselhoRegional: true, ...selecionarAprovacao,
+        user: { select: { liberacoesPilotoProfissional: { orderBy: { id: 'desc' }, take: 1 } } },
+      },
+    });
+    const pagina = cadastros.slice(0, tamanhoDaLista);
+    return {
+      contas: pagina.map(({ user, userId, nome, numeroRegistro, conselhoRegional, ...aprovacao }) => ({
+        ...consultaEquipeDto(userId, aprovacao, user.liberacoesPilotoProfissional[0] ?? null),
+        nome, numeroRegistro, conselhoRegional,
+      })),
+      ...(cadastros.length > tamanhoDaLista && { proximoCursor: pagina[pagina.length - 1].id }),
+    };
   }
 
   async definirLiberacao(operadorId: string, userId: string, conceder: boolean): Promise<ConsultaEquipePilotoProfissional> {
