@@ -7,10 +7,11 @@ import type {
   SolicitarCadastroProfissional,
 } from '@academia/contracts';
 import {
-  BadRequestException, ConflictException, ForbiddenException, Injectable, InternalServerErrorException, NotFoundException,
+  BadRequestException, ConflictException, ForbiddenException, Injectable, InternalServerErrorException, NotFoundException, Optional,
 } from '@nestjs/common';
 import { type CadastroProfissional, Prisma } from '@prisma/client';
 
+import { estaNaLista, PapeisService } from '../papeis/papeis.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 import { type ArquivoCip, validarCip } from './cip';
@@ -67,7 +68,11 @@ function registroAusente(error: unknown) {
 
 @Injectable()
 export class CadastroProfissionalService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Sem ele (testes de unidade antigos), vale só a lista da variável de ambiente.
+    @Optional() private readonly papeis?: PapeisService,
+  ) {}
 
   async consultar(userId: string) {
     const pedido = await this.prisma.cadastroProfissional.findUnique({ where: { userId }, include: incluirPresencaCip });
@@ -90,7 +95,7 @@ export class CadastroProfissionalService {
   }
 
   async listarPendentes(revisorId: string) {
-    this.exigirRevisor(revisorId);
+    await this.exigirRevisor(revisorId);
     const pedidos = await this.prisma.cadastroProfissional.findMany({
       where: { estado: 'PENDENTE', userId: { not: revisorId } },
       orderBy: [{ solicitadoEm: 'asc' }, { id: 'asc' }],
@@ -102,7 +107,7 @@ export class CadastroProfissionalService {
   }
 
   async listarRevalidacoes(revisorId: string, cursor?: string): Promise<FilaRevalidacaoCref> {
-    this.exigirRevisor(revisorId);
+    await this.exigirRevisor(revisorId);
     const hoje = diaCivil(agoraCref());
     const pedidos = await this.prisma.cadastroProfissional.findMany({
       where: {
@@ -122,7 +127,7 @@ export class CadastroProfissionalService {
   }
 
   async revisar(revisorId: string, id: string, dados: RevisarCadastroProfissional) {
-    this.exigirRevisor(revisorId);
+    await this.exigirRevisor(revisorId);
     const { resultado, motivo, rodada = 1 } = dados;
     const agora = agoraCref();
     const vigencia = vigenciaDaDecisao(dados, agora);
@@ -196,8 +201,9 @@ export class CadastroProfissionalService {
   }
 
   async abrirCip(userId: string, cadastroId: string) {
+    const revisor = await this.ehRevisor(userId);
     const cip = await this.prisma.cipCadastroProfissional.findFirst({
-      where: { cadastroId, cadastro: { estado: { not: 'ENCERRADO' }, ...(!this.ehRevisor(userId) && { userId }) } },
+      where: { cadastroId, cadastro: { estado: { not: 'ENCERRADO' }, ...(!revisor && { userId }) } },
       select: { tipo: true, conteudo: true },
     });
     if (!cip) throw new NotFoundException('CIP não encontrada.');
@@ -240,12 +246,13 @@ export class CadastroProfissionalService {
     }
   }
 
-  private exigirRevisor(userId: string): void {
-    if (!this.ehRevisor(userId)) throw new ForbiddenException('Esta conta não pode revisar cadastros profissionais.');
+  private async exigirRevisor(userId: string): Promise<void> {
+    if (!(await this.ehRevisor(userId))) throw new ForbiddenException('Esta conta não pode revisar cadastros profissionais.');
   }
 
-  private ehRevisor(userId: string): boolean {
-    const revisores = (process.env.CADASTRO_PROFISSIONAL_REVISORES ?? '').split(',').map((id) => id.trim());
-    return revisores.includes(userId);
+  /** Revisor = administrador (papel na conta) ou conta listada em CADASTRO_PROFISSIONAL_REVISORES. */
+  private async ehRevisor(userId: string): Promise<boolean> {
+    if (estaNaLista(process.env.CADASTRO_PROFISSIONAL_REVISORES, userId)) return true;
+    return (await this.papeis?.ehAdministrador(userId)) ?? false;
   }
 }
