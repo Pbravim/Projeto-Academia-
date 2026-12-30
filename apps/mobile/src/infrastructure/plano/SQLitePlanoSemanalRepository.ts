@@ -107,5 +107,7 @@ export class SQLitePlanoSemanalRepository implements PlanoSemanalRepository {
 
   async clearTreino(treinoId: string): Promise<void> {
     await this.db.run('UPDATE plano_semanal SET treino_id = NULL WHERE treino_id = ?', [treinoId]);
+    // A semana modelo dos blocos que não estão em uso também deixa de apontar para ele.
+    await this.db.run('UPDATE plano_bloco_dias SET treino_id = NULL WHERE treino_id = ?', [treinoId]);
   }
 }

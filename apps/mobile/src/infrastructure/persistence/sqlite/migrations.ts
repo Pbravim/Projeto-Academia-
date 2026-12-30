@@ -699,6 +699,51 @@ export const migrations: string[] = [
      END AS aguardando_substituicao
      FROM dias_plano_conectado d LEFT JOIN fichas_recebidas_locais f
        ON f.conta_id = d.conta_id AND f.id = d.prescricao_id;`,
+
+  // Plano em blocos (#196). `plano_semanal` segue sendo a semana em uso; cada
+  // bloco guarda a sua semana modelo em `plano_bloco_dias` enquanto não é o
+  // bloco aplicado. Todo aparelho ganha um plano padrão de um bloco sem fim,
+  // que é exatamente o Plano da Semana de antes: nada muda para quem não
+  // periodiza. As colunas de sync já nascem aqui.
+  `CREATE TABLE planos (
+     id TEXT PRIMARY KEY NOT NULL,
+     nome TEXT NOT NULL,
+     data_inicio TEXT,
+     ativo INTEGER NOT NULL DEFAULT 1,
+     bloco_aplicado_id TEXT,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL,
+     deleted_at TEXT,
+     dirty INTEGER NOT NULL DEFAULT 1,
+     server_rev INTEGER
+   );
+   CREATE TABLE plano_blocos (
+     id TEXT PRIMARY KEY NOT NULL,
+     plano_id TEXT NOT NULL REFERENCES planos(id) ON DELETE CASCADE,
+     ordem INTEGER NOT NULL,
+     nome TEXT NOT NULL,
+     objetivo TEXT NOT NULL DEFAULT 'livre' CHECK (objetivo IN ('hipertrofia', 'forca', 'resistencia', 'deload', 'livre')),
+     semanas INTEGER CHECK (semanas IS NULL OR semanas >= 1),
+     regra TEXT NOT NULL DEFAULT 'livre' CHECK (regra IN ('dupla', 'linear', 'deload', 'livre')),
+     regra_params TEXT,
+     updated_at TEXT NOT NULL,
+     deleted_at TEXT,
+     dirty INTEGER NOT NULL DEFAULT 1,
+     server_rev INTEGER
+   );
+   CREATE INDEX idx_plano_blocos_plano ON plano_blocos (plano_id, ordem);
+   CREATE TABLE plano_bloco_dias (
+     bloco_id TEXT NOT NULL REFERENCES plano_blocos(id) ON DELETE CASCADE,
+     dia_semana TEXT NOT NULL CHECK (dia_semana IN ('seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom')),
+     treino_id TEXT REFERENCES treinos(id) ON DELETE SET NULL,
+     PRIMARY KEY (bloco_id, dia_semana)
+   );
+   INSERT INTO planos (id, nome, data_inicio, ativo, bloco_aplicado_id, created_at, updated_at)
+     VALUES ('plano-padrao', 'Meu plano', NULL, 1, 'bloco-padrao',
+       strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+   INSERT INTO plano_blocos (id, plano_id, ordem, nome, objetivo, semanas, regra, updated_at)
+     VALUES ('bloco-padrao', 'plano-padrao', 1, 'Bloco 1', 'livre', NULL, 'livre',
+       strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));`,
 ];
 
 /**
