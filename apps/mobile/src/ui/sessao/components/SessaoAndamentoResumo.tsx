@@ -3,7 +3,7 @@ import { type StyleProp, Text, type TextStyle } from 'react-native';
 
 import { useT } from '../../shared/i18n';
 
-import { formatDecorrido, minutosDecorridos } from './tempoDecorrido';
+import { chaveProgresso, formatDecorrido, minutosDecorridos } from './tempoDecorrido';
 
 interface Props {
   dataHoraInicio: string;
@@ -25,6 +25,10 @@ export function SessaoAndamentoResumo({ dataHoraInicio, concluidos, total, style
   }, []);
 
   const minutos = minutosDecorridos(dataHoraInicio, agora);
-  const progresso = t('sessao.ativa.progresso', { feitos: concluidos, total });
-  return <Text style={style}>{minutos == null ? progresso : `${formatDecorrido(minutos)} · ${progresso}`}</Text>;
+  const chave = chaveProgresso(total);
+  const partes = [
+    minutos == null ? null : formatDecorrido(minutos),
+    chave ? t(chave, { feitos: concluidos, total }) : null,
+  ].filter((p): p is string => p != null);
+  return partes.length ? <Text style={style}>{partes.join(' · ')}</Text> : null;
 }

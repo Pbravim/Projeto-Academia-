@@ -112,6 +112,7 @@ export const enUS = {
       emAndamento: 'Session in progress',
       inicio: 'Start: %{hora}',
       progresso: '%{feitos} of %{total} exercises',
+      progressoUm: '%{feitos} of 1 exercise',
       adicionarExercicio: '+ Add exercise to this session',
       finalizando: 'Finishing...',
       finalizarSessaoBtn: 'Finish session',

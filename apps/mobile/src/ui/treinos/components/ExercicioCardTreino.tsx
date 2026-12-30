@@ -340,15 +340,17 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     card: { borderRadius: 12, padding: 12, backgroundColor: c.cardAlt, gap: 10 },
 
-    row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    thumbnailWrap: { width: 44, height: 44, flexShrink: 0 },
-    thumbnail: { width: 44, height: 44, borderRadius: 8, backgroundColor: c.card },
+    // Folga apertada de propósito: em tela de 384 dp com fonte do sistema maior,
+    // "Agachamento" não cabia na coluna do nome e quebrava no meio da palavra.
+    row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    thumbnailWrap: { width: 40, height: 40, flexShrink: 0 },
+    thumbnail: { width: 40, height: 40, borderRadius: 8, backgroundColor: c.card },
     thumbnailOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.30)', alignItems: 'center', justifyContent: 'center' },
     thumbnailPlayIcon: { color: '#fff', fontSize: 11, fontWeight: '800' },
     groupArrows: { flexDirection: 'column', gap: 2 },
     groupArrowBtn: { width: 22, height: 22, borderRadius: 5, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' },
     groupArrowText: { color: c.textSecondary, fontSize: 11, fontWeight: '700' },
-    ordem: { color: c.accentInk, fontSize: 14, fontWeight: '800', minWidth: 16 },
+    ordem: { color: c.accentInk, fontSize: 14, fontWeight: '800', minWidth: 14 },
     nameBlock: { flex: 1, minWidth: 0 },
     name: { color: c.textPrimary, fontSize: 14, fontWeight: '800' },
     meta: { color: c.textSecondary, fontSize: 11, marginTop: 1 },
