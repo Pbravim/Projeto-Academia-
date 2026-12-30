@@ -128,6 +128,18 @@ export interface RegistroPesoSyncRow extends SyncRow {
   createdAt: string;
 }
 
+/** Uma medição do aluno: as circunferências e dobras que ele preencheu num dia. */
+export interface MedidaCorporalSyncRow extends SyncRow {
+  dataRegistro: string;
+  /**
+   * Só as medidas preenchidas: `circ.<local>` em centímetros ou `dobra.<local>`
+   * em milímetros (lados com `_d` / `_e`). De 1 a 60 chaves, valores entre 0 e 500.
+   */
+  valores: Record<string, number>;
+  observacao: string | null;
+  createdAt: string;
+}
+
 export interface UserSettingSyncRow {
   key: string;
   value: string;
@@ -197,6 +209,8 @@ export interface SyncChanges {
   planos?: PlanoSyncRow[];
   /** Opcional: clientes e servidores anteriores ao plano em blocos não enviam. */
   planoBlocos?: PlanoBlocoSyncRow[];
+  /** Opcional: clientes e servidores anteriores às medidas corporais não enviam. */
+  medidasCorporais?: MedidaCorporalSyncRow[];
 }
 
 export interface SyncRequest {

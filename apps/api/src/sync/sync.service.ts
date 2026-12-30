@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 
 import { applyExerciseAlternatives, mapExerciseAlternative } from './appliers/exercise-alternatives.applier';
 import { applyExercises, mapExercise } from './appliers/exercises.applier';
+import { applyMedidasCorporais, mapMedidaCorporal } from './appliers/medidas-corporais.applier';
 import { applyPlanoBlocos, applyPlanos, mapPlano, mapPlanoBloco } from './appliers/planos.applier';
 import { applyRegistrosPeso, mapRegistroPeso } from './appliers/registros-peso.applier';
 import { applySerieSegmentos, mapSerieSegmento } from './appliers/serie-segmentos.applier';
@@ -50,6 +51,8 @@ export class SyncService {
       // `?? []`: clientes anteriores ao plano em blocos não enviam. Plano antes dos blocos (pai primeiro).
       await applyPlanos(ctx, req.changes.planos ?? []);
       await applyPlanoBlocos(ctx, req.changes.planoBlocos ?? []);
+      // `?? []`: clientes anteriores às medidas corporais não enviam.
+      await applyMedidasCorporais(ctx, req.changes.medidasCorporais ?? []);
 
       return this.pullChanges(tx, userId, sinceDate);
     });
@@ -81,6 +84,7 @@ export class SyncService {
     changes.exerciseAlternatives?.forEach(clamp); // ausente em clientes antigos
     changes.planos?.forEach(clamp); // ausente em clientes antigos
     changes.planoBlocos?.forEach(clamp); // ausente em clientes antigos
+    changes.medidasCorporais?.forEach(clamp); // ausente em clientes antigos
   }
 
   private async pullChanges(tx: any, userId: string, since: Date | null): Promise<SyncChanges> {
@@ -89,7 +93,7 @@ export class SyncService {
 
     const [exercises, treinos, treinoExercicios, sessaoTreinos,
            sessaoExercicios, seriesRegistradas, serieSegmentos, registrosPeso, userSettings,
-           exerciseAlternatives, planos, planoBlocos] = await Promise.all([
+           exerciseAlternatives, planos, planoBlocos, medidasCorporais] = await Promise.all([
       tx.exercise.findMany({ where: where({ OR: [{ userId }, { isCustom: false }] }) }),
       tx.treino.findMany({ where: where({ userId }) }),
       tx.treinoExercicio.findMany({
@@ -110,6 +114,7 @@ export class SyncService {
       tx.exerciseAlternative.findMany({ where: where({ userId }) }),
       tx.plano.findMany({ where: where({ userId }) }),
       tx.planoBloco.findMany({ where: where({ userId }) }),
+      tx.medidaCorporal.findMany({ where: where({ userId }) }),
     ]);
 
     return {
@@ -125,6 +130,7 @@ export class SyncService {
       exerciseAlternatives: exerciseAlternatives.map(mapExerciseAlternative),
       planos: planos.map(mapPlano),
       planoBlocos: planoBlocos.map(mapPlanoBloco),
+      medidasCorporais: medidasCorporais.map(mapMedidaCorporal),
     };
   }
 }
