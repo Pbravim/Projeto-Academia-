@@ -1,4 +1,5 @@
 import { DIAS_SEMANA, type DiaSemana } from '../../domain/plano/entities/DiaSemana';
+import { erroDaEstrutura, type EstruturaPlano, EstruturaPlanoInvalidaError } from '../../domain/plano/entities/EstruturaPlano';
 import type { BlocoPlano, ObjetivoBloco, Plano, RegraProgressao } from '../../domain/plano/entities/Plano';
 import type { PlanoRepository } from '../../domain/plano/repositories/PlanoRepository';
 import type { PlanoSemanal } from '../../domain/plano/repositories/PlanoSemanalRepository';
@@ -30,6 +31,7 @@ export class SQLitePlanoRepository implements PlanoRepository {
   constructor(
     private readonly db: SQLiteDatabaseClient,
     private readonly agora: () => string = () => new Date().toISOString(),
+    private readonly novoId: () => string = () => `bloco-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
   ) {}
 
   async getAtivo(): Promise<Plano | null> {
@@ -95,6 +97,78 @@ export class SQLitePlanoRepository implements PlanoRepository {
         'UPDATE planos SET bloco_aplicado_id = ?, updated_at = ?, dirty = 1 WHERE id = ?',
         [blocoId, this.agora(), plano.id],
       );
+      return true;
+    });
+  }
+
+  async salvarEstrutura(estrutura: EstruturaPlano): Promise<Plano> {
+    const erro = erroDaEstrutura(estrutura);
+    if (erro) throw new EstruturaPlanoInvalidaError(erro);
+
+    await this.db.withTransaction(async () => {
+      const plano = await this.db.getFirst<{ id: string; bloco_aplicado_id: string | null }>(
+        'SELECT id, bloco_aplicado_id FROM planos WHERE ativo = 1 AND deleted_at IS NULL ORDER BY created_at LIMIT 1',
+      );
+      if (!plano) throw new EstruturaPlanoInvalidaError('sem-blocos');
+      const agora = this.agora();
+      const existentes = new Set((await this.db.getAll<{ id: string }>(
+        'SELECT id FROM plano_blocos WHERE plano_id = ? AND deleted_at IS NULL', [plano.id],
+      )).map((b) => b.id));
+
+      const mantidos = new Set<string>();
+      for (let i = 0; i < estrutura.blocos.length; i++) {
+        const bloco = estrutura.blocos[i];
+        const campos = [i + 1, bloco.nome.trim(), bloco.objetivo, bloco.semanas, bloco.regra, agora];
+        if (bloco.id && existentes.has(bloco.id)) {
+          mantidos.add(bloco.id);
+          await this.db.run(
+            `UPDATE plano_blocos SET ordem = ?, nome = ?, objetivo = ?, semanas = ?, regra = ?, updated_at = ?, dirty = 1
+             WHERE id = ?`,
+            [...campos, bloco.id],
+          );
+        } else {
+          await this.db.run(
+            `INSERT INTO plano_blocos (ordem, nome, objetivo, semanas, regra, updated_at, id, plano_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [...campos, this.novoId(), plano.id],
+          );
+        }
+      }
+
+      for (const id of existentes) {
+        if (mantidos.has(id)) continue;
+        await this.db.run('UPDATE plano_blocos SET deleted_at = ?, updated_at = ?, dirty = 1 WHERE id = ?', [agora, agora, id]);
+        await this.db.run('DELETE FROM plano_bloco_dias WHERE bloco_id = ?', [id]);
+      }
+
+      const aplicadoSaiu = plano.bloco_aplicado_id != null && !mantidos.has(plano.bloco_aplicado_id);
+      await this.db.run(
+        'UPDATE planos SET nome = ?, data_inicio = ?, bloco_aplicado_id = ?, updated_at = ?, dirty = 1 WHERE id = ?',
+        [estrutura.nome.trim(), estrutura.dataInicio, aplicadoSaiu ? null : plano.bloco_aplicado_id, agora, plano.id],
+      );
+    });
+
+    const salvo = await this.getAtivo();
+    if (!salvo) throw new EstruturaPlanoInvalidaError('sem-blocos');
+    return salvo;
+  }
+
+  async setDiaDoBloco(blocoId: string, dia: DiaSemana, treinoId: string | null): Promise<boolean> {
+    if (!DIAS_SEMANA.includes(dia)) return false;
+    return this.db.withTransaction(async () => {
+      const bloco = await this.db.getFirst<{ aplicado: number }>(
+        `SELECT (p.bloco_aplicado_id = b.id) AS aplicado FROM plano_blocos b
+         JOIN planos p ON p.id = b.plano_id AND p.ativo = 1 AND p.deleted_at IS NULL
+         WHERE b.id = ? AND b.deleted_at IS NULL`,
+        [blocoId],
+      );
+      if (!bloco || bloco.aplicado === 1) return false;
+      await this.db.run(
+        `INSERT INTO plano_bloco_dias (bloco_id, dia_semana, treino_id) VALUES (?, ?, ?)
+         ON CONFLICT (bloco_id, dia_semana) DO UPDATE SET treino_id = excluded.treino_id`,
+        [blocoId, dia, treinoId],
+      );
+      await this.db.run('UPDATE plano_blocos SET updated_at = ?, dirty = 1 WHERE id = ?', [this.agora(), blocoId]);
       return true;
     });
   }
