@@ -144,6 +144,14 @@ export class TreinoExercicioSyncRowDto implements TreinoExercicioSyncRow {
   @IsOptional() @IsInt()
   execucoesRecomendadas: number | null;
 
+  /** Teto da faixa de repetições; `execucoesRecomendadas` é o piso. Ausente = sem faixa. */
+  @IsOptional() @IsInt() @Min(1) @Max(999)
+  execucoesMaximas?: number | null;
+
+  /** Esforço alvo: repetições na reserva (0 a 5). */
+  @IsOptional() @IsInt() @Min(0) @Max(5)
+  rirAlvo?: number | null;
+
   @IsOptional() @IsNumber()
   cargaPadrao: number | null;
 
@@ -246,6 +254,14 @@ export class SessaoExercicioSyncRowDto implements SessaoExercicioSyncRow {
 
   @IsOptional() @IsInt()
   execucoesRecomendadas: number | null;
+
+  /** Teto da faixa de repetições; `execucoesRecomendadas` é o piso. Ausente = sem faixa. */
+  @IsOptional() @IsInt() @Min(1) @Max(999)
+  execucoesMaximas?: number | null;
+
+  /** Esforço alvo: repetições na reserva (0 a 5). */
+  @IsOptional() @IsInt() @Min(0) @Max(5)
+  rirAlvo?: number | null;
 
   @IsOptional() @IsNumber()
   cargaPadrao: number | null;

@@ -45,6 +45,10 @@ export interface TreinoExercicioSyncRow extends SyncRow {
   ordem: number;
   seriesRecomendadas: number | null;
   execucoesRecomendadas: number | null;
+  /** Teto da faixa de repetições; `execucoesRecomendadas` é o piso. Ausente = sem faixa. */
+  execucoesMaximas?: number | null;
+  /** Esforço alvo: repetições na reserva (0 a 5). */
+  rirAlvo?: number | null;
   cargaPadrao: number | null;
   tempoDescansoSegundos: number | null;
   metodo: string;
@@ -78,6 +82,10 @@ export interface SessaoExercicioSyncRow extends SyncRow {
   realizado: boolean;
   seriesRecomendadas: number | null;
   execucoesRecomendadas: number | null;
+  /** Teto da faixa de repetições; `execucoesRecomendadas` é o piso. Ausente = sem faixa. */
+  execucoesMaximas?: number | null;
+  /** Esforço alvo: repetições na reserva (0 a 5). */
+  rirAlvo?: number | null;
   cargaPadrao: number | null;
   tempoDescansoSegundos: number | null;
   metodo: string;

@@ -46,7 +46,9 @@ export async function applyTreinoExercicios(
       create: {
         id: winner.id, treinoId: winner.treinoId, exercicioId: winner.exercicioId,
         ordem: winner.ordem, seriesRecomendadas: winner.seriesRecomendadas,
-        execucoesRecomendadas: winner.execucoesRecomendadas, cargaPadrao: winner.cargaPadrao,
+        execucoesRecomendadas: winner.execucoesRecomendadas,
+        execucoesMaximas: winner.execucoesMaximas, rirAlvo: winner.rirAlvo,
+        cargaPadrao: winner.cargaPadrao,
         tempoDescansoSegundos: winner.tempoDescansoSegundos, metodo: winner.metodo,
         grupoId: winner.grupoId,
         duracaoRecomendadaSegundos: winner.duracaoRecomendadaSegundos,
@@ -57,7 +59,9 @@ export async function applyTreinoExercicios(
       },
       update: {
         ordem: winner.ordem, seriesRecomendadas: winner.seriesRecomendadas,
-        execucoesRecomendadas: winner.execucoesRecomendadas, cargaPadrao: winner.cargaPadrao,
+        execucoesRecomendadas: winner.execucoesRecomendadas,
+        execucoesMaximas: winner.execucoesMaximas, rirAlvo: winner.rirAlvo,
+        cargaPadrao: winner.cargaPadrao,
         tempoDescansoSegundos: winner.tempoDescansoSegundos, metodo: winner.metodo,
         grupoId: winner.grupoId,
         duracaoRecomendadaSegundos: winner.duracaoRecomendadaSegundos,
@@ -73,6 +77,7 @@ export async function applyTreinoExercicios(
 export const mapTreinoExercicio = (r: any) => ({
   id: r.id, treinoId: r.treinoId, exercicioId: r.exercicioId, ordem: r.ordem,
   seriesRecomendadas: r.seriesRecomendadas, execucoesRecomendadas: r.execucoesRecomendadas,
+  execucoesMaximas: r.execucoesMaximas ?? null, rirAlvo: r.rirAlvo ?? null,
   cargaPadrao: r.cargaPadrao, tempoDescansoSegundos: r.tempoDescansoSegundos,
   metodo: r.metodo, grupoId: r.grupoId,
   duracaoRecomendadaSegundos: r.duracaoRecomendadaSegundos,
