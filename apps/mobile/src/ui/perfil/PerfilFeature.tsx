@@ -14,6 +14,7 @@ import { useExportarHistorico } from '../shared/hooks/useExportarHistorico';
 import { useT } from '../shared/i18n';
 
 import { BackupSyncSection, type ContaPerfilDependencies } from './components/BackupSyncSection';
+import { useContaConectada } from './hooks/useContaConectada';
 import { usePerfilController } from './hooks/usePerfilController';
 import { useStatsController } from './hooks/useStatsController';
 import { PerfilScreen } from './screens/PerfilScreen';
@@ -42,6 +43,7 @@ export function PerfilFeature({ dependencies, onNameChange, onPhotoChange, abrir
   const peso = usePesoController(dependencies.peso);
   const perfil = usePerfilController(onNameChange, onPhotoChange);
   const statsState = useStatsController(dependencies.getDashboardStats);
+  const contaConectada = useContaConectada(dependencies.backup?.session);
 
   const [isResetting, setIsResetting] = useState(false);
   const [isBackingUp, setIsBackingUp] = useState(false);
@@ -115,6 +117,7 @@ export function PerfilFeature({ dependencies, onNameChange, onPhotoChange, abrir
         onBackup={onBackup}
         onImport={() => setConfirmImportVisible(true)}
         backupSection={<BackupSyncSection backup={dependencies.backup} />}
+        semBackup={contaConectada === false}
       />
 
       <ExportFormatDialog
