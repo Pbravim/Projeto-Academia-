@@ -21,6 +21,7 @@ import { SessaoProgressaoContext } from '../components/SessaoProgressaoContext';
 import { UltimaSessaoCard } from '../components/UltimaSessaoCard';
 import { AlvoDaFicha } from '../components/AlvoDaFicha';
 import { MetaDaSemana } from '../components/MetaDaSemana';
+import { SugestaoDoBloco } from '../components/SugestaoDoBloco';
 import { useDegrauForm } from '../hooks/useDegrauForm';
 import { formatFaixa } from '../../treinos/presenters/faixaReps';
 import { precisaDegrauPrescrito, mostraDescanso, formatSerieMetric } from '../presenters/segmentosPresentation';
@@ -727,6 +728,15 @@ export function ExercicioDetalheScreen({
           series={sessaoExercicio.seriesRecomendadas}
           repeticoes={sessaoExercicio.execucoesRecomendadas}
           cargaKg={sessaoExercicio.cargaPadrao}
+          locale={locale}
+        />
+      ) : null}
+
+      {trackingType === 'reps_load' && !sessaoExercicio.realizado ? (
+        <SugestaoDoBloco
+          sessaoExercicioId={sessaoExercicio.id}
+          repeticoes={sessaoExercicio.execucoesRecomendadas}
+          repeticoesMax={sessaoExercicio.execucoesMaximas ?? null}
           locale={locale}
         />
       ) : null}
