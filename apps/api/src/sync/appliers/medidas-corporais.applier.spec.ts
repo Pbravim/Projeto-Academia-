@@ -35,7 +35,7 @@ describe('applyMedidasCorporais', () => {
   });
 
   it('a versão mais nova vence; a mais antiga não sobrescreve', async () => {
-    const guardada = { id: 'm1', userId: 'u1', updatedAt: T2, deletedAt: null, valores: { 'circ.cintura': 80 } };
+    const guardada = { ...linha({ updatedAt: T2, valores: { 'circ.cintura': 80 } }), userId: 'u1' };
     const { ctx, medidaCorporal } = contexto([guardada]);
     await applyMedidasCorporais(ctx, [linha({ updatedAt: T1 })]);
     expect(medidaCorporal.upsert.mock.calls[0][0].update.updatedAt).toBe(T2);
@@ -45,14 +45,30 @@ describe('applyMedidasCorporais', () => {
     expect(outro.medidaCorporal.upsert.mock.calls[0][0].update).toMatchObject({ updatedAt: T2, valores: { 'circ.cintura': 79 } });
   });
 
+  it('quando a versão guardada vence, o upsert leva a linha inteira (o Prisma valida o create mesmo ao atualizar)', async () => {
+    const guardada = { ...linha({ updatedAt: T2, valores: { 'circ.cintura': 80 }, observacao: 'do outro aparelho' }), userId: 'u1' };
+    const { ctx, medidaCorporal } = contexto([guardada]);
+    await applyMedidasCorporais(ctx, [linha({ updatedAt: T1 })]);
+    const { create, update } = medidaCorporal.upsert.mock.calls[0][0];
+    expect(create).toMatchObject({ id: 'm1', dataRegistro: T1, valores: { 'circ.cintura': 80 }, observacao: 'do outro aparelho', createdAt: T1, userId: 'u1' });
+    expect(update).toMatchObject({ dataRegistro: T1, valores: { 'circ.cintura': 80 }, observacao: 'do outro aparelho' });
+    expect(Object.values(create)).not.toContain(undefined);
+  });
+
+  it('busca a linha inteira das que já existem', async () => {
+    const { ctx, medidaCorporal } = contexto();
+    await applyMedidasCorporais(ctx, [linha()]);
+    expect(medidaCorporal.findMany).toHaveBeenCalledWith({ where: { id: { in: ['m1'] } } });
+  });
+
   it('exclusão sobe como deletedAt', async () => {
-    const { ctx, medidaCorporal } = contexto([{ id: 'm1', userId: 'u1', updatedAt: T1, deletedAt: null }]);
+    const { ctx, medidaCorporal } = contexto([{ ...linha(), userId: 'u1' }]);
     await applyMedidasCorporais(ctx, [linha({ deletedAt: T2 })]);
     expect(medidaCorporal.upsert.mock.calls[0][0].update.deletedAt).toBe(T2);
   });
 
   it('id que pertence a outra conta é pulado com aviso, sem gravar', async () => {
-    const { ctx, medidaCorporal, log } = contexto([{ id: 'm1', userId: 'outra', updatedAt: T1, deletedAt: null }]);
+    const { ctx, medidaCorporal, log } = contexto([{ ...linha(), userId: 'outra' }]);
     await applyMedidasCorporais(ctx, [linha(), linha({ id: 'm2' })]);
     expect(medidaCorporal.upsert).toHaveBeenCalledTimes(1);
     expect(medidaCorporal.upsert.mock.calls[0][0].where).toEqual({ id: 'm2' });

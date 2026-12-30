@@ -51,6 +51,12 @@ describe('SyncRequestDto — medidas corporais', () => {
     expect(valoresDeMedidaValidos({ 'circ.cintura': Infinity })).toBe(false);
   });
 
+  it('exclusão pode vir sem valores; medição viva, não', async () => {
+    const result = await asBody(corpo([medida({ valores: {}, deletedAt: T })]));
+    expect(result.changes.medidasCorporais[0].valores).toEqual({});
+    await expect(asBody(corpo([medida({ valores: { peso: 1 }, deletedAt: T })]))).rejects.toThrow();
+  });
+
   it('recusa data inválida e campo desconhecido', async () => {
     await expect(asBody(corpo([medida({ dataRegistro: 'ontem' })]))).rejects.toThrow();
     await expect(asBody(corpo([medida({ gordura: 12 })]))).rejects.toThrow();

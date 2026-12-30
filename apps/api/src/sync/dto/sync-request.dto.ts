@@ -394,11 +394,14 @@ const MEDIDA_CORPORAL_MAX_VALORES = 60;
 const MEDIDA_CORPORAL_VALOR_MAXIMO = 500;
 const MEDIDA_CORPORAL_CHAVE = /^(circ|dobra)\.[a-z][a-z0-9_]{0,39}$/;
 
-/** `valores` de uma medição: de 1 a 60 chaves conhecidas, cada uma com um número positivo plausível. */
-export function valoresDeMedidaValidos(valor: unknown): boolean {
+/**
+ * `valores` de uma medição: de 1 a 60 chaves conhecidas, cada uma com um número
+ * positivo plausível. Uma exclusão pode vir sem valores.
+ */
+export function valoresDeMedidaValidos(valor: unknown, excluida = false): boolean {
   if (typeof valor !== 'object' || valor === null || Array.isArray(valor)) return false;
   const entradas = Object.entries(valor);
-  return entradas.length >= 1 && entradas.length <= MEDIDA_CORPORAL_MAX_VALORES
+  return (entradas.length >= 1 || excluida) && entradas.length <= MEDIDA_CORPORAL_MAX_VALORES
     && entradas.every(([chave, numero]) => MEDIDA_CORPORAL_CHAVE.test(chave)
       && typeof numero === 'number' && Number.isFinite(numero) && numero > 0 && numero <= MEDIDA_CORPORAL_VALOR_MAXIMO);
 }
@@ -407,7 +410,7 @@ function ValoresDeMedida() {
   return (alvo: object, propertyName: string) => registerDecorator({
     name: 'valoresDeMedida', target: alvo.constructor, propertyName,
     options: { message: 'valores deve ter de 1 a 60 medidas (circ.* em cm, dobra.* em mm) com números positivos.' },
-    validator: { validate: valoresDeMedidaValidos },
+    validator: { validate: (valor: unknown, args) => valoresDeMedidaValidos(valor, (args?.object as { deletedAt?: unknown } | undefined)?.deletedAt != null) },
   });
 }
 

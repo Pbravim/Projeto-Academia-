@@ -4,6 +4,8 @@ import { lwwUpdate, skip } from '../lww';
 
 import type { ApplyCtx } from './types';
 
+type Linha = NonNullable<SyncRequest['changes']['medidasCorporais']>[number];
+
 export async function applyMedidasCorporais(
   ctx: ApplyCtx,
   rows: NonNullable<SyncRequest['changes']['medidasCorporais']>,
@@ -11,11 +13,9 @@ export async function applyMedidasCorporais(
   if (rows.length === 0) return;
   const { tx, userId, now, log } = ctx;
   const ids = rows.map((r) => r.id);
-  const noBanco: { id: string; userId: string; updatedAt: string | null; deletedAt: string | null }[] =
-    await tx.medidaCorporal.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, userId: true, updatedAt: true, deletedAt: true },
-    });
+  // A linha inteira, não só os carimbos: quando a versão guardada vence, é ela
+  // que volta para o upsert, e o Prisma valida o `create` mesmo ao atualizar.
+  const noBanco: (Linha & { userId: string })[] = await tx.medidaCorporal.findMany({ where: { id: { in: ids } } });
   const daConta = new Map(noBanco.filter((r) => r.userId === userId).map((r) => [r.id, r]));
   // Id que já pertence a outra conta nunca é sobrescrito.
   const rejeitadas = new Set(noBanco.filter((r) => r.userId !== userId).map((r) => r.id));
@@ -23,7 +23,7 @@ export async function applyMedidasCorporais(
 
   for (const row of rows) {
     if (rejeitadas.has(row.id)) continue;
-    const winner = lwwUpdate(row, daConta.get(row.id));
+    const winner: Linha = lwwUpdate<Linha>(row, daConta.get(row.id));
     await tx.medidaCorporal.upsert({
       where: { id: row.id },
       create: {
