@@ -794,6 +794,12 @@ export const enUS = {
       periodizar: 'Periodize',
       editar: 'Edit plan',
     },
+    sessao: {
+      semana: 'Week %{semana} of %{total}',
+      semanaSemFim: 'Week %{semana}',
+      semanaDoCiclo: 'Week %{semana} of %{total} in the cycle',
+      metaDaSemana: 'Target for the week',
+    },
     editor: {
       title: 'My plan',
       subtitle: 'Split your training into blocks of weeks. Each block has its own week and progression.',

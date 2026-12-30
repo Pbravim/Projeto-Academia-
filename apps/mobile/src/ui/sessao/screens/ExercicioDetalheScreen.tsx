@@ -19,6 +19,7 @@ import { ExercicioHeader } from '../components/ExercicioHeader';
 import { SeriesRegistradasList } from '../components/SeriesRegistradasList';
 import { SessaoProgressaoContext } from '../components/SessaoProgressaoContext';
 import { UltimaSessaoCard } from '../components/UltimaSessaoCard';
+import { MetaDaSemana } from '../components/MetaDaSemana';
 import { useDegrauForm } from '../hooks/useDegrauForm';
 import { precisaDegrauPrescrito, mostraDescanso, formatSerieMetric } from '../presenters/segmentosPresentation';
 import { formatDuracao } from '../../shared/degrauFormatters';
@@ -709,6 +710,15 @@ export function ExercicioDetalheScreen({
             <Text style={[styles.navegacaoBtnText, styles.retomarBtnText]}>{t('sessao.common.retomarExercicio')}</Text>
           </Pressable>
         </View>
+      ) : null}
+
+      {trackingType === 'reps_load' ? (
+        <MetaDaSemana
+          series={sessaoExercicio.seriesRecomendadas}
+          repeticoes={sessaoExercicio.execucoesRecomendadas}
+          cargaKg={sessaoExercicio.cargaPadrao}
+          locale={locale}
+        />
       ) : null}
 
       {trackingType === 'reps_load' ? (

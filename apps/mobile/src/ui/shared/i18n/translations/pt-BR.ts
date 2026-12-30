@@ -795,6 +795,12 @@ export const ptBR = {
       periodizar: 'Periodizar',
       editar: 'Editar plano',
     },
+    sessao: {
+      semana: 'Semana %{semana} de %{total}',
+      semanaSemFim: 'Semana %{semana}',
+      semanaDoCiclo: 'Semana %{semana} de %{total} do ciclo',
+      metaDaSemana: 'Meta da semana',
+    },
     editor: {
       title: 'Meu plano',
       subtitle: 'Divida o treino em blocos de semanas. Cada bloco tem a sua semana e a sua progressão.',
