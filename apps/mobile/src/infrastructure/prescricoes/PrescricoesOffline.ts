@@ -115,6 +115,21 @@ export class PrescricoesOffline {
     return sessao;
   }
 
+  /**
+   * Descarta as sessões da ficha que ficaram abertas no aparelho (sessão cancelada
+   * ou finalizada sem séries). Só uma sessão aberta por ficha é aceita, então uma
+   * esquecida impediria a seguinte; elas não têm registro a perder.
+   */
+  async descartarAbertas(prescricaoId: string): Promise<void> {
+    await this.locais.descartarAbertas(this.conta(), prescricaoId);
+  }
+
+  /** A sessão prescrita guardada no aparelho com este id; `null` sem conta ou se não existe. */
+  async sessaoLocal(id: string): Promise<SessaoPrescritaLocal | null> {
+    const contaId = this.contaAtual();
+    return contaId ? this.locais.sessao(contaId, id) : null;
+  }
+
   async concluir(id: string, registros: RegistroExercicioPrescrito[]): Promise<SessaoPrescritaLocal> {
     const contaId = this.conta();
     const sessao = await this.locais.sessao(contaId, id);

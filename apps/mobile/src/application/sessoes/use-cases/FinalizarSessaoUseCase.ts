@@ -6,6 +6,12 @@ import { SessaoNotFoundError } from '../errors/SessaoNotFoundError';
 interface FinalizarSessaoUseCaseDependencies {
   sessaoTreinoRepository: SessaoTreinoRepository;
   now: () => Date;
+  /**
+   * Chamado depois de a sessão estar salva como finalizada (ex.: mandar o resumo
+   * da ficha prescrita ao personal). Uma falha aqui nunca desfaz a finalização.
+   */
+  aoFinalizar?: (sessao: SessaoTreinoPrimitives) => Promise<void>;
+  registrarErro?: (erro: unknown) => void;
 }
 
 /** Encerra uma sessao de treino ativa, registrando dataHoraFim e mudando status para "finalizada". */
@@ -21,6 +27,12 @@ export class FinalizarSessaoUseCase {
     const finalizada = sessao.finalizar(this.dependencies.now());
     await this.dependencies.sessaoTreinoRepository.save(finalizada);
 
-    return finalizada.toPrimitives();
+    const primitivos = finalizada.toPrimitives();
+    try {
+      await this.dependencies.aoFinalizar?.(primitivos);
+    } catch (erro) {
+      this.dependencies.registrarErro?.(erro);
+    }
+    return primitivos;
   }
 }
