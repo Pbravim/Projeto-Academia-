@@ -164,12 +164,13 @@ export class SQLiteTreinoExercicioRepository implements TreinoExercicioRepositor
       carga_padrao: number | null; tempo_descanso_segundos: number | null;
       metodo: string; grupo_id: string | null;
       duracao_recomendada_segundos: number | null; distancia_recomendada_metros: number | null; intensidade_recomendada: number | null;
+      execucoes_maximas: number | null; rir_alvo: number | null;
       updated_at: string | null; deleted_at: string | null;
     }>(
       `SELECT id, treino_id, exercicio_id, ordem, series_recomendadas, execucoes_recomendadas,
               carga_padrao, tempo_descanso_segundos, metodo, grupo_id,
               duracao_recomendada_segundos, distancia_recomendada_metros, intensidade_recomendada,
-              updated_at, deleted_at
+              execucoes_maximas, rir_alvo, updated_at, deleted_at
        FROM treino_exercicios WHERE dirty = 1`
     );
     return rows.map((r) => ({
@@ -178,6 +179,7 @@ export class SQLiteTreinoExercicioRepository implements TreinoExercicioRepositor
       cargaPadrao: r.carga_padrao, tempoDescansoSegundos: r.tempo_descanso_segundos,
       metodo: r.metodo, grupoId: r.grupo_id,
       duracaoRecomendadaSegundos: r.duracao_recomendada_segundos, distanciaRecomendadaMetros: r.distancia_recomendada_metros, intensidadeRecomendada: r.intensidade_recomendada,
+      execucoesMaximas: r.execucoes_maximas, rirAlvo: r.rir_alvo,
       updatedAt: r.updated_at ?? new Date().toISOString(), deletedAt: r.deleted_at,
     }));
   }
@@ -233,6 +235,17 @@ export class SQLiteTreinoExercicioRepository implements TreinoExercicioRepositor
         [r.id, r.treinoId, r.exercicioId, r.ordem, r.seriesRecomendadas, r.execucoesRecomendadas,
          r.cargaPadrao, r.tempoDescansoSegundos, r.metodo, r.grupoId, r.duracaoRecomendadaSegundos, r.distanciaRecomendadaMetros, r.intensidadeRecomendada, r.updatedAt, r.deletedAt]
       );
+
+      // A faixa vai num segundo passo: um servidor antigo não manda esses campos
+      // e, nesse caso, o que o aparelho guarda fica como está. Só vale quando a
+      // linha do servidor foi a que venceu acima.
+      if (r.execucoesMaximas !== undefined || r.rirAlvo !== undefined) {
+        await this.database.run(
+          `UPDATE treino_exercicios SET execucoes_maximas = ?, rir_alvo = ?
+           WHERE id = ? AND dirty = 0 AND updated_at = ?`,
+          [r.execucoesMaximas ?? null, r.rirAlvo ?? null, r.id, r.updatedAt]
+        );
+      }
     }
   }
 }

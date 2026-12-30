@@ -144,6 +144,7 @@ export class SQLiteSessaoExercicioRepository implements SessaoExercicioRepositor
       tracking_type_snapshot: string | null;
       duracao_recomendada_segundos: number | null; distancia_recomendada_metros: number | null; intensidade_recomendada: number | null;
       substituido_por_exercicio_id: string | null; substituicao_motivo: string | null;
+      execucoes_maximas: number | null; rir_alvo: number | null;
       updated_at: string; deleted_at: string | null;
     }>(
       // sessao_exercicios has no created_at column (the domain doesn't model one);
@@ -153,7 +154,7 @@ export class SQLiteSessaoExercicioRepository implements SessaoExercicioRepositor
               realizado, series_recomendadas, execucoes_recomendadas, carga_padrao, tempo_descanso_segundos,
               metodo, grupo_id, tracking_type_snapshot, duracao_recomendada_segundos, distancia_recomendada_metros, intensidade_recomendada,
               substituido_por_exercicio_id, substituicao_motivo,
-              updated_at, deleted_at
+              execucoes_maximas, rir_alvo, updated_at, deleted_at
        FROM sessao_exercicios WHERE dirty = 1`
     );
     return rows.map((r) => ({
@@ -171,6 +172,7 @@ export class SQLiteSessaoExercicioRepository implements SessaoExercicioRepositor
       duracaoRecomendadaSegundos: r.duracao_recomendada_segundos, distanciaRecomendadaMetros: r.distancia_recomendada_metros, intensidadeRecomendada: r.intensidade_recomendada,
       substituidoPorExercicioId: r.substituido_por_exercicio_id,
       substituicaoMotivo: r.substituicao_motivo,
+      execucoesMaximas: r.execucoes_maximas, rirAlvo: r.rir_alvo,
       createdAt: r.updated_at, updatedAt: r.updated_at, deletedAt: r.deleted_at,
     }));
   }
@@ -227,6 +229,17 @@ export class SQLiteSessaoExercicioRepository implements SessaoExercicioRepositor
          r.substituidoPorExercicioId, r.substituicaoMotivo,
          r.updatedAt, r.deletedAt]
       );
+
+      // A faixa vai num segundo passo: um servidor antigo não manda esses campos
+      // e, nesse caso, o que o aparelho guarda fica como está. Só vale quando a
+      // linha do servidor foi a que venceu acima.
+      if (r.execucoesMaximas !== undefined || r.rirAlvo !== undefined) {
+        await this.database.run(
+          `UPDATE sessao_exercicios SET execucoes_maximas = ?, rir_alvo = ?
+           WHERE id = ? AND dirty = 0 AND updated_at = ?`,
+          [r.execucoesMaximas ?? null, r.rirAlvo ?? null, r.id, r.updatedAt]
+        );
+      }
     }
   }
 }
