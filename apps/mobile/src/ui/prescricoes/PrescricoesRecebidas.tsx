@@ -1,8 +1,9 @@
 import type { PrescricaoRecebida } from '@academia/contracts';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Text, View } from 'react-native';
 
 import type { AuthSession } from '../../application/auth/AuthSession';
+import { SessaoJaAtivaError } from '../../application/sessoes/errors/SessaoJaAtivaError';
 import { PrescricoesApiError } from '../../infrastructure/prescricoes/PrescricoesApi';
 import type { PrescricoesOffline } from '../../infrastructure/prescricoes/PrescricoesOffline';
 import type { SessaoPrescritaLocal } from '../../infrastructure/prescricoes/SQLitePrescricoesLocais';
@@ -23,23 +24,38 @@ type Api = Pick<PrescricoesOffline, 'recebidas' | 'consultar' | 'historico' | 'i
   Partial<Pick<PrescricoesOffline, 'acompanharSincronizacao' | 'arquivar' | 'avisos' | 'acompanharAvisos' | 'lerAviso' | 'midia'>>;
 type Conta = Pick<AuthSession, 'email' | 'subscribe'> & Partial<Pick<AuthSession, 'accountId'>>;
 
+/**
+ * Executa a ficha na sessão normal do app (aba Sessão). Quando fornecido, é o
+ * único caminho para iniciar: o formulário próprio desta tela deixa de abrir.
+ */
+export interface SessaoNormalDaFicha {
+  /** Cria a sessão normal a partir da ficha. */
+  iniciar(prescricaoId: string): Promise<unknown>;
+  /** Id da sessão em andamento no app, se houver. */
+  ativaId(): Promise<string | null>;
+  /** Leva a pessoa à aba Sessão. */
+  abrir(): void;
+}
+const SessaoNormalContext = createContext<SessaoNormalDaFicha | undefined>(undefined);
+
 interface Props {
   api: Api;
   conta: Conta;
+  sessaoNormal?: SessaoNormalDaFicha;
   propostas?: AcoesPropostasPlano;
   abertura?: { contaId: string; fichaId: string };
   consumirAbertura?: () => void;
 }
 
-export function PrescricoesRecebidas({ api, conta, propostas, abertura, consumirAbertura }: Props) {
+export function PrescricoesRecebidas({ api, conta, sessaoNormal, propostas, abertura, consumirAbertura }: Props) {
   const subscribe = useCallback((listener: () => void) => conta.subscribe(listener), [conta]);
   const contaId = useSyncExternalStore(subscribe, () => 'accountId' in conta ? conta.accountId : conta.email);
-  return contaId ? <EntradaRecebidas key={contaId} api={api} propostas={propostas} consumirAbertura={consumirAbertura}
+  return contaId ? <EntradaRecebidas key={contaId} api={api} sessaoNormal={sessaoNormal} propostas={propostas} consumirAbertura={consumirAbertura}
     fichaSolicitada={abertura?.contaId === contaId ? abertura.fichaId : undefined} /> : null;
 }
 
-function EntradaRecebidas({ api, propostas, fichaSolicitada, consumirAbertura }: {
-  api: Api; propostas?: AcoesPropostasPlano; fichaSolicitada?: string; consumirAbertura?: () => void;
+function EntradaRecebidas({ api, sessaoNormal, propostas, fichaSolicitada, consumirAbertura }: {
+  api: Api; sessaoNormal?: SessaoNormalDaFicha; propostas?: AcoesPropostasPlano; fichaSolicitada?: string; consumirAbertura?: () => void;
 }) {
   const { texto } = usePrescricaoUi();
   const [aberto, setAberto] = useState(false);
@@ -59,6 +75,10 @@ function EntradaRecebidas({ api, propostas, fichaSolicitada, consumirAbertura }:
     return () => { montada = false; cancelar?.(); };
   }, [api]);
   const abrir = (id?: string) => { setFichaInicial(id); setAberto(true); };
+  // Ir para a aba Sessão fecha esta janela: a sessão continua lá.
+  const naSessao = useMemo(() => sessaoNormal && {
+    ...sessaoNormal, abrir: () => { setAberto(false); sessaoNormal.abrir(); },
+  }, [sessaoNormal]);
   return (
     <>
       <SecondaryButton label={texto.recebidas} onPress={() => abrir()} />
@@ -68,7 +88,9 @@ function EntradaRecebidas({ api, propostas, fichaSolicitada, consumirAbertura }:
         onPress={() => abrir(ficha.id)} />)}
       {aberto ? (
         <PrescricaoModal titulo={texto.recebidas} onClose={() => setAberto(false)}>
-          <ListaRecebidas api={api} fichaInicial={fichaInicial} />
+          <SessaoNormalContext.Provider value={naSessao}>
+            <ListaRecebidas api={api} fichaInicial={fichaInicial} />
+          </SessaoNormalContext.Provider>
         </PrescricaoModal>
       ) : null}
     </>
@@ -126,7 +148,14 @@ function SessoesDaFicha({ api, ficha, historico, recarregar }: {
   const { texto, estilos } = usePrescricaoUi();
   const [sessoes, setSessoes] = useState(historico);
   const [aberta, setAberta] = useState<SessaoPrescritaLocal>();
-  const [estado, setEstado] = useState<'iniciando' | 'erro' | 'registrada'>();
+  const [estado, setEstado] = useState<'iniciando' | 'erro' | 'registrada' | 'sessaoAtiva'>();
+  const sessaoNormal = useContext(SessaoNormalContext);
+  const [ativaNoAppId, setAtivaNoAppId] = useState<string | null>(null);
+  useEffect(() => {
+    let montada = true;
+    void sessaoNormal?.ativaId().then((id) => { if (montada) setAtivaNoAppId(id); }, () => {});
+    return () => { montada = false; };
+  }, [sessaoNormal]);
   const [fichaAtual, setFichaAtual] = useState(ficha);
   const requestId = useRef<string | undefined>(undefined);
   const iniciando = useRef(false);
@@ -158,11 +187,18 @@ function SessoesDaFicha({ api, ficha, historico, recarregar }: {
     requestId.current ??= generateId();
     setEstado('iniciando');
     try {
+      if (sessaoNormal) {
+        await sessaoNormal.iniciar(ficha.id);
+        setEstado(undefined);
+        sessaoNormal.abrir();
+        return;
+      }
       atualizar(await api.iniciar(ficha.id, requestId.current));
       requestId.current = undefined;
       setEstado(undefined);
     } catch (erro) {
-      if (erro instanceof PrescricoesApiError && erro.status === 409) recarregar();
+      if (erro instanceof SessaoJaAtivaError) setEstado('sessaoAtiva');
+      else if (erro instanceof PrescricoesApiError && erro.status === 409) recarregar();
       else setEstado('erro');
     } finally {
       iniciando.current = false;
@@ -189,12 +225,15 @@ function SessoesDaFicha({ api, ficha, historico, recarregar }: {
         <FichaComMidia ficha={fichaAtual} api={api} />
         <EstadoFicha api={api} ficha={fichaAtual} alterar={setFichaAtual} />
       </ContentCard>
-      {emAndamento ? <PrimaryButton label={texto.retomar} onPress={() => setAberta(emAndamento)} /> :
+      {sessaoNormal && ativas.some(({ id }) => id === ativaNoAppId)
+        ? <PrimaryButton label={texto.continuarNaSessao} onPress={() => sessaoNormal.abrir()} />
+        : emAndamento && !sessaoNormal ? <PrimaryButton label={texto.retomar} onPress={() => setAberta(emAndamento)} /> :
         fichaAtual.arquivada || fichaAtual.retiradaEm ? null : (
         <PrimaryButton label={estado === 'iniciando' ? texto.iniciando : texto.iniciar} disabled={estado === 'iniciando'}
           onPress={() => { void iniciar(); }} />
       )}
       {estado === 'erro' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erro}</Text> : null}
+      {estado === 'sessaoAtiva' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.sessaoJaAtiva}</Text> : null}
       <HistoricoPrescricao sessoes={sessoes} onAbrir={setAberta} />
     </>
   );

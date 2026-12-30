@@ -115,12 +115,35 @@ export class PrescricoesOffline {
     return sessao;
   }
 
-  async concluir(id: string, registros: RegistroExercicioPrescrito[]): Promise<SessaoPrescritaLocal> {
+  /**
+   * Descarta as sessões da ficha que ficaram abertas no aparelho (sessão cancelada
+   * ou finalizada sem séries). Só uma sessão aberta por ficha é aceita, então uma
+   * esquecida impediria a seguinte; elas não têm registro a perder.
+   */
+  async descartarAbertas(prescricaoId: string): Promise<void> {
+    await this.locais.descartarAbertas(this.conta(), prescricaoId);
+  }
+
+  /** Sessões prescritas da conta ainda sem resumo; vazio sem conta. */
+  async abertas(): Promise<SessaoPrescritaLocal[]> {
+    const contaId = this.contaAtual();
+    return contaId ? this.locais.abertas(contaId) : [];
+  }
+
+  /** A sessão prescrita guardada no aparelho com este id; `null` sem conta ou se não existe. */
+  async sessaoLocal(id: string): Promise<SessaoPrescritaLocal | null> {
+    const contaId = this.contaAtual();
+    return contaId ? this.locais.sessao(contaId, id) : null;
+  }
+
+  /** `fim` é a hora em que a sessão acabou; sem ele, vale agora. */
+  async concluir(id: string, registros: RegistroExercicioPrescrito[], fim?: string): Promise<SessaoPrescritaLocal> {
     const contaId = this.conta();
     const sessao = await this.locais.sessao(contaId, id);
     if (!sessao) throw new PrescricoesApiError(404);
     const { ficha, iniciadaEm } = sessao;
-    const concluidaEm = new Date(Math.max(this.agora(), Date.parse(iniciadaEm))).toISOString();
+    const fimMs = fim ? Date.parse(fim) : NaN;
+    const concluidaEm = new Date(Math.max(Number.isFinite(fimMs) ? fimMs : this.agora(), Date.parse(iniciadaEm))).toISOString();
     await this.locais.concluir(contaId, { id, ficha, iniciadaEm, concluidaEm, registros });
     const salva = await this.locais.sessao(contaId, id);
     if (!salva?.concluidaEm) throw new PrescricoesApiError(409);

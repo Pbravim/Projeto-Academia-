@@ -136,6 +136,11 @@ function AppContent() {
     lastTabRef.current = tab;
     setActiveModule(tab);
   };
+  // A ficha do personal roda na aba Sessão, como as fichas próprias.
+  const sessaoNormalDaFicha = useMemo(() => ({
+    ...mobileDependencies.backup.sessaoNormalDaFicha,
+    abrir: () => { lastTabRef.current = 'sessao'; setActiveModule('sessao'); },
+  }), []);
 
   // Keep-alive: cada aba monta na primeira visita e fica montada (oculta via
   // display:none). Antes, trocar de aba DESMONTAVA a feature — perdia estado
@@ -227,6 +232,7 @@ function AppContent() {
             }}
             fichasRecebidas={mobileDependencies.backup.prescricoesRecebidas ? (
               <PrescricoesRecebidas api={mobileDependencies.backup.prescricoesRecebidas} conta={mobileDependencies.backup.session}
+                sessaoNormal={sessaoNormalDaFicha}
                 propostas={mobileDependencies.backup.propostasPlano} abertura={fichaPlanejada} consumirAbertura={consumirFichaPlanejada} />
             ) : null}
           />

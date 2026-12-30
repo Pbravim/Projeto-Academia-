@@ -87,6 +87,19 @@ export class SQLitePrescricoesLocais {
       contaId, sessao.ficha.id, sessao.ficha.versao, sessao.ficha.estadoRev ?? 0, contaId, sessao.ficha.id]);
   }
 
+  /** Sessões da conta ainda sem resumo, de todas as fichas. */
+  async abertas(contaId: string) {
+    const linhas = await this.db.getAll<LinhaSessao>(`SELECT sessao, estado FROM sessoes_prescritas_locais
+      WHERE conta_id = ? AND concluida_em IS NULL ORDER BY iniciada_em, id`, [contaId]);
+    return linhas.map(lerSessao);
+  }
+
+  /** Apaga as sessões da ficha que ficaram abertas, sem registro nenhum. Devolve quantas. */
+  async descartarAbertas(contaId: string, prescricaoId: string) {
+    return this.db.runWithChanges(`DELETE FROM sessoes_prescritas_locais
+      WHERE conta_id = ? AND prescricao_id = ? AND concluida_em IS NULL`, [contaId, prescricaoId]);
+  }
+
   async concluir(contaId: string, sessao: SessaoPrescritaRecebida) {
     await this.db.run(`UPDATE sessoes_prescritas_locais SET sessao = ?, concluida_em = ?, estado = 'pendente'
       WHERE conta_id = ? AND id = ? AND concluida_em IS NULL`,

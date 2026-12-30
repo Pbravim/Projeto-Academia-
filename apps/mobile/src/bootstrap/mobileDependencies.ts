@@ -31,6 +31,8 @@ import { GetPlanoSemanalUseCase } from '../application/plano/use-cases/GetPlanoS
 import { SalvarPlanoUseCase } from '../application/plano/use-cases/SalvarPlanoUseCase';
 import { SetDiaDoBlocoUseCase } from '../application/plano/use-cases/SetDiaDoBlocoUseCase';
 import { SetDiaPlanoUseCase } from '../application/plano/use-cases/SetDiaPlanoUseCase';
+import { EnviarSessaoPrescritaUseCase } from '../application/prescricoes/EnviarSessaoPrescritaUseCase';
+import { IniciarSessaoPrescritaUseCase } from '../application/prescricoes/IniciarSessaoPrescritaUseCase';
 import { ModelosPrescricao } from '../application/prescricoes/ModelosPrescricao';
 import { AddExercicioASessaoUseCase } from '../application/sessoes/use-cases/AddExercicioASessaoUseCase';
 import { AdicionarExerciciosAoTreinoUseCase } from '../application/sessoes/use-cases/AdicionarExerciciosAoTreinoUseCase';
@@ -303,9 +305,37 @@ const prescricoesRecebidas = new PrescricoesOffline(
   (erro) => logger.error('prescricoes.sincronizacao_failed', erro instanceof Error ? erro : new Error(String(erro))),
 );
 
+// A ficha do personal roda como sessão normal; ao finalizar, o resumo entra na fila de envio a ele.
+const enviarSessaoPrescrita = new EnviarSessaoPrescritaUseCase({
+  prescricoes: prescricoesRecebidas,
+  sessaoTreinoRepository,
+  sessaoExercicioRepository,
+  serieRegistradaRepository,
+});
+const iniciarSessaoPrescrita = new IniciarSessaoPrescritaUseCase({
+  prescricoes: {
+    iniciar: (prescricaoId, sessaoId) => prescricoesRecebidas.iniciar(prescricaoId, sessaoId),
+    // Antes de descartar o que ficou aberto, envia o resumo do que já foi finalizado e não saiu.
+    descartarAbertas: async (prescricaoId) => {
+      await enviarSessaoPrescrita.recuperarEsquecidas();
+      await prescricoesRecebidas.descartarAbertas(prescricaoId);
+    },
+  },
+  sessaoTreinoRepository,
+  sessaoExercicioRepository,
+  exerciseRepository,
+  idGenerator: () => generateId('sessao'),
+  now: () => new Date(),
+  database: databaseClient,
+});
+
 function iniciarSyncPrescricoes() {
   const sincronizar = () => {
-    if (AppState.currentState === 'active') void prescricoesRecebidas.sincronizar();
+    if (AppState.currentState !== 'active') return;
+    // Primeiro o resumo de sessões finalizadas que não entrou na fila; depois, a fila.
+    void enviarSessaoPrescrita.recuperarEsquecidas()
+      .catch((erro) => logger.error('prescricoes.recuperacao_failed', erro instanceof Error ? erro : new Error(String(erro))))
+      .then(() => prescricoesRecebidas.sincronizar());
   };
   const atualizar = () => {
     if (AppState.currentState === 'active') void prescricoesRecebidas.verificarAvisos();
@@ -397,6 +427,10 @@ export const mobileDependencies = {
     }),
     modelosPrescricao: new ModelosPrescricao(listTreinos, new ListTreinoExerciciosUseCase(treinoExercicioRepository), exerciseRepository),
     prescricoesRecebidas,
+    sessaoNormalDaFicha: {
+      iniciar: (prescricaoId: string) => iniciarSessaoPrescrita.execute(prescricaoId),
+      ativaId: async () => (await sessaoTreinoRepository.findAtiva())?.toPrimitives().id ?? null,
+    },
     propostasPlano,
     iniciarSyncPrescricoes,
     syncNow: () => backupSync.syncNow(),
@@ -627,6 +661,8 @@ export const mobileDependencies = {
       finalizarSessao: new FinalizarSessaoUseCase({
         sessaoTreinoRepository,
         now: () => new Date(),
+        aoFinalizar: async (sessao) => { await enviarSessaoPrescrita.execute(sessao.id); },
+        registrarErro: (erro) => logger.error('prescricoes.envio_da_sessao_failed', erro instanceof Error ? erro : new Error(String(erro))),
       }),
       getDecisaoFinalizacao: new GetDecisaoFinalizacaoUseCase({
         sessaoTreinoRepository,
