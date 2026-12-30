@@ -91,6 +91,34 @@ export class Sessao {
     for (const ouvinte of this.ouvintes) ouvinte();
   }
 
-  /** Para as telas que chamam a API em nome da conta (fatias seguintes). */
+  /** Para as telas que chamam a API em nome da conta. */
   tokenDeAcesso(): string | null { return this.accessToken; }
+
+  private renovacaoEmCurso: Promise<string | null> | null = null;
+
+  /**
+   * Troca o token de acesso vencido por um novo. Devolve `null` quando a sessão
+   * acabou (e leva a pessoa de volta à entrada). Chamadas simultâneas dividem
+   * a mesma renovação, porque o token de renovação só vale uma vez.
+   */
+  renovarAcesso(): Promise<string | null> {
+    this.renovacaoEmCurso ??= this.renovarAgora().finally(() => { this.renovacaoEmCurso = null; });
+    return this.renovacaoEmCurso;
+  }
+
+  private async renovarAgora(): Promise<string | null> {
+    const renovacao = this.guarda.getItem(CHAVE_RENOVACAO);
+    if (!renovacao) { this.sairLocalmente(null); return null; }
+    try {
+      const tokens = await this.api.renovar(renovacao);
+      this.accessToken = tokens.accessToken;
+      this.guarda.setItem(CHAVE_RENOVACAO, tokens.refreshToken);
+      return tokens.accessToken;
+    } catch (erro) {
+      // Sem rede a sessão continua: quem chamou mostra a falha e pode tentar de novo.
+      if (erro instanceof ErroDaApi && erro.status === 0) throw erro;
+      this.sairLocalmente(null);
+      return null;
+    }
+  }
 }
