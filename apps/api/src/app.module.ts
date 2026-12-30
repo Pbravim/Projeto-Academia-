@@ -10,6 +10,7 @@ import { CotaProfissionalIaModule } from './cota-profissional-ia/cota-profission
 import { EmailVerificationModule } from './email-verification/email-verification.module';
 import { ExercisesModule } from './exercises/exercises.module';
 import { IaTreinoModule } from './ia-treino/ia-treino.module';
+import { PapeisModule } from './papeis/papeis.module';
 import { PecasDivulgacaoModule } from './pecas-divulgacao/pecas-divulgacao.module';
 import { PilotoProfissionalModule } from './piloto-profissional/piloto-profissional.module';
 import { PrescricoesModule } from './prescricoes/prescricoes.module';
@@ -32,6 +33,7 @@ import { VinculoAcompanhamentoModule } from './vinculos-acompanhamento/vinculo-a
     EmailVerificationModule,
     IaTreinoModule,
     PecasDivulgacaoModule,
+    PapeisModule,
     PilotoProfissionalModule,
     PrescricoesModule,
     UsersModule,

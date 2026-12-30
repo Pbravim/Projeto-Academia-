@@ -5,6 +5,7 @@ import type { SugestaoTreino } from '../../../application/sessoes/use-cases/Suge
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
+import { CicloSemanaCard } from '../components/CicloSemanaCard';
 
 interface Props {
   treinos: TreinoPrimitives[];
@@ -42,6 +43,8 @@ export function SessaoInicioScreen({ treinos, treinosComExercicios, sugestao, er
           {t('sessao.inicio.description')}
         </Text>
       </View>
+
+      <CicloSemanaCard />
 
       <View style={styles.livreCard}>
         <Text style={styles.livreTitulo}>{t('sessao.inicio.sessaoLivreTitulo')}</Text>

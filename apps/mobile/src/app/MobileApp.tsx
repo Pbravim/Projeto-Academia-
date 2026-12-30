@@ -13,6 +13,7 @@ import { ExerciseCatalogFeature } from '../ui/exercises/ExerciseCatalogFeature';
 import { HistoricoExercicioView } from '../ui/historico/HistoricoExercicioView';
 import { PERFIL_FOTO_KEY,PERFIL_NOME_KEY } from '../ui/perfil/hooks/usePerfilController';
 import { PerfilFeature } from '../ui/perfil/PerfilFeature';
+import { CicloDaSemanaProvider } from '../ui/plano/CicloDaSemanaProvider';
 import { useCicloDosTreinos } from '../ui/plano/useCicloDosTreinos';
 import { PrescricoesRecebidas } from '../ui/prescricoes/PrescricoesRecebidas';
 import { SessaoFeature } from '../ui/sessao/SessaoFeature';
@@ -203,10 +204,12 @@ function AppContent() {
       <View style={styles.container}>
         {tabPage('sessao', (
           <VerEvolucaoExercicioContext.Provider value={renderExercicio}>
-            <SessaoFeature
-              dependencies={mobileDependencies.sessao}
-              onGoToTreinos={() => handleTabPress('treinos')}
-            />
+            <CicloDaSemanaProvider deps={mobileDependencies.treinos.ciclo}>
+              <SessaoFeature
+                dependencies={mobileDependencies.sessao}
+                onGoToTreinos={() => handleTabPress('treinos')}
+              />
+            </CicloDaSemanaProvider>
           </VerEvolucaoExercicioContext.Provider>
         ))}
         {tabPage('treinos', (
