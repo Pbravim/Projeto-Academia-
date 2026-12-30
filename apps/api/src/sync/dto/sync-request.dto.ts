@@ -1,12 +1,12 @@
 import type {
-ExerciseAlternativeSyncRow,   ExerciseSyncRow, PlanoBlocoSyncRow, PlanoSemanaSync, PlanoSyncRow, RegistroPesoSyncRow,
+ExerciseAlternativeSyncRow,   ExerciseSyncRow, MedidaCorporalSyncRow, PlanoBlocoSyncRow, PlanoSemanaSync, PlanoSyncRow, RegistroPesoSyncRow,
 SerieRegistradaSyncRow, SerieSegmentoSyncRow,   SessaoExercicioSyncRow, SessaoTreinoSyncRow,
 SyncChanges, SyncRequest,
 TreinoExercicioSyncRow, TreinoSyncRow,   UserSettingSyncRow, } from '@academia/contracts';
 import { Type } from 'class-transformer';
 import {
   IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsISO8601, IsNumber, IsObject,
-  IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested,
+  IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, registerDecorator, ValidateIf, ValidateNested,
 } from 'class-validator';
 
 // Wire DTOs for POST /sync. Same shape as the @academia/contracts interfaces, but as
@@ -390,6 +390,58 @@ export class RegistroPesoSyncRowDto implements RegistroPesoSyncRow {
   createdAt: string;
 }
 
+const MEDIDA_CORPORAL_MAX_VALORES = 60;
+const MEDIDA_CORPORAL_VALOR_MAXIMO = 500;
+const MEDIDA_CORPORAL_CHAVE = /^(circ|dobra)\.[a-z][a-z0-9_]{0,39}$/;
+
+/**
+ * `valores` de uma medição: de 1 a 60 chaves conhecidas, cada uma com um número
+ * positivo plausível. Uma exclusão pode vir sem valores.
+ */
+export function valoresDeMedidaValidos(valor: unknown, excluida = false): boolean {
+  if (typeof valor !== 'object' || valor === null || Array.isArray(valor)) return false;
+  const entradas = Object.entries(valor);
+  return (entradas.length >= 1 || excluida) && entradas.length <= MEDIDA_CORPORAL_MAX_VALORES
+    && entradas.every(([chave, numero]) => MEDIDA_CORPORAL_CHAVE.test(chave)
+      && typeof numero === 'number' && Number.isFinite(numero) && numero > 0 && numero <= MEDIDA_CORPORAL_VALOR_MAXIMO);
+}
+
+function ValoresDeMedida() {
+  return (alvo: object, propertyName: string) => registerDecorator({
+    name: 'valoresDeMedida', target: alvo.constructor, propertyName,
+    options: { message: 'valores deve ter de 1 a 60 medidas (circ.* em cm, dobra.* em mm) com números positivos.' },
+    validator: {
+      validate: (valor: unknown, args) => {
+        const excluidaEm = (args?.object as { deletedAt?: unknown } | undefined)?.deletedAt;
+        return valoresDeMedidaValidos(valor, typeof excluidaEm === 'string');
+      },
+    },
+  });
+}
+
+export class MedidaCorporalSyncRowDto implements MedidaCorporalSyncRow {
+  @IsString() @MaxLength(255)
+  id: string;
+
+  @IsISO8601()
+  updatedAt: string;
+
+  @IsOptional() @IsISO8601()
+  deletedAt: string | null;
+
+  @IsISO8601()
+  dataRegistro: string;
+
+  @ValoresDeMedida()
+  valores: Record<string, number>;
+
+  @IsOptional() @IsString() @MaxLength(TEXT_MAX)
+  observacao: string | null;
+
+  @IsISO8601()
+  createdAt: string;
+}
+
 export class UserSettingSyncRowDto implements UserSettingSyncRow {
   @IsString() @MaxLength(255)
   key: string;
@@ -539,6 +591,10 @@ export class SyncChangesDto implements SyncChanges {
   // @IsOptional: clientes anteriores ao plano em blocos não enviam.
   @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => PlanoBlocoSyncRowDto)
   planoBlocos?: PlanoBlocoSyncRowDto[];
+
+  // @IsOptional: clientes anteriores às medidas corporais não enviam.
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => MedidaCorporalSyncRowDto)
+  medidasCorporais?: MedidaCorporalSyncRowDto[];
 }
 
 export class SyncRequestDto implements SyncRequest {
