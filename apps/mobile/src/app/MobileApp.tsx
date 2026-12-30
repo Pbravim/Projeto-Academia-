@@ -40,6 +40,7 @@ const PERFIL_DEPS = {
   resetHistorico: mobileDependencies.dashboard.resetHistorico,
   logger: mobileDependencies.logger,
   backup: mobileDependencies.backup,
+  medidas: mobileDependencies.medidas,
 };
 
 function getInitials(name: string): string {

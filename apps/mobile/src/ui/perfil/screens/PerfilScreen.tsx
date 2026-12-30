@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import type { PerfilControllerState } from '../hooks/usePerfilController';
 import { AvisoSemBackup } from '../components/AvisoSemBackup';
+import { MedidasCard, type MedidasDependencies } from '../../medidas/MedidasCard';
 import { PesoEvolucaoCard } from '../../peso/components/PesoEvolucaoCard';
 import { PesoHistoricoList } from '../../peso/components/PesoHistoricoList';
 import type { PesoControllerState } from '../../peso/hooks/usePesoController';
@@ -66,6 +67,8 @@ interface PerfilScreenProps {
   semBackup?: boolean;
   /** Muda de valor a cada pedido de abrir a seção de peso (cartão da aba Evolução). */
   abrirPesoSinal?: number;
+  /** Com elas, o perfil mostra o cartão de circunferências e dobras. */
+  medidas?: MedidasDependencies;
 }
 
 const THEME_OPTIONS: { value: Exclude<ThemePreference, 'system'>; icon: string; labelKey: string }[] = [
@@ -137,6 +140,7 @@ export function PerfilScreen({
   backupSection,
   semBackup,
   abrirPesoSinal,
+  medidas,
 }: PerfilScreenProps) {
   const c = useTheme();
   const locale = useLocale();
@@ -647,6 +651,8 @@ export function PerfilScreen({
           </>
         ) : null}
       </View>
+
+      {medidas ? <MedidasCard dependencies={medidas} /> : null}
 
       <LanguagePickerModal
         visible={isLangPickerOpen}

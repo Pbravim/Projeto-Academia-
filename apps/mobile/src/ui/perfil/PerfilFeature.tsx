@@ -6,6 +6,7 @@ import type { GetDashboardStatsUseCase } from '../../application/dashboard/use-c
 import type { ImportarBancoUseCase } from '../../application/dashboard/use-cases/ImportarBancoUseCase';
 import type { ResetHistoricoUseCase } from '../../application/dashboard/use-cases/ResetHistoricoUseCase';
 import type { AppLogger } from '../../infrastructure/logging/AppLogger';
+import type { MedidasDependencies } from '../medidas/MedidasCard';
 import type { PesoControllerDependencies } from '../peso/hooks/usePesoController';
 import { usePesoController } from '../peso/hooks/usePesoController';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
@@ -28,6 +29,8 @@ export interface PerfilDependencies {
   resetHistorico: ResetHistoricoUseCase;
   logger: AppLogger;
   backup: ContaPerfilDependencies;
+  /** Ausente = perfil sem o cartão de medidas corporais. */
+  medidas?: MedidasDependencies;
 }
 
 interface PerfilFeatureProps {
@@ -118,6 +121,7 @@ export function PerfilFeature({ dependencies, onNameChange, onPhotoChange, abrir
         onImport={() => setConfirmImportVisible(true)}
         backupSection={<BackupSyncSection backup={dependencies.backup} />}
         semBackup={contaConectada === false}
+        medidas={dependencies.medidas}
       />
 
       <ExportFormatDialog

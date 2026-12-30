@@ -764,6 +764,18 @@ export const migrations: string[] = [
    ALTER TABLE treino_exercicios ADD COLUMN rir_alvo INTEGER;
    ALTER TABLE sessao_exercicios ADD COLUMN execucoes_maximas INTEGER;
    ALTER TABLE sessao_exercicios ADD COLUMN rir_alvo INTEGER;`,
+  // A5: medições corporais (circunferências em cm e dobras em mm); `valores` é um JSON só com o que foi preenchido.
+  `CREATE TABLE IF NOT EXISTS medidas_corporais (
+     id TEXT PRIMARY KEY NOT NULL,
+     data_registro TEXT NOT NULL,
+     valores TEXT NOT NULL,
+     observacao TEXT,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL,
+     deleted_at TEXT,
+     dirty INTEGER NOT NULL DEFAULT 1
+   );
+   CREATE INDEX IF NOT EXISTS idx_medidas_corporais_data ON medidas_corporais (data_registro);`,
 ];
 
 /**

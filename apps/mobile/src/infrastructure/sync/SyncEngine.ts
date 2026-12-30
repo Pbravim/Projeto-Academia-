@@ -1,6 +1,7 @@
 import type {
   ExerciseAlternativeSyncRow,
   ExerciseSyncRow,
+  MedidaCorporalSyncRow,
   PlanoBlocoSyncRow,
   PlanoSyncRow,
   RegistroPesoSyncRow,
@@ -88,6 +89,8 @@ export class SyncEngine {
     },
     /** Ausente = aparelho sem plano em blocos no sync (o pedido sai sem esses campos). */
     private readonly planoRepo?: PlanoSyncRepo,
+    /** Ausente = aparelho sem medidas corporais no sync (o pedido sai sem o campo). */
+    private readonly medidaRepo?: SyncableRepo<MedidaCorporalSyncRow>,
   ) {}
 
   subscribeTreinos(listener: () => void): () => void {
@@ -145,7 +148,10 @@ export class SyncEngine {
     // Os campos do plano só vão quando há o que enviar: servidor anterior ao plano
     // em blocos recusa campo desconhecido (400) e derrubaria o sync inteiro.
     const temPlano = plano != null && (plano.planos.length > 0 || plano.planoBlocos.length > 0);
-    const enviar = (comPlano: boolean) => this.syncWithRetry({
+    // O mesmo vale para as medidas corporais, mais novas que o plano.
+    const medidasCorporais = this.medidaRepo ? await this.medidaRepo.getDirty() : [];
+    const temMedidas = medidasCorporais.length > 0;
+    const enviar = (comPlano: boolean, comMedidas: boolean) => this.syncWithRetry({
       since,
       changes: {
         exercises,
@@ -159,18 +165,25 @@ export class SyncEngine {
         userSettings: [],
         exerciseAlternatives,
         ...(comPlano && plano ? plano : {}),
+        ...(comMedidas ? { medidasCorporais } : {}),
       },
     });
 
     let response: SyncResponse;
     try {
-      try {
-        response = await enviar(temPlano);
-      } catch (err: unknown) {
-        // Recusado com o plano junto: o resto do backup segue sem ele, e o plano
-        // continua pendente para quando o servidor passar a aceitá-lo.
-        if (!temPlano || (err as { status?: number }).status !== 400) throw err;
-        response = await enviar(false);
+      // Recusado (400) com um campo novo junto: tenta sem as medidas e, ainda
+      // recusado, sem o plano. O resto do backup segue, e o que ficou de fora
+      // continua pendente para quando o servidor passar a aceitá-lo.
+      const tentativas: [boolean, boolean][] = [[temPlano, temMedidas]];
+      if (temMedidas) tentativas.push([temPlano, false]);
+      if (temPlano) tentativas.push([false, false]);
+      for (let i = 0; ; i += 1) {
+        try {
+          response = await enviar(...tentativas[i]);
+          break;
+        } catch (err: unknown) {
+          if (i === tentativas.length - 1 || (err as { status?: number }).status !== 400) throw err;
+        }
       }
     } catch (err: unknown) {
       // Esgotadas as tentativas com backoff: offline continua silencioso
@@ -205,6 +218,8 @@ export class SyncEngine {
       // Imediatamente após seriesRegistradas (FK): o degrau não pode chegar antes da mãe.
       await applyIfAny(serverChanges.serieSegmentos ?? [], this.serieSegmentoRepo);
       await applyIfAny(serverChanges.registrosPeso, this.pesoRepo);
+      // `?? []`: servidor anterior às medidas corporais.
+      if (this.medidaRepo) await applyIfAny(serverChanges.medidasCorporais ?? [], this.medidaRepo);
       // Depois dos treinos: a semana do bloco aponta para eles. `?? []`: servidor anterior ao plano em blocos.
       if (this.planoRepo && planoMudou) {
         await this.planoRepo.applyServerRows(serverChanges.planos ?? [], serverChanges.planoBlocos ?? []);

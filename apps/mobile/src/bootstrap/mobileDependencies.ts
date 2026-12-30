@@ -122,6 +122,8 @@ import { SQLiteHistoricoRepository } from '../infrastructure/historico/SQLiteHis
 import { AvaliacaoTreinoIaApi } from '../infrastructure/ia-treino/AvaliacaoTreinoIaApi';
 import { GeracaoTreinoIaApi } from '../infrastructure/ia-treino/GeracaoTreinoIaApi';
 import { ConsoleAppLogger } from '../infrastructure/logging/AppLogger';
+import { criarPerfilCorporalStore } from '../infrastructure/medidas/perfilCorporalStore';
+import { SQLiteMedidaCorporalRepository } from '../infrastructure/medidas/SQLiteMedidaCorporalRepository';
 import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegistroPesoRepository';
 import { SQLitePlanoRepository } from '../infrastructure/plano/SQLitePlanoRepository';
 import { SQLitePlanoSemanalRepository } from '../infrastructure/plano/SQLitePlanoSemanalRepository';
@@ -228,6 +230,7 @@ const serieRegistradaRepository = new SQLiteSerieRegistradaRepository(databaseCl
 const serieSegmentoRepository = new SQLiteSerieSegmentoRepository(databaseClient);
 const historicoRepository = new SQLiteHistoricoRepository(databaseClient);
 const registroPesoRepository = new SQLiteRegistroPesoRepository(databaseClient);
+const medidaCorporalRepository = new SQLiteMedidaCorporalRepository(databaseClient);
 const dashboardRepository = new SqliteDashboardRepository(databaseClient);
 const historicoExportRepository = new SqliteHistoricoExportRepository(databaseClient);
 
@@ -237,6 +240,7 @@ const syncStorage = new SettingsStorageAdapter(databaseClient);
 const SYNC_DIRTY_TABLES = [
   'exercises', 'treinos', 'treino_exercicios', 'sessao_treinos',
   'sessao_exercicios', 'series_registradas', 'serie_segmentos', 'registros_peso', 'exercise_alternatives',
+  'medidas_corporais',
 ] as const;
 const chatPushRef: { current?: ChatPushNotifications } = {};
 let sincronizarPushAoRetomar = () => {};
@@ -280,6 +284,7 @@ const syncEngine = new SyncEngine(
       }),
   },
   planoSyncRepository,
+  medidaCorporalRepository,
 );
 const backupSync = new BackupSyncService(authSession, syncEngine);
 const onTreinosSincronizados = (listener: () => void) => syncEngine.subscribeTreinos(listener);
@@ -715,6 +720,14 @@ export const mobileDependencies = {
       }),
       logger,
     },
+  },
+
+  medidas: {
+    repository: medidaCorporalRepository,
+    perfil: criarPerfilCorporalStore(syncStorage),
+    idGenerator: () => generateId('medida'),
+    now: () => new Date(),
+    registrarErro: (onde: string, erro: unknown) => logger.error(onde, erro instanceof Error ? erro : new Error(String(erro))),
   },
 
   peso: {
