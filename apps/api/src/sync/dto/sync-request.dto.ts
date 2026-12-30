@@ -410,7 +410,12 @@ function ValoresDeMedida() {
   return (alvo: object, propertyName: string) => registerDecorator({
     name: 'valoresDeMedida', target: alvo.constructor, propertyName,
     options: { message: 'valores deve ter de 1 a 60 medidas (circ.* em cm, dobra.* em mm) com números positivos.' },
-    validator: { validate: (valor: unknown, args) => valoresDeMedidaValidos(valor, (args?.object as { deletedAt?: unknown } | undefined)?.deletedAt != null) },
+    validator: {
+      validate: (valor: unknown, args) => {
+        const excluidaEm = (args?.object as { deletedAt?: unknown } | undefined)?.deletedAt;
+        return valoresDeMedidaValidos(valor, typeof excluidaEm === 'string');
+      },
+    },
   });
 }
 
