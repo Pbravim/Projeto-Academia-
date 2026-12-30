@@ -16,9 +16,13 @@ interface Props {
   isLoading: boolean;
   onSelectDia: (dia: DiaSemana) => void;
   onAbrirFichaPlanejada?: (id: string) => void;
+  /** "Semana 2 de 4 · Acumulação"; ausente para quem treina sem periodizar. */
+  resumoCiclo?: string | null;
+  /** Abre o editor do plano em blocos; sem ele o cartão fica como sempre foi. */
+  onEditarPlano?: () => void;
 }
 
-export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, onSelectDia, onAbrirFichaPlanejada }: Props) {
+export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, onSelectDia, onAbrirFichaPlanejada, resumoCiclo, onEditarPlano }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -29,7 +33,18 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
 
   return (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>{t('treinos.plano.title')}</Text>
+      <View style={styles.header}>
+        <View style={styles.headerTextos}>
+          <Text style={styles.cardTitle}>{t('treinos.plano.title')}</Text>
+          {resumoCiclo ? <Text style={styles.ciclo}>{resumoCiclo}</Text> : null}
+        </View>
+        {onEditarPlano ? (
+          <Pressable testID="editar-plano" accessibilityRole="button" onPress={onEditarPlano} hitSlop={8}
+            style={({ pressed }) => [styles.editar, pressed ? styles.cellPressed : null]}>
+            <Text style={styles.editarText}>{t(resumoCiclo ? 'plano.ciclo.editar' : 'plano.ciclo.periodizar')}</Text>
+          </Pressable>
+        ) : null}
+      </View>
       {isLoading ? (
         <ActivityIndicator size="small" color={c.accent} style={styles.loader} />
       ) : (
@@ -86,7 +101,12 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     card: { backgroundColor: c.card, borderRadius: 24, padding: 20, gap: 14, borderWidth: 1, borderColor: c.cardBorder },
+    header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    headerTextos: { flex: 1, gap: 2 },
     cardTitle: { color: c.textPrimary, fontSize: 16, fontWeight: '800' },
+    ciclo: { color: c.accentInk, fontSize: 13, fontWeight: '700' },
+    editar: { minHeight: 36, justifyContent: 'center' },
+    editarText: { color: c.accentInk, fontSize: 13, fontWeight: '700' },
     loader: { marginVertical: 16 },
     // Os 7 dias dividem a largura do cartão em partes iguais: sem rolagem, o
     // domingo nunca sai cortado, qualquer que seja a tela.

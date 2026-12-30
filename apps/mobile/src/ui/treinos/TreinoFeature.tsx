@@ -15,6 +15,7 @@ import { useTreinoListController } from './hooks/useTreinoListController';
 import { ImportarTreinoScreen } from './screens/ImportarTreinoScreen';
 import { TreinoDetailScreen } from './screens/TreinoDetailScreen';
 import { TreinoListScreen } from './screens/TreinoListScreen';
+import { semCiclo, type UsoDoCiclo } from './cicloDaAba';
 
 export interface TreinoFeatureDependencies {
   list: TreinoListControllerDependencies & UseImportarTreinoControllerDependencies;
@@ -27,9 +28,11 @@ interface Props {
   onGoToSessao: () => void;
   fichasRecebidas?: ReactNode;
   onAbrirFichaPlanejada?: (id: string) => void;
+  /** Hook do plano em blocos (periodização), injetado por quem monta o app. */
+  useCiclo?: UsoDoCiclo;
 }
 
-export function TreinoFeature({ dependencies, onGoToSessao, fichasRecebidas, onAbrirFichaPlanejada }: Props) {
+export function TreinoFeature({ dependencies, onGoToSessao, fichasRecebidas, onAbrirFichaPlanejada, useCiclo = semCiclo }: Props) {
   const [selectedTreino, setSelectedTreino] = useState<TreinoPrimitives | null>(null);
   const [importando, setImportando] = useState(false);
 
@@ -45,6 +48,8 @@ export function TreinoFeature({ dependencies, onGoToSessao, fichasRecebidas, onA
 
   const planoController = usePlanoController(dependencies.plano);
   const listController = useTreinoListController(dependencies.list, selectTreinoSeVisivel, planoController.reload);
+  const ciclo = useCiclo(() => { void planoController.reload(); }, isTabActive);
+  const editandoPlano = ciclo?.editorAberto ?? false;
 
   // Closing the detail view (back button, hardware back, or after saving) returns to the
   // list. Reload so edits made in the detail screen are reflected instead of showing stale data.
@@ -62,9 +67,11 @@ export function TreinoFeature({ dependencies, onGoToSessao, fichasRecebidas, onA
   };
 
   useEffect(() => {
-    if (!selectedTreino && !importando) return undefined;
+    if (!selectedTreino && !importando && !editandoPlano) return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (importando) {
+      if (editandoPlano) {
+        ciclo?.fecharEditor();
+      } else if (importando) {
         setImportando(false);
       } else {
         closeDetail();
@@ -73,7 +80,11 @@ export function TreinoFeature({ dependencies, onGoToSessao, fichasRecebidas, onA
     });
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- closeDetail é recriada a cada render; o listener deve ser (re)registrado só quando o treino selecionado/importando muda
-  }, [selectedTreino, importando]);
+  }, [selectedTreino, importando, editandoPlano]);
+
+  if (ciclo && editandoPlano) {
+    return <>{ciclo.renderEditor(listController.treinos.filter((tr) => !tr.arquivado))}</>;
+  }
 
   if (importando) {
     return (
@@ -97,7 +108,8 @@ export function TreinoFeature({ dependencies, onGoToSessao, fichasRecebidas, onA
   }
 
   return <TreinoListScreen {...listController} plano={planoController} fichasRecebidas={fichasRecebidas}
-    onAbrirFichaPlanejada={onAbrirFichaPlanejada} onImportar={() => setImportando(true)} />;
+    onAbrirFichaPlanejada={onAbrirFichaPlanejada} onImportar={() => setImportando(true)}
+    resumoCiclo={ciclo?.resumo ?? null} onEditarPlano={ciclo?.abrirEditor} />;
 }
 
 interface ImportarTreinoViewProps {

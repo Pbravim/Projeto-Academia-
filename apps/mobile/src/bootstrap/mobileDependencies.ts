@@ -26,7 +26,10 @@ import { ListRegistrosPesoUseCase } from '../application/peso/use-cases/ListRegi
 import { RegistrarPesoUseCase } from '../application/peso/use-cases/RegistrarPesoUseCase';
 import { UpdateRegistroPesoUseCase } from '../application/peso/use-cases/UpdateRegistroPesoUseCase';
 import { PropostasPlano } from '../application/plano/PropostasPlano';
+import { AplicarBlocoDoDiaUseCase } from '../application/plano/use-cases/AplicarBlocoDoDiaUseCase';
 import { GetPlanoSemanalUseCase } from '../application/plano/use-cases/GetPlanoSemanalUseCase';
+import { SalvarPlanoUseCase } from '../application/plano/use-cases/SalvarPlanoUseCase';
+import { SetDiaDoBlocoUseCase } from '../application/plano/use-cases/SetDiaDoBlocoUseCase';
 import { SetDiaPlanoUseCase } from '../application/plano/use-cases/SetDiaPlanoUseCase';
 import { ModelosPrescricao } from '../application/prescricoes/ModelosPrescricao';
 import { AddExercicioASessaoUseCase } from '../application/sessoes/use-cases/AddExercicioASessaoUseCase';
@@ -118,6 +121,7 @@ import { AvaliacaoTreinoIaApi } from '../infrastructure/ia-treino/AvaliacaoTrein
 import { GeracaoTreinoIaApi } from '../infrastructure/ia-treino/GeracaoTreinoIaApi';
 import { ConsoleAppLogger } from '../infrastructure/logging/AppLogger';
 import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegistroPesoRepository';
+import { SQLitePlanoRepository } from '../infrastructure/plano/SQLitePlanoRepository';
 import { SQLitePlanoSemanalRepository } from '../infrastructure/plano/SQLitePlanoSemanalRepository';
 import { localizarMidiaPropria } from '../infrastructure/prescricoes/midiaPrescritaLocal';
 import { PrescricoesApi } from '../infrastructure/prescricoes/PrescricoesApi';
@@ -350,6 +354,7 @@ const baixarTodasMidias = new BaixarTodasMidiasUseCase({
 });
 const listTreinos = new ListTreinosUseCase(treinoRepository);
 const planoSemanalRepository = new SQLitePlanoSemanalRepository(databaseClient, contaAtual);
+const planoRepository = new SQLitePlanoRepository(databaseClient);
 const propostasPlano = new PropostasPlano(contaAtual, prescricoesDaConta, planoSemanalRepository);
 
 function acompanharDiasConectados(ouvinte: (contaMudou?: boolean) => void) {
@@ -425,6 +430,12 @@ export const mobileDependencies = {
   },
 
   treinos: {
+    ciclo: {
+      planoRepository,
+      aplicarBlocoDoDia: new AplicarBlocoDoDiaUseCase(planoRepository),
+      salvarPlano: new SalvarPlanoUseCase(planoRepository),
+      setDiaDoBloco: new SetDiaDoBlocoUseCase(planoRepository, planoSemanalRepository),
+    },
     plano: {
       getPlanoSemanal: new GetPlanoSemanalUseCase(planoSemanalRepository),
       setDiaPlano: new SetDiaPlanoUseCase(planoSemanalRepository),
