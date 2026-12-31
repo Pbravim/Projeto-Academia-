@@ -76,7 +76,7 @@ export function ResumoDoAluno({ api, vinculo, onVoltar, montagem, avaliacoes }: 
       </div>
       <BlocoSessoes api={api} vinculoId={vinculo.id} />
       <BlocoRelatorio api={api} vinculoId={vinculo.id} />
-      <BlocoAvaliacoes api={api} vinculoId={vinculo.id} acoes={daAvaliacao && {
+      <BlocoAvaliacoes api={api} vinculoId={vinculo.id} fotos={daAvaliacao?.api} acoes={daAvaliacao && {
         podeEscrever: !vinculo.emConsulta,
         onNova: (anterior) => setAvaliando({ tipo: 'rascunho', anterior }),
         onAbrir: (avaliacao) => setAvaliando({ tipo: 'abrir', avaliacao }),

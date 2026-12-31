@@ -5,6 +5,7 @@ import type {
 
 import type { Buscar } from './autorizado';
 import { criarChamada } from './chamada';
+import { comRecusasExplicadas } from './recusas';
 
 /** Só leitura: o que o personal vê dos seus alunos. */
 export interface ApiDeAlunos {
@@ -22,7 +23,7 @@ export interface ApiDeAlunos {
 
 /** `buscar` já deve mandar o token. */
 export function criarApiDeAlunos(baseUrl: string, buscar: Buscar): ApiDeAlunos {
-  const { json } = criarChamada(baseUrl.replace(/\/+$/, ''), buscar);
+  const { json } = criarChamada(baseUrl.replace(/\/+$/, ''), comRecusasExplicadas(buscar));
   const id = encodeURIComponent;
   const compartilhados = (vinculoId: string) => `/vinculos-acompanhamento/personal/${id(vinculoId)}/compartilhamentos`;
   const pagina = (cursor?: string) => (cursor ? `?cursor=${id(cursor)}` : '');

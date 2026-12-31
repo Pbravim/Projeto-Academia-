@@ -118,3 +118,8 @@ input[aria-invalid='true'] { border-color: var(--erro); }
 .foto img { max-width: 100%; border-radius: 12px; border: 1px solid var(--borda); }
 input[type='file'] { height: auto; padding: 10px; }
 .erro a { color: inherit; }
+
+.comparacao { width: 100%; border-collapse: collapse; }
+.comparacao caption { text-align: left; }
+.comparacao th, .comparacao td { text-align: left; padding: 8px; border-bottom: 1px solid var(--borda); vertical-align: top; }
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

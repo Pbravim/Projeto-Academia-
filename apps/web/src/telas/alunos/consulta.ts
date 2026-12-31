@@ -15,7 +15,7 @@ export function mensagemDaFalha(erro: unknown): string {
   if (erro instanceof ErroDaApi) {
     if (erro.status === 0) return 'Sem resposta do servidor. Confira a conexão e tente de novo.';
     if (erro.status === 401) return 'Sua sessão acabou. Entre de novo.';
-    if (erro.status === 403 || erro.status === 404) return erro.message;
+    if (erro.status === 403 || erro.status === 404 || erro.status === 429) return erro.message;
   }
   return 'Não foi possível consultar. Tente de novo.';
 }

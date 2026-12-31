@@ -17,7 +17,7 @@ export function QuadroDaFoto({ estado, rotulo, onAbrir, onFechar }: {
         </>
       ) : (
         <button type="button" className="discreto" disabled={estado.tipo === 'carregando'} onClick={onAbrir}>
-          {estado.tipo === 'carregando' ? 'Carregando foto…' : `Ver ${rotulo}`}
+          {estado.tipo === 'carregando' ? 'Carregando foto…' : estado.tipo === 'erro' ? `Tentar de novo: ${rotulo}` : `Ver ${rotulo}`}
         </button>
       )}
       <span aria-live="polite" className="erro-campo">{estado.tipo === 'erro' && estado.mensagem}</span>
@@ -25,11 +25,18 @@ export function QuadroDaFoto({ estado, rotulo, onAbrir, onFechar }: {
   );
 }
 
-function FotoProtegida({ rotulo, ler }: { rotulo: string; ler: () => Promise<Blob> }) {
+export function FotoProtegida({ rotulo, ler, automatica }: {
+  rotulo: string; ler: (desnecessaria: AbortSignal) => Promise<Blob>;
+  /** Já baixa ao aparecer (a pessoa pediu as fotos). */
+  automatica?: boolean;
+}) {
   const [foto] = useState(() => new FotoAberta(ler));
   const estado = useSyncExternalStore(foto.acompanhar, () => foto.estado, () => foto.estado);
   // Fora da tela, o endereço local é revogado.
-  useEffect(() => foto.fechar, [foto]);
+  useEffect(() => {
+    if (automatica) void foto.abrir();
+    return foto.fechar;
+  }, [foto, automatica]);
   return <QuadroDaFoto estado={estado} rotulo={rotulo} onAbrir={() => void foto.abrir()} onFechar={foto.fechar} />;
 }
 

@@ -65,9 +65,10 @@ export class FotoAberta {
   private estadoAtual: EstadoDaFoto = { tipo: 'fechada' };
   private readonly ouvintes = new Set<() => void>();
   private pedido = 0;
+  private desistencia: AbortController | null = null;
 
   constructor(
-    private readonly ler: () => Promise<Blob>,
+    private readonly ler: (desnecessaria: AbortSignal) => Promise<Blob>,
     private readonly enderecos: Pick<typeof URL, 'createObjectURL' | 'revokeObjectURL'> = URL,
   ) {}
 
@@ -81,9 +82,10 @@ export class FotoAberta {
   abrir = async (): Promise<void> => {
     this.fechar();
     const atual = ++this.pedido;
+    const desistencia = (this.desistencia = new AbortController());
     this.mudar({ tipo: 'carregando' });
     try {
-      const conteudo = await this.ler();
+      const conteudo = await this.ler(desistencia.signal);
       // Fechada ou fora da tela enquanto carregava: não cria endereço que ninguém revogaria.
       if (atual === this.pedido) this.mudar({ tipo: 'aberta', url: this.enderecos.createObjectURL(conteudo) });
     } catch (erro) {
@@ -98,6 +100,7 @@ export class FotoAberta {
 
   fechar = (): void => {
     this.pedido += 1;
+    this.desistencia?.abort();
     if (this.estadoAtual.tipo === 'aberta') this.enderecos.revokeObjectURL(this.estadoAtual.url);
     this.mudar({ tipo: 'fechada' });
   };

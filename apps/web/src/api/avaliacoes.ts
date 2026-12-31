@@ -2,6 +2,7 @@ import type { Avaliacao, CorrigirAvaliacao, PoseFotoAvaliacao, RevisaoAvaliacao,
 
 import type { Buscar } from './autorizado';
 import { criarChamada } from './chamada';
+import { comRecusasExplicadas } from './recusas';
 
 /** O que o personal faz com as avaliações de um vínculo. */
 export interface ApiDeAvaliacoes {
@@ -12,32 +13,15 @@ export interface ApiDeAvaliacoes {
   publicar(vinculoId: string, id: string, versaoDoRascunho?: number): Promise<Avaliacao>;
   corrigir(vinculoId: string, id: string, dados: CorrigirAvaliacao): Promise<Avaliacao>;
   anexarFoto(vinculoId: string, id: string, foto: Blob, pose?: PoseFotoAvaliacao): Promise<{ id: string }>;
-  abrirFoto(vinculoId: string, id: string, fotoId: string): Promise<Blob>;
+  /** `desnecessaria`: foto fechada antes da vez dela na fila não é baixada. */
+  abrirFoto(vinculoId: string, id: string, fotoId: string, desnecessaria?: AbortSignal): Promise<Blob>;
+  /** Foto que o aluno concedeu a este vínculo. */
+  abrirFotoCompartilhada(vinculoId: string, fotoId: string, desnecessaria?: AbortSignal): Promise<Blob>;
 }
 
 // Com prazo: a tela não deixa sair enquanto um pedido está sem resposta.
 const PRAZO_MS = 30_000;
 const PRAZO_DA_FOTO_MS = 120_000;
-
-const CODIGOS_DE_TRANSFERENCIA = ['ANEXO_EM_CURSO_NA_CONTA', 'ANEXOS_OCUPADOS'];
-
-/**
- * Limite de pedidos (429) e de transferências (429 ou 503 com código) viram um 429 com texto em
- * português e a espera do `Retry-After`; assim não se confundem com "sem resposta".
- */
-function comRecusasExplicadas(buscar: Buscar, limite = ''): Buscar {
-  return async (url, init) => {
-    const resposta = await buscar(url, init);
-    if (resposta.status !== 429 && resposta.status !== 503) return resposta;
-    const corpo = (await resposta.clone().json().catch(() => null)) as { code?: string; message?: string } | null;
-    const transferencia = CODIGOS_DE_TRANSFERENCIA.includes(corpo?.code ?? '');
-    if (resposta.status === 503 && !transferencia) return resposta;
-    const segundos = Number(resposta.headers.get('Retry-After'));
-    const espera = segundos > 0 ? `${segundos} segundos` : 'um minuto';
-    const motivo = transferencia && corpo?.message ? corpo.message : `Muitos pedidos em pouco tempo${limite}.`;
-    return new Response(JSON.stringify({ message: `${motivo} Aguarde ${espera} e tente de novo.` }), { status: 429 });
-  };
-}
 
 /** `buscar` já deve mandar o token: nada de token no endereço. */
 export function criarApiDeAvaliacoes(baseUrl: string, buscar: Buscar): ApiDeAvaliacoes {
@@ -62,6 +46,12 @@ export function criarApiDeAvaliacoes(baseUrl: string, buscar: Buscar): ApiDeAval
     return vez;
   }
 
+  // Uma fila só para as fotos próprias e as compartilhadas: o limite é por conta.
+  const baixar = (caminho: string, desnecessaria?: AbortSignal) => naFila(async () => {
+    if (desnecessaria?.aborted) throw new DOMException('Foto fechada antes da vez.', 'AbortError');
+    return (await baixa.chamar(caminho, { signal: AbortSignal.timeout(PRAZO_DA_FOTO_MS) })).blob();
+  });
+
   return {
     listar: (vinculoId) => ler(`${base(vinculoId)}/consulta/personal`),
     historico: (vinculoId, avaliacaoId) => ler(`${base(vinculoId)}/consulta/personal/${id(avaliacaoId)}/historico`),
@@ -78,8 +68,9 @@ export function criarApiDeAvaliacoes(baseUrl: string, buscar: Buscar): ApiDeAval
         method: 'POST', body: corpo, signal: AbortSignal.timeout(PRAZO_DA_FOTO_MS),
       });
     }),
-    abrirFoto: (vinculoId, avaliacaoId, fotoId) => naFila(async () =>
-      (await baixa.chamar(`${base(vinculoId)}/consulta/personal/${id(avaliacaoId)}/fotos/${id(fotoId)}`,
-        { signal: AbortSignal.timeout(PRAZO_DA_FOTO_MS) })).blob()),
+    abrirFoto: (vinculoId, avaliacaoId, fotoId, desnecessaria) =>
+      baixar(`${base(vinculoId)}/consulta/personal/${id(avaliacaoId)}/fotos/${id(fotoId)}`, desnecessaria),
+    abrirFotoCompartilhada: (vinculoId, fotoId, desnecessaria) =>
+      baixar(`/vinculos-acompanhamento/personal/${id(vinculoId)}/compartilhamentos/itens/fotos/${id(fotoId)}`, desnecessaria),
   };
 }
