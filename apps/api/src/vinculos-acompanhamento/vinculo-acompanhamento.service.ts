@@ -80,11 +80,18 @@ export class VinculoAcompanhamentoService {
       const vinculo = await tx.vinculoAcompanhamento.findUnique({ where, include: nomes });
       if (!vinculo) throw new NotFoundException('Vínculo não encontrado.');
       if (vinculo.encerradoEm) return { registro: registro(vinculo, papel), personalId: par.personalId, transicao: false };
+      // O consentimento do relatório do ciclo acaba com o vínculo: no mesmo comando que encerra, o
+      // compartilhamento é apagado, e as cópias guardadas saem com ele (em cascata), como quando o
+      // aluno desliga.
       await tx.$executeRaw`
-        UPDATE vinculos_acompanhamento
-        SET encerrado_em = clock_timestamp(), encerrado_por_id = ${contaId},
-            nome_personal_ao_encerrar = ${nomePersonal(vinculo)}, nome_aluno_ao_encerrar = ${vinculo.aluno.name}
-        WHERE id = ${id}`;
+        WITH encerrado AS (
+          UPDATE vinculos_acompanhamento
+          SET encerrado_em = clock_timestamp(), encerrado_por_id = ${contaId},
+              nome_personal_ao_encerrar = ${nomePersonal(vinculo)}, nome_aluno_ao_encerrar = ${vinculo.aluno.name}
+          WHERE id = ${id}
+          RETURNING id
+        )
+        DELETE FROM compartilhamentos_relatorio_ciclo WHERE vinculo_id IN (SELECT id FROM encerrado)`;
       const encerrado = await tx.vinculoAcompanhamento.findUniqueOrThrow({ where, include: nomes });
       return { registro: registro(encerrado, papel), personalId: par.personalId, transicao: true };
     }, { isolationLevel: 'ReadCommitted' });
