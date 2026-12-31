@@ -264,7 +264,7 @@ describe('Exclusão da conta e exportação dos dados (E2E)', () => {
 
   it('impasse de verdade no banco, com a exclusão como vítima: ela recomeça e conclui', async () => {
     if (!await podeEscolherAVitima()) {
-      console.warn('PULADO: o usuário do banco não pode mudar o deadlock_timeout, e sem isso não dá para forçar o impasse.');
+      process.stderr.write('PULADO: o usuário do banco não pode mudar o deadlock_timeout, e sem isso não dá para forçar o impasse.\n');
       return;
     }
     const conta = await criar('Davi');
