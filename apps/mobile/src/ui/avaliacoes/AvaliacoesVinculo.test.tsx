@@ -284,6 +284,7 @@ describe('Avaliações no vínculo de acompanhamento', () => {
     const fetchFn = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(resposta([]))
       .mockResolvedValueOnce(resposta({}, 503))
+      .mockResolvedValueOnce(resposta([]))
       .mockImplementationOnce(async (_url, init) => resposta({
         ...JSON.parse(init?.body as string), id: 'avaliacao-1', vinculoId: registro.id, publicadaEm: null,
       }))
@@ -308,8 +309,8 @@ describe('Avaliações no vínculo de acompanhamento', () => {
     await tocar('Salvar rascunho');
     expect(textos()).toContain('Não foi possível salvar. Tente novamente.');
     await tocar('Salvar rascunho');
-    const [, requisicao] = fetchFn.mock.calls[2];
-    expect(fetchFn.mock.calls[2][0]).toEqual(fetchFn.mock.calls[1][0]);
+    const [, requisicao] = fetchFn.mock.calls[3];
+    expect(fetchFn.mock.calls[3][0]).toEqual(fetchFn.mock.calls[1][0]);
     expect(requisicao).toMatchObject({ method: 'PUT', headers: { Authorization: 'Bearer token-personal' } });
     expect(JSON.parse(requisicao?.body as string)).toEqual({
       data: publicada.data, objetivos: publicada.objetivos, pesoKg: publicada.pesoKg,
@@ -319,7 +320,7 @@ describe('Avaliações no vínculo de acompanhamento', () => {
     await tocar('Voltar às avaliações');
     await tocar('Rascunho · 25/11/2026');
     await tocar('Publicar avaliação');
-    expect(fetchFn).toHaveBeenCalledTimes(3);
+    expect(fetchFn).toHaveBeenCalledTimes(4);
     await tocar('Confirmar publicação');
     expect(fetchFn).toHaveBeenLastCalledWith(
       `${baseUrl}/avaliacoes/vinculos/${registro.id}/${publicada.id}/publicar`,
