@@ -130,6 +130,7 @@ import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegis
 import { SQLitePlanoRepository } from '../infrastructure/plano/SQLitePlanoRepository';
 import { SQLitePlanoSemanalRepository } from '../infrastructure/plano/SQLitePlanoSemanalRepository';
 import { SQLitePlanoSyncRepository } from '../infrastructure/plano/SQLitePlanoSyncRepository';
+import { SQLiteTreinosDoCicloRepository } from '../infrastructure/plano/SQLiteTreinosDoCicloRepository';
 import { localizarMidiaPropria } from '../infrastructure/prescricoes/midiaPrescritaLocal';
 import { PrescricoesApi } from '../infrastructure/prescricoes/PrescricoesApi';
 import { PrescricoesOffline } from '../infrastructure/prescricoes/PrescricoesOffline';
@@ -483,7 +484,9 @@ export const mobileDependencies = {
       aplicarBlocoDoDia: new AplicarBlocoDoDiaUseCase(planoRepository),
       salvarPlano: new SalvarPlanoUseCase(planoRepository),
       relatorioDoCiclo: new GerarRelatorioDoCicloUseCase({
-        planoRepository, dashboardRepository, registroPesoRepository, medidaRepository: medidaCorporalRepository,
+        planoRepository, treinosDoCiclo: new SQLiteTreinosDoCicloRepository(databaseClient),
+        diasConectados: () => planoSemanalRepository.getDiasConectados(),
+        registroPesoRepository, medidaRepository: medidaCorporalRepository,
         perfil: perfilCorporal, fotos: fotosDeProgresso, now: () => new Date(),
       }),
       setDiaDoBloco: new SetDiaDoBlocoUseCase(planoRepository, planoSemanalRepository),

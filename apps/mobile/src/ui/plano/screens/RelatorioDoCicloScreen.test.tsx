@@ -22,16 +22,16 @@ vi.mock('../../shared/i18n', () => ({
   useLocale: () => 'pt-BR',
 }));
 
-const semAderencia = { feitos: 0, previstos: 0, percentual: null };
+const semAderencia = { feitos: 0, previstos: 0, cumpridos: 0, percentual: null };
 const RELATORIO: RelatorioDoCiclo = {
   nome: 'Hipertrofia', estado: 'encerrado', inicio: '2026-11-02', fim: '2026-11-22', ate: '2026-11-22', semanasDecorridas: 3, totalSemanas: 3,
-  aderencia: { feitos: 5, previstos: 8, percentual: 63 },
+  aderencia: { feitos: 6, previstos: 8, cumpridos: 5, percentual: 63 },
   semanas: [
-    { numero: 1, blocoId: 'a', parcial: false, feitos: 2, previstos: 3, percentual: 67 },
-    { numero: 2, blocoId: 'b', parcial: true, feitos: 1, previstos: 0, percentual: null },
+    { numero: 1, blocoId: 'a', parcial: false, feitos: 2, previstos: 3, cumpridos: 2, percentual: 67 },
+    { numero: 2, blocoId: 'b', parcial: true, feitos: 1, previstos: 0, cumpridos: 0, percentual: null },
   ],
   blocos: [
-    { id: 'a', nome: 'Acumulação', objetivo: 'hipertrofia', semanaInicial: 1, semanaFinal: 2, series: 8, futuro: false, feitos: 4, previstos: 6, percentual: 67 },
+    { id: 'a', nome: 'Acumulação', objetivo: 'hipertrofia', semanaInicial: 1, semanaFinal: 2, series: 8, futuro: false, feitos: 5, previstos: 6, cumpridos: 4, percentual: 67 },
     { id: 'b', nome: 'Livre', objetivo: 'livre', semanaInicial: 3, semanaFinal: null, series: 0, futuro: true, ...semAderencia },
   ],
   totalSeries: 11,
@@ -68,7 +68,9 @@ describe('RelatorioDoCicloScreen', () => {
     expect(tudo.some((texto) => texto.startsWith('plano.relatorio.periodo:'))).toBe(true);
     expect(textosDe(r, 'relatorio-estado')).toEqual(['plano.relatorio.estado.encerrado']);
     expect(textosDe(r, 'relatorio-aderencia')).toEqual(['63%']);
+    // A frase usa os dias previstos cumpridos; os dias treinados (um a mais) aparecem à parte.
     expect(tudo).toContain('plano.relatorio.feitosDePrevistos:{"feitos":5,"previstos":8,"percentual":63}');
+    expect(textosDe(r, 'relatorio-dias')).toEqual(['plano.relatorio.diasTreinados:{"n":6}']);
 
     expect(textosDe(r, 'relatorio-semana-1')).toEqual(['plano.relatorio.semana:{"n":1}', 'Acumulação', '2/3']);
     // Semana em curso sem treino previsto: mostra só os dias feitos.

@@ -24,7 +24,7 @@ const exercicio = (id: string, grupo: string, sessoes: [dia: number, cargas: num
 });
 
 const entrada = (parte: Partial<EntradaDoRelatorio> = {}): EntradaDoRelatorio => ({
-  plano: PLANO, semanas: SEMANAS, exercicios: [], pesos: [], medidas: [], perfil: null, fotos: [], hoje: nov(30), ...parte,
+  plano: PLANO, semanas: SEMANAS, sessoes: [], exercicios: [], pesos: [], medidas: [], perfil: null, fotos: [], hoje: nov(30), ...parte,
 });
 
 describe('relatorioDoCiclo: período e estado', () => {
@@ -76,28 +76,41 @@ describe('relatorioDoCiclo: aderência', () => {
   it('conta dias treinados contra os dias previstos, por semana e por bloco', () => {
     const r = relatorioDoCiclo(entrada({ exercicios }))!;
     expect(r.semanas).toEqual([
-      { numero: 1, blocoId: 'a', parcial: false, feitos: 2, previstos: 3, percentual: 67 },
-      { numero: 2, blocoId: 'a', parcial: false, feitos: 2, previstos: 3, percentual: 67 },
-      { numero: 3, blocoId: 'b', parcial: false, feitos: 1, previstos: 2, percentual: 50 },
+      { numero: 1, blocoId: 'a', parcial: false, feitos: 2, previstos: 3, cumpridos: 2, percentual: 67 },
+      { numero: 2, blocoId: 'a', parcial: false, feitos: 2, previstos: 3, cumpridos: 2, percentual: 67 },
+      { numero: 3, blocoId: 'b', parcial: false, feitos: 1, previstos: 2, cumpridos: 1, percentual: 50 },
     ]);
-    expect(r.aderencia).toEqual({ feitos: 5, previstos: 8, percentual: 63 });
+    expect(r.aderencia).toEqual({ feitos: 5, previstos: 8, cumpridos: 5, percentual: 63 });
     expect(r.blocos.map((b) => [b.id, b.feitos, b.previstos, b.percentual, b.series])).toEqual([['a', 4, 6, 67, 8], ['b', 1, 2, 50, 1]]);
   });
 
   it('semana em curso só cobra os dias previstos até hoje', () => {
     // Quinta da semana 2: previstos seg e qua; sexta ainda não chegou.
     const r = relatorioDoCiclo(entrada({ exercicios, hoje: nov(12) }))!;
-    expect(r.semanas[1]).toEqual({ numero: 2, blocoId: 'a', parcial: true, feitos: 2, previstos: 2, percentual: 100 });
+    expect(r.semanas[1]).toEqual({ numero: 2, blocoId: 'a', parcial: true, feitos: 2, previstos: 2, cumpridos: 2, percentual: 100 });
     expect(r.blocos[1]).toMatchObject({ id: 'b', futuro: true, feitos: 0, previstos: 0, percentual: null });
     expect(r.ate).toBe('2026-11-12');
   });
 
   it('treinar mais do que o previsto não passa de 100%, e sem previsto não há percentual', () => {
     const todoDia = exercicio('x', 'peito', [[2, [10]], [3, [10]], [4, [10]], [5, [10]], [6, [10]]]);
-    expect(relatorioDoCiclo(entrada({ exercicios: [todoDia] }))!.semanas[0]).toMatchObject({ feitos: 5, previstos: 3, percentual: 100 });
+    expect(relatorioDoCiclo(entrada({ exercicios: [todoDia] }))!.semanas[0]).toMatchObject({ feitos: 5, previstos: 3, cumpridos: 3, percentual: 100 });
     const semModelo = relatorioDoCiclo(entrada({ exercicios: [todoDia], semanas: {} }))!;
     expect(semModelo.semanas[0]).toMatchObject({ feitos: 5, previstos: 0, percentual: null });
     expect(semModelo.aderencia.percentual).toBeNull();
+  });
+
+  it('treinar a mais numa semana não compensa a falta em outra', () => {
+    // Semana 1: 5 dias para 3 previstos. Semana 2: 1 dia para 3 previstos.
+    const r = relatorioDoCiclo(entrada({ exercicios: [exercicio('x', 'peito', [[2, [10]], [3, [10]], [4, [10]], [5, [10]], [6, [10]], [9, [10]]])], hoje: nov(15) }))!;
+    expect(r.aderencia).toEqual({ feitos: 6, previstos: 6, cumpridos: 4, percentual: 67 });
+    expect(r.blocos[0]).toMatchObject({ feitos: 6, previstos: 6, cumpridos: 4, percentual: 67 });
+  });
+
+  it('sessão finalizada sem carga registrada (cardio, isometria) conta como dia treinado, sem volume', () => {
+    const r = relatorioDoCiclo(entrada({ sessoes: [{ dataHoraInicio: iso(2) }, { dataHoraInicio: iso(4) }, { dataHoraInicio: iso(1) }, { dataHoraInicio: 'ilegível' }] }))!;
+    expect(r.semanas[0]).toMatchObject({ feitos: 2, previstos: 3, cumpridos: 2 });
+    expect([r.totalSeries, r.volume, r.cargas]).toEqual([0, [], []]);
   });
 
   it('a semana do plano começa no dia da data de início, não na segunda', () => {
@@ -180,6 +193,33 @@ describe('relatorioDoCiclo: corpo e fotos', () => {
     const curto = { ...PLANO, blocos: [bloco('a', 0, 1)] };
     const r = relatorioDoCiclo(entrada({ plano: curto, pesos: [peso(5, 80)], hoje: nov(20) }))!;
     expect(r.medidas).toEqual([{ chave: 'peso', inicial: { valor: 80, data: '2026-11-05' }, final: null }]);
+  });
+
+  it('se a medição mais perto do início não deixa final, vale a anterior que deixa', () => {
+    // Início 2/11, hoje 7/11: a pesagem de hoje está mais perto do início do que a de 23/10, mas é a final.
+    const r = relatorioDoCiclo(entrada({ hoje: nov(7), pesos: [peso(23, 83, 9), peso(7, 80)] }))!;
+    expect(r.medidas).toEqual([{ chave: 'peso', inicial: { valor: 83, data: '2026-10-23' }, final: { valor: 80, data: '2026-11-07' } }]);
+  });
+
+  it('duas pesagens no mesmo dia: a primeira vale no início e a última no fim', () => {
+    const as = (dia: number, hora: number, pesoKg: number) => ({ dataRegistro: nov(dia, hora).toISOString(), pesoKg });
+    const r = relatorioDoCiclo(entrada({ hoje: nov(12), pesos: [as(2, 20, 82.6), as(2, 7, 82), as(12, 7, 81.5), as(12, 20, 80)] }))!;
+    expect(r.medidas[0]).toMatchObject({ inicial: { valor: 82 }, final: { valor: 80 } });
+  });
+
+  it('gordura compara o mesmo protocolo: 3 dobras no início e 7 no fim usam as 3 nos dois', () => {
+    const tres = { 'dobra.peito': 20, 'dobra.abdomen': 30, 'dobra.coxa': 25 };
+    const sete = { ...tres, 'dobra.axilar_media': 22, 'dobra.triceps': 18, 'dobra.subescapular': 24, 'dobra.supra_iliaca': 28 };
+    const medida = (dia: number, valores: Record<string, number>) => ({ dataRegistro: nov(dia, 8).toISOString(), valores });
+    const perfil = { sexo: 'masculino' as const, nascimento: '1990-05-10' };
+
+    const misto = relatorioDoCiclo(entrada({ medidas: [medida(2, tres), medida(21, sete)], perfil }))!.medidas.find((m) => m.chave === 'gordura')!;
+    // As três dobras em comum não mudaram: o percentual também não.
+    expect(misto.final!.valor).toBe(misto.inicial!.valor);
+
+    const soSete = relatorioDoCiclo(entrada({ medidas: [medida(2, sete), medida(21, { ...sete, 'dobra.triceps': 12 })], perfil }))!.medidas.find((m) => m.chave === 'gordura')!;
+    // Com 7 dobras nas duas pontas vale o protocolo de 7: a dobra do tríceps, fora das 3, muda o resultado.
+    expect(soSete.final!.valor).toBeLessThan(soSete.inicial!.valor);
   });
 
   it('em andamento, a final é a mais recente perto de hoje', () => {

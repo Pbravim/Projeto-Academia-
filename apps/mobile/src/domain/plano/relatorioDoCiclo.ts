@@ -1,7 +1,7 @@
 import type { ExercicioEvolucao } from '../dashboard/repositories/DashboardRepository';
 import type { FotoDeProgresso, Pose } from '../fotos/fotosDeProgresso';
 import { POSES } from '../fotos/fotosDeProgresso';
-import { gorduraCorporal, type PerfilCorporal } from '../medidas/gorduraCorporal';
+import { dobrasDoProtocoloDeTres, gorduraCorporal, type PerfilCorporal } from '../medidas/gorduraCorporal';
 import { type ChaveDeMedida, CHAVES_DE_MEDIDA, type ValoresDeMedida } from '../medidas/medidas';
 
 import type { DiaSemana } from './entities/DiaSemana';
@@ -15,6 +15,9 @@ export interface EntradaDoRelatorio {
   plano: Plano;
   /** Semana modelo de cada bloco, por id. */
   semanas: Record<string, PlanoSemanal | undefined>;
+  /** Sessões finalizadas, com ou sem carga registrada: são elas que dizem em que dias houve treino. */
+  sessoes: readonly { dataHoraInicio: string }[];
+  /** Séries válidas com carga, por exercício: volume e cargas. */
   exercicios: readonly ExercicioEvolucao[];
   pesos: readonly { dataRegistro: string; pesoKg: number }[];
   medidas: readonly { dataRegistro: string; valores: ValoresDeMedida }[];
@@ -30,7 +33,12 @@ export interface Aderencia {
   feitos: number;
   /** Dias com treino previsto na semana modelo, até hoje. */
   previstos: number;
-  /** 0 a 100; `null` quando nada estava previsto. */
+  /**
+   * Dias previstos cumpridos: em cada semana, os dias treinados até o limite do previsto.
+   * Treinar a mais numa semana não compensa a falta em outra.
+   */
+  cumpridos: number;
+  /** `cumpridos` sobre `previstos`, de 0 a 100; `null` quando nada estava previsto. */
   percentual: number | null;
 }
 
@@ -129,31 +137,37 @@ function diaDaSemana(numero: number): DiaSemana {
   return DIA_DO_CALENDARIO[new Date(numero * DIA_MS).getUTCDay()];
 }
 
-function aderencia(feitos: number, previstos: number): Aderencia {
-  return { feitos, previstos, percentual: previstos > 0 ? Math.min(100, Math.round((feitos / previstos) * 100)) : null };
+function aderencia(feitos: number, previstos: number, cumpridos: number): Aderencia {
+  return { feitos, previstos, cumpridos, percentual: previstos > 0 ? Math.round((cumpridos / previstos) * 100) : null };
 }
 
-interface Ponto<T> { dia: number; valor: T }
+interface Ponto<T> {
+  dia: number;
+  valor: T;
+  /** Desempata medições do mesmo dia (instante em ms); ausente = sem hora. */
+  ordem?: number;
+}
 
 /**
  * Avaliação inicial e final de uma série de medições: a mais próxima do início e a mais próxima
- * do fim, cada uma dentro da tolerância. A final precisa ser posterior à inicial.
+ * do fim, cada uma dentro da tolerância, com a final posterior à inicial. Se a mais próxima do
+ * início não deixa nenhuma final depois dela, vale a próxima candidata que deixa: perder o par
+ * inteiro por causa de uma medição mais perto seria pior do que usar a segunda mais perto.
  */
 function inicialEFinal<T>(pontos: readonly Ponto<T>[], inicio: number, fim: number) {
-  // No empate de distância vale a medição de dentro do ciclo: a mais tardia no início, a mais cedo no fim.
-  const maisProxima = (alvo: number, candidatos: readonly Ponto<T>[], preferirTardia: boolean) => {
-    let melhor: Ponto<T> | null = null;
-    for (const ponto of candidatos) {
-      const distancia = Math.abs(ponto.dia - alvo);
-      if (distancia > TOLERANCIA_DA_AVALIACAO_DIAS) continue;
-      const atual = melhor ? Math.abs(melhor.dia - alvo) : Infinity;
-      if (distancia < atual || (distancia === atual && melhor != null && (ponto.dia > melhor.dia) === preferirTardia)) melhor = ponto;
-    }
-    return melhor;
-  };
-  const inicial = maisProxima(inicio, pontos.filter((p) => p.dia <= fim), true);
-  const final = maisProxima(fim, pontos.filter((p) => p.dia > (inicial?.dia ?? inicio)), false);
-  return { inicial, final };
+  const perto = (alvo: number) => pontos.filter((p) => Math.abs(p.dia - alvo) <= TOLERANCIA_DA_AVALIACAO_DIAS);
+  const ordem = (p: Ponto<T>) => p.ordem ?? 0;
+  // No empate de distância vale a medição de dentro do ciclo; no mesmo dia, a primeira no início e a última no fim.
+  const iniciais = perto(inicio).filter((p) => p.dia <= fim)
+    .sort((a, b) => Math.abs(a.dia - inicio) - Math.abs(b.dia - inicio) || b.dia - a.dia || ordem(a) - ordem(b));
+  const finais = perto(fim)
+    .sort((a, b) => Math.abs(a.dia - fim) - Math.abs(b.dia - fim) || a.dia - b.dia || ordem(b) - ordem(a));
+  for (const inicial of iniciais) {
+    const final = finais.find((p) => p.dia > inicial.dia);
+    if (final) return { inicial, final };
+  }
+  if (iniciais.length > 0) return { inicial: iniciais[0], final: null };
+  return { inicial: null, final: finais.find((p) => p.dia > inicio) ?? null };
 }
 
 /**
@@ -187,8 +201,14 @@ export function relatorioDoCiclo(entrada: EntradaDoRelatorio): RelatorioDoCiclo 
   }
   const blocoDaSemana = (numero: number) => faixas.find((f) => numero >= f.de && (f.ate == null || numero <= f.ate))?.bloco ?? null;
 
-  // Sessões do ciclo: dias treinados e séries por dia, grupo e exercício.
+  const noCiclo = (dia: number | null): dia is number => iniciado && dia != null && dia >= inicio && dia <= ate;
   const diasTreinados = new Set<number>();
+  for (const sessao of entrada.sessoes) {
+    const dia = numeroDoInstante(sessao.dataHoraInicio);
+    if (noCiclo(dia)) diasTreinados.add(dia);
+  }
+
+  // Séries do ciclo, por dia, grupo e exercício.
   const seriesPorDia = new Map<number, number>();
   const seriesPorGrupo = new Map<string, number>();
   const cargas: CargaDoRelatorio[] = [];
@@ -199,7 +219,7 @@ export function relatorioDoCiclo(entrada: EntradaDoRelatorio): RelatorioDoCiclo 
     const doCiclo: { dia: number; inicio: string; maiorKg: number }[] = [];
     for (const sessao of exercicio.sessoes) {
       const dia = numeroDoInstante(sessao.dataHoraInicio);
-      if (!iniciado || dia == null || dia < inicio || dia > ate || sessao.series.length === 0) continue;
+      if (!noCiclo(dia) || sessao.series.length === 0) continue;
       diasTreinados.add(dia);
       seriesPorDia.set(dia, (seriesPorDia.get(dia) ?? 0) + sessao.series.length);
       totalSeries += sessao.series.length;
@@ -217,7 +237,7 @@ export function relatorioDoCiclo(entrada: EntradaDoRelatorio): RelatorioDoCiclo 
 
   // Aderência dia a dia: previsto é o dia que a semana modelo do bloco marca com um treino.
   const semanas: SemanaDoRelatorio[] = [];
-  const porBloco = new Map<string, { feitos: number; previstos: number; series: number }>();
+  const porBloco = new Map<string, { feitos: number; previstos: number; cumpridos: number; series: number }>();
   for (let numero = 1; numero <= semanasDecorridas; numero++) {
     const bloco = blocoDaSemana(numero);
     if (!bloco) break;
@@ -232,24 +252,28 @@ export function relatorioDoCiclo(entrada: EntradaDoRelatorio): RelatorioDoCiclo 
       if (modelo?.[diaDaSemana(dia)]) previstos += 1;
       series += seriesPorDia.get(dia) ?? 0;
     }
-    semanas.push({ numero, blocoId: bloco.id, parcial: ultimoDia < primeiroDia + 6, ...aderencia(feitos, previstos) });
-    const acumulado = porBloco.get(bloco.id) ?? { feitos: 0, previstos: 0, series: 0 };
-    porBloco.set(bloco.id, { feitos: acumulado.feitos + feitos, previstos: acumulado.previstos + previstos, series: acumulado.series + series });
+    const cumpridos = Math.min(feitos, previstos);
+    semanas.push({ numero, blocoId: bloco.id, parcial: ultimoDia < primeiroDia + 6, ...aderencia(feitos, previstos, cumpridos) });
+    const acumulado = porBloco.get(bloco.id) ?? { feitos: 0, previstos: 0, cumpridos: 0, series: 0 };
+    porBloco.set(bloco.id, {
+      feitos: acumulado.feitos + feitos, previstos: acumulado.previstos + previstos,
+      cumpridos: acumulado.cumpridos + cumpridos, series: acumulado.series + series,
+    });
   }
 
   const blocosDoRelatorio = faixas.map(({ bloco, de, ate: ultima }): BlocoDoRelatorio => {
-    const soma = porBloco.get(bloco.id) ?? { feitos: 0, previstos: 0, series: 0 };
+    const soma = porBloco.get(bloco.id) ?? { feitos: 0, previstos: 0, cumpridos: 0, series: 0 };
     return {
       id: bloco.id, nome: bloco.nome, objetivo: bloco.objetivo, semanaInicial: de, semanaFinal: ultima,
-      series: soma.series, futuro: de > semanasDecorridas, ...aderencia(soma.feitos, soma.previstos),
+      series: soma.series, futuro: de > semanasDecorridas, ...aderencia(soma.feitos, soma.previstos, soma.cumpridos),
     };
   });
 
   // Medidas: cada uma com a sua própria avaliação inicial e final.
   const evolucao = <T>(pontos: Ponto<T>[]) => inicialEFinal(pontos, inicio, ate);
   const comDia = <T extends { dataRegistro: string }>(registros: readonly T[]) => registros
-    .map((registro) => ({ registro, dia: numeroDoInstante(registro.dataRegistro) }))
-    .filter((r): r is { registro: T; dia: number } => r.dia != null);
+    .map((registro) => ({ registro, dia: numeroDoInstante(registro.dataRegistro), ordem: new Date(registro.dataRegistro).getTime() }))
+    .filter((r): r is { registro: T; dia: number; ordem: number } => r.dia != null);
   const medidasComDia = comDia(entrada.medidas);
   const linha = (chave: ChaveDeEvolucao, pontos: Ponto<number>[]): EvolucaoDeMedida | null => {
     const { inicial, final } = evolucao(pontos);
@@ -260,15 +284,24 @@ export function relatorioDoCiclo(entrada: EntradaDoRelatorio): RelatorioDoCiclo 
   const medidas: EvolucaoDeMedida[] = [];
   const juntar = (item: EvolucaoDeMedida | null) => { if (item) medidas.push(item); };
   if (iniciado) {
-    juntar(linha('peso', comDia(entrada.pesos).map(({ registro, dia }) => ({ dia, valor: registro.pesoKg }))));
-    juntar(linha('gordura', medidasComDia.flatMap(({ registro, dia }) => {
-      const gordura = gorduraCorporal(registro.valores, entrada.perfil, new Date(registro.dataRegistro));
-      return gordura ? [{ dia, valor: gordura.percentual }] : [];
-    })));
+    juntar(linha('peso', comDia(entrada.pesos).map(({ registro, dia, ordem }) => ({ dia, ordem, valor: registro.pesoKg }))));
+
+    // Gordura: inicial e final pelo mesmo protocolo, senão a troca de fórmula passa por mudança no corpo.
+    const perfil = entrada.perfil;
+    const gordura = (protocolo: 'jp7' | 'jp3') => medidasComDia.flatMap(({ registro, dia, ordem }) => {
+      if (!perfil) return [];
+      const tres = new Set(dobrasDoProtocoloDeTres(perfil.sexo).map((dobra) => `dobra.${dobra}`));
+      const valores = protocolo === 'jp7' ? registro.valores
+        : Object.fromEntries(Object.entries(registro.valores).filter(([chave]) => tres.has(chave)));
+      const resultado = gorduraCorporal(valores, perfil, new Date(registro.dataRegistro));
+      return resultado?.protocolo === protocolo ? [{ dia, ordem, valor: resultado.percentual }] : [];
+    });
+    const comSete = linha('gordura', gordura('jp7'));
+    juntar(comSete?.inicial && comSete.final ? comSete : linha('gordura', gordura('jp3')));
     for (const chave of CHAVES_DE_MEDIDA) {
-      juntar(linha(chave, medidasComDia.flatMap(({ registro, dia }) => {
+      juntar(linha(chave, medidasComDia.flatMap(({ registro, dia, ordem }) => {
         const valor = registro.valores[chave];
-        return valor == null ? [] : [{ dia, valor }];
+        return valor == null ? [] : [{ dia, ordem, valor }];
       })));
     }
   }
@@ -286,8 +319,7 @@ export function relatorioDoCiclo(entrada: EntradaDoRelatorio): RelatorioDoCiclo 
     }
   }
 
-  const totalFeitos = semanas.reduce((soma, s) => soma + s.feitos, 0);
-  const totalPrevistos = semanas.reduce((soma, s) => soma + s.previstos, 0);
+  const total = (campo: 'feitos' | 'previstos' | 'cumpridos') => semanas.reduce((soma, s) => soma + s[campo], 0);
   return {
     nome: plano.nome,
     estado,
@@ -296,7 +328,7 @@ export function relatorioDoCiclo(entrada: EntradaDoRelatorio): RelatorioDoCiclo 
     ate: textoDoNumero(ate),
     semanasDecorridas,
     totalSemanas,
-    aderencia: aderencia(totalFeitos, totalPrevistos),
+    aderencia: aderencia(total('feitos'), total('previstos'), total('cumpridos')),
     semanas,
     blocos: blocosDoRelatorio,
     totalSeries,
