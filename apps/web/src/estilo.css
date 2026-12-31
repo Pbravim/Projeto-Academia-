@@ -108,4 +108,7 @@ input[aria-invalid='true'] { border-color: var(--erro); }
 .marcar { display: flex; gap: 8px; align-items: center; }
 .marcar input { width: 20px; height: 20px; accent-color: var(--acento); }
 .rodape ul.erro, .rodape ul.aviso { display: block; margin: 8px 0 0; padding-left: 28px; list-style: disc; }
+.erro-campo { color: var(--erro); font-size: 13px; }
+.erro-campo:empty { display: none; }
+.rodape .erro ul { margin: 4px 0 0; padding-left: 20px; list-style: disc; }
 .rodape button:disabled, button.discreto:disabled, button.secundario:disabled { cursor: not-allowed; }

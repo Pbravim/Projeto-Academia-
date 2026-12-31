@@ -3,14 +3,21 @@ import { useState, useSyncExternalStore } from 'react';
 
 import { Catalogo } from './Catalogo';
 import { errosDoRascunho } from './conteudo';
+import { Descartar } from './Descartar';
 import { LinhaDaFicha } from './LinhaDaFicha';
 import type { Montagem } from './montagem';
 import { type EstadoDaPublicacao, Publicacao } from './publicacao';
 import { adicionar, MAXIMO_DE_EXERCICIOS, podeAgrupar, type Rascunho } from './rascunho';
+import { Rodape } from './Rodape';
 import { Voltar } from './Voltar';
 
-/** O botão de publicar, o aviso de nova versão, os erros e o que acontece com o rascunho. */
-export function RodapeDaFicha({ estado, versaoPublicada, onPublicar, onConfirmar, onCancelar }: {
+const TEXTOS = {
+  publicar: 'Publicar ficha',
+  publicando: 'Publicando ficha…',
+  porCima: (versao: number) => `A ficha já está publicada. A nova versão passa por cima da versão ${versao} para o aluno.`,
+};
+
+export function RodapeDaFicha(props: {
   estado: EstadoDaPublicacao;
   /** Só na edição de uma ficha já publicada. */
   versaoPublicada?: number;
@@ -18,52 +25,15 @@ export function RodapeDaFicha({ estado, versaoPublicada, onPublicar, onConfirmar
   onConfirmar: () => void;
   onCancelar: () => void;
 }) {
-  const { rascunho, fase, falha, guardado } = estado;
-  const erros = errosDoRascunho(rascunho);
-  const enviando = fase === 'enviando';
-  const editando = versaoPublicada !== undefined;
-  const desatualizado = editando && rascunho.versaoBase !== undefined && rascunho.versaoBase !== versaoPublicada;
-  return (
-    <div className="rodape">
-      {desatualizado && (
-        <p className="aviso">
-          Este rascunho começou na versão {rascunho.versaoBase}, mas a publicada é a {versaoPublicada}. Descarte o rascunho para partir da atual.
-        </p>
-      )}
-      <div aria-live="polite">
-        {erros.length > 0 && (
-          // Sem nada mudado ainda, é orientação; depois, erro.
-          <ul className={guardado === 'intacto' ? 'aviso' : 'erro'}>{erros.map((erro, indice) => <li key={indice}>{erro}</li>)}</ul>
-        )}
-        {falha && <p className="erro">{falha}</p>}
-        {guardado === 'guardado' && <p className="vazio">Rascunho guardado neste navegador. Se você sair agora, ele continua aqui.</p>}
-        {guardado === 'falhou' && <p className="erro">O navegador não deixou guardar o rascunho: se você sair, as mudanças se perdem.</p>}
-      </div>
-      {fase === 'confirmando' || (enviando && editando) ? (
-        <div className="aviso" role="alertdialog" aria-label="Confirmar nova versão">
-          <p>A ficha já está publicada. A nova versão passa por cima da versão {versaoPublicada} para o aluno.</p>
-          <div className="confirmar">
-            <button type="button" className="discreto" disabled={enviando} onClick={onCancelar}>Cancelar</button>
-            <button type="button" className="acao" disabled={enviando} onClick={onConfirmar}>
-              {enviando ? 'Publicando ficha…' : 'Confirmar nova versão'}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button type="button" disabled={enviando || erros.length > 0} onClick={onPublicar}>
-          {enviando ? 'Publicando ficha…' : editando ? 'Publicar nova versão' : 'Publicar ficha'}
-        </button>
-      )}
-    </div>
-  );
+  return <Rodape {...props} erros={errosDoRascunho(props.estado.rascunho)} textos={TEXTOS} />;
 }
 
-export function EditorDeFicha({ montagem, vinculoId, aluno, ficha, onSair }: {
+export function EditorDeFicha({ montagem, vinculoId, aluno, ficha, lerFichas, onSair }: {
   montagem: Montagem; vinculoId: string; aluno: string; ficha?: PrescricaoRecebida; onSair: () => void;
+  lerFichas?: () => Promise<PrescricaoRecebida[]>;
 }) {
-  const [publicacao] = useState(() => new Publicacao(montagem, vinculoId, ficha));
+  const [publicacao] = useState(() => new Publicacao(montagem, vinculoId, ficha, undefined, lerFichas));
   const estado = useSyncExternalStore(publicacao.acompanhar, () => publicacao.estado, () => publicacao.estado);
-  const [descartando, setDescartando] = useState(false);
   const { rascunho, fase, guardado } = estado;
   const bloqueado = fase === 'enviando';
 
@@ -84,7 +54,9 @@ export function EditorDeFicha({ montagem, vinculoId, aluno, ficha, onSair }: {
       <div className="editor">
         <section className="lista bloco campos" aria-label="Ficha">
           <label htmlFor="ficha-nome">Nome da ficha</label>
-          <input id="ficha-nome" value={rascunho.nome} maxLength={120} disabled={bloqueado} onChange={(evento) => nomear(evento.target.value)} />
+          <input id="ficha-nome" value={rascunho.nome} maxLength={120} disabled={bloqueado} aria-invalid={!rascunho.nome.trim()} aria-describedby="ficha-nome-erro"
+            onChange={(evento) => nomear(evento.target.value)} />
+          <span id="ficha-nome-erro" className="erro-campo">{!rascunho.nome.trim() && 'Dê um nome à ficha.'}</span>
           <h3>Exercícios da ficha ({rascunho.exercicios.length}/{MAXIMO_DE_EXERCICIOS})</h3>
           {rascunho.exercicios.length === 0 && <p className="vazio">Adicione exercícios pelo catálogo.</p>}
           {rascunho.exercicios.some((linha) => linha.agrupado) && (
@@ -96,17 +68,9 @@ export function EditorDeFicha({ montagem, vinculoId, aluno, ficha, onSair }: {
                 agrupavel={podeAgrupar(rascunho.exercicios, indice)} bloqueado={bloqueado} onAlterar={publicacao.alterar} />
             ))}
           </ul>
-          <RodapeDaFicha estado={estado} versaoPublicada={ficha?.versao} onPublicar={() => void publicacao.publicar()}
+          <RodapeDaFicha estado={estado} versaoPublicada={estado.versaoPublicada ?? ficha?.versao} onPublicar={() => void publicacao.publicar()}
             onConfirmar={() => void publicacao.confirmar()} onCancelar={publicacao.cancelar} />
-          {guardado !== 'intacto' && (descartando ? (
-            <div className="confirmar">
-              <button type="button" className="discreto" onClick={() => setDescartando(false)}>Manter rascunho</button>
-              <button type="button" className="acao perigo" disabled={bloqueado}
-                onClick={() => { publicacao.descartar(); onSair(); }}>Descartar de vez</button>
-            </div>
-          ) : (
-            <button type="button" className="discreto" disabled={bloqueado} onClick={() => setDescartando(true)}>Descartar rascunho</button>
-          ))}
+          {guardado !== 'intacto' && <Descartar bloqueado={bloqueado} onDescartar={() => { publicacao.descartar(); onSair(); }} />}
         </section>
         <Catalogo api={montagem.api} escolhidos={rascunho.exercicios.map(({ id }) => id)}
           bloqueado={bloqueado || rascunho.exercicios.length >= MAXIMO_DE_EXERCICIOS}

@@ -1,4 +1,7 @@
-import type { AtualizarPrescricao, PrescricaoRecebida, PublicarPrescricao, TipoExercicioPrescrito } from '@academia/contracts';
+import type {
+  AtualizarPlanoPrescrito, AtualizarPrescricao, PlanoPrescritoRecebido, PrescricaoRecebida, PublicarPlanoPrescrito, PublicarPrescricao,
+  TipoExercicioPrescrito,
+} from '@academia/contracts';
 
 import type { Buscar } from './autorizado';
 import { criarChamada } from './chamada';
@@ -16,6 +19,8 @@ export interface ApiDePrescricoes {
   catalogo(): Promise<ExercicioDoCatalogo[]>;
   publicar(dados: PublicarPrescricao): Promise<PrescricaoRecebida>;
   atualizar(id: string, dados: AtualizarPrescricao): Promise<PrescricaoRecebida>;
+  publicarPlano(dados: PublicarPlanoPrescrito): Promise<PlanoPrescritoRecebido>;
+  atualizarPlano(id: string, dados: AtualizarPlanoPrescrito): Promise<PlanoPrescritoRecebido>;
 }
 
 interface ExercicioDaApi {
@@ -51,5 +56,7 @@ export function criarApiDePrescricoes(baseUrl: string, buscar: Buscar): ApiDePre
       })),
     publicar: (dados) => json('/prescricoes', enviar(dados)),
     atualizar: (id, dados) => json(`/prescricoes/${encodeURIComponent(id)}/versoes`, enviar(dados)),
+    publicarPlano: (dados) => json('/prescricoes/planos', enviar(dados)),
+    atualizarPlano: (id, dados) => json(`/prescricoes/planos/${encodeURIComponent(id)}/versoes`, enviar(dados)),
   };
 }
