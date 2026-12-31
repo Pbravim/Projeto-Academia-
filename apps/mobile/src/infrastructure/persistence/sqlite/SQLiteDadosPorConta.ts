@@ -12,8 +12,11 @@ export const TABELAS_POR_CONTA = [
   'registros_peso', 'medidas_corporais', 'sessao_treinos', 'sessao_exercicios', 'series_registradas', 'serie_segmentos',
 ] as const;
 
-/** Ajustes do aparelho que também são da pessoa: sexo e nascimento (percentual de gordura), nome e foto do perfil. */
-export const AJUSTES_POR_CONTA = ['perfil.sexo', 'perfil.nascimento', 'perfil_nome', 'perfil_foto'] as const;
+/**
+ * Ajustes do aparelho que também são da pessoa: sexo e nascimento (percentual de gordura). O nome e
+ * a foto do perfil ficam em outro armazenamento e NÃO são separados por conta.
+ */
+export const AJUSTES_POR_CONTA = ['perfil.sexo', 'perfil.nascimento'] as const;
 
 /** De quem são os dados nas tabelas em uso; `'-'` = de ninguém (registrados sem conta). */
 export const CHAVE_DO_DONO = 'dados.dono';
@@ -94,19 +97,42 @@ export class SQLiteDadosPorConta {
   }
 
   /**
-   * Tira de uma cópia do arquivo do banco o que está guardado de outras contas, para a cópia poder
-   * sair do aparelho. `caminho` é o caminho do arquivo no sistema (sem `file://`).
+   * Tira de uma cópia do arquivo do banco o que é de outras contas do aparelho, para a cópia poder
+   * sair dele: os registros guardados, os ajustes guardados e as linhas de outra conta nas tabelas
+   * que já são separadas por conta (fichas e sessões do personal). `caminho` é o caminho do arquivo
+   * no sistema (sem `file://`); `conta` é a conta conectada, cujas linhas ficam.
    */
-  async limparCopia(caminho: string): Promise<void> {
+  async limparCopia(caminho: string, conta: string | null): Promise<void> {
+    // Sobra de uma exportação que não conseguiu soltar a cópia.
+    await this.db.exec('DETACH DATABASE copia').catch(() => undefined);
     await this.db.exec(`ATTACH DATABASE ${texto(caminho)} AS copia`);
     try {
-      // Apaga de verdade: sem isto o conteúdo continuaria legível nas páginas livres do arquivo.
-      await this.db.exec('PRAGMA copia.secure_delete = ON');
-      const guardadas = await this.db.getAll<{ name: string }>("SELECT name FROM copia.sqlite_master WHERE type = 'table' AND name LIKE 'guardado\_%' ESCAPE '\\'");
-      for (const { name } of guardadas) await this.db.exec(`DROP TABLE copia.${nome(name)}`);
-      for (const chave of AJUSTES_POR_CONTA) await this.db.run("DELETE FROM copia.settings WHERE key LIKE ? ESCAPE '\\'", [`${chave.replace(/[\\%_]/g, '\\$&')}@%`]);
+      const tabelas = await this.db.getAll<{ name: string }>("SELECT name FROM copia.sqlite_master WHERE type = 'table'");
+      for (const { name } of tabelas) {
+        if (name.startsWith('guardado_')) {
+          await this.db.exec(`DROP TABLE copia.${nome(name)}`);
+        } else if ((await this.db.getAll<{ name: string }>(`PRAGMA copia.table_info(${nome(name)})`)).some((coluna) => coluna.name === 'conta_id')) {
+          await this.db.run(`DELETE FROM copia.${nome(name)} WHERE conta_id IS NOT ?`, [conta]);
+        }
+      }
+      for (const chave of AJUSTES_POR_CONTA) await this.db.run('DELETE FROM copia.settings WHERE substr(key, 1, ?) = ?', [chave.length + 1, `${chave}@`]);
+      // Reescreve o arquivo: o que foi apagado (aqui e, antes, nas trocas de conta) deixa de estar
+      // legível nas páginas livres.
+      await this.db.exec('VACUUM copia');
     } finally {
-      await this.db.exec('DETACH DATABASE copia');
+      await this.soltarCopia();
+    }
+  }
+
+  private async soltarCopia(): Promise<void> {
+    for (let tentativa = 1; ; tentativa += 1) {
+      try {
+        await this.db.exec('DETACH DATABASE copia');
+        return;
+      } catch (erro) {
+        if (tentativa >= this.espera.tentativas) throw erro;
+        await new Promise((resolve) => setTimeout(resolve, this.espera.intervaloMs));
+      }
     }
   }
 

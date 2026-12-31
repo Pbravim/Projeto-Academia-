@@ -64,18 +64,53 @@ describe('criarDadosDaConta', () => {
     await expect(dados.garantir()).rejects.toBeInstanceOf(DadosDeOutraContaError);
   });
 
-  it('falha ao acertar fica registrada, as telas são avisadas e a troca é tentada de novo sozinha', async () => {
+  it('renovar o token da mesma conta notifica a sessão mas não manda as telas relerem', async () => {
+    const { dados, acertar, mudar } = montar();
+    await mudar('conta-a');
+    const avisou = vi.fn();
+    dados.acompanhar(avisou);
+    acertar.mockResolvedValue(false);
+    await mudar('conta-a');
+    await mudar('conta-a');
+    expect(avisou).not.toHaveBeenCalled();
+    await mudar(null);
+    expect(avisou).toHaveBeenCalledTimes(1);
+  });
+
+  it('se a leitura da sessão salva falhou, uma conta que entra e sai já basta para "sem conta" valer', async () => {
+    const { acertar, mudar } = montar();
+    await mudar('conta-b');
+    await mudar(null);
+    expect(acertar).toHaveBeenLastCalledWith(null);
+  });
+
+  it('troca que só acontece na hora do backup também avisa as telas', async () => {
+    const { dados, acertar, mudar, estado } = montar();
+    await mudar('conta-a');
+    acertar.mockRejectedValueOnce(new Error('banco ocupado')).mockRejectedValueOnce(new Error('banco ocupado')).mockRejectedValueOnce(new Error('banco ocupado'));
+    const avisou = vi.fn();
+    dados.acompanhar(avisou);
+    await mudar('conta-b');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(avisou).not.toHaveBeenCalled();
+    await expect(dados.garantir()).resolves.toBe('conta-b');
+    expect(estado.dono).toBe('conta-b');
+    expect(avisou).toHaveBeenCalledTimes(1);
+  });
+
+  it('falha ao acertar fica registrada, a troca é tentada de novo sozinha e as telas são avisadas quando ela acontece', async () => {
     const { dados, acertar, registrarErro, mudar, pausa, estado } = montar();
     acertar.mockRejectedValueOnce(new Error('banco ocupado'));
     const avisou = vi.fn();
     dados.acompanhar(avisou);
     await mudar('conta-a');
     expect(registrarErro).toHaveBeenCalledTimes(1);
-    expect(avisou).toHaveBeenCalledTimes(1);
+    // Enquanto a troca não acontece, as telas não são mandadas reler os dados de quem saiu.
+    expect(avisou).not.toHaveBeenCalled();
     await pausa(10);
     expect(acertar).toHaveBeenCalledTimes(2);
     expect(estado.dono).toBe('conta-a');
-    expect(avisou).toHaveBeenCalledTimes(2);
+    expect(avisou).toHaveBeenCalledTimes(1);
   });
 
   it('desiste de tentar de novo depois do limite de falhas seguidas', async () => {

@@ -229,42 +229,64 @@ describe('SQLiteDadosPorConta', () => {
     expect(await db.getAll('SELECT id, origem FROM registros_peso')).toEqual([{ id: 'pb', origem: 'manual' }]);
   });
 
-  it('nome e foto do perfil acompanham a conta, e conta com aspas no id não quebra a troca', async () => {
+  it('conta e valores com aspas não quebram a troca', async () => {
     const estranha = "conta'x";
     await dados.acertar(estranha);
-    await definir('perfil_nome', "D'Ávila");
+    await definir('perfil.sexo', "D'Ávila");
     await peso('p1', 80);
     await dados.acertar(null);
-    expect(await ajuste('perfil_nome')).toBe('');
+    expect(await ajuste('perfil.sexo')).toBe('');
     expect(await emUso()).toEqual(vazio);
     await dados.acertar(estranha);
-    expect(await ajuste('perfil_nome')).toBe("D'Ávila");
+    expect(await ajuste('perfil.sexo')).toBe("D'Ávila");
     expect(await ids('registros_peso')).toEqual(['p1']);
   });
 
-  it('a cópia do banco para exportar sai sem o que está guardado de outras contas, e o banco em uso fica intacto', async () => {
+  it('a cópia do banco para exportar sai sem nada de outras contas, nem em páginas livres, e o banco em uso fica intacto', async () => {
     await dados.acertar('conta-a');
-    await peso('pa', 80);
-    await definir('perfil_nome', 'Ana');
+    for (let i = 0; i < 300; i += 1) await db.run('INSERT INTO registros_peso (id, peso_kg, data_registro, observacao, updated_at) VALUES (?, ?, ?, ?, ?)', [`peso-da-ana-${i}`, 80, T, `segredo-da-ana-${i}`, T]);
+    await definir('perfil.nascimento', '1990-05-10');
+    await db.exec('CREATE TABLE fichas_de_teste (conta_id TEXT NOT NULL, nome TEXT)');
+    await db.run('INSERT INTO fichas_de_teste (conta_id, nome) VALUES (?, ?), (?, ?)', ['conta-a', 'ficha-da-ana', 'conta-b', 'ficha-do-bruno']);
     await dados.acertar('conta-b');
-    await peso('pb', 60);
+    await peso('peso-do-bruno', 60);
     const arquivo = join(tmpdir(), `dados-por-conta-${Date.now()}-${Math.random().toString(36).slice(2)}.db`);
     await db.exec(`VACUUM INTO '${arquivo.replace(/'/g, "''")}'`);
     try {
-      await dados.limparCopia(arquivo);
+      // Antes da limpeza, a cópia leva tudo o que está guardado da outra conta.
+      expect(readFileSync(arquivo).includes(Buffer.from('segredo-da-ana-7'))).toBe(true);
+      await dados.limparCopia(arquivo, 'conta-b');
       const bytes = readFileSync(arquivo);
-      // Nem a tabela, nem o conteúdo: o peso e o nome da outra conta não ficam legíveis no arquivo.
-      expect(bytes.includes(Buffer.from('guardado_registros_peso'))).toBe(false);
-      expect(bytes.includes(Buffer.from('conta-a'))).toBe(false);
-      expect(bytes.includes(Buffer.from('Ana'))).toBe(false);
-      expect(bytes.includes(Buffer.from('pb'))).toBe(true);
+      for (const trecho of ['guardado_registros_peso', 'segredo-da-ana', 'peso-da-ana', 'ficha-da-ana', '1990-05-10']) {
+        expect(bytes.includes(Buffer.from(trecho)), trecho).toBe(false);
+      }
+      for (const trecho of ['peso-do-bruno', 'ficha-do-bruno']) expect(bytes.includes(Buffer.from(trecho)), trecho).toBe(true);
+      // A cópia foi solta: uma segunda exportação funciona.
+      await dados.limparCopia(arquivo, 'conta-b');
     } finally {
       rmSync(arquivo, { force: true });
     }
     // O banco do aparelho continua com tudo: A volta e encontra o que era dela.
     await dados.acertar('conta-a');
-    expect(await ids('registros_peso')).toEqual(['pa']);
-    expect(await ajuste('perfil_nome')).toBe('Ana');
+    expect(await ids('registros_peso')).toHaveLength(300);
+    expect(await ajuste('perfil.nascimento')).toBe('1990-05-10');
+  });
+
+  it('sem conta conectada, a cópia sai sem as linhas de qualquer conta', async () => {
+    await dados.acertar(null);
+    await db.exec('CREATE TABLE fichas_de_teste (conta_id TEXT NOT NULL, nome TEXT)');
+    await db.run('INSERT INTO fichas_de_teste (conta_id, nome) VALUES (?, ?)', ['conta-a', 'ficha-da-ana']);
+    await peso('peso-sem-conta', 70);
+    const arquivo = join(tmpdir(), `dados-por-conta-${Date.now()}-${Math.random().toString(36).slice(2)}.db`);
+    await db.exec(`VACUUM INTO '${arquivo.replace(/'/g, "''")}'`);
+    try {
+      await dados.limparCopia(arquivo, null);
+      const bytes = readFileSync(arquivo);
+      expect(bytes.includes(Buffer.from('ficha-da-ana'))).toBe(false);
+      expect(bytes.includes(Buffer.from('peso-sem-conta'))).toBe(true);
+    } finally {
+      rmSync(arquivo, { force: true });
+    }
   });
 
   it('quem importa um arquivo de banco fica com os dados em uso dele', async () => {

@@ -33,29 +33,41 @@ export function criarDadosDaConta({ sessao, dados, registrarErro, novaTentativa 
   const ouvintes = new Set<() => void>();
   let lida = false;
   let falhasSeguidas = 0;
+  /** Quem as telas viram por último: `undefined` antes do primeiro aviso. */
+  let avisado: string | null | undefined;
+  /** A última troca falhou: as telas ainda mostram os dados de quem saiu. */
+  let pendente = false;
+
+  const avisar = () => { for (const ouvinte of [...ouvintes]) ouvinte(); };
 
   async function acertarAgora(): Promise<'ok' | 'indefinido' | 'falhou'> {
     const conectado = sessao.isAuthenticated();
     const conta = sessao.accountId;
+    // Uma conta já esteve conectada: daqui em diante, sem conta é mesmo sem conta.
+    if (conectado && conta) lida = true;
     // Sessão ainda não lida, ou conta conectada que não se identifica: não dá para saber de quem são os dados.
     if ((!lida && !conectado) || (conectado && !conta)) return 'indefinido';
     try {
-      await dados.acertar(conta);
+      const mudou = await dados.acertar(conta);
       falhasSeguidas = 0;
+      // As telas só releem quando os dados em uso passaram a ser de outra pessoa: renovar o token
+      // da mesma conta também notifica a sessão, e não pode fechar o que está aberto na tela.
+      if (mudou || pendente || avisado !== conta) {
+        pendente = false;
+        avisado = conta;
+        avisar();
+      }
       return 'ok';
     } catch (erro) {
       registrarErro(erro);
+      pendente = true;
       return 'falhou';
     }
   }
 
-  const avisar = () => { for (const ouvinte of [...ouvintes]) ouvinte(); };
-
   async function acertarEAvisar(): Promise<void> {
-    const resultado = await acertarAgora();
-    avisar();
     // A troca não aconteceu: enquanto isso os dados em uso são de quem saiu. Tenta de novo sozinho.
-    if (resultado === 'falhou' && (falhasSeguidas += 1) <= novaTentativa.vezes) {
+    if (await acertarAgora() === 'falhou' && (falhasSeguidas += 1) <= novaTentativa.vezes) {
       setTimeout(() => { void acertarEAvisar(); }, novaTentativa.esperaMs);
     }
   }
@@ -82,7 +94,7 @@ export function criarDadosDaConta({ sessao, dados, registrarErro, novaTentativa 
     async saoDe(conta: string): Promise<boolean> {
       return sessao.accountId === conta && await dados.dono() === conta;
     },
-    /** Avisa depois de cada mudança de sessão, com os dados já acertados. */
+    /** Avisa quando quem usa o app mudou (entrou, saiu, trocou de conta), com os dados já acertados. */
     acompanhar(ouvinte: () => void): () => void {
       ouvintes.add(ouvinte);
       return () => { ouvintes.delete(ouvinte); };

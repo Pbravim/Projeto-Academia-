@@ -30,7 +30,7 @@ export class ExportarBancoUseCase {
       // A cópia só sai do aparelho sem os registros de outras contas; se a limpeza falha, não sai.
       await this.deps.limparCopia?.(decodeURIComponent(dest.uri.replace(/^file:\/\//, '')));
     } catch (erro) {
-      if (dest.exists) dest.delete();
+      this.apagarCopia(dest);
       throw erro;
     }
 
@@ -44,7 +44,14 @@ export class ExportarBancoUseCase {
         UTI: 'public.database',
       });
     } finally {
-      if (dest.exists) dest.delete();
+      this.apagarCopia(dest);
+    }
+  }
+
+  /** A cópia e os arquivos auxiliares que o banco pode ter criado ao lado dela. */
+  private apagarCopia(dest: File): void {
+    for (const arquivo of [dest, new File(`${dest.uri}-wal`), new File(`${dest.uri}-shm`)]) {
+      if (arquivo.exists) arquivo.delete();
     }
   }
 }

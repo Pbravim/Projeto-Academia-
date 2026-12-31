@@ -857,7 +857,7 @@ export const mobileDependencies = {
     getTreinoEvolucao: new GetTreinoEvolucaoUseCase({ dashboardRepository }),
     resetHistorico: new ResetHistoricoUseCase({ database: databaseClient }),
     exportarHistorico: new ExportarHistoricoUseCase({ historicoExportRepository }),
-    exportarBanco: new ExportarBancoUseCase({ databaseClient, limparCopia: (caminho) => dadosPorConta.limparCopia(caminho) }),
+    exportarBanco: new ExportarBancoUseCase({ databaseClient, limparCopia: (caminho) => dadosPorConta.limparCopia(caminho, authSession.accountId) }),
     importarBanco: new ImportarBancoUseCase({
       databaseClient,
       reidentificarArquivamentoImportado: async () => {
