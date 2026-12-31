@@ -3,7 +3,7 @@ import { type ReactNode, useCallback, useState } from 'react';
 
 import type { ApiDeAlunos } from '../../api/alunos';
 import type { LeitorDeFotos } from '../avaliacoes/Comparacao';
-import { lerCompartilhada } from '../avaliacoes/compartilhado';
+import { lerConcedido, type Revogacao } from '../avaliacoes/compartilhado';
 import { LinhaDoTempo } from '../avaliacoes/LinhaDoTempo';
 
 import { type EstadoDaConsulta, useConsulta } from './consulta';
@@ -123,8 +123,8 @@ export function AvaliacoesCompartilhadas({ estado, onTentar, onMais, detalhe }: 
   );
 }
 
-function ItemDeAvaliacao({ api, vinculoId, item, aoRevogar }: {
-  api: ApiDeAlunos; vinculoId: string; item: ItemCompartilhado; aoRevogar: () => void;
+function ItemDeAvaliacao({ api, vinculoId, item, revogacao }: {
+  api: ApiDeAlunos; vinculoId: string; item: ItemCompartilhado; revogacao: Revogacao;
 }) {
   const [aberta, setAberta] = useState(false);
   const titulo = `avaliação compartilhada de ${item.data ? formatarDia(item.data) : 'data indisponível'}`;
@@ -134,15 +134,20 @@ function ItemDeAvaliacao({ api, vinculoId, item, aoRevogar }: {
         onClick={() => setAberta(!aberta)}>
         {aberta ? 'Ocultar' : 'Ver'}
       </button>
-      {aberta && <DetalheCompartilhado api={api} vinculoId={vinculoId} avaliacaoId={item.id} aoRevogar={aoRevogar} />}
+      {aberta && <DetalheCompartilhado api={api} vinculoId={vinculoId} avaliacaoId={item.id} revogacao={revogacao} />}
     </>
   );
 }
 
-function DetalheCompartilhado({ api, vinculoId, avaliacaoId, aoRevogar }: {
-  api: ApiDeAlunos; vinculoId: string; avaliacaoId: string; aoRevogar: () => void;
+export function DetalheCompartilhado({ api, vinculoId, avaliacaoId, revogacao }: {
+  api: ApiDeAlunos; vinculoId: string; avaliacaoId: string;
+  /** Ausente na lista antiga, que não confere revogação. */
+  revogacao?: Revogacao;
 }) {
-  const ler = useCallback(() => lerCompartilhada(api, vinculoId, avaliacaoId, aoRevogar), [api, vinculoId, avaliacaoId, aoRevogar]);
+  const ler = useCallback(() => {
+    const pedido = api.avaliacaoCompartilhada(vinculoId, avaliacaoId);
+    return revogacao ? lerConcedido(pedido, `avaliacao/${avaliacaoId}`, revogacao) : pedido;
+  }, [api, vinculoId, avaliacaoId, revogacao]);
   const { estado, carregar } = useConsulta(ler);
   return (
     <Situacao estado={estado} onTentar={() => void carregar()}>
@@ -162,7 +167,7 @@ export function BlocoAvaliacoes({ api, vinculoId, acoes, fotos }: {
           <button type="button" className="acao" onClick={() => acoes.onNova(anteriorDe(proprias))}>Nova avaliação</button>
         ) : undefined}
         entradas={(avaliacao) => acoes && <EntradasDaAvaliacao avaliacao={avaliacao} acoes={acoes} />}
-        compartilhada={(item, aoRevogar) => <ItemDeAvaliacao api={api} vinculoId={vinculoId} item={item} aoRevogar={aoRevogar} />} />
+        compartilhada={(item, revogacao) => <ItemDeAvaliacao api={api} vinculoId={vinculoId} item={item} revogacao={revogacao} />} />
     </Bloco>
   );
 }

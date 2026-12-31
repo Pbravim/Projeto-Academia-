@@ -1,6 +1,8 @@
 import type { FotoAvaliacao, PoseFotoAvaliacao } from '@academia/contracts';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import type { ApiDeAvaliacoes } from '../../api/avaliacoes';
+
 import type { Envio } from './edicao';
 import { poses, ROTULOS_DAS_POSES } from './formulario';
 import { type EstadoDaFoto, FotoAberta, TIPOS_ACEITOS } from './imagem';
@@ -41,14 +43,20 @@ export function FotoProtegida({ rotulo, ler, automatica }: {
 }
 
 /** Na ordem das poses; as sem pose ficam por último. Baixadas só quando a pessoa pede. */
-export function ListaDeFotos({ fotos, ler }: { fotos: FotoAvaliacao[]; ler: (fotoId: string) => Promise<Blob> }) {
+/** `desnecessaria` avisa que a foto foi fechada: o download é pulado ou interrompido. */
+export type LerFoto = (fotoId: string, desnecessaria?: AbortSignal) => Promise<Blob>;
+
+export const leitorDaAvaliacao = (api: Pick<ApiDeAvaliacoes, 'abrirFoto'>, vinculoId: string, avaliacaoId: string): LerFoto =>
+  (fotoId, desnecessaria) => api.abrirFoto(vinculoId, avaliacaoId, fotoId, desnecessaria);
+
+export function ListaDeFotos({ fotos, ler }: { fotos: FotoAvaliacao[]; ler: LerFoto }) {
   if (!fotos.length) return <p className="vazio">Nenhuma foto.</p>;
   const posicao = (foto: FotoAvaliacao) => (foto.pose ? poses.indexOf(foto.pose) : poses.length);
   const ordenadas = [...fotos].sort((a, b) => posicao(a) - posicao(b));
   return (
     <ul className="fotos">
       {ordenadas.map((foto, indice) => (
-        <FotoProtegida key={foto.id} ler={() => ler(foto.id)}
+        <FotoProtegida key={foto.id} ler={(desnecessaria) => ler(foto.id, desnecessaria)}
           rotulo={`foto ${indice + 1} · ${foto.pose ? ROTULOS_DAS_POSES[foto.pose] : 'sem pose'}`} />
       ))}
     </ul>

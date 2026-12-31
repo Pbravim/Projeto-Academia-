@@ -68,7 +68,6 @@ export async function juntarItens(
   return { itens: [...atuais.itens, ...pagina.itens], proximoCursor: pagina.proximoCursor };
 }
 
-/** Fotos ficam fora do painel por enquanto. */
 export const soAvaliacoes = (itens: ItemCompartilhado[]) => itens.filter((item) => item.tipo === 'avaliacao');
 
 export function linhaDeRegistro(registro: { repeticoes: number | null; cargaKg: number | null; duracaoSegundos: number | null }): string {

@@ -10,9 +10,10 @@ import { BlocoAvaliacoes } from '../alunos/BlocoAvaliacoes';
 import { mensagemDaFalha } from '../alunos/consulta';
 
 import { FotosDaComparacao, type Lado, TabelaDaComparacao } from './Comparacao';
-import { conferirRevogacao, DEIXOU_DE_COMPARTILHAR } from './compartilhado';
+import { DEIXOU_DE_COMPARTILHAR, itemSumiu, lerConcedido } from './compartilhado';
 import { FotoAberta } from './imagem';
-import { alternarEscolha, escolhidos, juntarRegistros, porAntiguidade, resumoDaAvaliacao } from './registros';
+import { alternarEscolha, escolhidos, impedimento, juntarRegistros, porAntiguidade, resumoDaAvaliacao } from './registros';
+import { SelecaoDaLinha } from './selecao';
 import { ListaDaLinhaDoTempo } from './LinhaDoTempo';
 
 const nada = () => {};
@@ -89,40 +90,65 @@ describe('linha do tempo', () => {
 });
 
 describe('tabela e fotos da comparação', () => {
-  const antes: Lado = { id: 's1', tipo: 'compartilhada', dados: { data: '2026-11-01', pesoKg: 70 } };
+  const antes: Lado = { id: 's1', tipo: 'compartilhada', revisao: 2, dados: { data: '2026-11-01', pesoKg: 70 } };
   const depois: Lado = {
-    id: 'p1', tipo: 'propria',
+    id: 'p1', tipo: 'propria', revisao: 1,
     dados: { ...proprias[1], gordura: { percentual: 15, protocolo: 'jp3' }, fotos: [{ id: 'f', tipo: 'image/jpeg', tamanho: 1, pose: 'frente' }] },
   };
 
   it('é uma tabela com cabeçalhos, variação só com os dois lados', () => {
     const saida = html(TabelaDaComparacao, { antes, depois });
-    expect(saida).toContain('<th scope="col">Antes: 01/11/2026 · Compartilhada pelo aluno</th>');
+    expect(saida).toContain('<th scope="col">Antes: 01/11/2026 · Compartilhada pelo aluno · revisão 2</th>');
     expect(saida).toContain('<th scope="row">Peso</th><td>70 kg</td><td>70,25 kg</td><td>+0,25 kg</td>');
-    expect(saida).toContain('<th scope="row">Gordura corporal</th><td>—</td><td>15 %</td><td>—</td>');
-    expect(saida).toContain('não compartilhado');
+    expect(saida).toContain('<th scope="row">Gordura corporal</th><td>não compartilhado</td><td>15 %</td><td>—</td>');
+    expect(saida).toContain('class="rolagem"');
   });
 
   it('fotos só depois do pedido', () => {
     const api = { abrirFoto: vi.fn(), abrirFotoCompartilhada: vi.fn() };
     const ver = (abertas: boolean) => html(FotosDaComparacao,
-      { api, vinculoId: 'v', antes, depois, abertas, onAbrir: nada, onFechar: nada, aoRevogar: nada });
+      { api, vinculoId: 'v', antes, depois, abertas, onAbrir: nada, onFechar: nada });
     expect(ver(false)).toContain('Ver fotos');
     expect(ver(false)).not.toContain('Frente');
     expect(ver(false)).toContain('não informam pose nem avaliação');
-    expect(ver(true)).toContain('Ver Foto · Frente · 01/12/2026');
-    expect(ver(true)).toContain('sem foto em 01/11/2026');
+    expect(ver(true)).toContain('Ver Foto · Depois · Frente · 01/12/2026');
+    expect(ver(true)).toContain('Antes: sem foto em 01/11/2026');
     expect(api.abrirFoto).not.toHaveBeenCalled();
   });
 });
 
 describe('leitura do que o aluno concedeu', () => {
-  it('404 vira "deixou de compartilhar" e avisa; o resto passa', async () => {
-    const aoRevogar = vi.fn();
-    await expect(conferirRevogacao(Promise.reject(new ErroDaApi(404, 'x')), aoRevogar)).rejects.toMatchObject({ message: DEIXOU_DE_COMPARTILHAR });
-    await expect(conferirRevogacao(Promise.reject(new ErroDaApi(429, 'espere')), aoRevogar)).rejects.toMatchObject({ message: 'espere' });
-    expect(aoRevogar).toHaveBeenCalledTimes(1);
+  const pagina = (ids: string[], proximoCursor: string | null = null) => ({ itens: ids.map((id) => item(id, '2026-01-01')), proximoCursor });
+
+  it('só é revogação quando a releitura funciona e o item não está em nenhuma página', async () => {
+    const ler = async (cursor?: string) => (cursor ? pagina(['s2']) : pagina(['s1'], 'c'));
+    expect(await itemSumiu(ler, 'avaliacao/s2')).toBe(false);
+    expect(await itemSumiu(ler, 'avaliacao/s9')).toBe(true);
+    expect(await itemSumiu(async () => { throw new ErroDaApi(404, 'Vínculo ativo não encontrado.'); }, 'avaliacao/s9')).toBe(false);
+  });
+
+  it('404 confirmado vira "deixou de compartilhar"; senão fica o motivo da API', async () => {
+    const recusa = () => Promise.reject(new ErroDaApi(404, 'Vínculo ativo não encontrado.'));
+    const revogacao = { conferir: vi.fn(async () => false), sucesso: vi.fn() };
+    await expect(lerConcedido(recusa(), 'foto/f', revogacao)).rejects.toMatchObject({ message: 'Vínculo ativo não encontrado.' });
+    revogacao.conferir.mockResolvedValue(true);
+    await expect(lerConcedido(recusa(), 'foto/f', revogacao)).rejects.toMatchObject({ message: DEIXOU_DE_COMPARTILHAR });
+    await expect(lerConcedido(Promise.reject(new ErroDaApi(429, 'espere')), 'foto/f', revogacao)).rejects.toMatchObject({ message: 'espere' });
+    expect(revogacao.sucesso).not.toHaveBeenCalled();
     expect(mensagemDaFalha(new ErroDaApi(429, 'espere'))).toBe('espere');
+  });
+
+  it('o revogado sai só ele, deixa a escolha e o aviso some na próxima ação', async () => {
+    const selecao = new SelecaoDaLinha(async (chave) => chave === 'avaliacao/s1');
+    selecao.alternar([], 'avaliacao/s1');
+    selecao.alternar(['avaliacao/s1'], 'propria/p1');
+    expect(await selecao.conferir('foto/f1')).toBe(false);
+    expect(await selecao.conferir('avaliacao/s1')).toBe(true);
+    expect(selecao.estado).toEqual({ escolha: ['propria/p1'], revogados: ['avaliacao/s1'], aviso: true });
+    selecao.sucesso();
+    expect(selecao.estado.aviso).toBe(false);
+    selecao.relida();
+    expect(selecao.estado.revogados).toEqual([]);
   });
 
   it('baixa a foto concedida pela rota própria, na mesma fila, e pula a fechada antes da vez', async () => {
@@ -143,5 +169,43 @@ describe('leitura do que o aluno concedeu', () => {
     void foto.abrir();
     foto.fechar();
     expect(sinal.aborted).toBe(true);
+  });
+});
+
+describe('a mesma avaliação, o mesmo dia e a lista própria indisponível', () => {
+  const de = (chave: string) => registros.find((registro) => registro.chave === chave)!;
+
+  it('1: não forma par com a própria cópia compartilhada', () => {
+    expect(impedimento(de('avaliacao/p2'), [de('propria/p2')])).toBe('mesma');
+    expect(escolhidos(registros, ['propria/p2', 'avaliacao/p2']).map(({ chave }) => chave)).toEqual(['propria/p2']);
+    const saida = html(ListaDaLinhaDoTempo, {
+      proprias: { dados: proprias, carregando: false, falha: null }, itens: { dados: { itens, proximoCursor: null }, carregando: false, falha: null },
+      escolha: ['propria/p2'], onEscolher: nada, onTentarProprias: nada, onTentarItens: nada, onMais: nada, detalhe: () => null,
+    });
+    expect(saida).toContain('não dá para compará-la com ela mesma');
+    expect(saida.match(/type="checkbox" disabled=""/g)).toHaveLength(1);
+  });
+
+  it('6: no mesmo dia vale o inverso da lista, seja qual for o clique', () => {
+    const doDia = juntarRegistros([avaliacao('x', '2026-10-01')], [item('y', '2026-10-01')]);
+    const [sua, dele] = doDia;
+    expect(porAntiguidade(sua, dele)).toEqual([dele, sua]);
+    expect(porAntiguidade(dele, sua)).toEqual([dele, sua]);
+    const lado = (id: string): Lado => ({ id, tipo: 'propria', revisao: 1, dados: { data: '2026-10-01', pesoKg: 1 } });
+    expect(html(TabelaDaComparacao, { antes: lado('a'), depois: lado('b') })).toContain('mesmo dia');
+  });
+
+  it('9: medidas dos dois lados sem nenhuma em comum', () => {
+    const lado = (dados: Lado['dados']): Lado => ({ id: 'a', tipo: 'propria', revisao: 1, dados });
+    expect(html(TabelaDaComparacao, { antes: lado({ data: '2026-01-01', pesoKg: 70 }), depois: lado({ data: '2026-02-01', alturaCm: 170 }) }))
+      .toContain('nenhuma em comum');
+  });
+
+  it('10: sem a lista própria, a compartilhada avisa', () => {
+    const saida = html(ListaDaLinhaDoTempo, {
+      proprias: { dados: null, carregando: false, falha: 'Sem acesso.' }, itens: { dados: { itens, proximoCursor: null }, carregando: false, falha: null },
+      escolha: [], onEscolher: nada, onTentarProprias: nada, onTentarItens: nada, onMais: nada, detalhe: () => null,
+    });
+    expect(saida).toContain('pode ser uma que você mesmo registrou');
   });
 });

@@ -2,6 +2,7 @@ import type { Avaliacao, CorrigirAvaliacao, PoseFotoAvaliacao, RevisaoAvaliacao,
 
 import type { Buscar } from './autorizado';
 import { criarChamada } from './chamada';
+import { qualquerSinal } from './sinais';
 import { comRecusasExplicadas } from './recusas';
 
 /** O que o personal faz com as avaliações de um vínculo. */
@@ -49,7 +50,10 @@ export function criarApiDeAvaliacoes(baseUrl: string, buscar: Buscar): ApiDeAval
   // Uma fila só para as fotos próprias e as compartilhadas: o limite é por conta.
   const baixar = (caminho: string, desnecessaria?: AbortSignal) => naFila(async () => {
     if (desnecessaria?.aborted) throw new DOMException('Foto fechada antes da vez.', 'AbortError');
-    return (await baixa.chamar(caminho, { signal: AbortSignal.timeout(PRAZO_DA_FOTO_MS) })).blob();
+    const prazo = AbortSignal.timeout(PRAZO_DA_FOTO_MS);
+    // Fechar a foto ou trocar de aluno interrompe também o que já está descendo.
+    const signal = desnecessaria ? qualquerSinal([desnecessaria, prazo]) : prazo;
+    return (await baixa.chamar(caminho, { signal })).blob();
   });
 
   return {

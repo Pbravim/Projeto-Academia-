@@ -7,7 +7,7 @@ import { Voltar } from '../fichas/Voltar';
 import { CamposDaAvaliacao } from './Campos';
 import { EdicaoDeAvaliacao, type EstadoDaEdicao } from './edicao';
 import { type CamposAvaliacao, errosDoFormulario } from './formulario';
-import { EnvioDeFotos, ListaDeFotos } from './Fotos';
+import { EnvioDeFotos, type LerFoto, leitorDaAvaliacao, ListaDeFotos } from './Fotos';
 import type { MontagemDeAvaliacao } from './montagem';
 
 export interface AcoesDoFormulario {
@@ -21,7 +21,7 @@ export interface AcoesDoFormulario {
   anexar: (arquivos: File[], pose?: PoseFotoAvaliacao) => void;
   repetir: (chave: string) => void;
   desistir: (chave: string) => void;
-  lerFoto: (fotoId: string) => Promise<Blob>;
+  lerFoto: LerFoto;
 }
 
 function Situacao({ estado, corrigindo }: { estado: EstadoDaEdicao; corrigindo: boolean }) {
@@ -161,7 +161,7 @@ export function EditorDeAvaliacao({ montagem, vinculoId, aluno, modo, avaliacao,
           alterar: edicao.alterar, salvar: () => void edicao.salvar(), pedir: edicao.pedir, confirmar: () => void edicao.confirmar(),
           cancelar: edicao.cancelar, recuperar: edicao.recuperar, continuarComoCorrecao: edicao.continuarComoCorrecao, anexar: (arquivos, pose) => void edicao.anexar(arquivos, pose),
           repetir: (chave) => void edicao.repetir(chave), desistir: edicao.desistir,
-          lerFoto: (fotoId) => montagem.api.abrirFoto(vinculoId, edicao.id, fotoId),
+          lerFoto: leitorDaAvaliacao(montagem.api, vinculoId, edicao.id),
         }} />
       )}
     </div>

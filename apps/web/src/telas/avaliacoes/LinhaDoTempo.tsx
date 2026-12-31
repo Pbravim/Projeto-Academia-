@@ -1,17 +1,18 @@
 import type { Avaliacao, ItemCompartilhado, PaginaItensCompartilhados } from '@academia/contracts';
-import { type ReactNode, useCallback, useState } from 'react';
+import { type ReactNode, useCallback, useState, useSyncExternalStore } from 'react';
 
 import type { ApiDeAlunos } from '../../api/alunos';
 import { type EstadoDaConsulta, useConsulta } from '../alunos/consulta';
 import { formatarData, formatarDia, juntarItens } from '../alunos/formato';
 import { Situacao } from '../alunos/Situacao';
 
-import { Comparacao, type LeitorDeFotos } from './Comparacao';
-import { conferirRevogacao, DEIXOU_DE_COMPARTILHAR } from './compartilhado';
+import { Comparacao, type LeitorDeFotos, SecaoDaComparacao } from './Comparacao';
+import { DEIXOU_DE_COMPARTILHAR, itemSumiu, lerConcedido, type Revogacao } from './compartilhado';
 import { FotoProtegida } from './Fotos';
 import {
-  alternarEscolha, comparavel, escolhidos, juntarRegistros, ORIGEM, porAntiguidade, type Registro, resumoDaAvaliacao,
+  comparavel, escolhidos, impedimento, juntarRegistros, ORIGEM, porAntiguidade, type Registro, resumoDaAvaliacao,
 } from './registros';
+import { SelecaoDaLinha } from './selecao';
 
 const titulo = (registro: Registro): string => {
   if (registro.tipo === 'foto') return `Foto compartilhada em ${formatarData(registro.item.concedidoEm)}`;
@@ -25,7 +26,10 @@ export function ListaDaLinhaDoTempo({ proprias, itens, escolha, onEscolher, onTe
   detalhe: (registro: Registro) => ReactNode;
 }) {
   const registros = juntarRegistros(proprias.dados ?? [], itens.dados?.itens ?? []);
-  const marcados = escolhidos(registros, escolha).map(({ chave }) => chave);
+  const marcados = escolhidos(registros, escolha);
+  const chaves = marcados.map(({ chave }) => chave);
+  const par = marcados.length === 2 ? porAntiguidade(marcados[0], marcados[1]) : null;
+  const semAsSuas = proprias.dados === null && Boolean(proprias.falha);
   const maisPorVir = Boolean(itens.dados?.proximoCursor);
   const completa = proprias.dados !== null && itens.dados !== null && !maisPorVir;
   return (
@@ -44,12 +48,19 @@ export function ListaDaLinhaDoTempo({ proprias, itens, escolha, onEscolher, onTe
               </span>
             )}
             {registro.tipo === 'foto' && <span className="linha-apoio">Sem data da foto, pose ou avaliação.</span>}
+            {registro.tipo === 'compartilhada' && semAsSuas && (
+              <span className="linha-apoio">Suas avaliações não carregaram: esta pode ser uma que você mesmo registrou.</span>
+            )}
             {comparavel(registro) && (
               <label className="marcar">
-                <input type="checkbox" checked={marcados.includes(registro.chave)}
-                  disabled={marcados.length >= 2 && !marcados.includes(registro.chave)} onChange={() => onEscolher(registro.chave)} />
+                <input type="checkbox" checked={chaves.includes(registro.chave)} disabled={impedimento(registro, marcados) !== null}
+                  onChange={() => onEscolher(registro.chave)} />
                 Comparar <span className="so-leitor">{titulo(registro)}, {ORIGEM[registro.tipo]}</span>
               </label>
+            )}
+            {par?.includes(registro) && <span className="linha-apoio">Na coluna {par[0] === registro ? 'Antes' : 'Depois'}.</span>}
+            {comparavel(registro) && impedimento(registro, marcados) === 'mesma' && (
+              <span className="linha-apoio">É a mesma avaliação que a marcada: não dá para compará-la com ela mesma.</span>
             )}
             {detalhe(registro)}
           </li>
@@ -80,13 +91,13 @@ function Fonte<T>({ nome, estado, onTentar }: { nome: string; estado: EstadoDaCo
   );
 }
 
-function DetalheDaFoto({ fotos, vinculoId, item, aoRevogar }: {
-  fotos: LeitorDeFotos; vinculoId: string; item: ItemCompartilhado; aoRevogar: () => void;
+function DetalheDaFoto({ fotos, vinculoId, item, revogacao }: {
+  fotos: LeitorDeFotos; vinculoId: string; item: ItemCompartilhado; revogacao: Revogacao;
 }) {
   return (
     <ul className="fotos">
       <FotoProtegida key={`${vinculoId}/${item.id}`} rotulo={`foto compartilhada em ${formatarData(item.concedidoEm)}`}
-        ler={(desnecessaria) => conferirRevogacao(fotos.abrirFotoCompartilhada(vinculoId, item.id, desnecessaria), aoRevogar)} />
+        ler={(desnecessaria) => lerConcedido(fotos.abrirFotoCompartilhada(vinculoId, item.id, desnecessaria), `foto/${item.id}`, revogacao)} />
     </ul>
   );
 }
@@ -96,40 +107,46 @@ export function LinhaDoTempo({ api, vinculoId, fotos, topo, entradas, compartilh
   /** Ações acima da lista; recebe as avaliações próprias já carregadas. */
   topo?: (proprias: Avaliacao[]) => ReactNode;
   entradas: (avaliacao: Avaliacao) => ReactNode;
-  compartilhada: (item: ItemCompartilhado, aoRevogar: () => void) => ReactNode;
+  compartilhada: (item: ItemCompartilhado, revogacao: Revogacao) => ReactNode;
 }) {
   const lerProprias = useCallback(() => api.avaliacoes(vinculoId), [api, vinculoId]);
   const lerItens = useCallback(() => api.itensCompartilhados(vinculoId), [api, vinculoId]);
   const proprias = useConsulta(lerProprias);
   const itens = useConsulta(lerItens);
-  const [escolha, setEscolha] = useState<string[]>([]);
-  const [revogado, setRevogado] = useState(false);
-  const { carregar } = itens;
-  // O que foi revogado sai da tela: a lista compartilhada é relida do começo.
-  const aoRevogar = useCallback(() => { setRevogado(true); void carregar(); }, [carregar]);
-  const marcados = escolhidos(juntarRegistros(proprias.estado.dados ?? [], itens.estado.dados?.itens ?? []), escolha);
+  const [selecao] = useState(() => new SelecaoDaLinha(
+    (chave) => itemSumiu((cursor) => api.itensCompartilhados(vinculoId, cursor), chave)));
+  const { escolha, revogados, aviso } = useSyncExternalStore(selecao.acompanhar, () => selecao.estado, () => selecao.estado);
+  const { dados } = itens.estado;
+  // O revogado sai da tela sem perder as páginas carregadas nem o que está aberto.
+  const visiveis = {
+    ...itens.estado,
+    dados: dados && { ...dados, itens: dados.itens.filter((item) => !revogados.includes(`${item.tipo}/${item.id}`)) },
+  };
+  const marcados = escolhidos(juntarRegistros(proprias.estado.dados ?? [], visiveis.dados?.itens ?? []), escolha);
   const par = marcados.length === 2 ? porAntiguidade(marcados[0], marcados[1]) : null;
 
   return (
     <>
       {proprias.estado.dados && topo?.(proprias.estado.dados)}
-      {revogado && <p className="aviso" role="status">{DEIXOU_DE_COMPARTILHAR} A lista foi atualizada.</p>}
-      <ListaDaLinhaDoTempo proprias={proprias.estado} itens={itens.estado} escolha={escolha}
-        onEscolher={(chave) => setEscolha(alternarEscolha(marcados.map((registro) => registro.chave), chave))}
-        onTentarProprias={() => void proprias.carregar()} onTentarItens={() => void itens.carregar()}
-        onMais={() => void itens.mais((atuais) => juntarItens(atuais, (cursor) => api.itensCompartilhados(vinculoId, cursor)))}
+      {aviso && <p className="aviso" role="status">{DEIXOU_DE_COMPARTILHAR} Ele saiu da lista.</p>}
+      <ListaDaLinhaDoTempo proprias={proprias.estado} itens={visiveis} escolha={escolha}
+        onEscolher={(chave) => selecao.alternar(marcados.map((registro) => registro.chave), chave)}
+        onTentarProprias={() => void proprias.carregar()}
+        onTentarItens={() => { selecao.relida(); void itens.carregar(); }}
+        onMais={() => void itens.mais(async (atuais) => {
+          const juntos = await juntarItens(atuais, (cursor) => api.itensCompartilhados(vinculoId, cursor));
+          selecao.sucesso();
+          return juntos;
+        })}
         detalhe={(registro) => {
           if (registro.tipo === 'propria') return entradas(registro.avaliacao);
-          if (registro.tipo === 'compartilhada') return compartilhada(registro.item, aoRevogar);
-          return fotos && <DetalheDaFoto fotos={fotos} vinculoId={vinculoId} item={registro.item} aoRevogar={aoRevogar} />;
+          if (registro.tipo === 'compartilhada') return compartilhada(registro.item, selecao);
+          return fotos && <DetalheDaFoto fotos={fotos} vinculoId={vinculoId} item={registro.item} revogacao={selecao} />;
         }} />
       {par && (
-        <section aria-label="Comparação">
-          <h4>Comparação</h4>
-          <button type="button" className="discreto" onClick={() => setEscolha([])}>Fechar comparação</button>
-          <Comparacao key={`${vinculoId}/${par[0].chave}/${par[1].chave}`} api={api} fotos={fotos} vinculoId={vinculoId} par={par}
-            aoRevogar={aoRevogar} />
-        </section>
+        <SecaoDaComparacao key={`${vinculoId}/${par[0].chave}/${par[1].chave}`} onFechar={selecao.fecharComparacao}>
+          <Comparacao api={api} fotos={fotos} vinculoId={vinculoId} par={par} revogacao={selecao} />
+        </SecaoDaComparacao>
       )}
     </>
   );

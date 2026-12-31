@@ -123,3 +123,5 @@ input[type='file'] { height: auto; padding: 10px; }
 .comparacao caption { text-align: left; }
 .comparacao th, .comparacao td { text-align: left; padding: 8px; border-bottom: 1px solid var(--borda); vertical-align: top; }
 .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rolagem { overflow-x: auto; }
+.comparacao th, .comparacao td { min-width: 7rem; }

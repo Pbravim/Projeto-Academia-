@@ -21,6 +21,8 @@ export interface LinhaComparada {
   depois?: number;
   /** `depois − antes`, quando as duas avaliações têm a medida. */
   diferenca?: number;
+  /** Nome que aparece mais de uma vez dentro de uma das avaliações: vale o primeiro valor. */
+  repetida?: true;
 }
 
 export interface FotosDaPose { pose: PoseFotoAvaliacao; antes?: FotoAvaliacao; depois?: FotoAvaliacao }
@@ -28,8 +30,11 @@ export interface FotosDaPose { pose: PoseFotoAvaliacao; antes?: FotoAvaliacao; d
 /** O que a comparação lê; a avaliação compartilhada não traz composição, gordura nem fotos. */
 export type Comparavel = Pick<Avaliacao, 'data' | 'pesoKg' | 'alturaCm' | 'circunferencias' | 'composicao' | 'gordura' | 'fotos'>;
 
-const arredondar = (valor: number) => Math.round(valor * 100) / 100;
-const chaveDoNome = (nome: string) => nome.trim().toLocaleLowerCase();
+// `|| 0` troca o zero negativo (que apareceria como "-0") por zero.
+const arredondar = (valor: number) => Math.round(valor * 100) / 100 || 0;
+// Como no aplicativo, sem maiúsculas nem espaços nas pontas; o NFC iguala o acento composto ao separado.
+const nomeNormal = (nome: string) => nome.normalize('NFC').trim();
+const chaveDoNome = (nome: string) => nomeNormal(nome).toLocaleLowerCase();
 
 function linha(chave: string, medida: MedidaComparada, unidade: LinhaComparada['unidade'], antes?: number, depois?: number): LinhaComparada | null {
   if (antes === undefined && depois === undefined) return null;
@@ -54,11 +59,13 @@ export function compararAvaliacoes(antes: Comparavel, depois: Comparavel): Linha
   ];
   const nomes = new Map<string, string>();
   for (const { nome } of [...(antes.circunferencias ?? []), ...(depois.circunferencias ?? [])]) {
-    if (!nomes.has(chaveDoNome(nome))) nomes.set(chaveDoNome(nome), nome.trim());
+    if (!nomes.has(chaveDoNome(nome))) nomes.set(chaveDoNome(nome), nomeNormal(nome));
   }
   const valor = (avaliacao: Comparavel, chave: string) => avaliacao.circunferencias?.find(({ nome }) => chaveDoNome(nome) === chave)?.valorCm;
   for (const [chave, nome] of nomes) {
-    linhas.push(linha(`circunferencia:${chave}`, { tipo: 'circunferencia', nome }, 'cm', valor(antes, chave), valor(depois, chave)));
+    const nova = linha(`circunferencia:${chave}`, { tipo: 'circunferencia', nome }, 'cm', valor(antes, chave), valor(depois, chave));
+    const repete = (avaliacao: Comparavel) => (avaliacao.circunferencias ?? []).filter((item) => chaveDoNome(item.nome) === chave).length > 1;
+    linhas.push(nova && (repete(antes) || repete(depois)) ? { ...nova, repetida: true } : nova);
   }
   return linhas.filter((item): item is LinhaComparada => item !== null);
 }

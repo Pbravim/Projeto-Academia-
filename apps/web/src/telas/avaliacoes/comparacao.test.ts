@@ -47,3 +47,21 @@ describe('compararAvaliacoes', () => {
     expect(fotosPorPose(base, base)).toEqual([]);
   });
 });
+
+describe('achados da revisão na comparação', () => {
+  const com = (circunferencias: { nome: string; valorCm: number }[], id = 'a'): Avaliacao => ({ ...base, id, circunferencias });
+
+  it('7: diferença que arredonda para zero não vira "-0"', () => {
+    const [linha] = compararAvaliacoes({ ...base, pesoKg: 70.001 }, { ...base, pesoKg: 70 });
+    expect(Object.is(linha.diferenca, 0)).toBe(true);
+  });
+
+  it('8: acento composto e separado são o mesmo nome; repetido é avisado', () => {
+    const composto = 'Bra\u00e7o';
+    const separado = 'brac\u0327o';
+    expect(compararAvaliacoes(com([{ nome: composto, valorCm: 30 }]), com([{ nome: ` ${separado} `, valorCm: 31 }], 'b')))
+      .toMatchObject([{ antes: 30, depois: 31, diferenca: 1 }]);
+    const [linha] = compararAvaliacoes(com([{ nome: 'Coxa', valorCm: 50 }, { nome: 'coxa ', valorCm: 55 }]), com([{ nome: 'Coxa', valorCm: 52 }], 'b'));
+    expect(linha).toMatchObject({ antes: 50, repetida: true });
+  });
+});
