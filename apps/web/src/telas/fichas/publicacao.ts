@@ -17,8 +17,10 @@ export class Publicacao extends PublicacaoDe<Rascunho> {
     vinculoId: string,
     readonly ficha?: PrescricaoRecebida,
     novoId: () => string = gerarId,
+    lerFichas?: () => Promise<PrescricaoRecebida[]>,
   ) {
     super({
+      reler: async () => (await lerFichas?.())?.find((atual) => atual.id === ficha?.id)?.versao,
       o: 'ficha', rascunhos: montagem.rascunhos, vinculoId, publicadoId: ficha?.id, aoEnviar: montagem.aoEnviar, novoId,
       inicial: () => (ficha ? rascunhoDaFicha(ficha) : rascunhoVazio()),
       enviar: (rascunho) => {

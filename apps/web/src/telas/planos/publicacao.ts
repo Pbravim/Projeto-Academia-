@@ -15,14 +15,22 @@ export const fichasDisponiveis = (fichas: PrescricaoRecebida[]) => fichas.filter
 export class PublicacaoDoPlano extends PublicacaoDe<RascunhoDoPlano> {
   /** Fichas do vínculo que podem ir para o plano; `null` enquanto não chegaram. */
   disponiveis: string[] | null = null;
+  /** O plano publicado como foi lido por último. */
+  publicado?: PlanoPrescritoRecebido;
 
   constructor(
     montagem: Montagem,
     vinculoId: string,
     readonly plano?: PlanoPrescritoRecebido,
     novoId: () => string = gerarId,
+    lerPlanos?: () => Promise<PlanoPrescritoRecebido[]>,
   ) {
     super({
+      reler: async () => {
+        const atual = (await lerPlanos?.())?.find((item) => item.id === plano?.id);
+        if (atual) this.publicado = atual;
+        return atual?.versao;
+      },
       o: 'plano', rascunhos: rascunhosDePlano(montagem), vinculoId, publicadoId: plano?.id, aoEnviar: montagem.aoEnviar, novoId,
       inicial: () => (plano ? rascunhoDoPlano(plano) : planoVazio()),
       enviar: (rascunho) => {
@@ -32,6 +40,7 @@ export class PublicacaoDoPlano extends PublicacaoDe<RascunhoDoPlano> {
           : montagem.api.publicarPlano({ ...conteudo, id: rascunho.tentativaId!, vinculoId });
       },
     });
+    this.publicado = plano;
   }
 
   protected erros(rascunho: RascunhoDoPlano): string[] {

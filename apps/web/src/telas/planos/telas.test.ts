@@ -1,13 +1,17 @@
-import type { PrescricaoRecebida } from '@academia/contracts';
+import type { PlanoPrescritoRecebido, PrescricaoRecebida, RegistroVinculoAcompanhamento } from '@academia/contracts';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
+import type { ApiDeAlunos } from '../../api/alunos';
+import type { ApiDePrescricoes } from '../../api/prescricoes';
 import { type AcoesDePlano, PlanosPublicados } from '../alunos/BlocoPlano';
 import type { EstadoDaConsulta } from '../alunos/consulta';
+import { ResumoDoAluno } from '../alunos/ResumoDoAluno';
+import { Rascunhos } from '../fichas/rascunhos';
 
 import { FormularioDoPlano } from './EditorDoPlano';
-import { adicionarBloco, escolherFicha, planoVazio } from './rascunho';
+import { adicionarBloco, alterarBloco, escolherFicha, planoVazio, rascunhoDoPlano, removerBloco } from './rascunho';
 
 const nada = () => {};
 function html<P extends object>(componente: FunctionComponent<P>, props: P) {
@@ -39,9 +43,12 @@ describe('entrada para montar planos', () => {
 
 describe('formulário do plano', () => {
   const plano = escolherFicha(adicionarBloco({ ...planoVazio(), nome: 'Ciclo' }), 'b1', 'seg', 'velha');
-  const ver = (consulta: EstadoDaConsulta<PrescricaoRecebida[]>, versaoPublicada?: number, fase: 'editando' | 'confirmando' = 'editando') =>
+  const ver = (
+    consulta: EstadoDaConsulta<PrescricaoRecebida[]>, publicado?: PlanoPrescritoRecebido, fase: 'editando' | 'confirmando' = 'editando',
+    rascunho = plano,
+  ) =>
     html(FormularioDoPlano, {
-      estado: { rascunho: plano, fase, falha: null, guardado: 'guardado' }, consulta, versaoPublicada,
+      estado: { rascunho, fase, falha: null, guardado: 'guardado' }, consulta, publicado,
       onTentar: nada, onAlterar: nada, onPublicar: nada, onConfirmar: nada, onCancelar: nada,
     });
 
@@ -58,12 +65,53 @@ describe('formulário do plano', () => {
   it('com as fichas em ordem, libera; avisa antes de publicar por cima', () => {
     const em = pronto([ficha('velha')]);
     expect(ver(em)).toContain('<button type="button">Publicar plano');
-    expect(ver(em, 2, 'confirmando')).toContain('passa por cima da versão 2');
+  });
+
+  const bloco = (nome: string) => ({ nome, objetivo: 'livre', semanas: 4, regra: 'livre', dias: [] });
+  const publicado = { nome: 'C', versao: 2, blocos: [bloco('Base'), bloco('Força')] } as unknown as PlanoPrescritoRecebido;
+
+  it('a confirmação diz que o aluno escolhe aplicar e destaca os blocos mexidos', () => {
+    const igual = ver(pronto([]), publicado, 'confirmando', rascunhoDoPlano(publicado));
+    expect(igual).toContain('O aluno escolhe quando aplicar');
+    expect(igual).toContain('contadas da data em que ele começou');
+    expect(igual).not.toContain('Atenção');
+    const mexido = ver(pronto([]), publicado, 'confirmando', removerBloco(rascunhoDoPlano(publicado), 'b1'));
+    expect(mexido).toContain('Atenção');
+    expect(mexido).toContain('Bloco 1 (Base): removido.');
+    expect(ver(pronto([]), { ...publicado, versao: 3 }, 'editando', rascunhoDoPlano(publicado))).toContain('começou na versão 2');
+  });
+
+  it('avisa, sem bloquear, o plano só com descanso', () => {
+    const saida = ver(pronto([]), undefined, 'editando', { ...planoVazio(), nome: 'C' });
+    expect(saida).toContain('vai sem nenhuma ficha');
+    expect(saida).toContain('<button type="button">Publicar plano');
+    expect(ver(pronto([ficha('velha')]))).not.toContain('vai sem nenhuma ficha');
+  });
+
+  it('duração inválida não vira "sem fim" e marca o campo', () => {
+    const saida = ver(pronto([]), undefined, 'editando', alterarBloco({ ...planoVazio(), nome: '' }, 'b1', { semanas: '99', nome: '' }));
+    expect(saida).not.toContain('Sem fim definido');
+    expect(saida).toContain('Total indisponível');
+    for (const campo of ['plano-nome', 'plano-b1-nome', 'plano-b1-semanas']) {
+      expect(saida).toMatch(new RegExp(`id="${campo}"[^>]*aria-invalid="true"[^>]*aria-describedby="${campo}-erro"`));
+      expect(saida).toContain(`id="${campo}-erro"`);
+    }
   });
 
   it('carregando, falha e sem ficha nenhuma', () => {
     expect(ver({ dados: null, carregando: true, falha: null })).toContain('Aguarde a lista de fichas do aluno.');
     expect(ver({ dados: null, carregando: false, falha: 'Sem acesso.' })).toContain('Tentar novamente');
     expect(ver(pronto([]))).toContain('Publique uma ficha antes');
+  });
+});
+
+describe('vínculo em modo de consulta', () => {
+  it('o aviso fala de ficha e de plano', () => {
+    const vinculo = { id: 'v', estado: 'ativo', emConsulta: true, iniciadoEm: '2026-10-02T12:00:00.000Z' } as RegistroVinculoAcompanhamento;
+    const montagem = {
+      api: {} as ApiDePrescricoes,
+      rascunhos: new Rascunhos({ getItem: () => null, setItem: nada, removeItem: nada, length: 0, key: () => null }, 'c'),
+    };
+    expect(html(ResumoDoAluno, { api: {} as ApiDeAlunos, vinculo, onVoltar: nada, montagem })).toContain('não recebe ficha nem plano novo');
   });
 });

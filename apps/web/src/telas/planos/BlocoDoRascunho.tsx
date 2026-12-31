@@ -3,7 +3,7 @@ import type { ObjetivoBlocoPrescrito, PrescricaoRecebida, RegraBlocoPrescrito } 
 import { DIAS, OBJETIVOS, REGRAS } from '../alunos/formato';
 
 import {
-  alterarBloco, type BlocoEmRascunho, DIAS_DA_SEMANA, escolherFicha, moverBloco, type RascunhoDoPlano, removerBloco,
+  alterarBloco, type BlocoEmRascunho, DIAS_DA_SEMANA, duracaoInvalida, escolherFicha, moverBloco, type RascunhoDoPlano, removerBloco,
 } from './rascunho';
 import { fichasDisponiveis } from './publicacao';
 
@@ -19,6 +19,10 @@ export function BlocoDoRascunho({ bloco, indice, total, fichas, bloqueado, onAlt
   const rotulo = `Bloco ${indice + 1}`;
   const id = (nome: string) => `plano-${bloco.chave}-${nome}`;
   const opcoes = fichasDisponiveis(fichas ?? []);
+  const semNome = !bloco.nome.trim();
+  const semDuracao = !bloco.semanas.trim() && indice < total - 1;
+  const erroDeSemanas = duracaoInvalida(bloco) ? 'Use de 1 a 52 semanas, ou deixe vazio.'
+    : semDuracao ? 'Só o último bloco pode ficar sem duração.' : null;
   return (
     <li className="linha linha-parada">
       <fieldset className="exercicio" disabled={bloqueado}>
@@ -26,8 +30,9 @@ export function BlocoDoRascunho({ bloco, indice, total, fichas, bloqueado, onAlt
         <div className="numeros">
           <div className="numero">
             <label htmlFor={id('nome')}>Nome do bloco</label>
-            <input id={id('nome')} value={bloco.nome} maxLength={120}
+            <input id={id('nome')} value={bloco.nome} maxLength={120} aria-invalid={semNome} aria-describedby={id('nome-erro')}
               onChange={(evento) => onAlterar((atual) => alterarBloco(atual, bloco.chave, { nome: evento.target.value }))} />
+            <span id={id('nome-erro')} className="erro-campo">{semNome && 'Dê um nome ao bloco.'}</span>
           </div>
           <div className="numero">
             <label htmlFor={id('objetivo')}>Objetivo</label>
@@ -38,8 +43,10 @@ export function BlocoDoRascunho({ bloco, indice, total, fichas, bloqueado, onAlt
           </div>
           <div className="numero">
             <label htmlFor={id('semanas')}>Semanas (vazio = sem fim)</label>
-            <input id={id('semanas')} inputMode="numeric" value={bloco.semanas}
+            <input id={id('semanas')} inputMode="numeric" value={bloco.semanas} aria-invalid={erroDeSemanas !== null}
+              aria-describedby={id('semanas-erro')}
               onChange={(evento) => onAlterar((atual) => alterarBloco(atual, bloco.chave, { semanas: evento.target.value }))} />
+            <span id={id('semanas-erro')} className="erro-campo">{erroDeSemanas}</span>
           </div>
           <div className="numero">
             <label htmlFor={id('regra')}>Progressão</label>

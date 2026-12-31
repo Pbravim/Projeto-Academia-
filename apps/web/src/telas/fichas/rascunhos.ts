@@ -26,7 +26,9 @@ export class RascunhosDe<T> {
   ler(vinculoId: string, publicadoId?: string): T | null {
     try {
       const salvo: unknown = JSON.parse(this.bruto(vinculoId, publicadoId) ?? 'null');
-      return this.valido(salvo) ? salvo : null;
+      if (!this.valido(salvo)) return null;
+      // Sem a versão de origem, a edição passaria por cima de uma versão que o rascunho nunca viu.
+      return publicadoId && (salvo as { versaoBase?: number }).versaoBase === undefined ? null : salvo;
     } catch {
       return null;
     }

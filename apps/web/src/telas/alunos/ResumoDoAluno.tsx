@@ -20,18 +20,21 @@ export function ResumoDoAluno({ api, vinculo, onVoltar, montagem }: {
   const [editor, setEditor] = useState<{ ficha?: PrescricaoRecebida } | null>(null);
   const [editorDePlano, setEditorDePlano] = useState<{ plano?: PlanoPrescritoRecebido } | null>(null);
   const lerFichas = useCallback(() => api.fichas(vinculo.id), [api, vinculo.id]);
+  const lerPlanos = useCallback(() => api.planos(vinculo.id), [api, vinculo.id]);
   // Só vínculo ativo recebe ficha; em modo de consulta, a API recusa a publicação.
   const podeMontar = montagem && vinculo.estado === 'ativo' && !vinculo.emConsulta ? montagem : undefined;
 
   if (podeMontar && editorDePlano) {
     return (
       <EditorDoPlano montagem={podeMontar} vinculoId={vinculo.id} aluno={nomeDoAluno(vinculo)} plano={editorDePlano.plano}
-        lerFichas={lerFichas} onSair={() => setEditorDePlano(null)} />
+        lerFichas={lerFichas} lerPlanos={lerPlanos}
+        onSair={() => setEditorDePlano(null)} />
     );
   }
   if (podeMontar && editor) {
     return (
       <EditorDeFicha montagem={podeMontar} vinculoId={vinculo.id} aluno={nomeDoAluno(vinculo)} ficha={editor.ficha}
+        lerFichas={lerFichas}
         onSair={() => setEditor(null)} />
     );
   }
@@ -42,7 +45,7 @@ export function ResumoDoAluno({ api, vinculo, onVoltar, montagem }: {
         <h2>{nomeDoAluno(vinculo)}</h2>
         <p className="apoio">Início · {formatarData(vinculo.iniciadoEm)}.{podeMontar ? '' : ' Somente leitura.'}</p>
         {montagem && vinculo.emConsulta && (
-          <p className="aviso">Vínculo em modo de consulta: não recebe ficha nova porque o limite de alunos ativos foi reduzido.</p>
+          <p className="aviso">Vínculo em modo de consulta: não recebe ficha nem plano novo porque o limite de alunos ativos foi reduzido.</p>
         )}
       </div>
       <BlocoSessoes api={api} vinculoId={vinculo.id} />

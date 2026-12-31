@@ -1,13 +1,14 @@
-import type { PlanoPrescritoRecebido } from '@academia/contracts';
+import type { PlanoPrescritoRecebido, PrescricaoRecebida } from '@academia/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { type ContaAtual, ErroDaApi } from '../../api/cliente';
 import { criarApiDePrescricoes, type ApiDePrescricoes } from '../../api/prescricoes';
 import { sairDaConta } from '../fichas/montagem';
+import { mensagemDaRecusa, Publicacao } from '../fichas/publicacao';
 import { Rascunhos } from '../fichas/rascunhos';
 
 import { PublicacaoDoPlano, rascunhosDePlano } from './publicacao';
-import { escolherFicha, type RascunhoDoPlano } from './rascunho';
+import { escolherFicha, planoVazio, type RascunhoDoPlano } from './rascunho';
 
 function guarda() {
   const itens = new Map<string, string>();
@@ -106,6 +107,53 @@ describe('publicar plano', () => {
     abrir().alterar(preencher);
     sairDaConta({ id: 'c' } as ContaAtual, armazem, () => {});
     expect(armazem.itens.size).toBe(0);
+  });
+});
+
+describe('conflito e rascunho sem origem', () => {
+  it('no 409 relê o plano e mantém o rascunho', async () => {
+    const { api, montagem } = cenario(publicado);
+    api.atualizarPlano.mockRejectedValue(new ErroDaApi(409, 'O plano mudou.'));
+    const lerPlanos = vi.fn(async () => [{ ...publicado, versao: 3 }]);
+    const publicacao = new PublicacaoDoPlano(montagem, 'v', publicado, () => 'i', lerPlanos);
+    publicacao.disponiveis = [];
+    await publicacao.publicar();
+    await publicacao.confirmar();
+    expect(publicacao.estado).toMatchObject({ versaoPublicada: 3, falha: 'O plano mudou.', fase: 'editando' });
+    expect(publicacao.publicado?.versao).toBe(3);
+    expect(publicacao.estado.rascunho.versaoBase).toBe(2);
+    publicacao.alterar((plano) => ({ ...plano, nome: 'x' }));
+    expect(publicacao.estado.versaoPublicada).toBe(3);
+  });
+
+  it('no 409 de ficha também relê, e a falha da releitura não apaga a recusa', async () => {
+    const { montagem } = cenario();
+    const ficha = { id: 'f', nome: 'A', versao: 1, exercicios: [{ id: 'e', nome: 'S', tipo: 'reps_load' }] } as unknown as PrescricaoRecebida;
+    const api = { atualizar: vi.fn().mockRejectedValue(new ErroDaApi(409, 'A ficha mudou.')) };
+    const com = { ...montagem, api: api as unknown as ApiDePrescricoes };
+    for (const [ler, versao] of [[async () => [{ ...ficha, versao: 2 }], 2], [async () => { throw new Error('x'); }, undefined]] as const) {
+      const publicacao = new Publicacao(com, 'v', ficha, () => 'i', ler);
+      await publicacao.publicar();
+      await publicacao.confirmar();
+      expect(publicacao.estado.versaoPublicada).toBe(versao);
+      expect(publicacao.estado.falha).toBe('A ficha mudou.');
+    }
+  });
+
+  it('rascunho de edição sem versão de origem é descartado, de plano e de ficha', () => {
+    const { montagem } = cenario();
+    const semOrigem = planoVazio();
+    rascunhosDePlano(montagem).guardar(semOrigem, 'v', 'p');
+    rascunhosDePlano(montagem).guardar(semOrigem, 'v');
+    montagem.rascunhos.guardar({ nome: 'x', exercicios: [] }, 'v', 'f');
+    expect(rascunhosDePlano(montagem).ler('v', 'p')).toBeNull();
+    expect(rascunhosDePlano(montagem).ler('v')).not.toBeNull();
+    expect(montagem.rascunhos.ler('v', 'f')).toBeNull();
+  });
+
+  it.each([502, 503, 504])('%i manda conferir se já foi publicado', (status) => {
+    expect(mensagemDaRecusa(new ErroDaApi(status, ''), 'plano')).toContain('confira em Plano publicado');
+    expect(mensagemDaRecusa(new ErroDaApi(status, ''))).toContain('confira em Fichas publicadas');
   });
 });
 

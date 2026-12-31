@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import type { EstadoDaPublicacaoDe } from './publicacaoBase';
 
 interface Textos {
@@ -8,7 +10,13 @@ interface Textos {
 }
 
 /** O botão de publicar, o aviso de nova versão, os erros e o que acontece com o rascunho. */
-export function Rodape<T extends { versaoBase?: number }>({ estado, erros, textos, versaoPublicada, onPublicar, onConfirmar, onCancelar }: {
+export function Rodape<T extends { versaoBase?: number }>({
+  estado, erros, textos, versaoPublicada, aviso, alerta, onPublicar, onConfirmar, onCancelar,
+}: {
+  /** Não impede publicar. */
+  aviso?: string | null;
+  /** Destacado na confirmação da versão nova. */
+  alerta?: ReactNode;
   estado: EstadoDaPublicacaoDe<T>;
   erros: string[];
   textos: Textos;
@@ -38,9 +46,11 @@ export function Rodape<T extends { versaoBase?: number }>({ estado, erros, texto
         {guardado === 'guardado' && <p className="vazio">Rascunho guardado neste navegador. Se você sair agora, ele continua aqui.</p>}
         {guardado === 'falhou' && <p className="erro">O navegador não deixou guardar o rascunho: se você sair, as mudanças se perdem.</p>}
       </div>
+      {aviso && <p className="aviso">{aviso}</p>}
       {fase === 'confirmando' || (enviando && editando) ? (
         <div className="aviso" role="alertdialog" aria-label="Confirmar nova versão">
           <p>{textos.porCima(versaoPublicada!)}</p>
+          {alerta}
           <div className="confirmar">
             <button type="button" className="discreto" disabled={enviando} onClick={onCancelar}>Cancelar</button>
             <button type="button" className="acao" disabled={enviando} onClick={onConfirmar}>

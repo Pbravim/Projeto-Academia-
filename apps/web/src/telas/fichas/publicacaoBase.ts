@@ -13,6 +13,8 @@ export interface EstadoDaPublicacaoDe<T> {
   rascunho: T;
   fase: 'editando' | 'confirmando' | 'enviando' | 'publicada';
   falha: string | null;
+  /** A versão publicada agora, relida depois de um conflito. */
+  versaoPublicada?: number;
   /** `intacto`: nada foi mudado; `falhou`: o navegador não deixou guardar. */
   guardado: 'intacto' | 'guardado' | 'falhou';
 }
@@ -30,7 +32,8 @@ const TEXTOS = {
 
 export function mensagemDaRecusa(erro: unknown, o: keyof typeof TEXTOS = 'ficha'): string {
   if (erro instanceof ErroDaApi) {
-    if (erro.status === 0) return `Sem resposta do servidor. ${TEXTOS[o].conferir}`;
+    // Sem resposta, ou um intermediário desistiu dela: o pedido pode ter chegado.
+    if ([0, 502, 503, 504].includes(erro.status)) return `Sem resposta do servidor. ${TEXTOS[o].conferir}`;
     if (erro.status === 401) return 'Sua sessão acabou. Entre de novo.';
     if (erro.status >= 400 && erro.status < 500) return erro.message;
   }
@@ -47,6 +50,8 @@ interface Opcoes<T> {
   enviar: (rascunho: T) => Promise<unknown>;
   novoId: () => string;
   aoEnviar?: (enviando: boolean) => void;
+  /** Relê o que está publicado e devolve a versão de agora. */
+  reler?: () => Promise<number | undefined>;
 }
 
 /** O ciclo de um rascunho até a publicação: guardar, confirmar a versão nova, enviar uma vez só. */
@@ -107,6 +112,7 @@ export abstract class PublicacaoDe<T extends RascunhoPublicavel> {
     this.mudar({ rascunho, guardado, fase: 'enviando', falha: null });
     aoEnviar?.(true);
     let noEnvio: string | null = null;
+    let conflito = false;
     // Só mexe no que está guardado se ninguém mudou desde o envio (outra aba, saída da conta).
     const intocado = () => noEnvio !== null && rascunhos.bruto(vinculoId, publicadoId) === noEnvio;
     try {
@@ -119,12 +125,22 @@ export abstract class PublicacaoDe<T extends RascunhoPublicavel> {
       this.mudar({ rascunho, guardado: 'intacto', fase: 'publicada', falha: null });
     } catch (erro) {
       const falha = mensagemDaRecusa(erro, o);
+      conflito = erro instanceof ErroDaApi && erro.status === 409 && Boolean(publicadoId);
       // Sessão vencida não é recusa do conteúdo: a mensagem não faria sentido depois de entrar de novo.
       if (intocado() && !(erro instanceof ErroDaApi && erro.status === 401)) this.guardar({ ...rascunho, falha });
       this.mudar({ rascunho, guardado, fase: 'editando', falha });
     } finally {
       aoEnviar?.(false);
     }
+    if (conflito) await this.relerPublicado();
+  }
+
+  /** O rascunho fica; a tela passa a avisar que ele começou em uma versão anterior. */
+  private async relerPublicado(): Promise<void> {
+    try {
+      const versaoPublicada = await this.opcoes.reler?.();
+      if (versaoPublicada !== undefined) this.mudar({ ...this.estadoAtual, versaoPublicada });
+    } catch { /* a recusa já está na tela */ }
   }
 
   private guardar(rascunho: T): 'guardado' | 'falhou' {
@@ -133,7 +149,7 @@ export abstract class PublicacaoDe<T extends RascunhoPublicavel> {
   }
 
   private mudar(estado: EstadoDaPublicacaoDe<T>): void {
-    this.estadoAtual = estado;
+    this.estadoAtual = { ...this.estadoAtual, ...estado };
     for (const ouvinte of this.ouvintes) ouvinte();
   }
 }

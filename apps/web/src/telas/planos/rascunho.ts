@@ -13,6 +13,8 @@ export const DIAS_DA_SEMANA = Object.keys(DIAS) as DiaDaSemana[];
 export interface BlocoEmRascunho {
   /** Só para a tela (chave de lista); não vai para o servidor. */
   chave: string;
+  /** Posição na versão publicada; ausente em bloco novo. */
+  origem?: number;
   nome: string;
   objetivo: ObjetivoBlocoPrescrito;
   /** Como digitado; vazio = sem fim. */
@@ -50,6 +52,7 @@ export function rascunhoDoPlano(plano: PlanoPrescritoRecebido): RascunhoDoPlano 
     versaoBase: plano.versao,
     blocos: plano.blocos.map((bloco, indice) => ({
       chave: `b${indice + 1}`,
+      origem: indice,
       nome: bloco.nome,
       objetivo: bloco.objetivo,
       semanas: bloco.semanas === null ? '' : String(bloco.semanas),
@@ -99,6 +102,37 @@ function lerSemanas(texto: string): number | null | undefined {
   return /^\d+$/.test(valor) && semanas >= 1 && semanas <= MAXIMO_SEMANAS ? semanas : undefined;
 }
 
+export const duracaoInvalida = (bloco: BlocoEmRascunho): boolean => lerSemanas(bloco.semanas) === undefined;
+
+export const semNenhumaFicha = ({ blocos }: RascunhoDoPlano): boolean =>
+  blocos.every((bloco) => DIAS_DA_SEMANA.every((dia) => !bloco.dias[dia]));
+
+/** "Bloco 2 (Força)": a posição, e o nome quando ele diz mais do que ela. */
+function rotuloDoBloco(indice: number, nome: string): string {
+  const posicao = `Bloco ${indice + 1}`;
+  return nome.trim() && nome.trim() !== posicao ? `${posicao} (${nome.trim()})` : posicao;
+}
+
+const emSemanas = (semanas: number | null | undefined) =>
+  semanas === null ? 'sem fim' : semanas === undefined ? 'um valor inválido' : `${semanas} sem.`;
+
+/**
+ * O que muda, nos blocos já publicados, a semana em que o aluno está: ele conta as semanas desde a
+ * data em que começou o plano.
+ */
+export function mudancasNosBlocos(publicado: PlanoPrescritoRecebido, { blocos }: RascunhoDoPlano): string[] {
+  return publicado.blocos.flatMap((original, indice) => {
+    const rotulo = rotuloDoBloco(indice, original.nome);
+    const posicao = blocos.findIndex((bloco) => bloco.origem === indice);
+    if (posicao < 0) return [`${rotulo}: removido.`];
+    const semanas = lerSemanas(blocos[posicao].semanas);
+    return [
+      ...(posicao === indice ? [] : [`${rotulo}: passou da posição ${indice + 1} para a ${posicao + 1}.`]),
+      ...(semanas === original.semanas ? [] : [`${rotulo}: a duração passou de ${emSemanas(original.semanas)} para ${emSemanas(semanas)}`.replace(/\.?$/, '.')]),
+    ];
+  });
+}
+
 /** Total do plano; `null` quando um bloco não tem fim ou tem duração inválida. */
 export function totalDeSemanas(blocos: readonly BlocoEmRascunho[]): number | null {
   return blocos.reduce<number | null>((total, bloco) => {
@@ -118,7 +152,7 @@ export function errosDoPlano({ nome, blocos }: RascunhoDoPlano, disponiveis: rea
   if (nome.trim().length > 120) erros.push('O nome do plano tem no máximo 120 caracteres.');
   if (!blocos.length || blocos.length > MAXIMO_BLOCOS) erros.push(`O plano tem de 1 a ${MAXIMO_BLOCOS} blocos.`);
   blocos.forEach((bloco, indice) => {
-    const onde = `Bloco ${indice + 1}`;
+    const onde = rotuloDoBloco(indice, bloco.nome);
     if (!bloco.nome.trim()) erros.push(`${onde}: dê um nome ao bloco.`);
     if (bloco.nome.trim().length > 120) erros.push(`${onde}: o nome tem no máximo 120 caracteres.`);
     const semanas = lerSemanas(bloco.semanas);
@@ -156,7 +190,7 @@ const textoOpcional = (valor: unknown) => valor === undefined || typeof valor ==
 function ehBloco(bloco: unknown): boolean {
   if (!ehObjeto(bloco) || !ehObjeto(bloco.dias)) return false;
   const { dias } = bloco;
-  return typeof bloco.chave === 'string' && typeof bloco.nome === 'string' && typeof bloco.semanas === 'string' &&
+  return typeof bloco.chave === 'string' && (bloco.origem === undefined || Number.isInteger(bloco.origem)) && typeof bloco.nome === 'string' && typeof bloco.semanas === 'string' &&
     Object.keys(OBJETIVOS).includes(bloco.objetivo as string) && Object.keys(REGRAS).includes(bloco.regra as string) &&
     DIAS_DA_SEMANA.every((dia) => dias[dia] === null || typeof dias[dia] === 'string');
 }
