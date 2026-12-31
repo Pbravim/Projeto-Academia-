@@ -797,6 +797,11 @@ export const migrations: string[] = [
      estado_rev INTEGER NOT NULL DEFAULT 0,
      PRIMARY KEY (bloco_id, conta_id, dia_semana)
    );`,
+
+  // Trechos já vividos antes de uma mudança de posição no plano (#254), em JSON: é deles que o
+  // relatório do ciclo conta o passado. `NULL` = nunca houve (o início real é `data_inicio`);
+  // `[]` = o aluno recomeçou a contagem, e isso também precisa subir para a conta.
+  `ALTER TABLE planos ADD COLUMN historico_inicio TEXT;`,
 ];
 
 /**

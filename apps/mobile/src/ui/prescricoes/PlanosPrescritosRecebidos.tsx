@@ -24,6 +24,9 @@ export function iniciosPossiveis(hoje: Date): { data: string; rotulo: string; se
   return [opcao(hoje, false), opcao(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + ateSegunda), true)];
 }
 
+const fraseDaPosicao = (frase: string, { bloco, semana }: { bloco: string; semana: number }) =>
+  frase.replace('{bloco}', () => bloco).replace('{semana}', String(semana));
+
 export function PlanosPrescritosRecebidos({ api, hoje = () => new Date() }: { api: AcoesPlanosPrescritos; hoje?: () => Date }) {
   const { texto } = usePrescricaoUi();
   const [aberto, setAberto] = useState(false);
@@ -42,13 +45,16 @@ function ListaDePlanos({ api, hoje }: { api: AcoesPlanosPrescritos; hoje: () => 
   const emEnvio = useRef(false);
   const [confirmando, setConfirmando] = useState<string>();
   const [estado, setEstado] = useState<'enviando' | 'feito' | 'erro'>();
+  const [continuouEm, setContinuouEm] = useState<PlanoPrescritoDoAluno['continuaEm']>();
 
-  const executar = async (acao: () => Promise<void>) => {
+  const executar = async (acao: () => Promise<void>, continuaEm?: PlanoPrescritoDoAluno['continuaEm']) => {
     if (emEnvio.current) return;
     emEnvio.current = true;
     setEstado('enviando');
+    setContinuouEm(undefined);
     try {
       await acao();
+      setContinuouEm(continuaEm);
       setConfirmando(undefined);
       setEstado('feito');
       recarregar();
@@ -94,9 +100,10 @@ function ListaDePlanos({ api, hoje }: { api: AcoesPlanosPrescritos; hoje: () => 
     }
     if (situacao === 'atualizacao') {
       return <>
-        <Text style={estilos.texto}>{texto.avisoAtualizacaoDoPlano}</Text>
+        <Text style={estilos.texto}>{plano.continuaEm ? texto.avisoAtualizacaoComPosicao : texto.avisoAtualizacaoDoPlano}</Text>
+        {plano.continuaEm ? <Text style={estilos.texto}>{fraseDaPosicao(texto.personalDefiniuPosicao, plano.continuaEm)}</Text> : null}
         <PrimaryButton label={texto.confirmarAtualizacaoDoPlano} disabled={enviando}
-          onPress={() => { void executar(() => api.usar(plano, dataLocalIso(hoje()))); }} />
+          onPress={() => { void executar(() => api.usar(plano, dataLocalIso(hoje())), plano.continuaEm); }} />
         <SecondaryButton label={texto.cancelarEdicao} disabled={enviando} onPress={() => setConfirmando(undefined)} />
       </>;
     }
@@ -113,6 +120,7 @@ function ListaDePlanos({ api, hoje }: { api: AcoesPlanosPrescritos; hoje: () => 
   return <>
     {enviando ? <CarregandoPrescricao /> : null}
     {estado === 'feito' ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.planoTrocado}</Text> : null}
+    {estado === 'feito' && continuouEm ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{fraseDaPosicao(texto.personalDefiniuPosicao, continuouEm)}</Text> : null}
     {estado === 'erro' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroTrocarPlano}</Text> : null}
     {!planos.length ? <Text style={estilos.texto}>{texto.nenhumPlanoRecebido}</Text> : null}
     {planos.map((plano) => (

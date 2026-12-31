@@ -1,6 +1,9 @@
 import type { BlocoPrescritoRecebido, PlanoPrescritoRecebido } from '@academia/contracts';
 
-import type { DiaSemana } from '../../domain/plano/entities/DiaSemana';
+import { DIAS_SEMANA, type DiaSemana } from '../../domain/plano/entities/DiaSemana';
+import { dataLocalIso } from '../../domain/plano/entities/EstruturaPlano';
+import { fecharTrecho, lerHistorico } from '../../domain/plano/historicoDoInicio';
+import { inicioParaPosicao } from '../../domain/plano/posicaoDoAluno';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
 import { esvaziarSemanaEmUso, guardarSemanaEmUso, PLANO_ATIVO, planoDeOutraConta, type PlanoEmUso, prefixoDaConta } from './semanaEmUso';
@@ -42,14 +45,39 @@ export class SQLitePlanosPrescritosLocais {
     );
     const locais: PlanoDoPersonalLocal[] = [];
     for (const p of planos) {
-      const blocos = await this.db.getAll<{ id: string }>('SELECT id FROM plano_blocos WHERE plano_id = ? AND deleted_at IS NULL', [p.id]);
-      const versoes = blocos.map((b) => (b.id.startsWith(`${p.id}:v`) ? Number.parseInt(b.id.slice(p.id.length + 2), 10) : NaN)).filter(Number.isFinite);
       locais.push({
         planoId: p.id, prescritoId: p.id.slice(prefixo.length), ativo: p.ativo === 1, versao: p.prescrito_versao,
-        versaoDosBlocos: versoes.length ? Math.max(...versoes) : null,
+        versaoDosBlocos: await this.versaoDosBlocos(p.id),
       });
     }
     return locais;
+  }
+
+  /**
+   * A data de início que o plano em uso passa a ter se a versão `plano` for aplicada HOJE, pela
+   * posição que o personal escolheu; `null` quando nada muda: o plano não está em uso nesta conta,
+   * não começou, ou o aparelho já tem a versão em que a escolha foi feita (ou uma posterior).
+   * É a mesma conta do anúncio ao aluno e de `adotar`.
+   */
+  async inicioAoAplicar(contaId: string, plano: PlanoPrescritoRecebido, hoje: Date): Promise<string | null> {
+    const posicao = plano.posicaoDoAluno;
+    const planoId = idDoPlanoLocal(contaId, plano.id);
+    if (!posicao || (await this.db.getFirst<PlanoEmUso>(PLANO_ATIVO))?.id !== planoId) return null;
+    const local = await this.db.getFirst<{ data_inicio: string | null; prescrito_versao: number | null }>(
+      'SELECT data_inicio, prescrito_versao FROM planos WHERE id = ?', [planoId]);
+    // Os blocos que vieram pela conta, de outro aparelho, também dizem que a versão já foi aplicada —
+    // inclusive os apagados: o aluno pode ter trocado os do personal pelos dele depois de aplicar.
+    const versaoNoAparelho = Math.max(local?.prescrito_versao ?? 0, await this.versaoDosBlocos(planoId, 'comApagados') ?? 0);
+    if (versaoNoAparelho >= (posicao.desdeVersao ?? plano.versao)) return null;
+    return inicioParaPosicao(plano.blocos, posicao, local?.data_inicio ?? null, hoje);
+  }
+
+  /** Maior versão do personal entre os blocos do plano; `null` se não há bloco dele (restante, ou nunca houve). */
+  private async versaoDosBlocos(planoId: string, quais: 'vivos' | 'comApagados' = 'vivos'): Promise<number | null> {
+    const blocos = await this.db.getAll<{ id: string }>(
+      `SELECT id FROM plano_blocos WHERE plano_id = ?${quais === 'vivos' ? ' AND deleted_at IS NULL' : ''}`, [planoId]);
+    const versoes = blocos.map((b) => (b.id.startsWith(`${planoId}:v`) ? Number.parseInt(b.id.slice(planoId.length + 2), 10) : NaN)).filter(Number.isFinite);
+    return versoes.length ? Math.max(...versoes) : null;
   }
 
   /** Planos que saíram de uso e continuam no aparelho (menos os do personal de outra conta), do mais recente para o mais antigo. */
@@ -71,16 +99,24 @@ export class SQLitePlanosPrescritosLocais {
    * a estrutura é trocada no lugar: em uso, é uma atualização e a data de início fica; guardado,
    * volta a ser usado a partir de `dataInicio`. Senão nasce um plano novo. O plano que estava em
    * uso fica guardado. Dia com ficha indisponível vira descanso.
+   *
+   * Aplicar por cima do plano em uso pode mudar a data de início, para o aluno continuar onde o
+   * personal escolheu (`inicioAoAplicar`): uma vez só.
    */
-  async adotar(contaId: string, plano: PlanoPrescritoRecebido, dataInicio: string): Promise<void> {
+  async adotar(contaId: string, plano: PlanoPrescritoRecebido, dataInicio: string, hoje: Date = new Date(this.agora())): Promise<void> {
     await this.db.withTransaction(async () => {
       const agora = this.agora();
       const planoId = idDoPlanoLocal(contaId, plano.id);
       const atual = await this.db.getFirst<PlanoEmUso>(PLANO_ATIVO);
-      const existente = await this.db.getFirst<{ ativo: number; deleted_at: string | null }>('SELECT ativo, deleted_at FROM planos WHERE id = ?', [planoId]);
+      const existente = await this.db.getFirst<{ ativo: number; deleted_at: string | null; data_inicio: string | null }>(
+        'SELECT ativo, deleted_at, data_inicio FROM planos WHERE id = ?', [planoId]);
       if (atual && atual.id !== planoId) await this.tirarDeUso(atual, contaId, agora);
 
       if (existente) {
+        // Lida antes de os blocos serem trocados: são eles que dizem que versão o aparelho tem.
+        const continuar = await this.inicioAoAplicar(contaId, plano, hoje);
+        // Também antes: o trecho vivido até aqui é guardado com os blocos e os dias que tinha.
+        if (continuar) await this.guardarTrecho(planoId, contaId, atual?.bloco_aplicado_id ?? null, hoje);
         const blocos = '(SELECT id FROM plano_blocos WHERE plano_id = ?)';
         await this.db.run(`DELETE FROM plano_bloco_dias WHERE bloco_id IN ${blocos}`, [planoId]);
         await this.db.run(`DELETE FROM plano_bloco_dias_conectados WHERE bloco_id IN ${blocos}`, [planoId]);
@@ -88,9 +124,11 @@ export class SQLitePlanosPrescritosLocais {
           'UPDATE plano_blocos SET deleted_at = ?, updated_at = ?, dirty = 1 WHERE plano_id = ? AND deleted_at IS NULL', [agora, agora, planoId]);
         const emUso = existente.ativo === 1 && !existente.deleted_at;
         await this.db.run(
-          `UPDATE planos SET nome = ?, data_inicio = CASE WHEN ? THEN data_inicio ELSE ? END, ativo = 1, bloco_aplicado_id = NULL, deleted_at = NULL,
-             updated_at = ?, dirty = 1 WHERE id = ?`,
-          [plano.nome, emUso ? 1 : 0, dataInicio, agora, planoId]);
+          // Plano que volta a ser usado com outra data começa uma contagem nova.
+          `UPDATE planos SET nome = ?, historico_inicio = CASE WHEN ? AND historico_inicio IS NOT NULL AND data_inicio IS NOT ?
+             THEN '[]' ELSE historico_inicio END,
+             data_inicio = ?, ativo = 1, bloco_aplicado_id = NULL, deleted_at = NULL, updated_at = ?, dirty = 1 WHERE id = ?`,
+          [plano.nome, emUso ? 0 : 1, dataInicio, emUso ? continuar ?? existente.data_inicio : dataInicio, agora, planoId]);
       } else {
         await this.db.run(
           'INSERT INTO planos (id, nome, data_inicio, ativo, bloco_aplicado_id, created_at, updated_at) VALUES (?, ?, ?, 1, NULL, ?, ?)',
@@ -150,6 +188,42 @@ export class SQLitePlanosPrescritosLocais {
       await esvaziarSemanaEmUso(this.db);
       return true;
     });
+  }
+
+  /** Acrescenta ao histórico o trecho que a mudança de posição encerra (só o plano em uso muda de posição). */
+  private async guardarTrecho(planoId: string, contaId: string, blocoAplicadoId: string | null, hoje: Date): Promise<void> {
+    const plano = await this.db.getFirst<{ data_inicio: string; historico_inicio: string | null; prescrito_versao: number | null }>(
+      'SELECT data_inicio, historico_inicio, prescrito_versao FROM planos WHERE id = ?', [planoId]);
+    if (!plano) return;
+    // Sem as fichas da versão que está sendo encerrada (os blocos vieram pela conta e as fichas não foram
+    // carregadas neste aparelho), não se sabe em que dias havia treino do personal: fica marcado como tal.
+    const versaoDosBlocos = await this.versaoDosBlocos(planoId);
+    const semFichas = versaoDosBlocos !== null && versaoDosBlocos !== plano.prescrito_versao;
+    const linhas = await this.db.getAll<{ id: string; nome: string; objetivo: string; semanas: number | null }>(
+      'SELECT id, nome, objetivo, semanas FROM plano_blocos WHERE plano_id = ? AND deleted_at IS NULL ORDER BY ordem, id', [planoId]);
+    const blocos = [];
+    for (const { id, nome, objetivo, semanas } of linhas) {
+      const desconhecidos = semFichas && id.startsWith(`${planoId}:v`);
+      blocos.push({ nome, objetivo, semanas, dias: desconhecidos ? null : await this.diasPrevistos(id, contaId, id === blocoAplicadoId) });
+    }
+    const historico = fecharTrecho(lerHistorico(plano.historico_inicio), plano.data_inicio, blocos, dataLocalIso(hoje));
+    await this.db.run('UPDATE planos SET historico_inicio = ? WHERE id = ?', [JSON.stringify(historico), planoId]);
+  }
+
+  /**
+   * Os dias com treino previsto num bloco, como o relatório do ciclo os conta: os da semana em uso
+   * (bloco aplicado) ou da semana modelo guardada, com as fichas do personal desta conta.
+   */
+  private async diasPrevistos(blocoId: string, contaId: string, emUso: boolean): Promise<DiaSemana[]> {
+    const linhas = emUso
+      ? await this.db.getAll<{ dia_semana: DiaSemana }>(
+        `SELECT dia_semana FROM plano_semanal WHERE treino_id IS NOT NULL
+         UNION SELECT dia_semana FROM dias_plano_conectado_estado WHERE conta_id = ? AND aguardando_substituicao IS NULL`, [contaId])
+      : await this.db.getAll<{ dia_semana: DiaSemana }>(
+        `SELECT dia_semana FROM plano_bloco_dias WHERE bloco_id = ? AND treino_id IS NOT NULL
+         UNION SELECT dia_semana FROM plano_bloco_dias_conectados WHERE bloco_id = ? AND conta_id = ?`, [blocoId, blocoId, contaId]);
+    const previstos = new Set(linhas.map((linha) => linha.dia_semana));
+    return DIAS_SEMANA.filter((dia) => previstos.has(dia));
   }
 
   /** De qual plano publicado este veio, e em que versão as fichas estão: só neste aparelho, não sobe para a conta. */

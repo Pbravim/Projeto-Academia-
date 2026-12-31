@@ -87,7 +87,7 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
                 assinatura={backup.assinaturaProfissional}
                 cotaIa={backup.cotaProfissionalIa ? <CotaProfissionalIaSection api={backup.cotaProfissionalIa} /> : null}
                 convites={backup.convites ? <EnviarConviteNoPiloto api={backup.convites} /> : null}
-                fichas={backup.prescricoes ? <PublicarPrescricao api={backup.prescricoes} modelos={backup.modelosPrescricao} ia={backup.geracaoTreinoIa} avaliacaoIa={backup.avaliacaoTreinoIa} /> : null}
+                fichas={backup.prescricoes ? <PublicarPrescricao api={backup.prescricoes} modelos={backup.modelosPrescricao} ia={backup.geracaoTreinoIa} avaliacaoIa={backup.avaliacaoTreinoIa} relatorios={backup.relatoriosCiclo?.api} /> : null}
               />
               {backup.reducaoCapacidade ? <ReducaoCapacidadeSection api={backup.reducaoCapacidade} /> : null}
             </>

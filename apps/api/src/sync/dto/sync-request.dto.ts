@@ -1,13 +1,15 @@
 import type {
-ExerciseAlternativeSyncRow,   ExerciseSyncRow, MedidaCorporalSyncRow, PlanoBlocoSyncRow, PlanoSemanaSync, PlanoSyncRow, RegistroPesoSyncRow,
-SerieRegistradaSyncRow, SerieSegmentoSyncRow,   SessaoExercicioSyncRow, SessaoTreinoSyncRow,
+ExerciseAlternativeSyncRow,   ExerciseSyncRow, MedidaCorporalSyncRow, PlanoBlocoSyncRow, PlanoSemanaSync, PlanoSyncRow, RegistroPesoSyncRow, SerieRegistradaSyncRow, SerieSegmentoSyncRow,   SessaoExercicioSyncRow, SessaoTreinoSyncRow,
 SyncChanges, SyncRequest,
+TrechoDoHistorico,
 TreinoExercicioSyncRow, TreinoSyncRow,   UserSettingSyncRow, } from '@academia/contracts';
 import { Type } from 'class-transformer';
 import {
   IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsISO8601, IsNumber, IsObject,
   IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, registerDecorator, ValidateIf, ValidateNested,
 } from 'class-validator';
+
+import { historicoDoInicioValido } from './historico-do-inicio';
 
 // Wire DTOs for POST /sync. Same shape as the @academia/contracts interfaces, but as
 // classes so the global ValidationPipe (whitelist+transform) actually validates the body
@@ -470,6 +472,14 @@ export class ExerciseAlternativeSyncRowDto implements ExerciseAlternativeSyncRow
   deletedAt: string | null;
 }
 
+function HistoricoDoInicio() {
+  return (alvo: object, propertyName: string) => registerDecorator({
+    name: 'historicoDoInicio', target: alvo.constructor, propertyName,
+    options: { message: 'historicoDoInicio inválido: até 60 trechos (de, ate, inicio, blocos) com datas do calendário.' },
+    validator: { validate: (valor: unknown) => historicoDoInicioValido(valor) },
+  });
+}
+
 export class PlanoSyncRowDto implements PlanoSyncRow {
   @IsString() @MinLength(1) @MaxLength(255)
   id: string;
@@ -491,6 +501,11 @@ export class PlanoSyncRowDto implements PlanoSyncRow {
 
   @IsISO8601()
   createdAt: string;
+
+  // Ausente em clientes antigos e em plano cuja posição nunca mudou.
+  @ValidateIf((linha: PlanoSyncRowDto) => linha.historicoDoInicio !== undefined)
+  @HistoricoDoInicio()
+  historicoDoInicio?: TrechoDoHistorico[];
 }
 
 export class PlanoSemanaSyncDto implements PlanoSemanaSync {

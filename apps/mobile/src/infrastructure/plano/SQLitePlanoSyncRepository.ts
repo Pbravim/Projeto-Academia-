@@ -1,12 +1,13 @@
 import type { PlanoBlocoSyncRow, PlanoSemanaSync, PlanoSyncRow } from '@academia/contracts';
 
 import { DIAS_SEMANA } from '../../domain/plano/entities/DiaSemana';
+import { historicoEnviavel, lerHistorico } from '../../domain/plano/historicoDoInicio';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
 import { esvaziarSemanaEmUso, guardarSemanaEmUso, PLANO_ATIVO, planoDeOutraConta, type PlanoEmUso } from './semanaEmUso';
 
 interface PlanoRow {
-  id: string; nome: string; data_inicio: string | null; ativo: number;
+  id: string; nome: string; data_inicio: string | null; historico_inicio: string | null; ativo: number;
   created_at: string; updated_at: string; deleted_at: string | null;
 }
 interface BlocoRow {
@@ -42,7 +43,7 @@ export class SQLitePlanoSyncRepository {
     );
     // O plano acompanha qualquer bloco que sobe: a conta não aceita bloco sem o plano dele.
     const planos = await this.db.getAll<PlanoRow>(
-      `SELECT id, nome, data_inicio, ativo, created_at, updated_at, deleted_at FROM planos p
+      `SELECT * FROM planos p
        WHERE p.dirty = 1 OR EXISTS (SELECT 1 FROM plano_blocos b WHERE b.plano_id = p.id AND b.dirty = 1) ORDER BY p.id`,
     );
 
@@ -61,6 +62,8 @@ export class SQLitePlanoSyncRepository {
       planos: planos.filter((p) => !planoDeOutraConta(p.id, conta)).map((p) => ({
         id: p.id, nome: p.nome, dataInicio: p.data_inicio, ativo: p.ativo === 1,
         createdAt: p.created_at, updatedAt: p.updated_at, deletedAt: p.deleted_at,
+        // Só vai quando há o que dizer: servidor sem o campo recusa o plano.
+        ...(p.historico_inicio == null ? {} : { historicoDoInicio: historicoEnviavel(lerHistorico(p.historico_inicio)) }),
       })),
       planoBlocos,
     };
@@ -72,13 +75,14 @@ export class SQLitePlanoSyncRepository {
     for (const p of planos) {
       await this.db.run(
         // Linha local com mudança ainda não enviada e mais nova que a do servidor fica como está.
-        `INSERT INTO planos (id, nome, data_inicio, ativo, bloco_aplicado_id, created_at, updated_at, deleted_at, dirty, server_rev)
-         VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 0, 1)
+        `INSERT INTO planos (id, nome, data_inicio, historico_inicio, ativo, bloco_aplicado_id, created_at, updated_at, deleted_at, dirty, server_rev)
+         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, 0, 1)
          ON CONFLICT (id) DO UPDATE SET
            nome = excluded.nome, data_inicio = excluded.data_inicio, ativo = excluded.ativo,
+           historico_inicio = COALESCE(excluded.historico_inicio, planos.historico_inicio),
            updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, dirty = 0, server_rev = 1
          WHERE planos.dirty = 0 OR excluded.updated_at >= planos.updated_at`,
-        [p.id, p.nome, p.dataInicio, p.ativo ? 1 : 0, p.createdAt, p.updatedAt, p.deletedAt],
+        [p.id, p.nome, p.dataInicio, p.historicoDoInicio ? JSON.stringify(p.historicoDoInicio) : null, p.ativo ? 1 : 0, p.createdAt, p.updatedAt, p.deletedAt],
       );
     }
     // Antes dos blocos: a semana de cada um vai para o lugar certo conforme o plano que ficou em uso.

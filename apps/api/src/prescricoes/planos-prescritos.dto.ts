@@ -1,13 +1,21 @@
 import type {
   AtualizarPlanoPrescrito, BlocoPrescrito, BlocoPrescritoRecebido, DiaDoPlanoPrescrito, ObjetivoBlocoPrescrito, PlanoPrescritoRecebido,
-  PublicarPlanoPrescrito, RegraBlocoPrescrito,
+  PosicaoDoAlunoNoPlano, PosicaoDoAlunoRecebida, PublicarPlanoPrescrito, RegraBlocoPrescrito,
 } from '@academia/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsString, IsUUID, Length, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsObject, IsString, IsUUID, Length, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
 
 import { MAXIMO_BLOCOS, MAXIMO_SEMANAS_DO_BLOCO, objetivosDoBloco, regrasDoBloco } from './plano-prescrito-conteudo';
 import { DiaPlanoConectadoDto, DiaPropostoDto } from './propostas-plano.dto';
+
+/** Declarado no próprio campo (sem classe) para não entrar um esquema novo no contrato. */
+const posicaoDoAlunoSchema = {
+  type: 'object' as const,
+  additionalProperties: { type: 'integer' },
+  description: 'Onde o aluno continua: `bloco` (índice na versão publicada, a partir de 0) e `semana` (a partir de 1, dentro dele).'
+    + ' Na resposta vem também `desdeVersao`, a versão em que o personal escolheu.',
+};
 
 const aparar = ({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value;
 
@@ -73,6 +81,12 @@ export class AtualizarPlanoPrescritoDto extends ConteudoPlanoPrescritoDto implem
   @IsInt()
   @Min(1)
   versaoBase!: number;
+
+  @ApiPropertyOptional(posicaoDoAlunoSchema)
+  // Campos e limites são conferidos no serviço, contra os blocos enviados (`validarPosicao`).
+  @ValidateIf((_, valor: unknown) => valor !== undefined)
+  @IsObject()
+  posicaoDoAluno?: PosicaoDoAlunoNoPlano;
 }
 
 export class ConsultarPlanosPublicadosDto {
@@ -127,4 +141,7 @@ export class PlanoPrescritoRecebidoDto implements PlanoPrescritoRecebido {
 
   @ApiProperty({ type: [BlocoPrescritoRecebidoDto] })
   blocos!: BlocoPrescritoRecebidoDto[];
+
+  @ApiPropertyOptional(posicaoDoAlunoSchema)
+  posicaoDoAluno?: PosicaoDoAlunoRecebida;
 }

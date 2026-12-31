@@ -1,4 +1,7 @@
-import type { AtualizarPlanoPrescrito, ConteudoPlanoPrescrito, PlanoPrescritoRecebido, PublicarPlanoPrescrito } from '@academia/contracts';
+import type {
+  AtualizarPlanoPrescrito, ConteudoPlanoPrescrito, PlanoPrescritoRecebido, PosicaoDoAlunoNoPlano, PosicaoDoAlunoRecebida,
+  PublicarPlanoPrescrito,
+} from '@academia/contracts';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
@@ -6,10 +9,16 @@ import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
 import {
-  conteudoGuardado, conteudoNormalizado, type FichaDoVinculo, fichasDoPlano, mesmoPlano, type PlanoGuardado, respostaDoPlano, validarPlano,
+  conteudoGuardado, conteudoNormalizado, type FichaDoVinculo, fichasDoPlano, mesmoPlano, type PlanoGuardado, posicaoDaVersao, posicaoGuardada,
+  respostaDoPlano, validarPlano, validarPosicao,
 } from './plano-prescrito-conteudo';
 
 const vigentePrimeiro = [{ versao: 'desc' }] satisfies Prisma.PlanoPrescritoOrderByWithRelationInput[];
+/** Reenvio sem posição não contradiz a guardada; com posição, precisa ser a escolhida naquela versão. */
+const mesmaPosicao = (plano: PlanoGuardado, pedida: PosicaoDoAlunoNoPlano | undefined) => {
+  const guardada = posicaoGuardada(plano);
+  return !pedida || (guardada?.desdeVersao === plano.versao && guardada.bloco === pedida.bloco && guardada.semana === pedida.semana);
+};
 const versaoRepetida = (falha: unknown) => falha instanceof Prisma.PrismaClientKnownRequestError && falha.code === 'P2002';
 
 /**
@@ -54,16 +63,22 @@ export class PlanosPrescritosService {
 
   async atualizar(personalId: string, id: string, dados: AtualizarPlanoPrescrito): Promise<PlanoPrescritoRecebido> {
     validarPlano(dados);
+    validarPosicao(dados.posicaoDoAluno, dados);
     return this.comNovaTentativa(() => this.prisma.$transaction(async (tx) => {
       // Plano de outro personal responde igual a plano que não existe.
       const vigente = await tx.planoPrescrito.findFirst({ where: { id, vinculo: { personalId } }, orderBy: vigentePrimeiro });
       if (!vigente) throw new NotFoundException('Plano não encontrado.');
       await this.vinculos.exigirAcompanhamentoDoPersonal(tx, personalId, vigente.vinculoId, 'atendimento');
-      if (dados.versaoBase === vigente.versao) return this.gravar(tx, personalId, id, vigente.vinculoId, vigente.versao + 1, dados);
+      if (dados.versaoBase === vigente.versao) {
+        const posicao = posicaoDaVersao(vigente, dados, dados.posicaoDoAluno);
+        return this.gravar(tx, personalId, id, vigente.vinculoId, vigente.versao + 1, dados, posicao);
+      }
       // Reenvio de uma atualização que já entrou devolve o plano como está hoje.
       const seguinte = dados.versaoBase < vigente.versao
         ? await tx.planoPrescrito.findUnique({ where: { id_versao: { id, versao: dados.versaoBase + 1 } } }) : null;
-      if (seguinte && mesmoPlano(conteudoGuardado(seguinte), dados)) return this.resposta(tx, vigente);
+      if (seguinte && mesmoPlano(conteudoGuardado(seguinte), dados) && mesmaPosicao(seguinte, dados.posicaoDoAluno)) {
+        return this.resposta(tx, vigente);
+      }
       throw new ConflictException('O plano mudou. Atualize antes de publicar outra versão.');
     }));
   }
@@ -86,7 +101,10 @@ export class PlanosPrescritosService {
     return respostas.sort((a, b) => b.publicadoEm.localeCompare(a.publicadoEm) || a.id.localeCompare(b.id));
   }
 
-  private async gravar(tx: Prisma.TransactionClient, personalId: string, id: string, vinculoId: string, versao: number, dados: ConteudoPlanoPrescrito) {
+  private async gravar(
+    tx: Prisma.TransactionClient, personalId: string, id: string, vinculoId: string, versao: number, dados: ConteudoPlanoPrescrito,
+    posicao?: Required<PosicaoDoAlunoRecebida>,
+  ) {
     const conteudo = conteudoNormalizado(dados);
     const ids = fichasDoPlano(conteudo);
     if (ids.length) {
@@ -97,7 +115,10 @@ export class PlanosPrescritosService {
     if (ids.some((fichaId) => !fichas.get(fichaId)?.disponivel)) throw new BadRequestException('Use fichas disponíveis deste vínculo.');
     const { nome: nomePersonal } = await tx.cadastroProfissional.findUniqueOrThrow({ where: { userId: personalId }, select: { nome: true } });
     const plano = await tx.planoPrescrito.create({
-      data: { id, versao, vinculoId, nomePersonal, nome: conteudo.nome, blocos: conteudo.blocos as unknown as Prisma.InputJsonValue },
+      data: {
+        id, versao, vinculoId, nomePersonal, nome: conteudo.nome, blocos: conteudo.blocos as unknown as Prisma.InputJsonValue,
+        ...(posicao ? { posicaoBloco: posicao.bloco, posicaoSemana: posicao.semana, posicaoDesde: posicao.desdeVersao } : {}),
+      },
     });
     return respostaDoPlano(plano, fichas);
   }

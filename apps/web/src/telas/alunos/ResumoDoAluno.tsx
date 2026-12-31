@@ -33,6 +33,7 @@ export function ResumoDoAluno({ api, vinculo, onVoltar, montagem, avaliacoes }: 
   const [editorDePlano, setEditorDePlano] = useState<{ plano?: PlanoPrescritoRecebido } | null>(null);
   const lerFichas = useCallback(() => api.fichas(vinculo.id), [api, vinculo.id]);
   const lerPlanos = useCallback(() => api.planos(vinculo.id), [api, vinculo.id]);
+  const lerRelatorios = useCallback(() => api.relatorios(vinculo.id), [api, vinculo.id]);
   // Só vínculo ativo recebe ficha; em modo de consulta, a API recusa a publicação.
   const podeMontar = montagem && vinculo.estado === 'ativo' && !vinculo.emConsulta ? montagem : undefined;
 
@@ -53,7 +54,7 @@ export function ResumoDoAluno({ api, vinculo, onVoltar, montagem, avaliacoes }: 
   if (podeMontar && editorDePlano) {
     return (
       <EditorDoPlano montagem={podeMontar} vinculoId={vinculo.id} aluno={nomeDoAluno(vinculo)} plano={editorDePlano.plano}
-        lerFichas={lerFichas} lerPlanos={lerPlanos}
+        lerFichas={lerFichas} lerPlanos={lerPlanos} lerRelatorios={lerRelatorios}
         onSair={() => setEditorDePlano(null)} />
     );
   }

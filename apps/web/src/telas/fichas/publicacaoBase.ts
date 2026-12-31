@@ -67,6 +67,12 @@ export abstract class PublicacaoDe<T extends RascunhoPublicavel> {
 
   protected abstract erros(rascunho: T): string[];
 
+  /** Falta alguma escolha da confirmação da versão nova? */
+  protected podeConfirmar(_rascunho: T): boolean { return true; }
+
+  /** A recusa se resolve com uma escolha na confirmação? Então ela volta a abrir. */
+  protected pedeNovaConfirmacao(_erro: unknown): boolean { return false; }
+
   get estado(): EstadoDaPublicacaoDe<T> { return this.estadoAtual; }
 
   acompanhar = (ouvinte: () => void): (() => void) => {
@@ -95,7 +101,7 @@ export abstract class PublicacaoDe<T extends RascunhoPublicavel> {
   };
 
   confirmar = async (): Promise<void> => {
-    if (this.estadoAtual.fase === 'confirmando') await this.enviar();
+    if (this.estadoAtual.fase === 'confirmando' && this.podeConfirmar(this.estadoAtual.rascunho)) await this.enviar();
   };
 
   cancelar = (): void => {
@@ -128,7 +134,7 @@ export abstract class PublicacaoDe<T extends RascunhoPublicavel> {
       conflito = erro instanceof ErroDaApi && erro.status === 409 && Boolean(publicadoId);
       // Sessão vencida não é recusa do conteúdo: a mensagem não faria sentido depois de entrar de novo.
       if (intocado() && !(erro instanceof ErroDaApi && erro.status === 401)) this.guardar({ ...rascunho, falha });
-      this.mudar({ rascunho, guardado, fase: 'editando', falha });
+      this.mudar({ rascunho, guardado, fase: this.pedeNovaConfirmacao(erro) ? 'confirmando' : 'editando', falha });
     } finally {
       aoEnviar?.(false);
     }

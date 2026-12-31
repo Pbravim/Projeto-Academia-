@@ -1,4 +1,5 @@
 import type { PlanoBlocoSyncRow, PlanoSemanaSync, PlanoSyncRow } from '@academia/contracts';
+import type { Prisma } from '@prisma/client';
 
 import { lwwUpdate } from '../lww';
 
@@ -34,6 +35,8 @@ export async function applyPlanos(ctx: ApplyCtx, rows: PlanoSyncRow[]) {
     const campos = {
       nome: winner.nome, dataInicio: winner.dataInicio ?? null, ativo: winner.ativo,
       updatedAt: winner.updatedAt, deletedAt: winner.deletedAt ?? null, serverUpdatedAt: now,
+      // Cliente que não manda o campo (app antigo) não apaga o que está guardado.
+      ...(winner.historicoDoInicio ? { historicoDoInicio: winner.historicoDoInicio as unknown as Prisma.InputJsonValue } : {}),
     };
     await tx.plano.upsert({
       where: { userId_id: { userId, id: row.id } },
@@ -84,6 +87,7 @@ export async function applyPlanoBlocos(ctx: ApplyCtx, rows: PlanoBlocoSyncRow[])
 export const mapPlano = (r: any): PlanoSyncRow & Relogio => ({
   id: r.id, nome: r.nome, dataInicio: r.dataInicio ?? null, ativo: r.ativo,
   createdAt: r.createdAt, updatedAt: r.updatedAt, deletedAt: r.deletedAt ?? null,
+  ...(r.historicoDoInicio ? { historicoDoInicio: r.historicoDoInicio } : {}),
 });
 
 export const mapPlanoBloco = (r: any): PlanoBlocoSyncRow & Relogio => ({

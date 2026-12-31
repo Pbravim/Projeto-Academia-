@@ -124,6 +124,7 @@ export function PlanoEditorScreen({ plano, semanas, treinos, blocoAtualId, onSal
               </Text>
               <Text style={styles.dataAcao}>{t('plano.editor.escolherData')}</Text>
             </Pressable>
+            {plano.trechosAnteriores ? <Text style={styles.nota}>{t('plano.editor.inicioAjustado')}</Text> : null}
             {escolhendoData ? (
               <DateTimePicker
                 value={rascunho.dataInicio ? dataLocal(rascunho.dataInicio) : new Date()}

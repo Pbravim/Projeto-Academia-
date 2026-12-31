@@ -45,7 +45,8 @@ export class GerarRelatorioDoCicloUseCase {
     // Treino é o essencial do relatório; corpo e fotos são complemento e não o derrubam se falharem.
     const opcional = <T>(leitura: Promise<T>, vazio: T) => leitura.catch(() => vazio);
     const [treinos, conectados, pesos, medidas, perfil, fotos] = await Promise.all([
-      this.deps.treinosDoCiclo.desde(inicioDoDia(plano.dataInicio)),
+      // Desde o dia em que o aluno de fato começou, não só desde a data que conta as semanas.
+      this.deps.treinosDoCiclo.desde(inicioDoDia(plano.trechosAnteriores?.[0]?.de ?? plano.dataInicio)),
       opcional(this.deps.diasConectados?.() ?? Promise.resolve<DiasConectados>({}), {}),
       opcional(this.deps.registroPesoRepository.list(), []),
       opcional(this.deps.medidaRepository.list(), []),

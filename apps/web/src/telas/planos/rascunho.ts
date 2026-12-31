@@ -7,6 +7,8 @@ import { DIAS, OBJETIVOS, REGRAS } from '../alunos/formato';
 /** Limites declarados no DTO da API. */
 export const MAXIMO_BLOCOS = 20;
 export const MAXIMO_SEMANAS = 52;
+/** Teto da semana escolhida para o aluno num bloco sem fim; o mesmo da API. */
+export const MAXIMO_SEMANA_SEM_FIM = 520;
 
 export const DIAS_DA_SEMANA = Object.keys(DIAS) as DiaDaSemana[];
 
@@ -95,7 +97,7 @@ export function escolherFicha(plano: RascunhoDoPlano, chave: string, dia: DiaDaS
 }
 
 /** `null` = sem fim; `undefined` = não é uma duração dentro dos limites. */
-function lerSemanas(texto: string): number | null | undefined {
+export function lerSemanas(texto: string): number | null | undefined {
   const valor = texto.trim();
   if (!valor) return null;
   const semanas = Number(valor);

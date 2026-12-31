@@ -5,7 +5,7 @@ import { dobrasDoProtocoloDeTres, gorduraCorporal, type PerfilCorporal } from '.
 import { type ChaveDeMedida, CHAVES_DE_MEDIDA, type ValoresDeMedida } from '../medidas/medidas';
 
 import type { DiaSemana } from './entities/DiaSemana';
-import type { BlocoPlano, ObjetivoBloco, Plano } from './entities/Plano';
+import type { ObjetivoBloco, Plano } from './entities/Plano';
 import type { PlanoSemanal } from './repositories/PlanoSemanalRepository';
 
 /** Quantos dias antes ou depois do início (ou do fim) uma medição ainda vale como avaliação do ciclo. */
@@ -40,6 +40,8 @@ export interface Aderencia {
   cumpridos: number;
   /** `cumpridos` sobre `previstos`, de 0 a 100; `null` quando nada estava previsto. */
   percentual: number | null;
+  /** Não se sabe o que estava previsto em parte do período: `previstos`, `cumpridos` e `percentual` não valem. */
+  indisponivel?: true;
 }
 
 export interface SemanaDoRelatorio extends Aderencia {
@@ -61,6 +63,14 @@ export interface BlocoDoRelatorio extends Aderencia {
   series: number;
   /** O bloco ainda não começou. */
   futuro: boolean;
+  /** Linha de um trecho vivido antes de o personal mudar a posição do aluno; vem depois das atuais. */
+  anterior?: true;
+  /** Bloco do plano atual que ficou antes de onde o aluno continuou: as semanas dele não querem dizer nada. */
+  antesDaPosicao?: true;
+  /** Bloco do plano atual que, pela data que conta as semanas, começou antes de o aluno começar. */
+  comecouAntes?: true;
+  /** Com `comecouAntes`: semanas do bloco anteriores a `inicio`; ausente se não der um número inteiro. */
+  semanasAntes?: number;
 }
 
 export interface CargaDoRelatorio {
@@ -90,6 +100,8 @@ export interface FotosDoRelatorio {
 export interface RelatorioDoCiclo {
   nome: string;
   estado: EstadoDoCiclo;
+  /** A posição já foi mudada: o período conta desde que o aluno começou, e não pela semana do plano. */
+  contaDesdeOInicio?: true;
   /** Primeiro dia do ciclo, `AAAA-MM-DD`. */
   inicio: string;
   /** Último dia previsto; `null` quando algum bloco não tem fim. */
@@ -137,7 +149,8 @@ function diaDaSemana(numero: number): DiaSemana {
   return DIA_DO_CALENDARIO[new Date(numero * DIA_MS).getUTCDay()];
 }
 
-function aderencia(feitos: number, previstos: number, cumpridos: number): Aderencia {
+function aderencia(feitos: number, previstos: number, cumpridos: number, indisponivel = false): Aderencia {
+  if (indisponivel) return { feitos, previstos: 0, cumpridos: 0, percentual: null, indisponivel: true };
   return { feitos, previstos, cumpridos, percentual: previstos > 0 ? Math.round((cumpridos / previstos) * 100) : null };
 }
 
@@ -170,6 +183,62 @@ function inicialEFinal<T>(pontos: readonly Ponto<T>[], inicio: number, fim: numb
   return { inicial: null, final: finais.find((p) => p.dia > inicio) ?? null };
 }
 
+/** Uma linha "por bloco" do relatório e os dias do calendário que ela cobre. */
+interface Linha {
+  id: string;
+  nome: string;
+  objetivo: ObjetivoBloco;
+  de: number;
+  /** `null` = sem fim. */
+  ate: number | null;
+  /** `null` = não se sabe. */
+  previsto: (dia: DiaSemana) => boolean | null;
+  anterior?: true;
+}
+
+/** Blocos um depois do outro a partir de `inicio`; depois de um bloco sem fim, os seguintes nunca chegam. */
+function emSequencia<T extends { semanas: number | null }>(blocos: readonly T[], inicio: number) {
+  const faixas: { bloco: T; indice: number; de: number; ate: number | null }[] = [];
+  let de: number | null = inicio;
+  for (const [indice, bloco] of blocos.entries()) {
+    if (de == null) break;
+    const ate: number | null = bloco.semanas == null ? null : de + bloco.semanas * 7 - 1;
+    faixas.push({ bloco, indice, de, ate });
+    de = ate == null ? null : ate + 1;
+  }
+  return faixas;
+}
+
+/**
+ * O que já foi vivido antes de cada mudança de posição (#254): o dia em que o aluno de fato começou,
+ * o primeiro dia do trecho atual e uma linha por bloco de cada trecho, só com os dias vividos nele.
+ * Sem histórico, o trecho atual é o ciclo inteiro e começa em `contagem`.
+ */
+function passado(plano: Plano, contagem: number) {
+  const linhas: Linha[] = [];
+  let inicio: number | null = null;
+  let desdeAtual = contagem;
+  for (const [t, trecho] of (plano.trechosAnteriores ?? []).entries()) {
+    const de = numeroDoTexto(trecho.de);
+    const ate = numeroDoTexto(trecho.ate);
+    const base = numeroDoTexto(trecho.inicio);
+    if (de == null || ate == null || base == null) continue;
+    inicio ??= de;
+    desdeAtual = ate + 1;
+    for (const faixa of emSequencia(trecho.blocos, base)) {
+      const primeiro = Math.max(faixa.de, de);
+      const ultimo = Math.min(faixa.ate ?? ate, ate);
+      if (primeiro > ultimo) continue;
+      const dias = faixa.bloco.dias && new Set(faixa.bloco.dias);
+      linhas.push({
+        id: `anterior:${t}:${faixa.indice}`, nome: faixa.bloco.nome, objetivo: faixa.bloco.objetivo as ObjetivoBloco,
+        de: primeiro, ate: ultimo, previsto: (dia) => (dias ? dias.has(dia) : null), anterior: true,
+      });
+    }
+  }
+  return { temHistorico: inicio != null, inicio: inicio ?? contagem, desdeAtual: Math.max(desdeAtual, inicio ?? contagem), linhas };
+}
+
 /**
  * Relatório do ciclo (o plano inteiro): aderência por semana e por bloco, volume, cargas e a
  * evolução das medidas e fotos entre o início e o fim. Enquanto o plano corre, é parcial até hoje.
@@ -177,29 +246,29 @@ function inicialEFinal<T>(pontos: readonly Ponto<T>[], inicio: number, fim: numb
  */
 export function relatorioDoCiclo(entrada: EntradaDoRelatorio): RelatorioDoCiclo | null {
   const { plano, hoje } = entrada;
-  const inicio = plano.dataInicio ? numeroDoTexto(plano.dataInicio) : null;
+  // `contagem` é de onde saem o bloco e a semana; `inicio`, o dia em que o aluno de fato começou.
+  const contagem = plano.dataInicio ? numeroDoTexto(plano.dataInicio) : null;
   const blocos = [...plano.blocos].sort((a, b) => a.ordem - b.ordem);
-  if (inicio == null || blocos.length === 0) return null;
+  if (contagem == null || blocos.length === 0) return null;
+  const { temHistorico, inicio, desdeAtual, linhas: anteriores } = passado(plano, contagem);
 
   const hojeNumero = numeroDoDia(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
-  let totalSemanas: number | null = 0;
-  for (const bloco of blocos) totalSemanas = totalSemanas == null || bloco.semanas == null ? null : totalSemanas + bloco.semanas;
-  const fim = totalSemanas == null ? null : inicio + totalSemanas * 7 - 1;
+  let semanasDoPlano: number | null = 0;
+  for (const bloco of blocos) semanasDoPlano = semanasDoPlano == null || bloco.semanas == null ? null : semanasDoPlano + bloco.semanas;
+  // O fim do plano atual nunca apaga o que já foi vivido: fica, no mínimo, no último dia do último trecho.
+  const fimDoPlano = semanasDoPlano == null ? null : contagem + semanasDoPlano * 7 - 1;
+  const fim = fimDoPlano == null || !temHistorico ? fimDoPlano : Math.max(fimDoPlano, desdeAtual - 1, inicio);
+  const totalSemanas = fim == null ? null : Math.ceil((fim - inicio + 1) / 7);
   const estado: EstadoDoCiclo = hojeNumero < inicio ? 'nao-iniciado' : fim != null && hojeNumero > fim ? 'encerrado' : 'em-andamento';
   const ate = estado === 'encerrado' && fim != null ? fim : Math.max(hojeNumero, inicio);
   const iniciado = estado !== 'nao-iniciado';
   const semanasDecorridas = iniciado ? Math.floor((ate - inicio) / 7) + 1 : 0;
 
-  // Faixa de semanas de cada bloco; depois de um bloco sem fim, os seguintes nunca chegam.
-  const faixas: { bloco: BlocoPlano; de: number; ate: number | null }[] = [];
-  let proxima: number | null = 1;
-  for (const bloco of blocos) {
-    if (proxima == null) break;
-    const ultima: number | null = bloco.semanas == null ? null : proxima + bloco.semanas - 1;
-    faixas.push({ bloco, de: proxima, ate: ultima });
-    proxima = ultima == null ? null : ultima + 1;
-  }
-  const blocoDaSemana = (numero: number) => faixas.find((f) => numero >= f.de && (f.ate == null || numero <= f.ate))?.bloco ?? null;
+  const atuais: Linha[] = emSequencia(blocos, contagem).map(({ bloco, de, ate: ultimo }) => {
+    const modelo = entrada.semanas[bloco.id];
+    return { id: bloco.id, nome: bloco.nome, objetivo: bloco.objetivo, de, ate: ultimo, previsto: (dia) => Boolean(modelo?.[dia]) };
+  });
+  const linhaDoDia = (dia: number) => (dia >= desdeAtual ? atuais : anteriores).find((l) => dia >= l.de && (l.ate == null || dia <= l.ate));
 
   const noCiclo = (dia: number | null): dia is number => iniciado && dia != null && dia >= inicio && dia <= ate;
   const diasTreinados = new Set<number>();
@@ -237,35 +306,59 @@ export function relatorioDoCiclo(entrada: EntradaDoRelatorio): RelatorioDoCiclo 
 
   // Aderência dia a dia: previsto é o dia que a semana modelo do bloco marca com um treino.
   const semanas: SemanaDoRelatorio[] = [];
-  const porBloco = new Map<string, { feitos: number; previstos: number; cumpridos: number; series: number }>();
+  const porLinha = new Map<Linha, { feitos: number; previstos: number; cumpridos: number; series: number; indisponivel: boolean }>();
   for (let numero = 1; numero <= semanasDecorridas; numero++) {
-    const bloco = blocoDaSemana(numero);
-    if (!bloco) break;
-    const modelo = entrada.semanas[bloco.id];
     const primeiroDia = inicio + (numero - 1) * 7;
     const ultimoDia = Math.min(primeiroDia + 6, ate);
+    // Numa mudança de posição no meio da semana, ela se divide entre duas linhas. Dia sem bloco (o
+    // plano do trecho tinha acabado e a mudança ainda não tinha vindo) continua no período: o treino
+    // conta como feito e nada estava previsto, para a numeração das semanas e as séries não saltarem.
+    const partes = new Map<Linha | null, { feitos: number; previstos: number; series: number; indisponivel: boolean }>();
+    for (let dia = primeiroDia; dia <= ultimoDia; dia++) {
+      const linha = linhaDoDia(dia) ?? null;
+      const parte = partes.get(linha) ?? { feitos: 0, previstos: 0, series: 0, indisponivel: false };
+      if (diasTreinados.has(dia)) parte.feitos += 1;
+      const previsto = linha ? linha.previsto(diaDaSemana(dia)) : false;
+      if (previsto === null) parte.indisponivel = true;
+      else if (previsto) parte.previstos += 1;
+      parte.series += seriesPorDia.get(dia) ?? 0;
+      partes.set(linha, parte);
+    }
     let feitos = 0;
     let previstos = 0;
-    let series = 0;
-    for (let dia = primeiroDia; dia <= ultimoDia; dia++) {
-      if (diasTreinados.has(dia)) feitos += 1;
-      if (modelo?.[diaDaSemana(dia)]) previstos += 1;
-      series += seriesPorDia.get(dia) ?? 0;
+    let indisponivel = false;
+    let blocoId = '';
+    for (const [linha, parte] of partes) {
+      feitos += parte.feitos;
+      previstos += parte.previstos;
+      indisponivel ||= parte.indisponivel;
+      if (!linha) continue;
+      blocoId = linha.id;
+      const soma = porLinha.get(linha) ?? { feitos: 0, previstos: 0, cumpridos: 0, series: 0, indisponivel: false };
+      porLinha.set(linha, {
+        feitos: soma.feitos + parte.feitos, previstos: soma.previstos + parte.previstos,
+        cumpridos: soma.cumpridos + Math.min(parte.feitos, parte.previstos), series: soma.series + parte.series,
+        indisponivel: soma.indisponivel || parte.indisponivel,
+      });
     }
-    const cumpridos = Math.min(feitos, previstos);
-    semanas.push({ numero, blocoId: bloco.id, parcial: ultimoDia < primeiroDia + 6, ...aderencia(feitos, previstos, cumpridos) });
-    const acumulado = porBloco.get(bloco.id) ?? { feitos: 0, previstos: 0, cumpridos: 0, series: 0 };
-    porBloco.set(bloco.id, {
-      feitos: acumulado.feitos + feitos, previstos: acumulado.previstos + previstos,
-      cumpridos: acumulado.cumpridos + cumpridos, series: acumulado.series + series,
-    });
+    semanas.push({ numero, blocoId, parcial: ultimoDia < primeiroDia + 6, ...aderencia(feitos, previstos, Math.min(feitos, previstos), indisponivel) });
   }
 
-  const blocosDoRelatorio = faixas.map(({ bloco, de, ate: ultima }): BlocoDoRelatorio => {
-    const soma = porBloco.get(bloco.id) ?? { feitos: 0, previstos: 0, cumpridos: 0, series: 0 };
+  // Semana do ciclo em que o dia cai; bloco que ficou todo antes do começo (posição adiantada) fica na primeira.
+  const semanaDoDia = (dia: number) => Math.max(1, Math.floor((dia - inicio) / 7) + 1);
+  const blocosDoRelatorio = [...atuais, ...anteriores.filter((linha) => iniciado && linha.de <= ate)].map((linha): BlocoDoRelatorio => {
+    const soma = porLinha.get(linha) ?? { feitos: 0, previstos: 0, cumpridos: 0, series: 0, indisponivel: false };
+    const antesDaPosicao = temHistorico && !linha.anterior && linha.ate != null && linha.ate < desdeAtual;
+    const comecouAntes = !antesDaPosicao && !linha.anterior && linha.de < inicio;
+    const semanasAntes = (inicio - linha.de) / 7;
     return {
-      id: bloco.id, nome: bloco.nome, objetivo: bloco.objetivo, semanaInicial: de, semanaFinal: ultima,
-      series: soma.series, futuro: de > semanasDecorridas, ...aderencia(soma.feitos, soma.previstos, soma.cumpridos),
+      id: linha.id, nome: linha.nome, objetivo: linha.objetivo,
+      semanaInicial: semanaDoDia(linha.de), semanaFinal: linha.ate == null ? null : semanaDoDia(linha.ate),
+      series: soma.series, futuro: semanaDoDia(linha.de) > semanasDecorridas,
+      ...(linha.anterior ? { anterior: true as const } : {}),
+      ...(antesDaPosicao ? { antesDaPosicao: true as const } : {}),
+      ...(comecouAntes ? { comecouAntes: true as const, ...(Number.isInteger(semanasAntes) ? { semanasAntes } : {}) } : {}),
+      ...aderencia(soma.feitos, soma.previstos, soma.cumpridos, soma.indisponivel),
     };
   });
 
@@ -323,12 +416,13 @@ export function relatorioDoCiclo(entrada: EntradaDoRelatorio): RelatorioDoCiclo 
   return {
     nome: plano.nome,
     estado,
+    ...(temHistorico ? { contaDesdeOInicio: true as const } : {}),
     inicio: textoDoNumero(inicio),
     fim: fim == null ? null : textoDoNumero(fim),
     ate: textoDoNumero(ate),
     semanasDecorridas,
     totalSemanas,
-    aderencia: aderencia(total('feitos'), total('previstos'), total('cumpridos')),
+    aderencia: aderencia(total('feitos'), total('previstos'), total('cumpridos'), semanas.some((s) => s.indisponivel)),
     semanas,
     blocos: blocosDoRelatorio,
     totalSeries,

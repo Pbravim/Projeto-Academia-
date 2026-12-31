@@ -305,6 +305,11 @@ model PlanoPrescrito {
   publicadoEm  DateTime @default(now()) @map("publicado_em") @db.Timestamptz
   nome         String
   blocos       Json
+  /// Onde o aluno continua ao aplicar a versão (índice do bloco e semana nele) e a versão em que o
+  /// personal fez a escolha; as versões sem escolha herdam as três da anterior. Nulos = nunca houve.
+  posicaoBloco  Int? @map("posicao_bloco")
+  posicaoSemana Int? @map("posicao_semana")
+  posicaoDesde  Int? @map("posicao_desde")
 
   @@id([id, versao])
   @@index([vinculoId, publicadoEm])
@@ -969,6 +974,8 @@ model Plano {
   id              String
   nome            String
   dataInicio      String?   @map("data_inicio")
+  /// Trechos do ciclo anteriores a uma mudança de posição do aluno (issue #254).
+  historicoDoInicio Json?    @map("historico_inicio")
   ativo           Boolean   @default(true)
   createdAt       String    @map("created_at")
   updatedAt       String    @map("updated_at")

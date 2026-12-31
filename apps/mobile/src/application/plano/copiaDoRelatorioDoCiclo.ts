@@ -1,6 +1,7 @@
 import type { AderenciaRelatorioCiclo, EnviarRelatorioCiclo } from '@academia/contracts';
 
-import type { Aderencia, RelatorioDoCiclo } from '../../domain/plano/relatorioDoCiclo';
+import { MARCAS_DO_BLOCO, semMarcas } from '../../domain/plano/marcasDoRelatorio';
+import type { Aderencia, BlocoDoRelatorio, RelatorioDoCiclo } from '../../domain/plano/relatorioDoCiclo';
 
 /** Os tetos que a API aplica à cópia do relatório. O app não limita o que o aluno digita; a cópia se ajusta a eles. */
 const NOME_MAXIMO = 255;
@@ -21,6 +22,20 @@ const naoGuardavel = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDB
 function nome(valor: string, reserva: string): string {
   const limpo = [...valor.replace(naoGuardavel, '').trim()].slice(0, NOME_MAXIMO).join('').trim();
   return limpo || reserva;
+}
+
+function marcaDoBloco(bloco: BlocoDoRelatorio): string {
+  if (bloco.anterior) return bloco.indisponivel ? MARCAS_DO_BLOCO.anteriorSemPrevistos : MARCAS_DO_BLOCO.anterior;
+  if (bloco.antesDaPosicao) return MARCAS_DO_BLOCO.antesDaPosicao;
+  return bloco.comecouAntes ? `${MARCAS_DO_BLOCO.comecouAntes}${bloco.semanasAntes ?? ''}` : '';
+}
+
+/** O nome com a marca cabendo no teto da API. */
+function nomeDoBloco(bloco: BlocoDoRelatorio, reserva: string): string {
+  const marca = marcaDoBloco(bloco);
+  // Cortado antes de tirar as marcas do nome: o corte pode deixar um símbolo desses no fim.
+  const cortado = [...nome(bloco.nome, reserva)].slice(0, NOME_MAXIMO - [...marca].length).join('').trim();
+  return `${semMarcas(cortado) || reserva}${marca}`;
 }
 
 const contagem = (valor: number) => Math.min(CONTAGEM_MAXIMA, Math.max(0, Math.round(valor)));
@@ -55,7 +70,7 @@ export function copiaDoRelatorioDoCiclo(relatorio: RelatorioDoCiclo, planoId: st
     // Ciclo muito longo: ficam as semanas mais recentes.
     semanas: relatorio.semanas.slice(-SEMANAS_LISTADAS).map((s) => ({ numero: s.numero, parcial: s.parcial, ...aderencia(s) })),
     blocos: relatorio.blocos.slice(0, BLOCOS).map((b, i) => ({
-      nome: nome(b.nome, `Bloco ${i + 1}`), objetivo: b.objetivo, semanaInicial: b.semanaInicial, semanaFinal: b.semanaFinal,
+      nome: nomeDoBloco(b, `Bloco ${i + 1}`), objetivo: b.objetivo, semanaInicial: b.semanaInicial, semanaFinal: b.semanaFinal,
       series: contagem(b.series), futuro: b.futuro, ...aderencia(b),
     })),
     totalSeries: contagem(relatorio.totalSeries),
