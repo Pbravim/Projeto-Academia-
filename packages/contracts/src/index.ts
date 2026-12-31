@@ -5,6 +5,7 @@ export type * from './cadastro-profissional.dto';
 export type * from './chat-acompanhamento.dto';
 export type * from './compartilhamento-itens.dto';
 export type * from './compartilhamento-sessoes.dto';
+export type * from './conta.dto';
 export type * from './convite-acompanhamento.dto';
 export type * from './cota-profissional-ia.dto';
 export type * from './email-verification.dto';

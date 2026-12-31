@@ -1,6 +1,7 @@
 import type { SyncChanges,SyncRequest, SyncResponse } from '@academia/contracts';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 
+import { segurarConta } from '../auth/conta-travada';
 import { PrismaService } from '../prisma/prisma.service';
 
 import { applyExerciseAlternatives, mapExerciseAlternative } from './appliers/exercise-alternatives.applier';
@@ -35,6 +36,8 @@ export class SyncService {
     this.clampClientClocks(req.changes, now.toISOString());
 
     const serverChanges = await this.prisma.$transaction(async (tx) => {
+      // A conta pode ter sido excluída depois de o guard aceitar o token. Só o Prisma falso de testes antigos não tem `$queryRaw`.
+      if (typeof tx.$queryRaw === 'function' && !await segurarConta(tx, userId)) throw new UnauthorizedException();
       const ctx = { tx, userId, now, log: this.logger };
       await applyExercises(ctx, req.changes.exercises);
       await applyTreinos(ctx, req.changes.treinos);

@@ -276,6 +276,7 @@ model PecaDivulgacao {
   @@unique([id, alunoId])
   @@index([personalId, criadaEm])
   @@index([alunoId, criadaEm])
+  @@index([revogadaPorId])
   @@map("pecas_divulgacao")
 }
 
@@ -427,6 +428,7 @@ model LeituraAvaliacao {
   vistoRevisao Int      @default(1) @map("visto_revisao")
 
   @@id([avaliacaoId, contaId])
+  @@index([contaId])
   @@map("leituras_avaliacao")
 }
 
@@ -541,6 +543,7 @@ model PushEvento {
   tentativas PushTentativa[]
 
   @@index([criadoEm])
+  @@index([destinatarioId])
   @@map("push_eventos")
 }
 
@@ -568,6 +571,7 @@ model PushTentativa {
 
   @@id([eventoId, instalacaoId])
   @@index([estado, tentarApos])
+  @@index([instalacaoId])
   @@map("push_tentativas")
 }
 
@@ -615,6 +619,7 @@ model ExercicioPrescrito {
 
   @@id([prescricaoId, versao, exercicioId])
   @@unique([prescricaoId, versao, ordem])
+  @@index([midiaId])
   @@map("exercicios_prescritos")
 }
 
@@ -748,6 +753,7 @@ model RefreshToken {
   expiresAt DateTime @map("expires_at")
   createdAt DateTime @default(now()) @map("created_at")
 
+  @@index([userId])
   @@map("refresh_tokens")
 }
 
@@ -781,6 +787,7 @@ model Exercise {
   user            User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([serverUpdatedAt])
+  @@index([userId])
   @@map("exercises")
 }
 
@@ -805,6 +812,7 @@ model Treino {
   sessaoTreinos    SessaoTreino[]
 
   @@index([serverUpdatedAt])
+  @@index([userId])
   @@map("treinos")
 }
 
@@ -832,6 +840,7 @@ model TreinoExercicio {
   serverUpdatedAt       DateTime? @map("server_updated_at") @db.Timestamptz
 
   @@index([serverUpdatedAt])
+  @@index([treinoId])
   @@map("treino_exercicios")
 }
 
@@ -856,6 +865,8 @@ model SessaoTreino {
   sessaoExercicios SessaoExercicio[]
 
   @@index([serverUpdatedAt])
+  @@index([treinoId])
+  @@index([userId])
   @@map("sessao_treinos")
 }
 
@@ -897,6 +908,7 @@ model SessaoExercicio {
   seriesRegistradas SerieRegistrada[]
 
   @@index([serverUpdatedAt])
+  @@index([sessaoTreinoId])
   @@map("sessao_exercicios")
 }
 
@@ -922,6 +934,7 @@ model SerieRegistrada {
   segmentos SerieSegmento[]
 
   @@index([serverUpdatedAt])
+  @@index([sessaoExercicioId])
   @@map("series_registradas")
 }
 
@@ -962,6 +975,7 @@ model MedidaCorporal {
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([serverUpdatedAt])
+  @@index([userId])
   @@map("medidas_corporais")
 }
 
@@ -980,6 +994,7 @@ model RegistroPeso {
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([serverUpdatedAt])
+  @@index([userId])
   @@map("registros_peso")
 }
 

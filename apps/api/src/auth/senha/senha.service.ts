@@ -27,7 +27,7 @@ const codigoInvalido = () => new BadRequestException({
   statusCode: 400, code: 'CODIGO_SENHA_INVALIDO', message: 'Código inválido ou expirado. Peça um novo código.',
 });
 // 400, e não 401: para os clientes, 401 numa rota autenticada quer dizer sessão vencida.
-const senhaAtualIncorreta = () => new BadRequestException({
+export const senhaAtualIncorreta = () => new BadRequestException({
   statusCode: 400, code: 'SENHA_ATUAL_INCORRETA', message: 'A senha atual está incorreta.',
 });
 
