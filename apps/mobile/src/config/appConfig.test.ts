@@ -41,9 +41,9 @@ describe('app.config', () => {
     expect(configurar(contexto, { EAS_BUILD_PROFILE: 'preview' })).toBe(contexto.config);
   });
 
-  it('cada perfil do EAS declara a URL, e o marcador de produção não passa', () => {
-    const urls = Object.values(eas.build).map((perfil) => perfil.env.EXPO_PUBLIC_API_URL);
-    expect(urls.every(Boolean)).toBe(true);
+  it('desenvolvimento e produção declaram a URL, e o marcador de produção não passa', () => {
+    // `preview` não declara: vale a variável cadastrada no EAS para o perfil, ou o padrão local.
+    expect(eas.build.development.env.EXPO_PUBLIC_API_URL).toBeTruthy();
     const producao = eas.build.production.env.EXPO_PUBLIC_API_URL;
     // Depois que o dono preencher o domínio, este teste continua valendo.
     if (producao.includes('.invalid')) {

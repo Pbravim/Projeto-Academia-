@@ -14,9 +14,6 @@
     "preview": {
       "android": {
         "buildType": "apk"
-      },
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://PREENCHER-DOMINIO-DA-API.invalid/api/v1"
       }
     },
     "production": {

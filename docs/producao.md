@@ -57,7 +57,7 @@ Sem valor, a build avisa e usa `/api/v1` no próprio domínio. Com `localhost`, 
 |---|---|---|
 | `EXPO_PUBLIC_API_URL` | `https://<dominio-da-api>/api/v1`. | Sim, no perfil `production` |
 
-Fica em `apps/mobile/eas.json`, por perfil. Troque o marcador `PREENCHER-DOMINIO-DA-API.invalid` em `preview` e `production`. No perfil `production` a build falha enquanto o marcador, `localhost` ou HTTP estiver lá; em `preview` ela passa, mas o app não alcança a API. A conferência vale para builds do EAS: uma build de release feita na própria máquina não passa por ela.
+Fica em `apps/mobile/eas.json`, por perfil. Troque o marcador `PREENCHER-DOMINIO-DA-API.invalid` em `production`. No perfil `production` a build falha enquanto o marcador, `localhost` ou HTTP estiver lá. O perfil `preview` não define a URL: vale a variável cadastrada no EAS para esse perfil, se houver, ou o padrão local; acrescente `env.EXPO_PUBLIC_API_URL` nele quando houver um ambiente de testes publicado. A conferência vale para builds do EAS: uma build de release feita na própria máquina não passa por ela.
 
 `VITE_*` e `EXPO_PUBLIC_*` ficam visíveis no pacote publicado: nunca ponha segredo nelas.
 
