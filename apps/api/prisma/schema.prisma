@@ -322,6 +322,10 @@ model Avaliacao {
   alturaCm        Float?                 @map("altura_cm")
   circunferencias Json                   @default("[]")
   testes          Json                   @default("[]")
+  /// Dobras cutâneas (mm), sexo e nascimento informados pelo personal (P4).
+  composicao      Json?
+  /// % de gordura calculado ao salvar: { percentual, protocolo }.
+  gordura         Json?
   publicadaEm     DateTime?              @map("publicada_em") @db.Timestamptz
   fotos           FotoAvaliacao[]
   revisaoAtual    Int                    @default(1) @map("revisao_atual")
@@ -352,6 +356,8 @@ model RevisaoAvaliacao {
   alturaCm          Float?    @map("altura_cm")
   circunferencias   Json
   testes            Json
+  composicao        Json?
+  gordura           Json?
   fotosIds          Json      @map("fotos_ids")
   publicadaEm       DateTime  @map("publicada_em") @db.Timestamptz
   corrigidaEm       DateTime  @map("corrigida_em") @db.Timestamptz
@@ -380,6 +386,8 @@ model FotoAvaliacao {
   tipo         String
   tamanho      Int
   hash         String
+  /// frente | costas | ladoDireito | ladoEsquerdo; nulo = sem pose marcada.
+  pose         String?
   partes       ParteFotoAvaliacao[]
   compartilhamentos CompartilhamentoFoto[]
 
