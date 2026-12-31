@@ -26,7 +26,10 @@ export function conteudoNormalizado({ nome, blocos }: ConteudoPlanoPrescrito): C
  */
 export function validarPlano({ blocos }: ConteudoPlanoPrescrito) {
   blocos.forEach((bloco, indice) => {
-    if (new Set(bloco.dias.map(({ dia }) => dia)).size !== diasDaSemana.length || bloco.dias.length !== diasDaSemana.length) {
+    // Lista dentro de lista passa pelo DTO sem ser olhada: aqui só vale bloco e dia de verdade.
+    const dias: unknown = (bloco as Partial<BlocoPrescrito> | undefined)?.dias;
+    if (Array.isArray(bloco) || !Array.isArray(dias) || dias.length !== diasDaSemana.length
+      || !diasDaSemana.every((dia) => dias.some((item: { dia?: unknown } | null) => !Array.isArray(item) && item?.dia === dia))) {
       throw new BadRequestException('Envie os sete dias da semana em cada bloco.');
     }
     if (bloco.semanas === null && indice < blocos.length - 1) {

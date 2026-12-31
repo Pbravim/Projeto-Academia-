@@ -22,43 +22,50 @@ export class PlanosPrescritosService {
 
   async publicar(personalId: string, dados: PublicarPlanoPrescrito): Promise<PlanoPrescritoRecebido> {
     validarPlano(dados);
+    return this.comNovaTentativa(() => this.prisma.$transaction(async (tx) => {
+      await this.vinculos.exigirAcompanhamentoDoPersonal(tx, personalId, dados.vinculoId, 'atendimento');
+      const primeira = await tx.planoPrescrito.findUnique({ where: { id_versao: { id: dados.id, versao: 1 } } });
+      if (!primeira) return this.gravar(tx, personalId, dados.id, dados.vinculoId, 1, dados);
+      // Reenvio do mesmo pedido devolve o plano como está hoje; o mesmo id com outro conteúdo é outro plano.
+      if (primeira.vinculoId !== dados.vinculoId || !mesmoPlano(conteudoGuardado(primeira), dados)) {
+        throw new ConflictException('Use um novo identificador para publicar outro plano.');
+      }
+      return this.resposta(tx, await tx.planoPrescrito.findFirstOrThrow({ where: { id: dados.id }, orderBy: vigentePrimeiro }));
+    }));
+  }
+
+  /**
+   * Dois envios do mesmo pedido ao mesmo tempo: o que perde a corrida esbarra na chave (id, versão).
+   * Uma segunda tentativa, em transação nova, já enxerga o que o outro gravou e responde como reenvio.
+   */
+  private async comNovaTentativa<T>(operacao: () => Promise<T>): Promise<T> {
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        await this.vinculos.exigirAcompanhamentoDoPersonal(tx, personalId, dados.vinculoId, 'atendimento');
-        const primeira = await tx.planoPrescrito.findUnique({ where: { id_versao: { id: dados.id, versao: 1 } } });
-        if (primeira) {
-          // Reenvio do mesmo pedido devolve o que já foi publicado; o mesmo id com outro conteúdo é outro plano.
-          if (primeira.vinculoId !== dados.vinculoId || !mesmoPlano(conteudoGuardado(primeira), dados)) {
-            throw new ConflictException('Use um novo identificador para publicar outro plano.');
-          }
-          return this.resposta(tx, primeira);
-        }
-        return this.gravar(tx, personalId, dados.id, dados.vinculoId, 1, dados);
-      });
+      return await operacao();
     } catch (falha) {
-      if (versaoRepetida(falha)) throw new ConflictException('O plano já foi publicado. Atualize a lista.');
+      if (!versaoRepetida(falha)) throw falha;
+    }
+    try {
+      return await operacao();
+    } catch (falha) {
+      if (versaoRepetida(falha)) throw new ConflictException('O plano mudou. Atualize antes de publicar outra versão.');
       throw falha;
     }
   }
 
   async atualizar(personalId: string, id: string, dados: AtualizarPlanoPrescrito): Promise<PlanoPrescritoRecebido> {
     validarPlano(dados);
-    try {
-      return await this.prisma.$transaction(async (tx) => {
-        const vigente = await tx.planoPrescrito.findFirst({ where: { id }, orderBy: vigentePrimeiro });
-        if (!vigente) throw new NotFoundException('Plano não encontrado.');
-        await this.vinculos.exigirAcompanhamentoDoPersonal(tx, personalId, vigente.vinculoId, 'atendimento');
-        if (dados.versaoBase !== vigente.versao) {
-          // Reenvio da atualização que já entrou devolve a versão vigente.
-          if (dados.versaoBase === vigente.versao - 1 && mesmoPlano(conteudoGuardado(vigente), dados)) return this.resposta(tx, vigente);
-          throw new ConflictException('O plano mudou. Atualize antes de publicar outra versão.');
-        }
-        return this.gravar(tx, personalId, id, vigente.vinculoId, vigente.versao + 1, dados);
-      });
-    } catch (falha) {
-      if (versaoRepetida(falha)) throw new ConflictException('O plano mudou. Atualize antes de publicar outra versão.');
-      throw falha;
-    }
+    return this.comNovaTentativa(() => this.prisma.$transaction(async (tx) => {
+      // Plano de outro personal responde igual a plano que não existe.
+      const vigente = await tx.planoPrescrito.findFirst({ where: { id, vinculo: { personalId } }, orderBy: vigentePrimeiro });
+      if (!vigente) throw new NotFoundException('Plano não encontrado.');
+      await this.vinculos.exigirAcompanhamentoDoPersonal(tx, personalId, vigente.vinculoId, 'atendimento');
+      if (dados.versaoBase === vigente.versao) return this.gravar(tx, personalId, id, vigente.vinculoId, vigente.versao + 1, dados);
+      // Reenvio de uma atualização que já entrou devolve o plano como está hoje.
+      const seguinte = dados.versaoBase < vigente.versao
+        ? await tx.planoPrescrito.findUnique({ where: { id_versao: { id, versao: dados.versaoBase + 1 } } }) : null;
+      if (seguinte && mesmoPlano(conteudoGuardado(seguinte), dados)) return this.resposta(tx, vigente);
+      throw new ConflictException('O plano mudou. Atualize antes de publicar outra versão.');
+    }));
   }
 
   /** Planos vigentes dos vínculos ativos do aluno, do mais recente para o mais antigo. */

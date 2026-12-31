@@ -87,6 +87,16 @@ describe('plano prescrito — regras do conteúdo', () => {
     expect(mesmoPlano(plano([bloco()]), plano([bloco({ dias: semana({ seg: FICHA_B, qui: FICHA_B }) })]))).toBe(false);
   });
 
+  it.each([
+    ['bloco que é uma lista', [[]]],
+    ['bloco que é uma lista com um bloco dentro', [[bloco()]]],
+    ['dia que é uma lista', [bloco({ dias: [[] as never, ...semana().slice(1)] })]],
+    ['dias que não são lista', [bloco({ dias: 'seg' as never })]],
+    ['dia nulo', [bloco({ dias: [null as never, ...semana().slice(1)] })]],
+  ])('lista dentro de lista, que o DTO deixa passar, é recusada aqui: %s', (_nome, blocos) => {
+    expect(() => validarPlano(plano(blocos as never))).toThrow(BadRequestException);
+  });
+
   it('lista cada ficha uma vez', () => {
     expect(fichasDoPlano(plano())).toEqual([FICHA_A, FICHA_B]);
     expect(fichasDoPlano(plano([bloco({ dias: semana() })]))).toEqual([]);
@@ -109,6 +119,19 @@ describe('plano prescrito — regras do conteúdo', () => {
   });
 });
 
+type OrdemPedida = Partial<Record<'id' | 'versao', 'asc' | 'desc'>>[];
+/** Ordena como o banco ordenaria: sem `versao: 'desc'` no pedido, a versão vigente NÃO vem primeiro. */
+function ordenar(linhas: Linha[], pedido: OrdemPedida): Linha[] {
+  return [...linhas].sort((a, b) => {
+    for (const criterio of pedido) {
+      const [campo, sentido] = Object.entries(criterio)[0] as ['id' | 'versao', 'asc' | 'desc'];
+      const diferenca = campo === 'id' ? a.id.localeCompare(b.id) : a.versao - b.versao;
+      if (diferenca) return sentido === 'asc' ? diferenca : -diferenca;
+    }
+    return 0;
+  });
+}
+
 interface Linha { id: string; versao: number; vinculoId: string; nomePersonal: string; publicadoEm: Date; nome: string; blocos: unknown }
 
 /** Banco em memória com o que o serviço usa: planos por (id, versão) e as fichas do vínculo. */
@@ -127,15 +150,15 @@ function montar({ fichas = [FICHA_A, FICHA_B], indisponiveis = [] as string[] } 
     planoPrescrito: {
       findUnique: jest.fn().mockImplementation(async ({ where }: { where: { id_versao: { id: string; versao: number } } }) =>
         linhas.find((l) => l.id === where.id_versao.id && l.versao === where.id_versao.versao) ?? null),
-      findFirst: jest.fn().mockImplementation(async ({ where }: { where: { id: string } }) =>
-        linhas.filter((l) => l.id === where.id).sort((a, b) => b.versao - a.versao)[0] ?? null),
-      findMany: jest.fn().mockImplementation(async ({ where }: { where: { vinculoId?: string } }) => {
-        const vigentes = new Map<string, Linha>();
-        for (const l of linhas) {
-          if (where.vinculoId && l.vinculoId !== where.vinculoId) continue;
-          if ((vigentes.get(l.id)?.versao ?? 0) < l.versao) vigentes.set(l.id, l);
-        }
-        return [...vigentes.values()];
+      findFirst: jest.fn().mockImplementation(async ({ where, orderBy }: { where: { id: string; vinculo?: { personalId: string } }; orderBy: OrdemPedida }) =>
+        ordenar(linhas.filter((l) => l.id === where.id && (!where.vinculo || where.vinculo.personalId === 'personal')), orderBy)[0] ?? null),
+      findFirstOrThrow: jest.fn().mockImplementation(async ({ where, orderBy }: { where: { id: string }; orderBy: OrdemPedida }) =>
+        ordenar(linhas.filter((l) => l.id === where.id), orderBy)[0]),
+      // Como o Prisma: ordena pelo que foi pedido e fica com a primeira linha de cada `id`.
+      findMany: jest.fn().mockImplementation(async ({ where, orderBy }: { where: { vinculoId?: string }; orderBy: OrdemPedida }) => {
+        const vistos = new Set<string>();
+        return ordenar(linhas.filter((l) => !where.vinculoId || l.vinculoId === where.vinculoId), orderBy)
+          .filter((l) => !vistos.has(l.id) && vistos.add(l.id));
       }),
       create: jest.fn().mockImplementation(async ({ data }: { data: Omit<Linha, 'publicadoEm'> }) => {
         if (linhas.some((l) => l.id === data.id && l.versao === data.versao)) {
@@ -171,6 +194,42 @@ describe('PlanosPrescritosService', () => {
     const primeira = await service.publicar('personal', pedido());
     await expect(service.publicar('personal', pedido())).resolves.toEqual(primeira);
     expect(linhas).toHaveLength(1);
+  });
+
+  it('reenvio tardio da publicação devolve o plano como está hoje, não a versão 1', async () => {
+    const { service } = montar();
+    await service.publicar('personal', pedido());
+    await service.atualizar('personal', ID, { ...plano(), nome: 'Ciclo v2', versaoBase: 1 });
+    await expect(service.publicar('personal', pedido())).resolves.toMatchObject({ versao: 2, nome: 'Ciclo v2' });
+  });
+
+  it.each([
+    ['publicar', (s: PlanosPrescritosService) => s.publicar('personal', pedido())],
+    ['atualizar', (s: PlanosPrescritosService) => s.atualizar('personal', ID, { ...plano(), versaoBase: 1 })],
+    ['consultar os publicados', (s: PlanosPrescritosService) => s.publicados('personal', VINCULO)],
+  ])('vínculo de outro personal, encerrado ou em consulta impede %s', async (_nome, chamar) => {
+    const { service, vinculos, linhas } = montar();
+    await service.publicar('personal', pedido());
+    vinculos.exigirAcompanhamentoDoPersonal.mockRejectedValue(new NotFoundException('Vínculo ativo não encontrado.'));
+    await expect(chamar(service)).rejects.toBeInstanceOf(NotFoundException);
+    expect(linhas).toHaveLength(1);
+  });
+
+  it('plano de outro personal responde como plano que não existe', async () => {
+    const { service, vinculos } = montar();
+    await service.publicar('personal', pedido());
+    vinculos.exigirAcompanhamentoDoPersonal.mockClear();
+    await expect(service.atualizar('intruso', ID, { ...plano(), versaoBase: 1 })).rejects.toThrow('Plano não encontrado.');
+    expect(vinculos.exigirAcompanhamentoDoPersonal).not.toHaveBeenCalled();
+  });
+
+  it('trava as fichas do plano antes de conferir se estão disponíveis', async () => {
+    const { service, tx } = montar();
+    await service.publicar('personal', pedido());
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    const [sql, ...valores] = tx.$queryRaw.mock.calls[0] as [TemplateStringsArray, ...unknown[]];
+    expect(sql.join('?')).toContain('FOR SHARE');
+    expect(valores[0]).toBe(VINCULO);
   });
 
   it('o mesmo id com outro conteúdo ou outro vínculo é recusado', async () => {
@@ -220,6 +279,10 @@ describe('PlanosPrescritosService', () => {
     await expect(service.atualizar('personal', ID, { ...plano(), versaoBase: 1 })).rejects.toBeInstanceOf(ConflictException);
     await expect(service.atualizar('personal', ID, { ...plano(), versaoBase: 5 })).rejects.toBeInstanceOf(ConflictException);
     expect(linhas).toHaveLength(2);
+    // Reenvio tardio: a versão 3 já existe e a atualização 1→2 chega de novo.
+    const terceira = await service.atualizar('personal', ID, { ...plano(), nome: 'Ciclo v3', versaoBase: 2 });
+    await expect(service.atualizar('personal', ID, mudanca)).resolves.toEqual(terceira);
+    expect(linhas).toHaveLength(3);
   });
 
   it('atualizar plano que não existe devolve 404 sem olhar vínculo', async () => {
@@ -228,14 +291,32 @@ describe('PlanosPrescritosService', () => {
     expect(vinculos.exigirAcompanhamentoDoPersonal).not.toHaveBeenCalled();
   });
 
-  it('duas publicações ao mesmo tempo: a segunda vira conflito em vez de erro interno', async () => {
-    const { service, tx } = montar();
-    await service.publicar('personal', pedido());
-    // A outra transação gravou a versão 1 depois da leitura desta.
+  it('dois envios iguais ao mesmo tempo: quem perde a corrida recebe o plano publicado, não um erro', async () => {
+    const { service, tx, linhas } = montar();
+    const primeira = await service.publicar('personal', pedido());
+    // A outra transação gravou a versão 1 depois da leitura desta: a gravação esbarra na chave.
     tx.planoPrescrito.findUnique.mockResolvedValueOnce(null);
+    await expect(service.publicar('personal', pedido())).resolves.toEqual(primeira);
+
+    const mudanca = { ...plano(), nome: 'Ciclo v2', versaoBase: 1 };
+    const segunda = await service.atualizar('personal', ID, mudanca);
+    tx.planoPrescrito.findFirst.mockResolvedValueOnce(linhas[0]);
+    await expect(service.atualizar('personal', ID, mudanca)).resolves.toEqual(segunda);
+    expect(linhas).toHaveLength(2);
+  });
+
+  it('corrida com conteúdo diferente continua sendo conflito', async () => {
+    const { service, tx, linhas } = montar();
+    await service.publicar('personal', pedido());
+    tx.planoPrescrito.findUnique.mockResolvedValueOnce(null);
+    await expect(service.publicar('personal', pedido({ nome: 'Outro' }))).rejects.toBeInstanceOf(ConflictException);
+    await service.atualizar('personal', ID, { ...plano(), nome: 'Ciclo v2', versaoBase: 1 });
+    tx.planoPrescrito.findFirst.mockResolvedValueOnce(linhas[0]);
+    await expect(service.atualizar('personal', ID, { ...plano(), nome: 'Ciclo de outro aparelho', versaoBase: 1 })).rejects.toBeInstanceOf(ConflictException);
+    // Chave repetida nas duas tentativas vira conflito, nunca erro interno.
+    tx.planoPrescrito.findUnique.mockResolvedValue(null);
     await expect(service.publicar('personal', pedido())).rejects.toBeInstanceOf(ConflictException);
-    tx.planoPrescrito.findFirst.mockResolvedValueOnce({ id: ID, versao: 0, vinculoId: VINCULO, nomePersonal: 'Marina', publicadoEm: EM, ...plano() });
-    await expect(service.atualizar('personal', ID, { ...plano(), versaoBase: 0 })).rejects.toBeInstanceOf(ConflictException);
+    expect(linhas).toHaveLength(2);
   });
 
   it('erro que não é de versão repetida sobe como veio', async () => {

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiForbiddenResponse, ApiNotFoundResponse,
   ApiOkResponse, ApiParam, ApiTags, ApiUnauthorizedResponse,
@@ -52,7 +52,9 @@ export class PlanosPrescritosController {
     return this.planos.publicados(conta.id, consulta.vinculoId);
   }
 
-  @Put(':id')
+  // POST, como a versão nova de uma ficha: o cliente do app só fala GET e POST.
+  @Post(':id/versoes')
+  @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @ApiParam({ name: 'id', schema: { type: 'string', format: 'uuid' } })
   @ApiOkResponse({ type: PlanoPrescritoRecebidoDto })
