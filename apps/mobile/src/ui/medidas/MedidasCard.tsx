@@ -93,7 +93,7 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
   const abaAtiva = useTabActive();
   useEffect(() => { if (abaAtiva) { void carregar(); void carregarDoPersonal(); } }, [abaAtiva, carregar, carregarDoPersonal]);
   // Troca de conta: o que estava na tela era de outra pessoa.
-  useEffect(() => dependencies.aoMudarConta?.(() => { void carregarDoPersonal(true); }), [dependencies, carregarDoPersonal]);
+  useEffect(() => dependencies.aoMudarConta?.(() => { void carregar(); void carregarDoPersonal(true); }), [dependencies, carregar, carregarDoPersonal]);
 
   const vm = useMemo(() => buildMedidasViewModel(medidas, perfil, locale, serie, doPersonal), [medidas, perfil, locale, serie, doPersonal]);
   const formatarEixo = useCallback(

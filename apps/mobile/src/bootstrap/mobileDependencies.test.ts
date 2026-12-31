@@ -455,7 +455,7 @@ describe('mobileDependencies — backup & sync', () => {
     expect(state.secure.has('auth.session')).toBe(false);
   });
 
-  it('troca de conta limpa o dirty das 10 tabelas que participam do push', async () => {
+  it('troca de conta limpa o dirty das 4 tabelas da biblioteca; peso, medidas e sessões são separados por conta e guardam a pendência', async () => {
     skipSeeding();
     state.secure.set('auth.session', JSON.stringify(TOKENS));
     state.settings.set(ACCOUNT_KEY, 'outra-conta@academia.app');
@@ -472,13 +472,7 @@ describe('mobileDependencies — backup & sync', () => {
       'exercises',
       'treinos',
       'treino_exercicios',
-      'sessao_treinos',
-      'sessao_exercicios',
-      'series_registradas',
-      'serie_segmentos',
-      'registros_peso',
       'exercise_alternatives',
-      'medidas_corporais',
     ]);
     // Conta nova => pull do zero: o cursor herdado é descartado.
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).since).toBeNull();
