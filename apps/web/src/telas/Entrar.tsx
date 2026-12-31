@@ -9,10 +9,12 @@ const MENSAGENS: Record<ErroDeEntrada, string> = {
   servidor: 'Não foi possível entrar agora. Tente de novo em instantes.',
 };
 
-export function Entrar({ erro, onEntrar, onRetomar }: {
+export function Entrar({ erro, onEntrar, onRetomar, onDescartar }: {
   erro: ErroDeEntrada | null; onEntrar: (email: string, senha: string) => Promise<void>;
   /** Presente quando há uma sessão guardada que uma falha passageira não deixou retomar. */
   onRetomar?: () => Promise<void>;
+  /** Apaga a sessão guardada. */
+  onDescartar?: () => void;
 }) {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
@@ -47,10 +49,16 @@ export function Entrar({ erro, onEntrar, onRetomar }: {
         {erro ? <p className="erro" role="alert">{MENSAGENS[erro]}</p> : null}
         {onRetomar ? (
           <div className="aviso">
-            <p>Sua sessão continua guardada nesta aba: tente de novo para voltar sem digitar a senha, ou entre abaixo.</p>
-            <button type="button" className="discreto" disabled={enviando || retomando} onClick={() => { void retomar(); }}>
-              {retomando ? 'Tentando…' : 'Tentar de novo'}
-            </button>
+            <p>
+              Há uma sessão guardada nesta aba, que não deu para retomar agora. Tentar de novo volta a ela sem pedir a senha; para
+              entrar com e-mail e senha, use os campos acima.
+            </p>
+            <div className="confirmar">
+              <button type="button" className="discreto" disabled={enviando || retomando} onClick={() => { void retomar(); }}>
+                {retomando ? 'Tentando…' : 'Tentar de novo'}
+              </button>
+              <button type="button" className="discreto" disabled={enviando || retomando} onClick={onDescartar}>Usar outra conta</button>
+            </div>
           </div>
         ) : null}
         <button type="submit" disabled={enviando || retomando}>{enviando ? 'Entrando…' : 'Entrar'}</button>

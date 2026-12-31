@@ -31,6 +31,9 @@ export function erroDeEntrada(erro: unknown): ErroDeEntrada {
 /** Só a API recusando o token encerra a sessão: rede, limite de pedidos ou erro do servidor passam. */
 const recusouOToken = (erro: unknown) => erro instanceof ErroDaApi && [400, 401, 403].includes(erro.status);
 
+/** A API não chegou a dizer nada sobre o que foi enviado. */
+const semVeredito = (erro: unknown) => erro instanceof ErroDaApi && (erro.status === 0 || erro.status === 408 || erro.status === 429 || erro.status >= 500);
+
 /**
  * Sessão do painel. O token de acesso fica só na memória; o de renovação fica
  * na guarda da aba, para sobreviver a um recarregamento e sumir ao fechá-la.
@@ -101,13 +104,20 @@ export class Sessao {
   async entrar(email: string, senha: string): Promise<void> {
     // Entrar de novo encerra o que a sessão anterior ainda tinha em andamento.
     const geracao = this.novaGeracao();
+    let respondida = false;
     try {
       const tokens = await this.api.login(email, senha);
       if (geracao !== this.geracao) return;
+      respondida = true;
+      // Guardado antes da consulta da conta: se ela falhar, tentar de novo retoma quem acabou de entrar,
+      // nunca a sessão que estava antes na aba.
+      this.guarda.setItem(CHAVE_RENOVACAO, tokens.refreshToken);
       await this.entrarCom(tokens.accessToken, tokens.refreshToken, geracao);
     } catch (erro) {
       if (geracao !== this.geracao) return;
-      // Só uma entrada que dá certo substitui a sessão que ainda esteja guardada.
+      // Uma tentativa que a API respondeu (senha errada, por exemplo) encerra a sessão guardada: quem
+      // está digitando pode não ser o dono dela. Sem resposta sobre a senha, ela fica.
+      if (!respondida && !semVeredito(erro)) return this.sairLocalmente(erroDeEntrada(erro));
       this.accessToken = null;
       this.mudar({ tipo: 'fora', erro: erroDeEntrada(erro) });
     }

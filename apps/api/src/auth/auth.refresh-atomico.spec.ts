@@ -1,6 +1,6 @@
 import type { JwtService } from '@nestjs/jwt';
 
-import type { PrismaService } from '../prisma/prisma.service';
+import { PrismaService } from '../prisma/prisma.service';
 import type { UsersService } from '../users/users.service';
 
 import { AuthService } from './auth.service';
@@ -34,6 +34,10 @@ describe('AuthService.refresh troca o token numa transação', () => {
   const anterior = process.env.JWT_ACCESS_SECRET;
   beforeAll(() => { process.env.JWT_ACCESS_SECRET = 'segredo-de-teste'; });
   afterAll(() => { process.env.JWT_ACCESS_SECRET = anterior; });
+
+  it('o PrismaService de verdade tem $transaction: o ramo sem ela é só de teste', () => {
+    expect(typeof new PrismaService().$transaction).toBe('function');
+  });
 
   it('apaga o antigo e cria o novo pelo cliente da transação', async () => {
     const { prisma, naTransacao, service } = montar();

@@ -26,7 +26,7 @@ export function App({ sessao, cadastros, piloto, alunos, prescricoes, rascunhos,
       <>
         <SessaoInterrompida alunos={guardadas.pendentes()} />
         <Entrar erro={estado.erro} onEntrar={(email, senha) => sessao.entrar(email, senha)}
-          onRetomar={sessao.podeRetomar ? () => sessao.retomar() : undefined} />
+          onRetomar={sessao.podeRetomar ? () => sessao.retomar() : undefined} onDescartar={() => sessao.sair()} />
       </>
     );
   }

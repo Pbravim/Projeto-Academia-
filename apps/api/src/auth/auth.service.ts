@@ -59,7 +59,10 @@ export class AuthService {
     });
   }
 
-  /** Sem `$transaction` (o Prisma falso de alguns testes), o trabalho roda direto no cliente. */
+  /**
+   * ATENÇÃO: o ramo sem `$transaction` existe só por causa de testes antigos, cujo Prisma falso não tem o
+   * método. Em produção o `PrismaService` sempre o tem (há teste disso); sem ele não há atomicidade.
+   */
   private emTransacao<T>(trabalho: (cliente: Pick<PrismaService, 'refreshToken'>) => Promise<T>): Promise<T> {
     return this.prisma.$transaction ? this.prisma.$transaction(trabalho) : trabalho(this.prisma);
   }

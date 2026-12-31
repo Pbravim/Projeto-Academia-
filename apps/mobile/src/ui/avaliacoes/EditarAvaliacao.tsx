@@ -1,5 +1,5 @@
 import type { Avaliacao, PoseFotoAvaliacao } from '@academia/contracts';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { AvaliacoesClient } from '../../infrastructure/avaliacoes/AvaliacoesApi';
@@ -30,7 +30,7 @@ function tituloDe(text: (typeof avaliacaoText)[keyof typeof avaliacaoText], modo
   return avaliacao ? text.rascunho : text.nova;
 }
 
-export function EditarAvaliacao({ api, vinculoId, avaliacao, anterior, modoCorrecao = false, onSalvar, onPublicar, onVoltar }: {
+export function EditarAvaliacao({ api, vinculoId, avaliacao, anterior, modoCorrecao = false, onSalvar, onPublicar, onVoltar, onEscolhaPendente }: {
   api: AvaliacoesClient;
   vinculoId: string;
   avaliacao?: Avaliacao;
@@ -39,7 +39,10 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, anterior, modoCorre
   modoCorrecao?: boolean;
   onSalvar: (atualizada: Avaliacao) => void;
   onPublicar: (atualizada: Avaliacao) => void;
-  onVoltar: () => void;
+  /** `salvamentoFalhou`: o servidor pode ter ficado com algo que a lista não tem. */
+  onVoltar: (salvamentoFalhou?: boolean) => void;
+  /** Há uma escolha entre o digitado e a versão do servidor: fechar a tela agora perderia o digitado. */
+  onEscolhaPendente?: (pendente: boolean) => void;
 }) {
   const text = avaliacaoText[useLocale()];
   const styles = estilos(useTheme());
@@ -53,6 +56,12 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, anterior, modoCorre
   /** O que estava digitado quando a versão do servidor tomou o lugar; com isto, falta escolher qual fica. */
   const [digitado, setDigitado] = useState<Campos | null>(null);
   const emCurso = useRef(false);
+  const salvamentoFalhou = useRef(false);
+  const escolhendo = digitado !== null;
+  useEffect(() => {
+    onEscolhaPendente?.(escolhendo);
+    return () => onEscolhaPendente?.(false);
+  }, [escolhendo, onEscolhaPendente]);
   const ocupado = ESTADOS_OCUPADOS.has(estado);
   const controle = { api, vinculoId, id, emCurso, setEstado, onPublicar };
   const fotos = useFotosAvaliacao(controle, { avaliacao, persistido, onSalvar });
@@ -111,6 +120,7 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, anterior, modoCorre
         return;
       }
       const gravacao = await rascunho.gravar(dados);
+      salvamentoFalhou.current = 'semRecarga' in gravacao;
       if ('semRecarga' in gravacao) { setEstado('erroRecarregarRascunho'); return; }
       if ('servidor' in gravacao) {
         mostrarServidor(gravacao.servidor, { ...campos, tinhaComposicao: campos.tinhaComposicao || Boolean(dados.composicao) });
@@ -123,6 +133,7 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, anterior, modoCorre
       setEstado('salvo');
       setValidar(false);
     } catch (erro) {
+      salvamentoFalhou.current = !modoCorrecao;
       if (recusadaPeloVinculo(controle, erro)) return;
       if (modoCorrecao) await correcao.falhou(erro);
       else setEstado('erroSalvar');
@@ -169,7 +180,8 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, anterior, modoCorre
           onConfirmar={() => setConfirmar(true)} onCancelar={() => { setConfirmar(false); setEstado('pronto'); }} />
       )}
       {/* Sair com a escolha por fazer perderia o que foi digitado sem a pessoa decidir. */}
-      <SecondaryButton label={text.voltar} disabled={ocupado || digitado !== null} onPress={onVoltar} />
+      <SecondaryButton label={text.voltar} disabled={ocupado || escolhendo}
+        onPress={() => onVoltar(salvamentoFalhou.current)} />
     </View>
   );
 }

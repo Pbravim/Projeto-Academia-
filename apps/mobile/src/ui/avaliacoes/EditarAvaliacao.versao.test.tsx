@@ -175,9 +175,9 @@ describe('versão do rascunho no editor do aparelho', () => {
     expect(onPublicar).toHaveBeenCalledWith(publicada);
   });
 
-  async function primeiraGravacaoSemResposta(noServidor: string) {
+  async function primeiraGravacaoSemResposta(noServidor: string, falha: Error = new Error('rede')) {
     const api = {
-      salvar: vi.fn().mockRejectedValueOnce(new Error('rede')).mockResolvedValue({ ...base, versaoDoRascunho: 2 }),
+      salvar: vi.fn().mockRejectedValueOnce(falha).mockResolvedValue({ ...base, versaoDoRascunho: 2 }),
       listar: vi.fn(),
     };
     await montar(api, null);
@@ -192,6 +192,36 @@ describe('versão do rascunho no editor do aparelho', () => {
   it('resposta perdida na primeira gravação: repetir manda a versão que está lá', async () => {
     const api = await primeiraGravacaoSemResposta('Primeira');
     expect(api.salvar.mock.calls[1][2].versaoDoRascunho).toBe(1);
+  });
+
+  it.each([408, 500, 502, 504])('primeira gravação respondida com %i: confere o servidor antes de repetir', async (status) => {
+    const api = await primeiraGravacaoSemResposta('Mudado lá', new AvaliacoesApiError(status));
+    expect(api.salvar).toHaveBeenCalledTimes(1);
+    expect(textos()).toContain(texto.rascunhoMudou);
+  });
+
+  it('um 503 depois de um 500 não faz esquecer que algo pode ter sido gravado', async () => {
+    const api = {
+      salvar: vi.fn().mockRejectedValueOnce(new AvaliacoesApiError(500)).mockRejectedValueOnce(new AvaliacoesApiError(503)),
+      listar: vi.fn().mockResolvedValue([]),
+    };
+    await montar(api, null);
+    await tocar(texto.salvar);
+    await tocar(texto.salvar);
+    await tocar(texto.salvar);
+    expect(api.listar).toHaveBeenCalledTimes(2);
+  });
+
+  it('503 na primeira gravação: repete direto, sem consultar', async () => {
+    const api = {
+      salvar: vi.fn().mockRejectedValueOnce(new AvaliacoesApiError(503)).mockResolvedValue({ ...base, versaoDoRascunho: 1 }),
+      listar: vi.fn(),
+    };
+    await montar(api, null);
+    await tocar(texto.salvar);
+    await tocar(texto.salvar);
+    expect(api.listar).not.toHaveBeenCalled();
+    expect(api.salvar).toHaveBeenCalledTimes(2);
   });
 
   it('resposta perdida e rascunho já mudado em outro aparelho: não grava por cima', async () => {

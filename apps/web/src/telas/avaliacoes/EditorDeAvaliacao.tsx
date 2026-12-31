@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { formatarDia } from '../alunos/formato';
 import { Voltar } from '../fichas/Voltar';
-import { useFocoDeVolta } from '../foco';
+import { useFocoAoAparecer, useFocoDeVolta } from '../foco';
 
 import { CamposDaAvaliacao } from './Campos';
 import { EdicaoDeAvaliacao, type EstadoDaEdicao } from './edicao';
@@ -43,6 +43,8 @@ export function FormularioDaAvaliacao({ estado, modo, acoes }: {
   const ocupada = fase === 'salvando' || fase === 'publicando' || fase === 'corrigindo';
   const confirmando = fase === 'confirmando' || fase === 'publicando' || fase === 'corrigindo';
   const botaoQuePede = useFocoDeVolta(confirmando);
+  // Ali o botão de publicar some: o foco vai para a explicação do que houve.
+  const avisoDePublicada = useFocoAoAparecer<HTMLDivElement>(fase === 'publicadaFora');
   return (
     <section className="lista bloco campos" aria-label="Avaliação">
       <p className="apoio">
@@ -78,7 +80,7 @@ export function FormularioDaAvaliacao({ estado, modo, acoes }: {
       </div>
 
       {fase === 'publicadaFora' ? (
-        <div className="aviso" role="alert">
+        <div className="aviso" role="alert" ref={avisoDePublicada} tabIndex={-1}>
           <p>
             Esta avaliação foi publicada em outro aparelho. O que você digitou continua aqui e ainda não foi gravado. Dá para
             continuar como correção: a data da medição não muda e não entram fotos novas.

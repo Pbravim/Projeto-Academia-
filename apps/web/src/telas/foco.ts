@@ -9,6 +9,17 @@ export function criarDevolucaoDeFoco() {
   };
 }
 
+/** Para o `ref` de algo que precisa receber o foco quando aparece (com `tabIndex={-1}` se não for botão). */
+export function useFocoAoAparecer<T extends HTMLElement>(aparece: boolean) {
+  const alvo = useRef<T>(null);
+  useEffect(() => { focarSeApareceu(aparece, alvo.current); }, [aparece]);
+  return alvo;
+}
+
+export function focarSeApareceu(aparece: boolean, alvo: { focus: () => void } | null): void {
+  if (aparece) alvo?.focus();
+}
+
 /** Para o `ref` do botão que abre o diálogo: ele pode sair da tela enquanto o diálogo está aberto. */
 export function useFocoDeVolta(aberto: boolean) {
   const botao = useRef<HTMLButtonElement>(null);
