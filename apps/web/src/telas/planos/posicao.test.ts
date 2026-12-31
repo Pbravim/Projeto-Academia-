@@ -1,0 +1,141 @@
+import type { PlanoPrescritoRecebido, RelatoriosCicloDoVinculo } from '@academia/contracts';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { ApiDePrescricoes } from '../../api/prescricoes';
+import type { EstadoDaConsulta } from '../alunos/consulta';
+import { Rascunhos } from '../fichas/rascunhos';
+
+import { FormularioDoPlano } from './EditorDoPlano';
+import { type EscolhaDaPosicao, posicaoEscolhida, posicaoSugerida, type SituacaoDoAluno, situacaoDoAluno } from './posicao';
+import { PublicacaoDoPlano } from './publicacao';
+import { alterarBloco, moverBloco, rascunhoDoPlano, removerBloco } from './rascunho';
+
+const bloco = (nome: string, semanas: number | null = 4) => ({ nome, objetivo: 'livre', semanas, regra: 'livre', dias: [] });
+const publicado = {
+  id: 'p', nome: 'C', versao: 2, blocos: [bloco('A'), bloco('B'), bloco('C')],
+} as unknown as PlanoPrescritoRecebido;
+const faixa = (nome: string, de: number, ate: number | null = de + 3) => ({ nome, objetivo: 'livre', semanaInicial: de, semanaFinal: ate });
+const relatorios = (over: object = {}) => ({
+  compartilhando: true,
+  relatorios: [{ planoId: 'p', inicio: '2027-01-04', atualizadoEm: '2027-02-09T12:00:00.000Z', blocos: [faixa('A', 1), faixa('B', 5), faixa('C', 9)], ...over }],
+}) as unknown as RelatoriosCicloDoVinculo;
+const HOJE = new Date(2027, 1, 10, 12);
+const consulta = <T>(dados: T | null, falha: string | null = null): EstadoDaConsulta<T> => ({ dados, carregando: false, falha });
+const situacao = (over: object = {}) => situacaoDoAluno(consulta(relatorios(over)), 'p', HOJE);
+const igual = rascunhoDoPlano(publicado);
+const semA = removerBloco(igual, 'b1');
+
+describe('situação do aluno', () => {
+  it('conta a posição de hoje pela data de início do relatório', () => {
+    expect(situacao()).toMatchObject({ tipo: 'posicao', indice: 1, nome: 'B', semana: 2 });
+    expect(situacao({ blocos: [faixa('A', 1), faixa('B', 5, null)], inicio: '2026-01-05' })).toMatchObject({ nome: 'B', semana: 54 });
+  });
+
+  it('diz por que a posição não é conhecida', () => {
+    const tipo = (estado: EstadoDaConsulta<RelatoriosCicloDoVinculo>) => situacaoDoAluno(estado, 'p', HOJE).tipo;
+    expect(tipo(consulta<RelatoriosCicloDoVinculo>(null))).toBe('consultando');
+    expect(tipo(consulta<RelatoriosCicloDoVinculo>(null, 'x'))).toBe('falha');
+    expect(tipo(consulta({ compartilhando: false, relatorios: [] }))).toBe('nao-compartilha');
+    expect(tipo(consulta({ compartilhando: true, relatorios: [] }))).toBe('sem-relatorio');
+    expect(situacao({ inicio: '2027-03-01' }).tipo).toBe('nao-iniciado');
+    expect(situacao({ inicio: '2026-01-05' }).tipo).toBe('encerrado');
+  });
+
+  it('sugere o mesmo bloco e semana só quando ainda fazem sentido', () => {
+    expect(posicaoEscolhida(posicaoSugerida(situacao(), publicado, semA), semA)).toEqual({ bloco: 0, semana: 2 });
+    expect(posicaoSugerida(situacao(), publicado, removerBloco(igual, 'b2'))).toBeNull();
+    expect(posicaoSugerida(situacao(), publicado, alterarBloco(igual, 'b2', { semanas: '1' }))).toBeNull();
+    expect(posicaoSugerida(situacao({ blocos: [faixa('Z', 1), faixa('B', 5), faixa('C', 9)] }), publicado, semA)).toBeNull();
+    expect(posicaoSugerida({ tipo: 'encerrado' }, publicado, semA)).toBeNull();
+  });
+
+  it('só aceita semana que existe no bloco', () => {
+    for (const semana of ['', '0', '5', '1.5']) expect(posicaoEscolhida({ chave: 'b2', semana }, semA)).toBeNull();
+    expect(posicaoEscolhida({ chave: 'b1', semana: '1' }, semA)).toBeNull();
+    expect(posicaoEscolhida({ chave: 'b2', semana: '99' }, alterarBloco(semA, 'b2', { semanas: '' }))).toEqual({ bloco: 0, semana: 99 });
+  });
+});
+
+function publicacaoDe() {
+  const itens = new Map<string, string>();
+  const armazem = {
+    get length() { return itens.size; }, key: () => null, getItem: (c: string) => itens.get(c) ?? null,
+    setItem: (c: string, v: string) => { itens.set(c, v); }, removeItem: (c: string) => { itens.delete(c); },
+  };
+  const atualizarPlano = vi.fn().mockResolvedValue({});
+  const publicacao = new PublicacaoDoPlano(
+    { api: { atualizarPlano } as unknown as ApiDePrescricoes, rascunhos: new Rascunhos(armazem, 'c') }, 'v', publicado,
+  );
+  publicacao.disponiveis = [];
+  return { publicacao, atualizarPlano };
+}
+
+describe('publicar a versão nova', () => {
+  it('com blocos mexidos, só envia depois da escolha', async () => {
+    const { publicacao, atualizarPlano } = publicacaoDe();
+    publicacao.alterar((plano) => removerBloco(plano, 'b1'));
+    await publicacao.publicar();
+    await publicacao.confirmar();
+    expect(atualizarPlano).not.toHaveBeenCalled();
+    publicacao.posicao = { bloco: 0, semana: 2 };
+    await publicacao.confirmar();
+    expect(atualizarPlano.mock.calls[0][1]).toMatchObject({ versaoBase: 2, posicaoDoAluno: { bloco: 0, semana: 2 } });
+  });
+
+  it('reordenar também pede; escolha fora dos blocos não vale', async () => {
+    const { publicacao, atualizarPlano } = publicacaoDe();
+    publicacao.alterar((plano) => moverBloco(plano, 'b1', 1));
+    publicacao.posicao = { bloco: 3, semana: 1 };
+    await publicacao.publicar();
+    await publicacao.confirmar();
+    expect(atualizarPlano).not.toHaveBeenCalled();
+  });
+
+  it('sem mexer nos blocos, não envia posição mesmo que uma tenha ficado escolhida', async () => {
+    const { publicacao, atualizarPlano } = publicacaoDe();
+    publicacao.posicao = { bloco: 0, semana: 1 };
+    publicacao.alterar((plano) => ({ ...plano, nome: 'Outro' }));
+    await publicacao.publicar();
+    await publicacao.confirmar();
+    expect(atualizarPlano.mock.calls[0][1]).not.toHaveProperty('posicaoDoAluno');
+  });
+});
+
+describe('confirmação no painel', () => {
+  const ver = (rascunho = semA, situacaoDaTela: SituacaoDoAluno = { tipo: 'nao-compartilha' }, escolha: EscolhaDaPosicao | null = null) =>
+    renderToStaticMarkup(createElement(FormularioDoPlano, {
+      estado: { rascunho, fase: 'confirmando', falha: null, guardado: 'guardado' }, consulta: consulta([]), publicado,
+      situacao: situacaoDaTela, escolha, onTentar: vi.fn(), onAlterar: vi.fn(), onPublicar: vi.fn(), onConfirmar: vi.fn(), onCancelar: vi.fn(),
+    }));
+  const travado = /<button type="button" class="acao" disabled="">Confirmar nova versão/;
+
+  it('sem relatório, explica, não pré-seleciona e trava a confirmação', () => {
+    const saida = ver();
+    expect(saida).toContain('Onde o aluno continua');
+    expect(saida).toContain('Posição atual desconhecida: o aluno não compartilha o relatório do ciclo.');
+    expect(saida).toContain('Vale no dia em que ele aplicar a versão nova');
+    expect(saida).toContain('<option value="" disabled="" selected="">Escolha o bloco');
+    expect(saida).toMatch(travado);
+  });
+
+  it('com a posição conhecida, mostra e já escolhe o mesmo bloco e semana', () => {
+    const saida = ver(semA, situacao());
+    expect(saida).toContain('Posição atual do aluno: bloco B, semana 2');
+    expect(saida).toContain('<option value="b2" selected="">Bloco 1: B</option>');
+    expect(saida).toMatch(/id="posicao-semana"[^>]*value="2"/);
+    expect(saida).not.toMatch(travado);
+  });
+
+  it('a escolha do personal vale sobre a sugestão', () => {
+    expect(ver(semA, situacao(), { chave: 'b3', semana: '' })).toMatch(travado);
+    expect(ver(semA, situacao(), { chave: 'b3', semana: '4' })).not.toMatch(travado);
+  });
+
+  it('sem mexer nos blocos, não pergunta', () => {
+    const saida = ver(igual, situacao());
+    expect(saida).not.toContain('Onde o aluno continua');
+    expect(saida).not.toMatch(travado);
+  });
+});

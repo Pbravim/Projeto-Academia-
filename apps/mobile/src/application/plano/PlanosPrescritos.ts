@@ -13,6 +13,8 @@ export interface PlanoPrescritoDoAluno extends PlanoPrescritoRecebido {
   situacao: SituacaoDoPlanoPrescrito;
   /** O plano local correspondente, quando `guardado`. */
   planoLocalId?: string;
+  /** Na `atualizacao`: onde o aluno passa a estar se aplicar agora, pela escolha do personal. */
+  continuaEm?: { bloco: string; semana: number };
 }
 export interface PlanoGuardadoDoAluno { id: string; nome: string; doPersonal: string | null }
 export interface PlanosDoPersonal { planos: PlanoPrescritoDoAluno[]; guardados: PlanoGuardadoDoAluno[] }
@@ -22,7 +24,8 @@ interface Locais {
   doPersonal(contaId: string): Promise<{ planoId: string; prescritoId: string; versao: number | null; versaoDosBlocos: number | null; ativo: boolean }[]>;
   completarFichas(contaId: string, plano: PlanoPrescritoRecebido): Promise<boolean>;
   guardados(contaId: string): Promise<PlanoGuardadoDoAluno[]>;
-  adotar(contaId: string, plano: PlanoPrescritoRecebido, dataInicio: string): Promise<void>;
+  adotar(contaId: string, plano: PlanoPrescritoRecebido, dataInicio: string, hoje: Date): Promise<void>;
+  inicioAoAplicar(contaId: string, plano: PlanoPrescritoRecebido, hoje: Date): Promise<string | null>;
   voltarPara(contaId: string, planoId: string): Promise<boolean>;
 }
 
@@ -57,15 +60,25 @@ export class PlanosPrescritos {
       if (local.versao === plano.versao) return { ...plano, situacao: 'em-uso' };
       return { ...plano, situacao: local.versaoDosBlocos === plano.versao ? 'sem-fichas' : 'atualizacao' };
     });
+    for (const plano of planos) await this.anunciarPosicao(contaId, plano);
     // O plano guardado que aparece na lista do personal não se repete na dos guardados.
     const naLista = new Set(planos.map((plano) => plano.planoLocalId));
     return { planos, guardados: guardados.filter((plano) => !naLista.has(plano.id)) };
   }
 
+  /** Só anuncia a posição que `adotar` vai de fato aplicar: plano em uso, já começado. */
+  private async anunciarPosicao(contaId: string, plano: PlanoPrescritoDoAluno): Promise<void> {
+    const posicao = plano.posicaoDoAluno;
+    if (plano.situacao !== 'atualizacao' || !posicao) return;
+    if (await this.locais.inicioAoAplicar(contaId, plano, this.now())) {
+      plano.continuaEm = { bloco: plano.blocos[posicao.bloco].nome, semana: posicao.semana };
+    }
+  }
+
   /** Passa a usar o plano (ou aplica a versão nova dele); `dataInicio` só vale quando o plano entra em uso agora. */
   async usar(plano: PlanoPrescritoRecebido, dataInicio: string): Promise<void> {
     const contaId = this.conta();
-    await this.locais.adotar(contaId, plano, dataInicio);
+    await this.locais.adotar(contaId, plano, dataInicio, this.now());
     await this.concluir(contaId);
   }
 

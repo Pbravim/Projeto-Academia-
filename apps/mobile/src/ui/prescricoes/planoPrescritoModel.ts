@@ -12,6 +12,8 @@ export const MAXIMO_SEMANAS = 52;
 export interface BlocoEmRascunho {
   /** Só para a tela (chave de lista); não vai para o servidor. */
   chave: string;
+  /** Posição na versão publicada; ausente em bloco novo. */
+  origem?: number;
   nome: string;
   objetivo: ObjetivoBlocoPrescrito;
   semanas: string;
@@ -31,8 +33,9 @@ export function blocoNovo(ordem: number, nome: string): BlocoEmRascunho {
 export function rascunhoDoPlano(plano: PlanoPrescritoRecebido): PlanoEmRascunho {
   return {
     nome: plano.nome,
-    blocos: plano.blocos.map((bloco) => ({
+    blocos: plano.blocos.map((bloco, indice) => ({
       chave: `bloco-${++proximaChave}`,
+      origem: indice,
       nome: bloco.nome,
       objetivo: OBJETIVOS_BLOCO.includes(bloco.objetivo) ? bloco.objetivo : 'livre',
       semanas: bloco.semanas == null ? '' : String(bloco.semanas),

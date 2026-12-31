@@ -1,4 +1,4 @@
-import type { PlanoPrescritoRecebido, PrescricaoRecebida } from '@academia/contracts';
+import type { PlanoPrescritoRecebido, PosicaoDoAlunoNoPlano, PrescricaoRecebida, RelatoriosCicloDoVinculo } from '@academia/contracts';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { type EstadoDaConsulta, useConsulta } from '../alunos/consulta';
@@ -10,6 +10,8 @@ import { Rodape } from '../fichas/Rodape';
 import { Voltar } from '../fichas/Voltar';
 
 import { BlocoDoRascunho } from './BlocoDoRascunho';
+import { EscolhaDaPosicaoDoAluno } from './EscolhaDaPosicaoDoAluno';
+import { type EscolhaDaPosicao, posicaoEscolhida, posicaoSugerida, type SituacaoDoAluno, situacaoDoAluno } from './posicao';
 import { fichasDisponiveis, PublicacaoDoPlano } from './publicacao';
 import {
   adicionarBloco, duracaoInvalida, errosDoPlano, MAXIMO_BLOCOS, mudancasNosBlocos, type RascunhoDoPlano, semNenhumaFicha, totalDeSemanas,
@@ -19,19 +21,28 @@ const TEXTOS = {
   publicar: 'Publicar plano',
   publicando: 'Publicando plano…',
   porCima: (versao: number) => `O plano já está publicado (versão ${versao}). O aluno escolhe quando aplicar a versão nova; ao aplicar, ` +
-    'ela substitui o que ele mudou no plano. As semanas continuam contadas da data em que ele começou: mantenha no plano os blocos já concluídos.',
+    'ela substitui o que ele mudou no plano. As semanas continuam contadas da data em que ele começou, ' +
+    'a não ser que os blocos mudem e você escolha onde ele continua.',
 };
 
-export function FormularioDoPlano({ estado, consulta, onTentar, publicado, onAlterar, onPublicar, onConfirmar, onCancelar }: {
+export function FormularioDoPlano({
+  estado, consulta, onTentar, publicado, situacao = { tipo: 'consultando' }, escolha = null, onEscolher, onAlterar, onPublicar, onConfirmar, onCancelar,
+}: {
   estado: EstadoDaPublicacaoDe<RascunhoDoPlano>;
   /** Todas as fichas do vínculo. */
   consulta: EstadoDaConsulta<PrescricaoRecebida[]>;
   onTentar: () => void;
   /** Só na edição de um plano já publicado. */
   publicado?: PlanoPrescritoRecebido;
+  /** Posição atual do aluno, pelo relatório de ciclo que ele compartilha. */
+  situacao?: SituacaoDoAluno;
+  /** O que o personal escolheu; sem escolha vale a sugestão, se houver. */
+  escolha?: EscolhaDaPosicao | null;
+  onEscolher?: (escolha: EscolhaDaPosicao) => void;
   onAlterar: (mudanca: (atual: RascunhoDoPlano) => RascunhoDoPlano) => void;
   onPublicar: () => void;
-  onConfirmar: () => void;
+  /** Recebe onde o aluno continua quando a versão nova mexe nos blocos. */
+  onConfirmar: (posicao: PosicaoDoAlunoNoPlano | null) => void;
   onCancelar: () => void;
 }) {
   const { rascunho, fase } = estado;
@@ -43,6 +54,8 @@ export function FormularioDoPlano({ estado, consulta, onTentar, publicado, onAlt
   // Rascunho de uma versão anterior não se compara bloco a bloco com a atual.
   const mudancas = publicado && publicado.versao === rascunho.versaoBase ? mudancasNosBlocos(publicado, rascunho) : [];
   const semNome = !rascunho.nome.trim();
+  const escolhaVigente = escolha ?? (publicado ? posicaoSugerida(situacao, publicado, rascunho) : null);
+  const posicao = mudancas.length ? posicaoEscolhida(escolhaVigente, rascunho) : null;
   return (
     <section className="lista bloco campos" aria-label="Plano">
       <Situacao estado={consulta} onTentar={onTentar}>
@@ -73,23 +86,33 @@ export function FormularioDoPlano({ estado, consulta, onTentar, publicado, onAlt
           <div className="erro">
             <p>Atenção: isto pode levar o aluno para outro bloco no meio do ciclo.</p>
             <ul>{mudancas.map((mudanca) => <li key={mudanca}>{mudanca}</li>)}</ul>
+            <EscolhaDaPosicaoDoAluno situacao={situacao} blocos={rascunho.blocos} escolha={escolhaVigente} desabilitado={bloqueado}
+              onEscolher={(nova) => onEscolher?.(nova)} />
           </div>
         )}
-        onPublicar={onPublicar} onConfirmar={onConfirmar} onCancelar={onCancelar} />
+        podeConfirmar={!mudancas.length || posicao !== null}
+        onPublicar={onPublicar} onConfirmar={() => onConfirmar(posicao)} onCancelar={onCancelar} />
     </section>
   );
 }
 
-export function EditorDoPlano({ montagem, vinculoId, aluno, plano, lerFichas, lerPlanos, onSair }: {
+/** Sem plano publicado ou sem leitor, não há o que consultar. */
+const semRelatorios = async (): Promise<RelatoriosCicloDoVinculo> => ({ compartilhando: false, relatorios: [] });
+
+export function EditorDoPlano({ montagem, vinculoId, aluno, plano, lerFichas, lerPlanos, lerRelatorios, onSair }: {
   montagem: Montagem; vinculoId: string; aluno: string; plano?: PlanoPrescritoRecebido;
   /** Estável (useCallback). */
   lerFichas: () => Promise<PrescricaoRecebida[]>;
   lerPlanos?: () => Promise<PlanoPrescritoRecebido[]>;
+  /** Estável (useCallback). */
+  lerRelatorios?: () => Promise<RelatoriosCicloDoVinculo>;
   onSair: () => void;
 }) {
   const [publicacao] = useState(() => new PublicacaoDoPlano(montagem, vinculoId, plano, undefined, lerPlanos));
   const estado = useSyncExternalStore(publicacao.acompanhar, () => publicacao.estado, () => publicacao.estado);
   const { estado: consulta, carregar } = useConsulta(lerFichas);
+  const { estado: relatorios } = useConsulta((plano && lerRelatorios) || semRelatorios);
+  const [escolha, setEscolha] = useState<EscolhaDaPosicao | null>(null);
   const { fase, falha, guardado } = estado;
   const bloqueado = fase === 'enviando';
 
@@ -113,7 +136,9 @@ export function EditorDoPlano({ montagem, vinculoId, aluno, plano, lerFichas, le
       <Voltar rotulo="← Voltar ao aluno" bloqueado={bloqueado} onVoltar={onSair} />
       <h2>{plano ? 'Editar plano publicado' : 'Novo plano'} · {aluno}</h2>
       <FormularioDoPlano estado={estado} consulta={consulta} onTentar={() => void carregar()} publicado={publicacao.publicado}
-        onAlterar={publicacao.alterar} onPublicar={() => void publicacao.publicar()} onConfirmar={() => void publicacao.confirmar()}
+        situacao={situacaoDoAluno(relatorios, plano?.id ?? '', new Date())} escolha={escolha} onEscolher={setEscolha}
+        onAlterar={publicacao.alterar} onPublicar={() => void publicacao.publicar()}
+        onConfirmar={(posicao) => { publicacao.posicao = posicao; void publicacao.confirmar(); }}
         onCancelar={publicacao.cancelar} />
       {guardado !== 'intacto' && <Descartar bloqueado={bloqueado} onDescartar={() => { publicacao.descartar(); onSair(); }} />}
     </div>

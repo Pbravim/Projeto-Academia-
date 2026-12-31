@@ -1,6 +1,7 @@
 import type { BlocoPrescritoRecebido, PlanoPrescritoRecebido } from '@academia/contracts';
 
 import type { DiaSemana } from '../../domain/plano/entities/DiaSemana';
+import { inicioParaPosicao } from '../../domain/plano/posicaoDoAluno';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
 import { esvaziarSemanaEmUso, guardarSemanaEmUso, PLANO_ATIVO, planoDeOutraConta, type PlanoEmUso, prefixoDaConta } from './semanaEmUso';
@@ -42,14 +43,37 @@ export class SQLitePlanosPrescritosLocais {
     );
     const locais: PlanoDoPersonalLocal[] = [];
     for (const p of planos) {
-      const blocos = await this.db.getAll<{ id: string }>('SELECT id FROM plano_blocos WHERE plano_id = ? AND deleted_at IS NULL', [p.id]);
-      const versoes = blocos.map((b) => (b.id.startsWith(`${p.id}:v`) ? Number.parseInt(b.id.slice(p.id.length + 2), 10) : NaN)).filter(Number.isFinite);
       locais.push({
         planoId: p.id, prescritoId: p.id.slice(prefixo.length), ativo: p.ativo === 1, versao: p.prescrito_versao,
-        versaoDosBlocos: versoes.length ? Math.max(...versoes) : null,
+        versaoDosBlocos: await this.versaoDosBlocos(p.id),
       });
     }
     return locais;
+  }
+
+  /**
+   * A data de início que o plano em uso passa a ter se a versão `plano` for aplicada HOJE, pela
+   * posição que o personal escolheu; `null` quando nada muda: o plano não está em uso nesta conta,
+   * não começou, ou o aparelho já tem a versão em que a escolha foi feita (ou uma posterior).
+   * É a mesma conta do anúncio ao aluno e de `adotar`.
+   */
+  async inicioAoAplicar(contaId: string, plano: PlanoPrescritoRecebido, hoje: Date): Promise<string | null> {
+    const posicao = plano.posicaoDoAluno;
+    const planoId = idDoPlanoLocal(contaId, plano.id);
+    if (!posicao || (await this.db.getFirst<PlanoEmUso>(PLANO_ATIVO))?.id !== planoId) return null;
+    const local = await this.db.getFirst<{ data_inicio: string | null; prescrito_versao: number | null }>(
+      'SELECT data_inicio, prescrito_versao FROM planos WHERE id = ?', [planoId]);
+    // Os blocos que vieram pela conta, de outro aparelho, também dizem que a versão já foi aplicada.
+    const versaoNoAparelho = Math.max(local?.prescrito_versao ?? 0, await this.versaoDosBlocos(planoId) ?? 0);
+    if (versaoNoAparelho >= (posicao.desdeVersao ?? plano.versao)) return null;
+    return inicioParaPosicao(plano.blocos, posicao, local?.data_inicio ?? null, hoje);
+  }
+
+  /** Maior versão do personal entre os blocos do plano; `null` se nenhum bloco dele restou. */
+  private async versaoDosBlocos(planoId: string): Promise<number | null> {
+    const blocos = await this.db.getAll<{ id: string }>('SELECT id FROM plano_blocos WHERE plano_id = ? AND deleted_at IS NULL', [planoId]);
+    const versoes = blocos.map((b) => (b.id.startsWith(`${planoId}:v`) ? Number.parseInt(b.id.slice(planoId.length + 2), 10) : NaN)).filter(Number.isFinite);
+    return versoes.length ? Math.max(...versoes) : null;
   }
 
   /** Planos que saíram de uso e continuam no aparelho (menos os do personal de outra conta), do mais recente para o mais antigo. */
@@ -71,16 +95,22 @@ export class SQLitePlanosPrescritosLocais {
    * a estrutura é trocada no lugar: em uso, é uma atualização e a data de início fica; guardado,
    * volta a ser usado a partir de `dataInicio`. Senão nasce um plano novo. O plano que estava em
    * uso fica guardado. Dia com ficha indisponível vira descanso.
+   *
+   * Aplicar por cima do plano em uso pode mudar a data de início, para o aluno continuar onde o
+   * personal escolheu (`inicioAoAplicar`): uma vez só.
    */
-  async adotar(contaId: string, plano: PlanoPrescritoRecebido, dataInicio: string): Promise<void> {
+  async adotar(contaId: string, plano: PlanoPrescritoRecebido, dataInicio: string, hoje: Date = new Date(this.agora())): Promise<void> {
     await this.db.withTransaction(async () => {
       const agora = this.agora();
       const planoId = idDoPlanoLocal(contaId, plano.id);
       const atual = await this.db.getFirst<PlanoEmUso>(PLANO_ATIVO);
-      const existente = await this.db.getFirst<{ ativo: number; deleted_at: string | null }>('SELECT ativo, deleted_at FROM planos WHERE id = ?', [planoId]);
+      const existente = await this.db.getFirst<{ ativo: number; deleted_at: string | null; data_inicio: string | null }>(
+        'SELECT ativo, deleted_at, data_inicio FROM planos WHERE id = ?', [planoId]);
       if (atual && atual.id !== planoId) await this.tirarDeUso(atual, contaId, agora);
 
       if (existente) {
+        // Lida antes de os blocos serem trocados: são eles que dizem que versão o aparelho tem.
+        const continuar = await this.inicioAoAplicar(contaId, plano, hoje);
         const blocos = '(SELECT id FROM plano_blocos WHERE plano_id = ?)';
         await this.db.run(`DELETE FROM plano_bloco_dias WHERE bloco_id IN ${blocos}`, [planoId]);
         await this.db.run(`DELETE FROM plano_bloco_dias_conectados WHERE bloco_id IN ${blocos}`, [planoId]);
@@ -88,9 +118,9 @@ export class SQLitePlanosPrescritosLocais {
           'UPDATE plano_blocos SET deleted_at = ?, updated_at = ?, dirty = 1 WHERE plano_id = ? AND deleted_at IS NULL', [agora, agora, planoId]);
         const emUso = existente.ativo === 1 && !existente.deleted_at;
         await this.db.run(
-          `UPDATE planos SET nome = ?, data_inicio = CASE WHEN ? THEN data_inicio ELSE ? END, ativo = 1, bloco_aplicado_id = NULL, deleted_at = NULL,
+          `UPDATE planos SET nome = ?, data_inicio = ?, ativo = 1, bloco_aplicado_id = NULL, deleted_at = NULL,
              updated_at = ?, dirty = 1 WHERE id = ?`,
-          [plano.nome, emUso ? 1 : 0, dataInicio, agora, planoId]);
+          [plano.nome, emUso ? continuar ?? existente.data_inicio : dataInicio, agora, planoId]);
       } else {
         await this.db.run(
           'INSERT INTO planos (id, nome, data_inicio, ativo, bloco_aplicado_id, created_at, updated_at) VALUES (?, ?, ?, 1, NULL, ?, ?)',

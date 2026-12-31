@@ -67,6 +67,9 @@ export abstract class PublicacaoDe<T extends RascunhoPublicavel> {
 
   protected abstract erros(rascunho: T): string[];
 
+  /** Falta alguma escolha da confirmação da versão nova? */
+  protected podeConfirmar(_rascunho: T): boolean { return true; }
+
   get estado(): EstadoDaPublicacaoDe<T> { return this.estadoAtual; }
 
   acompanhar = (ouvinte: () => void): (() => void) => {
@@ -95,7 +98,7 @@ export abstract class PublicacaoDe<T extends RascunhoPublicavel> {
   };
 
   confirmar = async (): Promise<void> => {
-    if (this.estadoAtual.fase === 'confirmando') await this.enviar();
+    if (this.estadoAtual.fase === 'confirmando' && this.podeConfirmar(this.estadoAtual.rascunho)) await this.enviar();
   };
 
   cancelar = (): void => {

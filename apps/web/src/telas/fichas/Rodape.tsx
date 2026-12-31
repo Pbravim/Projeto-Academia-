@@ -11,12 +11,14 @@ interface Textos {
 
 /** O botão de publicar, o aviso de nova versão, os erros e o que acontece com o rascunho. */
 export function Rodape<T extends { versaoBase?: number }>({
-  estado, erros, textos, versaoPublicada, aviso, alerta, onPublicar, onConfirmar, onCancelar,
+  estado, erros, textos, versaoPublicada, aviso, alerta, podeConfirmar = true, onPublicar, onConfirmar, onCancelar,
 }: {
   /** Não impede publicar. */
   aviso?: string | null;
   /** Destacado na confirmação da versão nova. */
   alerta?: ReactNode;
+  /** `false` enquanto falta uma escolha na confirmação. */
+  podeConfirmar?: boolean;
   estado: EstadoDaPublicacaoDe<T>;
   erros: string[];
   textos: Textos;
@@ -53,7 +55,7 @@ export function Rodape<T extends { versaoBase?: number }>({
           {alerta}
           <div className="confirmar">
             <button type="button" className="discreto" disabled={enviando} onClick={onCancelar}>Cancelar</button>
-            <button type="button" className="acao" disabled={enviando} onClick={onConfirmar}>
+            <button type="button" className="acao" disabled={enviando || !podeConfirmar} onClick={onConfirmar}>
               {enviando ? textos.publicando : 'Confirmar nova versão'}
             </button>
           </div>

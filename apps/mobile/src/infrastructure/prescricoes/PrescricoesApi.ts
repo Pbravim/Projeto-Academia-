@@ -147,6 +147,7 @@ export class PrescricoesApi {
       ...opcoes, headers: { ...opcoes.headers, Authorization: authorization }, signal,
     });
     if (response.status === 401) throw new NotAuthenticatedError();
+    if (response.status === 400 && await semPosicaoDoAluno(response)) throw new PosicaoDoAlunoObrigatoriaError();
     if (!response.ok) throw new PrescricoesApiError(response.status, response.status === 403 ? await codigoDaRecusa(response) : undefined);
     return response;
   }
@@ -159,5 +160,20 @@ export class PrescricoesApiError extends RecusaApiError {
 }
 
 export { vinculoEmConsulta };
+
+/** A versão nova mexe nos blocos de um plano com posição definida e não disse onde o aluno continua. */
+export class PosicaoDoAlunoObrigatoriaError extends PrescricoesApiError {
+  constructor() {
+    super(400);
+  }
+}
+
+async function semPosicaoDoAluno(response: Response): Promise<boolean> {
+  try {
+    return (await response.json() as { code?: unknown }).code === 'POSICAO_DO_ALUNO_OBRIGATORIA';
+  } catch {
+    return false;
+  }
+}
 
 export class FormatoMidiaPrescritaError extends Error {}

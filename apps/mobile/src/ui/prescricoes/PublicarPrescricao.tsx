@@ -2,6 +2,7 @@ import type { ExercicioDePrescricao, FichaPropostaIa, PrescricaoRecebida, Vincul
 import { useCallback, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import type { RelatoriosCicloClient } from '../../infrastructure/plano/RelatoriosCicloApi';
 import { FormatoMidiaPrescritaError, type PrescricoesApi, vinculoEmConsulta } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { generateId } from '../../shared/utils/generateId';
 import { type AvaliacaoIaClient, AvaliarTreinoIa } from '../ia-treino/AvaliarTreinoIa';
@@ -24,9 +25,13 @@ import { useConsultaPrescricao } from './useConsultaPrescricao';
 type Api = Pick<PrescricoesApi, 'vinculosPublicaveis' | 'doVinculo' | 'catalogo' | 'publicar' | 'atualizar' | 'retirar' | 'enviarProposta'
   | 'publicarPlano' | 'atualizarPlano' | 'planosPublicados'>;
 
-interface Dependencias { api: Api; modelos?: Modelos; ia?: GeracaoIaClient; avaliacaoIa?: AvaliacaoIaClient }
+interface Dependencias {
+  api: Api; modelos?: Modelos; ia?: GeracaoIaClient; avaliacaoIa?: AvaliacaoIaClient;
+  /** Relatórios de ciclo que os alunos compartilham: a posição atual deles ao publicar uma versão do plano. */
+  relatorios?: Pick<RelatoriosCicloClient, 'recebidos'>;
+}
 
-export function PublicarPrescricao({ api, modelos, ia, avaliacaoIa }: Dependencias) {
+export function PublicarPrescricao({ api, modelos, ia, avaliacaoIa, relatorios }: Dependencias) {
   const { texto } = usePrescricaoUi();
   const [aberto, setAberto] = useState(false);
   return (
@@ -34,14 +39,14 @@ export function PublicarPrescricao({ api, modelos, ia, avaliacaoIa }: Dependenci
       <SecondaryButton label={texto.publicar} onPress={() => setAberto(true)} />
       {aberto ? (
         <PrescricaoModal titulo={texto.publicar} onClose={() => setAberto(false)}>
-          <EscolherVinculo api={api} modelos={modelos} ia={ia} avaliacaoIa={avaliacaoIa} />
+          <EscolherVinculo api={api} modelos={modelos} ia={ia} avaliacaoIa={avaliacaoIa} relatorios={relatorios} />
         </PrescricaoModal>
       ) : null}
     </>
   );
 }
 
-function EscolherVinculo({ api, modelos, ia, avaliacaoIa }: Dependencias) {
+function EscolherVinculo({ api, modelos, ia, avaliacaoIa, relatorios }: Dependencias) {
   const { texto, estilos } = usePrescricaoUi();
   const consultar = useCallback(() => api.vinculosPublicaveis(), [api]);
   const { resultado, recarregar } = useConsultaPrescricao(consultar);
@@ -52,7 +57,7 @@ function EscolherVinculo({ api, modelos, ia, avaliacaoIa }: Dependencias) {
     return (
       <>
         <SecondaryButton label={texto.voltar} onPress={() => setVinculo(undefined)} />
-        <FormularioPrescricao api={api} modelos={modelos} ia={ia} avaliacaoIa={avaliacaoIa} vinculo={vinculo} />
+        <FormularioPrescricao api={api} modelos={modelos} ia={ia} avaliacaoIa={avaliacaoIa} relatorios={relatorios} vinculo={vinculo} />
       </>
     );
   }
@@ -71,7 +76,7 @@ function EscolherVinculo({ api, modelos, ia, avaliacaoIa }: Dependencias) {
   );
 }
 
-function FormularioPrescricao({ api, modelos, ia, avaliacaoIa, vinculo }: Dependencias & { vinculo: VinculoPublicavel }) {
+function FormularioPrescricao({ api, modelos, ia, avaliacaoIa, relatorios, vinculo }: Dependencias & { vinculo: VinculoPublicavel }) {
   const { texto, estilos } = usePrescricaoUi();
   const [edicao, setEdicao] = useState<PrescricaoRecebida>();
   const [revision, setRevision] = useState(0);
@@ -99,7 +104,7 @@ function FormularioPrescricao({ api, modelos, ia, avaliacaoIa, vinculo }: Depend
       {(iaAberta || avaliacaoAberta) && !edicao ? null
         : <EditorPrescricao key={edicao?.id ?? 'nova'} api={api} modelos={modelos} vinculo={vinculo} edicao={edicao} aoPublicar={aoPublicar} />}
       {!edicao && atualizada ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.novaVersaoPublicada}</Text> : null}
-      {!edicao ? <FichasPublicadas key={revision} api={api} vinculoId={vinculo.id} editar={(ficha) => {
+      {!edicao ? <FichasPublicadas key={revision} api={api} relatorios={relatorios} vinculoId={vinculo.id} editar={(ficha) => {
         setAtualizada(false);
         setEdicao(ficha);
       }} /> : null}
@@ -267,7 +272,9 @@ function ResultadosCatalogo({ api, busca, selecionados, desabilitado, selecionar
   );
 }
 
-function FichasPublicadas({ api, vinculoId, editar }: { api: Api; vinculoId: string; editar: (ficha: PrescricaoRecebida) => void }) {
+function FichasPublicadas({ api, relatorios, vinculoId, editar }: {
+  api: Api; relatorios?: Dependencias['relatorios']; vinculoId: string; editar: (ficha: PrescricaoRecebida) => void;
+}) {
   const { texto, estilos } = usePrescricaoUi();
   const consultar = useCallback(() => api.doVinculo(vinculoId), [api, vinculoId]);
   const { resultado, recarregar } = useConsultaPrescricao(consultar);
@@ -278,7 +285,7 @@ function FichasPublicadas({ api, vinculoId, editar }: { api: Api; vinculoId: str
       {resultado.estado === 'erro' ? <FalhaPrescricao repetir={recarregar} /> : null}
       {resultado.estado === 'pronto' ? <ProporPlanoSemanal vinculoId={vinculoId} fichas={resultado.dados}
         enviar={(dados) => api.enviarProposta(dados)} /> : null}
-      {resultado.estado === 'pronto' ? <PublicarPlanoPrescrito api={api} vinculoId={vinculoId} fichas={resultado.dados} /> : null}
+      {resultado.estado === 'pronto' ? <PublicarPlanoPrescrito api={api} vinculoId={vinculoId} fichas={resultado.dados} relatorios={relatorios} /> : null}
       {resultado.estado === 'pronto' && !resultado.dados.length ? <Text style={estilos.texto}>{texto.nenhumaPublicada}</Text> : null}
       {resultado.estado === 'pronto' ? resultado.dados.map((ficha) => (
         <FichaPublicada key={ficha.id} api={api} ficha={ficha} fichas={resultado.dados}
