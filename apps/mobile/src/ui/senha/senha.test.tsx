@@ -147,16 +147,26 @@ describe('senha da conta no Perfil', () => {
     expect(renderer.root.findAllByType('TextInput')).toHaveLength(0);
   });
 
-  it('trocar: sem resposta, avisa que a senha pode já ter mudado; a sessão recusada orienta a entrar de novo', async () => {
-    buscar.mockRejectedValueOnce(new TypeError('Network request failed')).mockResolvedValueOnce(recusa(401));
-    await abrir({ email, accessToken: jwt, refreshToken: 'antigo' });
+  it('trocar: sem resposta, avisa que a senha pode já ter mudado; a sessão recusada leva a entrar de novo, com o motivo', async () => {
+    buscar.mockRejectedValueOnce(new TypeError('Network request failed')).mockResolvedValueOnce(recusa(401)).mockResolvedValueOnce(recusa(401));
+    const { session } = await abrir({ email, accessToken: jwt, refreshToken: 'antigo' });
     await tocar('Trocar senha');
     await digitar('Senha atual', senhaFake('a'));
     await digitar('Senha nova', senhaFake('n'));
     await tocar('Salvar senha nova');
     expect(alertas()).toEqual(['Sem resposta do servidor. A senha pode já ter sido trocada: se a atual não funcionar, saia da conta e entre com a senha nova.']);
     await tocar('Salvar senha nova');
-    expect(alertas()).toEqual(['Sua sessão foi encerrada. Saia da conta e entre de novo; se você acabou de trocar a senha, use a nova.']);
+    expect(pedidos()[2]).toEqual(['/auth/refresh', { refreshToken: 'antigo' }]);
+    expect(session.isAuthenticated()).toBe(false);
+    expect(botao('perfil.backup.entrar')).toBeDefined();
+    expect(textos()).toContain('perfil.backup.sessaoExpirada');
+  });
+
+  it('sair da conta por vontade própria não mostra o aviso de sessão expirada', async () => {
+    await abrir({ email, accessToken: jwt, refreshToken: 'antigo' });
+    await tocar('perfil.backup.sair');
+    expect(botao('perfil.backup.entrar')).toBeDefined();
+    expect(textos()).not.toContain('perfil.backup.sessaoExpirada');
   });
 
   it('trocar: a senha nova é medida em bytes, como na API', async () => {

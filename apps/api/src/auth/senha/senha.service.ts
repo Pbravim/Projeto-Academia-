@@ -6,6 +6,7 @@ import type { Prisma, RedefinicaoSenha } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
 import { PrismaService } from '../../prisma/prisma.service';
+import { idPeloEmail } from '../../users/id-pelo-email';
 import { UsersService } from '../../users/users.service';
 import { AuthService } from '../auth.service';
 import { type ContaTravada, travarConta } from '../conta-travada';
@@ -89,7 +90,9 @@ export class SenhaService {
       const agora = new Date();
       if (anterior && anterior.criadoEm.getTime() + ESPERA_REENVIO_MS > agora.getTime()) return null;
       const envios = (anterior?.envios ?? []).filter((instante) => instante.getTime() > agora.getTime() - HORA_MS);
-      if (envios.length >= MAXIMO_ENVIOS_POR_HORA) return null;
+      // Com o teto atingido, só sai outro quando o último venceu (um a cada `VALIDADE_CODIGO_SENHA_MINUTOS`): sem
+      // isso, um terceiro gastaria os envios e deixaria o titular sem código válido pelo resto da hora.
+      if (envios.length >= MAXIMO_ENVIOS_POR_HORA && anterior && anterior.expiraEm > agora) return null;
 
       const codigo = randomBytes(12).toString('hex');
       const dados = {
@@ -104,12 +107,10 @@ export class SenhaService {
     }
   }
 
-  /** O endereço exato ganha; sem ele, vale o que só difere nas maiúsculas, se for um só. A trava é sempre pelo id. */
+  /** A trava é sempre pelo id. */
   private async travarPeloEmail(tx: Prisma.TransactionClient, email: string): Promise<ContaTravada | null> {
-    const contas = await tx.$queryRaw<{ id: string; email: string }[]>`
-      SELECT id, email FROM users WHERE lower(email) = lower(${email}) ORDER BY email = ${email} DESC LIMIT 2`;
-    const achada = contas.find((conta) => conta.email === email) ?? (contas.length === 1 ? contas[0] : undefined);
-    return achada ? travarConta(tx, achada.id) : null;
+    const id = await idPeloEmail(tx, email);
+    return id ? travarConta(tx, id) : null;
   }
 
   /** O código foi para o endereço da época: se o e-mail da conta mudou, ele não vale. */

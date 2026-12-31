@@ -3,6 +3,8 @@ import * as bcrypt from 'bcrypt';
 
 import { PrismaService } from '../prisma/prisma.service';
 
+import { idPeloEmail } from './id-pelo-email';
+
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
@@ -11,7 +13,12 @@ export class UsersService {
     return this.prisma.user.findUnique({ where: { id } });
   }
 
-  async findByEmail(email: string) {
+  /** Com `comoDigitado`, a busca é a de quem entra ou recupera a senha (ver `idPeloEmail`). */
+  async findByEmail(email: string, { comoDigitado = false } = {}) {
+    if (comoDigitado) {
+      const id = await idPeloEmail(this.prisma, email);
+      return id ? this.findById(id) : null;
+    }
     return this.prisma.user.findUnique({ where: { email } });
   }
 

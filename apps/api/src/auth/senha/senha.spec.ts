@@ -227,14 +227,32 @@ describe('Senha: esqueci, redefinir e trocar', () => {
       await esqueci(email).expect(204);
       await respirar();
       const vigente = await codigoEnviado(5);
-      avancar(55 * MINUTO - 1);
+      avancar(14 * MINUTO - 1);
       await esqueci(email).expect(204);
       await respirar();
       expect(enviar).toHaveBeenCalledTimes(5);
       expect(banco.ler().codigos[0].codigoHash).toBe(sha256(vigente));
-      avancar(1);
+      await redefinir(vigente).expect(204);
+    });
+
+    it('com o teto atingido e nenhum código válido, envia um novo a cada 15 minutos', async () => {
+      for (let vez = 1; vez <= 5; vez++) {
+        await esqueci(email).expect(204);
+        await codigoEnviado(vez);
+        avancar(MINUTO);
+      }
+      avancar(14 * MINUTO);
+      for (let vez = 6; vez <= 7; vez++) {
+        await esqueci(email).expect(204);
+        await codigoEnviado(vez);
+        avancar(15 * MINUTO - 1);
+        await esqueci(email).expect(204);
+        await respirar();
+        expect(enviar).toHaveBeenCalledTimes(vez);
+        avancar(1);
+      }
       await esqueci(email).expect(204);
-      await redefinir(await codigoEnviado(6)).expect(204);
+      await redefinir(await codigoEnviado(8)).expect(204);
     });
 
     it('acha a conta com espaços e maiúsculas diferentes e escreve para o endereço cadastrado', async () => {
@@ -435,6 +453,25 @@ describe('Senha: esqueci, redefinir e trocar', () => {
       const { body: sessao } = await entrar(senhaAntiga).expect(200);
       for (let i = 0; i < 5; i++) await trocar(sessao.accessToken, senhaFake('e')).expect(400);
       await trocar(sessao.accessToken, senhaAntiga).expect(429);
+    });
+  });
+
+  describe('entrar', () => {
+    const entrarCom = (de: string, senha = senhaAntiga) => post('/auth/login', { email: de, password: senha });
+
+    it('acha a conta com espaços e maiúsculas diferentes e emite o token com o endereço cadastrado', async () => {
+      const { body } = await entrarCom(`  ${email.toUpperCase()} `).expect(200);
+      expect(app.get(JwtService).decode<{ sub: string; email: string }>(body.accessToken)).toMatchObject({ sub: 'u1', email });
+      await entrarCom(email.toUpperCase(), senhaFake('e')).expect(401);
+    });
+
+    it('com duas contas que só diferem nas maiúsculas, vale só o endereço exato e a recusa é a de conta inexistente', async () => {
+      banco.ler().contas[1].email = 'Conta@example.test';
+      const exata = await entrarCom('Conta@example.test').expect(200);
+      expect(app.get(JwtService).decode<{ sub: string }>(exata.body.accessToken).sub).toBe('u2');
+      const ambigua = await entrarCom('CONTA@example.test').expect(401);
+      const inexistente = await entrarCom('ninguem@example.test').expect(401);
+      expect(ambigua.body).toEqual(inexistente.body);
     });
   });
 

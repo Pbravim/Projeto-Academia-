@@ -141,6 +141,42 @@ describe('Recuperação e troca de senha (E2E)', () => {
     expect(await prisma.pushDispositivo.count({ where: { conta: { email: titular.email } } })).toBe(0);
   });
 
+  it('com o teto de envios atingido, só envia outro código quando nenhum vale mais', async () => {
+    const titular = await conta('teto');
+    const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: titular.email } });
+    const vigente = await pedirCodigo(titular.email);
+    const haMinutos = (minutos: number) => new Date(Date.now() - minutos * 60_000);
+    const envios = [18, 17, 16, 15, 14].map(haMinutos);
+    await prisma.redefinicaoSenha.update({ where: { userId }, data: { envios, criadoEm: haMinutos(14), expiraEm: haMinutos(-1) } });
+    enviar.mockClear();
+    await post('senha/esqueci', { email: titular.email }).expect(204);
+    await new Promise((resolve) => { setTimeout(resolve, 500); });
+    expect(enviar).not.toHaveBeenCalled();
+
+    await prisma.redefinicaoSenha.update({ where: { userId }, data: { criadoEm: haMinutos(15), expiraEm: haMinutos(0) } });
+    const novo = await pedirCodigo(titular.email);
+    const redefinir = (codigo: string) => post('senha/redefinir', { email: titular.email, codigo, novaSenha: randomUUID() });
+    await redefinir(vigente).expect(400);
+    await redefinir(novo).expect(204);
+  });
+
+  it('entra com o e-mail em outra caixa depois de redefinir; com duas contas parecidas, só o endereço exato', async () => {
+    const titular = await conta('Maiuscula');
+    const digitado = ` ${titular.email.toLowerCase()} `;
+    const novaSenha = randomUUID();
+    await post('senha/redefinir', { email: digitado, codigo: await pedirCodigo(digitado), novaSenha }).expect(204);
+    await post('login', { email: digitado, password: novaSenha }).expect(200);
+    await post('login', { email: digitado, password: titular.senha }).expect(401);
+
+    const parecida = await conta('maiuscula');
+    await post('login', { email: parecida.email, password: novaSenha }).expect(401);
+    await post('login', { email: parecida.email, password: parecida.senha }).expect(200);
+    await post('login', { email: titular.email, password: novaSenha }).expect(200);
+    const ambigua = await post('login', { email: titular.email.toUpperCase(), password: novaSenha }).expect(401);
+    const inexistente = await post('login', { email: `${prefixo}-ninguem@example.test`, password: novaSenha }).expect(401);
+    expect(ambigua.body).toEqual(inexistente.body);
+  });
+
   it('mantém o índice da busca por e-mail sem maiúsculas, que o schema.prisma não declara', async () => {
     const indices = await prisma.$queryRaw<{ indexdef: string }[]>`
       SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'users_email_minusculas_idx'`;

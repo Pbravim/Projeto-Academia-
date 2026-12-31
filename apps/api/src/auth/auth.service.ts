@@ -21,7 +21,7 @@ export class AuthService {
   ) {}
 
   async validateUser(email: string, password: string) {
-    const user = await this.usersService.findByEmail(email);
+    const user = await this.usersService.findByEmail(email, { comoDigitado: true });
     if (!user) return null;
     const isMatch = await bcrypt.compare(password, user.password);
     return isMatch ? user : null;

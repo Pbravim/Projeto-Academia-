@@ -9,15 +9,24 @@ export class NotAuthenticatedError extends Error {
 }
 
 /** Reads the `exp` claim (seconds since epoch) from a JWT without verifying it. */
-function readJwtClaims(jwt: string): { exp?: number; sub?: string } | null {
+function readJwtClaims(jwt: string): { exp?: number; sub?: string; email?: string } | null {
   const parts = jwt.split('.');
   if (parts.length < 2) return null;
   try {
     const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    return JSON.parse(atob(base64)) as { exp?: number; sub?: string };
+    return JSON.parse(atob(base64)) as { exp?: number; sub?: string; email?: string };
   } catch {
     return null;
   }
+}
+
+/**
+ * O login aceita o e-mail em outra caixa; a sessão guarda o cadastrado, que vem no token. O backup compara este
+ * endereço para saber se a conta mudou, e uma grafia diferente faria a mesma pessoa perder o que não enviou.
+ */
+function emailCadastrado(digitado: string, accessToken: string): string {
+  const doToken = readJwtClaims(accessToken)?.email;
+  return typeof doToken === 'string' && doToken.toLowerCase() === digitado.trim().toLowerCase() ? doToken : digitado;
 }
 
 /**
@@ -80,7 +89,7 @@ export class AuthSession {
 
   async login(email: string, password: string): Promise<void> {
     const tokens = await this.client.login({ email, password });
-    await this.persist(email, tokens);
+    await this.persist(emailCadastrado(email, tokens.accessToken), tokens);
   }
 
   async pedirCodigoDeSenha(email: string): Promise<void> {
@@ -99,7 +108,12 @@ export class AuthSession {
   async trocarSenha(senhaAtual: string, novaSenha: string): Promise<void> {
     const accessToken = await this.getAccessToken();
     const conta = this.accountId;
-    const tokens = await this.client.trocarSenha(accessToken, { senhaAtual, novaSenha });
+    const enviar = (token: string) => this.client.trocarSenha(token, { senhaAtual, novaSenha });
+    const tokens = await enviar(accessToken).catch(async (erro: unknown) => {
+      const novo = erro instanceof AuthApiError && erro.status === 401 ? await this.renovarRecusado(accessToken) : null;
+      if (!novo) throw erro;
+      return enviar(novo);
+    });
     if (!this.tokens || this.accountId !== conta) throw new NotAuthenticatedError();
     await this.persist(this.tokens.email, tokens);
   }
@@ -133,8 +147,33 @@ export class AuthSession {
 
     const exp = readJwtClaims(current.accessToken)?.exp;
     const stillValid = typeof exp !== 'number' || this.now() < exp * 1000 - this.refreshSkewMs;
-    if (stillValid) return current.accessToken;
+    return stillValid ? current.accessToken : this.renovar(current);
+  }
 
+  /**
+   * A API recusou (401) um token que parecia válido: a senha mudou em outro lugar, por exemplo. Devolve o token para
+   * repetir a chamada uma vez, ou `null` se não há com o que repetir: a sessão acabou (a renovação recusada já a
+   * encerra) ou agora é de outra conta. Uma falha passageira na renovação é lançada, e a sessão continua.
+   */
+  async renovarRecusado(recusado: string): Promise<string | null> {
+    const current = this.tokens;
+    if (!current) return null;
+    if (current.accessToken !== recusado) {
+      // Outra chamada já renovou enquanto esta esperava; só serve se a conta ainda é a mesma.
+      const conta = readJwtClaims(recusado)?.sub;
+      return conta && conta === this.accountId ? current.accessToken : null;
+    }
+    try {
+      const novo = await this.renovar(current);
+      return this.tokens?.accessToken === novo ? novo : null;
+    } catch (erro) {
+      if (erro instanceof AuthApiError && (erro.status === 401 || erro.status === 403)) return null;
+      throw erro;
+    }
+  }
+
+  /** O token de renovação só vale uma vez: chamadas simultâneas dividem a mesma renovação. */
+  private async renovar(current: StoredTokens): Promise<string> {
     if (this.refreshing?.refreshToken === current.refreshToken) return this.refreshing.result;
     const refreshing = { refreshToken: current.refreshToken, result: this.refresh(current) };
     this.refreshing = refreshing;

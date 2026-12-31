@@ -23,7 +23,7 @@ Com configuração incompleta, rejeição do provedor ou falha de rede, o app ex
 Usa o mesmo remetente e as mesmas variáveis da confirmação de e-mail. O código também tem 96 bits, só o hash guardado, 15 minutos de validade, 60 segundos entre envios e uso único. Há duas diferenças:
 
 - Não há limite de tentativas por código. Com 96 bits, adivinhar é inviável, e o limite só deixava um terceiro inutilizar o código de outra pessoa. O limite de pedidos por IP continua.
-- Cada conta recebe no máximo cinco códigos em 60 minutos. O pedido a mais recebe a mesma resposta 204, não envia nada e não troca o código vigente.
+- Cada conta recebe no máximo cinco códigos em 60 minutos enquanto o último ainda vale. O pedido a mais recebe a mesma resposta 204, não envia nada e não troca o código vigente. Quando o último vence, um novo pedido é atendido mesmo com o teto atingido, o que dá no máximo um envio extra a cada 15 minutos.
 
 - `POST /api/v1/auth/senha/esqueci` recebe `{ email }`, sem diferenciar maiúsculas quando só uma conta corresponde, e responde 204 com ou sem conta, sem esperar o banco nem o envio. A falha de envio aparece só no log da API, sem o endereço.
 - `POST /api/v1/auth/senha/redefinir` recebe `{ email, codigo, novaSenha }`. Responde 204, ou 400 `CODIGO_SENHA_INVALIDO` para código errado, vencido, usado ou de conta inexistente.
@@ -31,4 +31,10 @@ Usa o mesmo remetente e as mesmas variáveis da confirmação de e-mail. O códi
 
 Redefinir e trocar apagam, na mesma transação, todos os tokens de renovação, o código pendente e os registros de push da conta. Os tokens de acesso já emitidos deixam de valer na hora: cada um leva o instante da última mudança de senha (`senhaEm`), que o `JwtAuthGuard` compara com `User.senhaAlteradaEm`. Login e renovação travam a conta antes de gravar tokens, então nenhuma sessão nasce no meio da mudança.
 
-O que sobra: quem sabe só o e-mail ainda pode pedir códigos em nome da conta, até cinco vezes por hora. Cada pedido troca o código vigente (vale sempre o último recebido), e, depois do quinto, a conta só recebe outro quando o primeiro completar uma hora. O titular ainda pode usar o último código recebido enquanto ele não vencer.
+O login acha a conta pela mesma regra da recuperação: ignora espaços nas pontas, o endereço exato tem prioridade e, sem ele, vale o que só difere nas maiúsculas, se for um só. O cadastro continua diferenciando maiúsculas.
+
+O que sobra: quem sabe só o e-mail ainda pode pedir códigos em nome da conta. Isso não tira o acesso do titular, mas incomoda:
+
+- A caixa dele pode receber até oito mensagens numa hora (as cinco do teto e uma a cada 15 minutos depois disso).
+- Cada pedido atendido troca o código vigente, e vale sempre o último recebido, não importa quem pediu.
+- Com o teto atingido, um pedido do titular só gera mensagem nova quando o último código vencer, em até 15 minutos. Até lá ele pode usar o último recebido; se essa mensagem se perdeu, precisa esperar.

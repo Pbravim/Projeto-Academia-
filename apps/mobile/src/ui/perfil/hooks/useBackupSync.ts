@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import type { AuthSession } from '../../../application/auth/AuthSession';
@@ -60,10 +60,20 @@ export function useBackupSync(deps: BackupSyncDependencies, syncOnForeground = t
     }
   }, [deps, refresh, locale]);
 
+  // A sessão que acaba sozinha (a senha mudou em outro lugar, por exemplo) leva ao formulário de entrada com o
+  // motivo; quem sai por vontade própria tem o aviso apagado pelo `logout` abaixo.
+  const estavaConectado = useRef(authenticated);
+  const aoMudarSessao = useCallback(() => {
+    const conectado = deps.session.isAuthenticated();
+    if (estavaConectado.current && !conectado) setStatus(translate(locale, 'perfil.backup.sessaoExpirada'));
+    estavaConectado.current = conectado;
+    refresh();
+  }, [deps.session, refresh, locale]);
+  useEffect(() => deps.session.subscribe?.(aoMudarSessao), [deps.session, aoMudarSessao]);
+
   // Rehydrate a saved session at mount.
   useEffect(() => {
     let active = true;
-    const unsubscribe = deps.session.subscribe?.(refresh);
     const restored = () => {
       if (active) {
         refresh();
@@ -71,7 +81,7 @@ export function useBackupSync(deps: BackupSyncDependencies, syncOnForeground = t
       }
     };
     void deps.restore().then(restored, restored);
-    return () => { active = false; unsubscribe?.(); };
+    return () => { active = false; };
   }, [deps, refresh]);
 
   // Sync when the app returns to the foreground (only if logged in).
