@@ -1,12 +1,12 @@
 import type { PapelNoVinculo } from '@academia/contracts';
 import {
-  Body, Controller, Get, Header, HttpCode, Param, ParseEnumPipe, ParseUUIDPipe, Post, Put, StreamableFile,
+  Body, Controller, Get, Header, HttpCode, Param, ParseEnumPipe, ParseIntPipe, ParseUUIDPipe, Post, Put, Query, StreamableFile,
   UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiConflictResponse, ApiConsumes, ApiForbiddenResponse,
-  ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiProduces, ApiResponse, ApiServiceUnavailableResponse, ApiTags,
+  ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiProduces, ApiQuery, ApiResponse, ApiServiceUnavailableResponse, ApiTags,
   ApiTooManyRequestsResponse, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -111,8 +111,13 @@ export class AvaliacoesController {
   @ApiParam({ name: 'vinculoId', format: 'uuid' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: AvaliacaoDto })
-  publicar(@CurrentUser() conta: Conta, @Param('vinculoId', uuid) vinculoId: string, @Param('id', uuid) id: string) {
-    return this.avaliacoes.publicar(conta.id, vinculoId, id);
+  @ApiConflictResponse(erro)
+  @ApiQuery({ name: 'versaoDoRascunho', required: false, type: Number, description: 'Publishes only if the draft is still at this version; otherwise 409.' })
+  publicar(
+    @CurrentUser() conta: Conta, @Param('vinculoId', uuid) vinculoId: string, @Param('id', uuid) id: string,
+    @Query('versaoDoRascunho', new ParseIntPipe({ optional: true })) versaoDoRascunho?: number,
+  ) {
+    return this.avaliacoes.publicar(conta.id, vinculoId, id, versaoDoRascunho);
   }
 
   @Post(':id/fotos')

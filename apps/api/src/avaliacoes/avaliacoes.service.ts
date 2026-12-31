@@ -16,6 +16,7 @@ import { gravarPartesFoto, lerPartesFoto } from './partes-foto';
 const isolamento = { isolationLevel: 'ReadCommitted' } as const;
 const ordem = [{ data: 'desc' }, { id: 'asc' }] satisfies Prisma.AvaliacaoOrderByWithRelationInput[];
 export const LIMITE_FOTO_AVALIACAO = 20 * 1024 * 1024;
+export const MENSAGEM_RASCUNHO_MUDOU = 'O rascunho mudou em outro aparelho. Atualize antes de continuar.';
 
 type MetadadoFoto = Pick<FotoAvaliacao, 'id' | 'tipo' | 'tamanho' | 'pose'>;
 type FotoPersistida = Pick<FotoAvaliacao, 'id' | 'tamanho'> & { tipo: string; pose?: string | null };
@@ -71,6 +72,7 @@ function registro(linha: LinhaAvaliacao, fotos: MetadadoFoto[] = [], correcaoNao
     testes: linha.testes as unknown as SalvarAvaliacao['testes'],
     ...composicaoDaLinha(linha),
     publicadaEm: linha.publicadaEm?.toISOString() ?? null,
+    ...(linha.publicadaEm ? {} : { versaoDoRascunho: linha.versaoRascunho }),
     revisao: linha.revisaoAtual,
     ...(correcaoNaoVista === undefined ? {} : { correcaoNaoVista }),
     fotos,
@@ -309,20 +311,32 @@ export class AvaliacoesService {
       await this.vinculos.exigirAcompanhamentoDoPersonal(tx, contaId, vinculoId, 'atendimento');
       const campos = camposRascunho(dados);
       const insercao = await tx.avaliacao.createMany({ data: { id, vinculoId, ...campos }, skipDuplicates: true });
-      if (!insercao.count) {
-        await tx.avaliacao.updateMany({ where: { id, vinculoId, publicadaEm: null }, data: campos });
-      }
+      // Quem informa a versão de que partiu só grava se o rascunho ainda estiver nela: a comparação
+      // e a gravação são a mesma instrução, então duas gravações simultâneas não passam as duas.
+      const base = dados.versaoDoRascunho;
+      const regravacao = insercao.count ? null : await tx.avaliacao.updateMany({
+        where: { id, vinculoId, publicadaEm: null, ...(base === undefined ? {} : { versaoRascunho: base }) },
+        data: { ...campos, versaoRascunho: { increment: 1 } },
+      });
       const avaliacao = await obter(tx, vinculoId, id);
       if (avaliacao.publicadaEm) throw new ConflictException('A avaliação já foi publicada.');
+      if (base !== undefined && regravacao?.count === 0) throw new ConflictException(MENSAGEM_RASCUNHO_MUDOU);
       return avaliacao;
     }, isolamento);
   }
 
-  publicar(contaId: string, vinculoId: string, id: string): Promise<Avaliacao> {
+  /** `versaoDoRascunho`, quando informada, só publica o rascunho que quem publica viu. */
+  publicar(contaId: string, vinculoId: string, id: string, versaoDoRascunho?: number): Promise<Avaliacao> {
     return this.prisma.$transaction(async (tx) => {
       await this.vinculos.exigirAcompanhamentoDoPersonal(tx, contaId, vinculoId, 'atendimento');
-      await tx.avaliacao.updateMany({ where: { id, vinculoId, publicadaEm: null }, data: { publicadaEm: new Date() } });
-      return obter(tx, vinculoId, id);
+      await tx.avaliacao.updateMany({
+        where: { id, vinculoId, publicadaEm: null, ...(versaoDoRascunho === undefined ? {} : { versaoRascunho: versaoDoRascunho }) },
+        data: { publicadaEm: new Date() },
+      });
+      const avaliacao = await obter(tx, vinculoId, id);
+      // Continua rascunho: a versão informada não é mais a gravada.
+      if (!avaliacao.publicadaEm && versaoDoRascunho !== undefined) throw new ConflictException(MENSAGEM_RASCUNHO_MUDOU);
+      return avaliacao;
     }, isolamento);
   }
 
