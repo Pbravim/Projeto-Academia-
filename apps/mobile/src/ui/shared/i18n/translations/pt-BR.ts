@@ -950,6 +950,7 @@ export const ptBR = {
     },
   },
   medidas: {
+    doPersonal: 'Avaliação do personal',
     titulo: 'Circunferências e dobras',
     vazio: 'Registre circunferências e dobras para acompanhar a evolução do corpo, além do peso.',
     registrar: 'Registrar medidas',
@@ -1005,6 +1006,7 @@ export const ptBR = {
     },
   },
   peso: {
+    doPersonal: 'Avaliação do personal',
     eyebrow: 'Acompanhamento',
     title: 'Peso corporal',
     pesoAtualAgora: '%{peso} agora',

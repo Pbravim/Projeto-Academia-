@@ -1,8 +1,10 @@
+import type { PoseFotoAvaliacao } from '@academia/contracts';
 import { Text, View } from 'react-native';
 
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 
+import { poses } from './avaliacaoFormulario';
 import type { EstadoEdicao } from './controleAvaliacao';
 import type { avaliacaoText } from './translations';
 
@@ -10,13 +12,22 @@ type Texto = (typeof avaliacaoText)[keyof typeof avaliacaoText];
 interface Estilos { formulario: object; fotos: object; texto: object }
 
 /** Contagem de fotos e envio de uma nova, só em rascunho já salvo. */
-export function SecaoFotos({ text, styles, estado, ocupado, quantidade, onAnexar }: {
+export function SecaoFotos({ text, styles, estado, ocupado, quantidade, onAnexar, pose, onPose }: {
   text: Texto; styles: Estilos; estado: EstadoEdicao; ocupado: boolean; quantidade: number; onAnexar: () => void;
+  /** Pose marcada para a próxima foto; sem `onPose` a escolha não aparece. */
+  pose?: PoseFotoAvaliacao; onPose?: (pose: PoseFotoAvaliacao | undefined) => void;
 }) {
   const rotulo = estado === 'anexando' ? text.anexando : estado === 'erroFoto' ? text.repetirFoto : text.adicionarFoto;
   return (
     <View style={styles.fotos}>
       <Text style={styles.texto}>{text.fotosAnexadas}: {quantidade}</Text>
+      {onPose ? <>
+        <Text style={styles.texto}>{`${text.poseDaFoto}: ${pose ? text.pose[pose] : text.semPose}`}</Text>
+        {poses.map((opcao) => (
+          <SecondaryButton key={opcao} disabled={ocupado} label={pose === opcao ? `${text.pose[opcao]} · ${text.selecionado}` : text.pose[opcao]}
+            onPress={() => onPose(pose === opcao ? undefined : opcao)} />
+        ))}
+      </> : null}
       <SecondaryButton label={rotulo} disabled={ocupado} onPress={onAnexar} />
     </View>
   );

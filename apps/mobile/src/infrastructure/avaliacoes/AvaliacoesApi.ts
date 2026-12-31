@@ -1,4 +1,6 @@
-import type { Avaliacao, CodigoVinculoEmConsulta, CorrigirAvaliacao, PapelNoVinculo, RevisaoAvaliacao, SalvarAvaliacao } from '@academia/contracts';
+import type {
+  Avaliacao, CodigoVinculoEmConsulta, CorrigirAvaliacao, PapelNoVinculo, PoseFotoAvaliacao, RevisaoAvaliacao, SalvarAvaliacao,
+} from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
 import { codigoDaRecusa, RecusaApiError } from '../vinculos-acompanhamento/recusaVinculoEmConsulta';
@@ -34,8 +36,10 @@ export class AvaliacoesApi {
     return this.request<Avaliacao>(vinculoId, `/${encodeURIComponent(id)}/publicar`, 'POST');
   }
 
-  async anexarFoto(vinculoId: string, id: string, foto: FotoAvaliacaoParaEnvio) {
+  async anexarFoto(vinculoId: string, id: string, foto: FotoAvaliacaoParaEnvio, pose?: PoseFotoAvaliacao) {
     const corpo = new FormData();
+    // A pose vai antes do arquivo: o servidor lê os campos na ordem em que chegam.
+    if (pose) corpo.append('pose', pose);
     corpo.append('foto', foto as unknown as Blob);
     return await this.request<{ id: string }>(vinculoId, `/${encodeURIComponent(id)}/fotos`, 'POST', corpo);
   }

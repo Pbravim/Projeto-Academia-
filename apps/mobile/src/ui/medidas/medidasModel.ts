@@ -6,6 +6,8 @@ import { parseDecimalInput } from '../../shared/utils/parseDecimalInput';
 import type { AppLocale } from '../shared/i18n/core';
 import { formatCompactDate, formatFixedDecimal, formatMediumDate } from '../shared/i18n/formatters';
 
+import type { MedidaDoPersonal } from './medidasDoPersonal';
+
 /** O que o gráfico pode mostrar: uma medida ou o percentual de gordura. */
 export type SerieDeMedida = ChaveDeMedida | 'gordura';
 
@@ -15,7 +17,8 @@ export interface MedidasViewModel {
   series: { chave: SerieDeMedida; selecionada: boolean }[];
   pontos: { value: number; label: string }[];
   unidade: 'cm' | 'mm' | '%';
-  historico: { id: string; data: string; quantidade: number; gordura: string | null }[];
+  /** `doPersonal` marca a linha que veio de uma avaliação publicada: só leitura. */
+  historico: { id: string; data: string; quantidade: number; gordura: string | null; doPersonal?: true }[];
 }
 
 const percentual = (valor: number, locale: AppLocale) => `${formatFixedDecimal(valor, locale, 1)}%`;
@@ -29,13 +32,20 @@ export function buildMedidasViewModel(
   perfil: PerfilCorporal | null,
   locale: AppLocale,
   serieSelecionada: SerieDeMedida | null,
+  /** Medidas das avaliações do personal: entram no gráfico e no histórico, sem edição. */
+  doPersonal: readonly MedidaDoPersonal[] = [],
 ): MedidasViewModel {
-  const comGordura = medidas.map((medida) => ({
-    medida, gordura: gorduraCorporal(medida.valores, perfil, new Date(medida.dataRegistro)),
+  const proprias = medidas.map((medida) => ({
+    medida: medida as Pick<MedidaCorporalPrimitives, 'id' | 'dataRegistro' | 'valores'>,
+    gordura: gorduraCorporal(medida.valores, perfil, new Date(medida.dataRegistro)) as { percentual: number; protocolo: 'jp3' | 'jp7' } | null,
+    doPersonal: false,
   }));
+  const comGordura = doPersonal.length === 0 ? proprias : [
+    ...proprias, ...doPersonal.map(({ gordura, ...medida }) => ({ medida, gordura, doPersonal: true })),
+  ].sort((a, b) => b.medida.dataRegistro.localeCompare(a.medida.dataRegistro));
   const disponiveis: SerieDeMedida[] = [
     ...(comGordura.some((m) => m.gordura) ? ['gordura' as const] : []),
-    ...CHAVES_DE_MEDIDA.filter((chave) => medidas.some((m) => m.valores[chave] != null)),
+    ...CHAVES_DE_MEDIDA.filter((chave) => comGordura.some((m) => m.medida.valores[chave] != null)),
   ];
   const selecionada = serieSelecionada && disponiveis.includes(serieSelecionada) ? serieSelecionada : disponiveis[0] ?? null;
   const pontos = selecionada == null ? [] : [...comGordura].reverse().flatMap(({ medida, gordura }) => {
@@ -44,7 +54,7 @@ export function buildMedidasViewModel(
   });
   const [primeira] = comGordura;
   return {
-    vazio: medidas.length === 0,
+    vazio: comGordura.length === 0,
     ultima: primeira ? {
       data: formatMediumDate(primeira.medida.dataRegistro, locale),
       gordura: primeira.gordura ? percentual(primeira.gordura.percentual, locale) : null,
@@ -53,7 +63,8 @@ export function buildMedidasViewModel(
     series: disponiveis.map((chave) => ({ chave, selecionada: chave === selecionada })),
     pontos,
     unidade: selecionada ? unidadeDaSerie(selecionada) : 'cm',
-    historico: comGordura.map(({ medida, gordura }) => ({
+    historico: comGordura.map(({ medida, gordura, doPersonal: daAvaliacao }) => ({
+      ...(daAvaliacao ? { doPersonal: true as const } : {}),
       id: medida.id,
       data: formatMediumDate(medida.dataRegistro, locale),
       quantidade: Object.keys(medida.valores).length,

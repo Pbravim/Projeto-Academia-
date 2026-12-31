@@ -9,7 +9,12 @@ export interface RegistroPesoCardViewModel {
   observacao: string | null;
   delta: string | null;
   pesoAumentou: boolean;
+  /** Peso de uma avaliação publicada pelo personal: aparece na lista, sem editar nem excluir. */
+  somenteLeitura?: true;
 }
+
+/** Registro do aluno ou, com `doPersonal`, o peso de uma avaliação do personal. */
+export type PesoNaLinhaDoTempo = RegistroPesoPrimitives & { doPersonal?: true };
 
 export interface PesoChartPoint {
   pesoKg: number;
@@ -25,7 +30,7 @@ export interface PesoViewModel {
 
 const CHART_MAX_POINTS = 14;
 
-export function buildPesoViewModel(registros: RegistroPesoPrimitives[], locale: AppLocale = 'pt-BR'): PesoViewModel {
+export function buildPesoViewModel(registros: PesoNaLinhaDoTempo[], locale: AppLocale = 'pt-BR'): PesoViewModel {
   if (registros.length === 0) {
     return { cards: [], emptyStateMessage: translate(locale, 'peso.emptyStateMessage'), pesoAtual: null, chartPoints: [] };
   }
@@ -35,6 +40,7 @@ export function buildPesoViewModel(registros: RegistroPesoPrimitives[], locale: 
     const delta = anterior !== null ? registro.pesoKg - anterior.pesoKg : null;
 
     return {
+      ...(registro.doPersonal ? { somenteLeitura: true as const } : {}),
       id: registro.id,
       peso: `${formatPeso(registro.pesoKg, locale)} kg`,
       data: formatFullDate(registro.dataRegistro, locale),

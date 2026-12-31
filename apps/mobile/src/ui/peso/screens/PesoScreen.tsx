@@ -186,7 +186,7 @@ export function PesoScreen({
                     </Text>
                   ) : null}
 
-                  {onStartEdit ? (
+                  {onStartEdit && !card.somenteLeitura ? (
                     <Pressable
                       testID={`peso-editar-${card.id}`}
                       accessibilityRole="button"
@@ -198,7 +198,7 @@ export function PesoScreen({
                     </Pressable>
                   ) : null}
 
-                  <Pressable
+                  {card.somenteLeitura ? null : <Pressable
                     accessibilityRole="button"
                     onPress={() => { void onDelete(card.id); }}
                     disabled={deletingId !== null}
@@ -211,7 +211,7 @@ export function PesoScreen({
                     <Text style={styles.deleteButtonText}>
                       {deletingId === card.id ? t('peso.excluindo') : t('common.delete')}
                     </Text>
-                  </Pressable>
+                  </Pressable>}
                 </View>
               </View>
             </View>
