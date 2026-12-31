@@ -8,6 +8,7 @@ import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseC
 
 import { SQLitePlanoRepository } from './SQLitePlanoRepository';
 import { SQLitePlanosPrescritosLocais } from './SQLitePlanosPrescritosLocais';
+import { SQLitePlanoSyncRepository } from './SQLitePlanoSyncRepository';
 
 const DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'] as const;
 const bloco = (nome: string) => ({
@@ -176,5 +177,56 @@ describe('posição herdada pelas versões seguintes', () => {
   it('quem começa pela versão 3 não é posicionado', async () => {
     await planos.usar(v3(), '2027-01-04');
     expect(await inicio()).toBe('2027-01-04');
+  });
+});
+
+describe('o aluno trocou os blocos do personal pelos dele depois de aplicar', () => {
+  it('num segundo aparelho, os blocos apagados que vieram pela conta impedem mover de novo', async () => {
+    await naSemanaSeis();
+    await usar(semA());
+    // Como a edição do plano faz: apaga (sem remover) os do personal e cria o próprio.
+    await db.run("UPDATE plano_blocos SET deleted_at = ?, updated_at = ?, dirty = 1 WHERE plano_id = 'prescrito:aluno:prescrito-1'", ['2027-02-11', '2027-02-11']);
+    await db.run(
+      "INSERT INTO plano_blocos (id, plano_id, ordem, nome, objetivo, semanas, regra, updated_at) VALUES ('meu', 'prescrito:aluno:prescrito-1', 1, 'Meu', 'livre', NULL, 'livre', '2027-02-11')");
+    const enviado = await new SQLitePlanoSyncRepository(db, undefined, () => 'aluno').getDirty();
+
+    const outro = createTestDatabase();
+    await new SQLitePlanoSyncRepository(outro).applyServerRows(enviado.planos, enviado.planoBlocos);
+    const locaisDoOutro = new SQLitePlanosPrescritosLocais(outro);
+    await expect(locaisDoOutro.doPersonal('aluno')).resolves.toMatchObject([{ ativo: true, versao: null, versaoDosBlocos: null }]);
+    await expect(locaisDoOutro.inicioAoAplicar('aluno', v3(), dia('2027-03-03'))).resolves.toBeNull();
+    await locaisDoOutro.adotar('aluno', v3(), '2027-03-03', dia('2027-03-03'));
+    await expect(outro.getFirst("SELECT data_inicio FROM planos WHERE id = 'prescrito:aluno:prescrito-1'")).resolves.toEqual({ data_inicio: '2027-02-01' });
+  });
+});
+
+describe('depois de aplicar uma versão', () => {
+  const comAviso = (aposUsar: () => void) => new PlanosPrescritos(() => conta, () => ({ planosRecebidos: async () => recebidos }), locais,
+    { execute: () => new AplicarBlocoDoDiaUseCase(plano).execute(hoje) }, () => undefined, () => hoje, aposUsar);
+
+  it('avisa quem manda o relatório, já com o plano na versão nova', async () => {
+    await naSemanaSeis();
+    const vistos: unknown[] = [];
+    let leitura: Promise<unknown> = Promise.resolve();
+    await comAviso(() => { leitura = inicio().then((data) => vistos.push(data)); }).usar(semA(), '2027-02-10');
+    await leitura;
+    expect(vistos).toEqual(['2027-02-01']);
+  });
+
+  it('falha no envio não falha a aplicação', async () => {
+    await naSemanaSeis();
+    await expect(comAviso(() => { throw new Error('rede'); }).usar(semA(), '2027-02-10')).resolves.toBeUndefined();
+    expect(await inicio()).toBe('2027-02-01');
+  });
+
+  it('carregar fichas, voltar a um plano ou uma aplicação que falha não avisam', async () => {
+    await naSemanaSeis();
+    let avisos = 0;
+    const comContagem = comAviso(() => { avisos += 1; });
+    await comContagem.carregarFichas(versao(1, ['A', 'B', 'C']));
+    await comContagem.voltarPara('plano-padrao');
+    conta = '';
+    await expect(comContagem.usar(semA(), '2027-02-10')).rejects.toThrow();
+    expect(avisos).toBe(0);
   });
 });

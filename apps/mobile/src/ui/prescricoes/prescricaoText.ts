@@ -108,11 +108,11 @@ const pt = {
   personalDefiniuPosicao: 'Seu personal definiu que você continua no bloco {bloco}, semana {semana}.',
   posicaoDoAluno: {
     titulo: 'Onde o aluno continua',
-    dica: 'Esta versão remove, reordena ou muda a duração de blocos. Escolha o bloco e a semana em que o aluno continua. Vale no dia em que ele aplicar a versão nova; quem ainda não começou o plano começa do início.',
+    dica: 'Esta versão mexe nos blocos do plano. Escolha o bloco e a semana em que o aluno continua. Vale no dia em que ele aplicar a versão nova; quem ainda não começou o plano começa do início.',
     atual: 'Posição atual do aluno: bloco {bloco}, semana {semana} (relatório de {data}).',
     semana: 'Semana no bloco',
     erro: 'Escolha o bloco em que o aluno continua e uma semana que exista nele.',
-    obrigatoria: 'Os blocos mudaram em relação à versão publicada: a versão nova precisa dizer em que bloco e semana o aluno continua.',
+    obrigatoria: 'Os blocos mudaram em relação à versão publicada: a versão nova precisa dizer em que bloco e semana o aluno continua. O servidor pediu a posição do aluno para esta mudança.',
     mudanca: { removido: 'removido', movido: 'mudou de lugar', duracao: 'mudou de duração' },
     situacao: {
       consultando: 'Consultando a posição atual do aluno…',
@@ -318,11 +318,11 @@ export const prescricaoText: Record<AppLocale, typeof pt> = {
     personalDefiniuPosicao: 'Your trainer set that you continue in block {bloco}, week {semana}.',
     posicaoDoAluno: {
       titulo: 'Where the student continues',
-      dica: 'This version removes, reorders or changes the length of blocks. Choose the block and week where the student continues. It takes effect on the day they apply the new version; someone who has not started the plan starts from the beginning.',
+      dica: 'This version changes the blocks of the plan. Choose the block and week where the student continues. It takes effect on the day they apply the new version; someone who has not started the plan starts from the beginning.',
       atual: 'Current student position: block {bloco}, week {semana} (report from {data}).',
       semana: 'Week in the block',
       erro: 'Choose the block where the student continues and a week that exists in it.',
-      obrigatoria: 'The blocks changed compared with the published version: the new version must say in which block and week the student continues.',
+      obrigatoria: 'The blocks changed compared with the published version: the new version must say in which block and week the student continues. The server asked for the student\'s position for this change.',
       mudanca: { removido: 'removed', movido: 'moved', duracao: 'length changed' },
       situacao: {
         consultando: 'Checking the student\'s current position…',

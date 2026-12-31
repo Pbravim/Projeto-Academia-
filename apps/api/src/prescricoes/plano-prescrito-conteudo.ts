@@ -65,9 +65,11 @@ export function validarPosicao(posicao: PosicaoDoAlunoNoPlano | undefined, { blo
  * 2. o bloco `i` novo tem outra duração em semanas (sem fim é uma duração);
  * 3. o nome do bloco `i` anterior aparece na versão nova num índice onde antes não estava, e o bloco
  *    `i` novo tem outro nome (mudou de lugar).
- * Bloco acrescentado no fim e bloco só renomeado não contam, como na detecção do painel e do app, que
- * têm a identidade de cada bloco. Esta é um piso: blocos com o mesmo nome e a mesma duração trocados
- * entre si são indistinguíveis aqui (a tela os detecta e manda a posição, que é aceita).
+ * Bloco acrescentado no fim e bloco só renomeado não contam. O painel e o app têm a identidade de
+ * cada bloco e esta comparação só tem nomes e durações, então as duas respostas podem divergir nos
+ * dois sentidos: blocos iguais em nome e duração trocados entre si passam aqui (a tela os detecta e
+ * manda a posição, que é aceita), e renomear um bloco com o nome que outro tinha conta aqui e não na
+ * tela — por isso, ao receber `POSICAO_DO_ALUNO_OBRIGATORIA`, ela passa a pedir a posição.
  */
 export function mudouEstrutura(anterior: ConteudoPlanoPrescrito['blocos'], nova: ConteudoPlanoPrescrito['blocos']): boolean {
   return anterior.some(({ nome, semanas }, i) => i >= nova.length || nova[i].semanas !== semanas

@@ -18,7 +18,7 @@ export interface ContaAtual {
 
 /** Falha de uma chamada à API, com o status HTTP (0 = sem resposta). */
 export class ErroDaApi extends Error {
-  constructor(readonly status: number, mensagem: string) {
+  constructor(readonly status: number, mensagem: string, readonly code?: string) {
     super(mensagem);
     this.name = 'ErroDaApi';
   }

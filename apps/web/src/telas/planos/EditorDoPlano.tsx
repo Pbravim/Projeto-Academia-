@@ -26,7 +26,7 @@ const TEXTOS = {
 };
 
 export function FormularioDoPlano({
-  estado, consulta, onTentar, publicado, situacao = { tipo: 'consultando' }, escolha = null, onEscolher, onAlterar, onPublicar, onConfirmar, onCancelar,
+  estado, consulta, onTentar, publicado, situacao = { tipo: 'consultando' }, exigida = false, escolha = null, onEscolher, onAlterar, onPublicar, onConfirmar, onCancelar,
 }: {
   estado: EstadoDaPublicacaoDe<RascunhoDoPlano>;
   /** Todas as fichas do vínculo. */
@@ -36,6 +36,8 @@ export function FormularioDoPlano({
   publicado?: PlanoPrescritoRecebido;
   /** Posição atual do aluno, pelo relatório de ciclo que ele compartilha. */
   situacao?: SituacaoDoAluno;
+  /** A API pediu a posição: a escolha aparece mesmo sem a tela ver mudança nos blocos. */
+  exigida?: boolean;
   /** O que o personal escolheu; sem escolha vale a sugestão, se houver. */
   escolha?: EscolhaDaPosicao | null;
   onEscolher?: (escolha: EscolhaDaPosicao) => void;
@@ -55,7 +57,8 @@ export function FormularioDoPlano({
   const mudancas = publicado && publicado.versao === rascunho.versaoBase ? mudancasNosBlocos(publicado, rascunho) : [];
   const semNome = !rascunho.nome.trim();
   const escolhaVigente = escolha ?? (publicado ? posicaoSugerida(situacao, publicado, rascunho) : null);
-  const posicao = mudancas.length ? posicaoEscolhida(escolhaVigente, rascunho) : null;
+  const pedePosicao = exigida || mudancas.length > 0;
+  const posicao = pedePosicao ? posicaoEscolhida(escolhaVigente, rascunho) : null;
   return (
     <section className="lista bloco campos" aria-label="Plano">
       <Situacao estado={consulta} onTentar={onTentar}>
@@ -82,15 +85,16 @@ export function FormularioDoPlano({
         onClick={() => onAlterar(adicionarBloco)}>Adicionar bloco</button>
       <Rodape estado={estado} erros={erros} textos={TEXTOS} versaoPublicada={publicado?.versao}
         aviso={!erros.length && semNenhumaFicha(rascunho) ? 'Todos os dias estão como descanso: o plano vai sem nenhuma ficha.' : null}
-        alerta={mudancas.length > 0 && (
+        alerta={pedePosicao && (
           <div className="erro">
             <p>Atenção: isto pode levar o aluno para outro bloco no meio do ciclo.</p>
+            {exigida && <p role="alert">O servidor pediu a posição do aluno para esta mudança.</p>}
             <ul>{mudancas.map((mudanca) => <li key={mudanca}>{mudanca}</li>)}</ul>
             <EscolhaDaPosicaoDoAluno situacao={situacao} blocos={rascunho.blocos} escolha={escolhaVigente} desabilitado={bloqueado}
               onEscolher={(nova) => onEscolher?.(nova)} />
           </div>
         )}
-        podeConfirmar={!mudancas.length || posicao !== null}
+        podeConfirmar={!pedePosicao || posicao !== null}
         onPublicar={onPublicar} onConfirmar={() => onConfirmar(posicao)} onCancelar={onCancelar} />
     </section>
   );
@@ -136,7 +140,7 @@ export function EditorDoPlano({ montagem, vinculoId, aluno, plano, lerFichas, le
       <Voltar rotulo="← Voltar ao aluno" bloqueado={bloqueado} onVoltar={onSair} />
       <h2>{plano ? 'Editar plano publicado' : 'Novo plano'} · {aluno}</h2>
       <FormularioDoPlano estado={estado} consulta={consulta} onTentar={() => void carregar()} publicado={publicacao.publicado}
-        situacao={situacaoDoAluno(relatorios, plano?.id ?? '', new Date())} escolha={escolha} onEscolher={setEscolha}
+        situacao={situacaoDoAluno(relatorios, plano?.id ?? '', new Date())} exigida={publicacao.servidorPediuPosicao} escolha={escolha} onEscolher={setEscolha}
         onAlterar={publicacao.alterar} onPublicar={() => void publicacao.publicar()}
         onConfirmar={(posicao) => { publicacao.posicao = posicao; void publicacao.confirmar(); }}
         onCancelar={publicacao.cancelar} />

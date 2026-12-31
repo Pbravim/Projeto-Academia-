@@ -469,6 +469,9 @@ const planosPrescritosLocais = new SQLitePlanosPrescritosLocais(databaseClient);
 const planosPrescritos = new PlanosPrescritos(
   contaAtual, prescricoesDaConta, planosPrescritosLocais, new AplicarBlocoDoDiaUseCase(planoRepository),
   (contaId) => planoSemanalRepository.avisarMudanca(contaId),
+  undefined,
+  // Aplicar uma versão pode mudar a data de início: a cópia do relatório do personal é atualizada.
+  () => enviarRelatorioDoCicloSemEsperar(),
 );
 
 function acompanharDiasConectados(ouvinte: (contaMudou?: boolean) => void) {

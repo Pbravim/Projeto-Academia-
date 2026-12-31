@@ -119,8 +119,8 @@ function useSituacaoDoAluno(relatorios: Props['relatorios'], vinculoId: string, 
     [relatorios, vinculoId, planoId],
   );
   const { resultado } = useConsultaPrescricao(consultar);
-  if (resultado.estado === 'pronto' && resultado.dados) return resultado.dados;
-  return { tipo: resultado.estado === 'erro' ? 'falha' : 'consultando' };
+  if (resultado.estado === 'carregando') return { tipo: 'consultando' };
+  return resultado.estado === 'pronto' && resultado.dados ? resultado.dados : { tipo: 'falha' };
 }
 
 function EditorDoPlano({ api, vinculoId, fichas, plano, relatorios, cancelar, concluir }: {
@@ -133,7 +133,9 @@ function EditorDoPlano({ api, vinculoId, fichas, plano, relatorios, cancelar, co
   const nomeDoBloco = t('plano.editor.bloco', { n: '' }).trim();
   const [rascunho, setRascunho] = useState<PlanoEmRascunho>(() => plano ? rascunhoDoPlano(plano) : { nome: '', blocos: [blocoNovo(1, nomeDoBloco)] });
   const [escolha, setEscolha] = useState<{ chave: string; dia: DiaDaSemana }>();
-  const [estado, setEstado] = useState<'enviando' | 'erro' | 'mudou' | 'consulta' | 'sem-posicao'>();
+  const [estado, setEstado] = useState<'enviando' | 'erro' | 'mudou' | 'consulta'>();
+  // A API compara os blocos sem a identidade que a tela tem: quando ela pede a posição, a escolha abre mesmo assim.
+  const [servidorPediu, setServidorPediu] = useState(false);
   const [tentou, setTentou] = useState(false);
   const id = useRef<string | undefined>(undefined);
   const emEnvio = useRef(false);
@@ -144,8 +146,9 @@ function EditorDoPlano({ api, vinculoId, fichas, plano, relatorios, cancelar, co
   // Sem toque do personal vale a sugestão (a posição atual, quando ainda faz sentido); senão, nada escolhido.
   const [escolhaDoPersonal, setEscolhaDoPersonal] = useState<EscolhaDaPosicao | null>(null);
   const escolhaDaPosicao = escolhaDoPersonal ?? (plano ? posicaoSugerida(situacao, plano, rascunho) : null);
-  const posicao = mudancas.length ? posicaoEscolhida(escolhaDaPosicao, rascunho) : null;
-  const faltaPosicao = mudancas.length > 0 && !posicao;
+  const pedePosicao = servidorPediu || mudancas.length > 0;
+  const posicao = pedePosicao ? posicaoEscolhida(escolhaDaPosicao, rascunho) : null;
+  const faltaPosicao = pedePosicao && !posicao;
 
   const mudar = (alterar: (atual: PlanoEmRascunho) => PlanoEmRascunho) => {
     // Conteúdo novo é pedido novo: o id da tentativa anterior não vale mais.
@@ -166,8 +169,12 @@ function EditorDoPlano({ api, vinculoId, fichas, plano, relatorios, cancelar, co
       else await api.publicarPlano({ ...lido, id: id.current ??= generateId(), vinculoId });
       concluir();
     } catch (erro) {
-      setEstado(erro instanceof PosicaoDoAlunoObrigatoriaError ? 'sem-posicao'
-        : vinculoEmConsulta(erro) ? 'consulta' : erro instanceof PrescricoesApiError && erro.status === 409 ? 'mudou' : 'erro');
+      if (erro instanceof PosicaoDoAlunoObrigatoriaError) {
+        setServidorPediu(true);
+        setEstado(undefined);
+      } else {
+        setEstado(vinculoEmConsulta(erro) ? 'consulta' : erro instanceof PrescricoesApiError && erro.status === 409 ? 'mudou' : 'erro');
+      }
     } finally {
       emEnvio.current = false;
     }
@@ -236,13 +243,13 @@ function EditorDoPlano({ api, vinculoId, fichas, plano, relatorios, cancelar, co
       })}
       {rascunho.blocos.length < MAXIMO_BLOCOS ? <SecondaryButton label={t('plano.editor.adicionarBloco')} disabled={enviando}
         onPress={() => mudar((atual) => ({ ...atual, blocos: [...atual.blocos, blocoNovo(atual.blocos.length + 1, nomeDoBloco)] }))} /> : null}
-      {mudancas.length ? <EscolhaDaPosicaoDoAluno situacao={situacao} mudancas={mudancas} blocos={rascunho.blocos} escolha={escolhaDaPosicao}
+      {servidorPediu ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.posicaoDoAluno.obrigatoria}</Text> : null}
+      {pedePosicao ? <EscolhaDaPosicaoDoAluno situacao={situacao} mudancas={mudancas} blocos={rascunho.blocos} escolha={escolhaDaPosicao}
         desabilitado={enviando} opcoes={opcoes} escolher={(nova) => { setEstado(undefined); setEscolhaDoPersonal(nova); }} /> : null}
       {tentou && faltaPosicao ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.posicaoDoAluno.erro}</Text> : null}
       {tentou && typeof lido === 'string' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroPlano[lido]}</Text> : null}
       {estado === 'erro' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroPublicarPlano}</Text> : null}
       {estado === 'consulta' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroVinculoEmConsulta}</Text> : null}
-      {estado === 'sem-posicao' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.posicaoDoAluno.obrigatoria}</Text> : null}
       {estado === 'mudou' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.planoMudou}</Text> : null}
       <PrimaryButton label={enviando ? texto.publicandoPlano : plano ? texto.publicarVersaoPlano : texto.publicarPlano}
         disabled={enviando} onPress={() => { void publicar(); }} />

@@ -150,11 +150,23 @@ describe('publicar versão nova no app do personal', () => {
     expect(tela.achar(escolha(1))).toBeDefined();
   });
 
-  it('mostra a recusa do servidor quando ele exige a posição', async () => {
-    const cliente = { ...api(), atualizarPlano: vi.fn().mockRejectedValue(new PosicaoDoAlunoObrigatoriaError()) };
-    const tela = await editar(cliente, async () => relatorios());
+  it('quando o servidor exige a posição, abre a escolha, exige e reenvia', async () => {
+    const cliente = api();
+    cliente.atualizarPlano.mockRejectedValueOnce(new PosicaoDoAlunoObrigatoriaError());
+    const tela = await editar(cliente, async () => ({ compartilhando: false, relatorios: [] }));
+    // Só nomes: a tela não vê mudança nos blocos.
+    await tela.digitar('plano.editor.bloco(1) · plano.editor.nomeBloco', 'Adaptação');
+    await tela.digitar('plano.editor.bloco(2) · plano.editor.nomeBloco', 'A');
+    expect(tela.textos()).not.toContain('Onde o aluno continua');
     await tela.tocar('Publicar nova versão');
-    expect(tela.textos().join()).toContain('a versão nova precisa dizer em que bloco e semana o aluno continua');
+    expect(tela.textos().join()).toContain('O servidor pediu a posição do aluno para esta mudança.');
+    expect(tela.textos()).toContain('Onde o aluno continua');
+    await tela.tocar('Publicar nova versão');
+    expect(cliente.atualizarPlano).toHaveBeenCalledTimes(1);
+    await tela.tocar(escolha(2));
+    await tela.digitar('Semana no bloco', '3');
+    await tela.tocar('Publicar nova versão');
+    expect(cliente.atualizarPlano).toHaveBeenLastCalledWith('plano-1', expect.objectContaining({ posicaoDoAluno: { bloco: 1, semana: 3 } }));
   });
 
   it('a API reconhece a recusa pelo código; outro 400 segue genérico', async () => {

@@ -3,7 +3,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ApiDePrescricoes } from '../../api/prescricoes';
+import { ErroDaApi } from '../../api/cliente';
+import { type ApiDePrescricoes, criarApiDePrescricoes } from '../../api/prescricoes';
 import type { EstadoDaConsulta } from '../alunos/consulta';
 import { Rascunhos } from '../fichas/rascunhos';
 
@@ -100,6 +101,52 @@ describe('publicar a versão nova', () => {
     await publicacao.publicar();
     await publicacao.confirmar();
     expect(atualizarPlano.mock.calls[0][1]).not.toHaveProperty('posicaoDoAluno');
+  });
+});
+
+describe('a API pede a posição que a tela não pediu', () => {
+  const recusa = new ErroDaApi(400, 'Os blocos mudaram.', 'POSICAO_DO_ALUNO_OBRIGATORIA');
+
+  it('reabre a confirmação, exige a escolha e reenvia com ela', async () => {
+    const { publicacao, atualizarPlano } = publicacaoDe();
+    atualizarPlano.mockRejectedValueOnce(recusa);
+    // Só nomes: a tela não vê mudança nos blocos.
+    publicacao.alterar((plano) => alterarBloco(alterarBloco(plano, 'b1', { nome: 'Adaptação' }), 'b2', { nome: 'A' }));
+    await publicacao.publicar();
+    await publicacao.confirmar();
+    expect(publicacao.estado).toMatchObject({ fase: 'confirmando', falha: 'Os blocos mudaram.' });
+    expect(publicacao.servidorPediuPosicao).toBe(true);
+    await publicacao.confirmar();
+    expect(atualizarPlano).toHaveBeenCalledTimes(1);
+    publicacao.posicao = { bloco: 1, semana: 3 };
+    await publicacao.confirmar();
+    expect(atualizarPlano.mock.calls[1][1]).toMatchObject({ posicaoDoAluno: { bloco: 1, semana: 3 } });
+    expect(publicacao.estado.fase).toBe('publicada');
+  });
+
+  it('outra recusa volta para a edição', async () => {
+    const { publicacao, atualizarPlano } = publicacaoDe();
+    atualizarPlano.mockRejectedValueOnce(new ErroDaApi(400, 'Ficha indisponível.'));
+    await publicacao.publicar();
+    await publicacao.confirmar();
+    expect(publicacao.estado.fase).toBe('editando');
+    expect(publicacao.servidorPediuPosicao).toBe(false);
+  });
+
+  it('a tela mostra a escolha com o motivo e trava até escolher', () => {
+    const saida = renderToStaticMarkup(createElement(FormularioDoPlano, {
+      estado: { rascunho: igual, fase: 'confirmando', falha: null, guardado: 'guardado' }, consulta: consulta([]), publicado,
+      situacao: { tipo: 'nao-compartilha' }, exigida: true,
+      onTentar: vi.fn(), onAlterar: vi.fn(), onPublicar: vi.fn(), onConfirmar: vi.fn(), onCancelar: vi.fn(),
+    }));
+    expect(saida).toContain('Onde o aluno continua');
+    expect(saida).toContain('O servidor pediu a posição do aluno para esta mudança.');
+    expect(saida).toMatch(/<button type="button" class="acao" disabled="">Confirmar nova versão/);
+  });
+
+  it('o erro da API traz o código da recusa', async () => {
+    const api = criarApiDePrescricoes('/api/v1', async () => new Response(JSON.stringify({ code: 'X', message: 'm' }), { status: 400 }));
+    await expect(api.atualizarPlano('p', { nome: 'n', blocos: [], versaoBase: 1 })).rejects.toMatchObject({ status: 400, message: 'm', code: 'X' });
   });
 });
 

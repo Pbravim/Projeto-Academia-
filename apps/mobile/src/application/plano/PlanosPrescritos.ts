@@ -45,6 +45,8 @@ export class PlanosPrescritos {
     /** A semana em uso mudou: quem mostra o plano precisa ler de novo. */
     private readonly aoMudar: (contaId: string) => void = () => undefined,
     private readonly now: () => Date = () => new Date(),
+    /** Uma versão acabou de ser aplicada: a posição do aluno pode ter mudado. Não espera nem falha a aplicação. */
+    private readonly aposUsar: () => void = () => undefined,
   ) {}
 
   async recebidos(): Promise<PlanosDoPersonal> {
@@ -80,6 +82,11 @@ export class PlanosPrescritos {
     const contaId = this.conta();
     await this.locais.adotar(contaId, plano, dataInicio, this.now());
     await this.concluir(contaId);
+    try {
+      this.aposUsar();
+    } catch {
+      // A versão já está aplicada; o relatório vai na próxima vez.
+    }
   }
 
   /** Traz para este aparelho as fichas de cada dia de um plano que chegou pela conta, sem trocar a estrutura dele. */

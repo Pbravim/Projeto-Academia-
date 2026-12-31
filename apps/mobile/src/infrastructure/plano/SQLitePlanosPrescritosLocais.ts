@@ -63,15 +63,17 @@ export class SQLitePlanosPrescritosLocais {
     if (!posicao || (await this.db.getFirst<PlanoEmUso>(PLANO_ATIVO))?.id !== planoId) return null;
     const local = await this.db.getFirst<{ data_inicio: string | null; prescrito_versao: number | null }>(
       'SELECT data_inicio, prescrito_versao FROM planos WHERE id = ?', [planoId]);
-    // Os blocos que vieram pela conta, de outro aparelho, também dizem que a versão já foi aplicada.
-    const versaoNoAparelho = Math.max(local?.prescrito_versao ?? 0, await this.versaoDosBlocos(planoId) ?? 0);
+    // Os blocos que vieram pela conta, de outro aparelho, também dizem que a versão já foi aplicada —
+    // inclusive os apagados: o aluno pode ter trocado os do personal pelos dele depois de aplicar.
+    const versaoNoAparelho = Math.max(local?.prescrito_versao ?? 0, await this.versaoDosBlocos(planoId, 'comApagados') ?? 0);
     if (versaoNoAparelho >= (posicao.desdeVersao ?? plano.versao)) return null;
     return inicioParaPosicao(plano.blocos, posicao, local?.data_inicio ?? null, hoje);
   }
 
-  /** Maior versão do personal entre os blocos do plano; `null` se nenhum bloco dele restou. */
-  private async versaoDosBlocos(planoId: string): Promise<number | null> {
-    const blocos = await this.db.getAll<{ id: string }>('SELECT id FROM plano_blocos WHERE plano_id = ? AND deleted_at IS NULL', [planoId]);
+  /** Maior versão do personal entre os blocos do plano; `null` se não há bloco dele (restante, ou nunca houve). */
+  private async versaoDosBlocos(planoId: string, quais: 'vivos' | 'comApagados' = 'vivos'): Promise<number | null> {
+    const blocos = await this.db.getAll<{ id: string }>(
+      `SELECT id FROM plano_blocos WHERE plano_id = ?${quais === 'vivos' ? ' AND deleted_at IS NULL' : ''}`, [planoId]);
     const versoes = blocos.map((b) => (b.id.startsWith(`${planoId}:v`) ? Number.parseInt(b.id.slice(planoId.length + 2), 10) : NaN)).filter(Number.isFinite);
     return versoes.length ? Math.max(...versoes) : null;
   }
