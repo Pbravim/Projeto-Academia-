@@ -15,6 +15,7 @@ import { type EmailVerificationActions, EmailVerificationSection } from '../../e
 import type { AvaliacaoIaClient } from '../../ia-treino/AvaliarTreinoIa';
 import type { GeracaoIaClient } from '../../ia-treino/GerarTreinoIa';
 import { PublicarPrescricao } from '../../prescricoes/PublicarPrescricao';
+import { TrocarSenha } from '../../senha/TrocarSenha';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 import type { RelatoriosCicloDoCartao } from '../../vinculos-acompanhamento/RelatorioCicloVinculo';
@@ -44,7 +45,7 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
   const c = useTheme();
   const t = useT();
   const styles = makeStyles(c);
-  const { authenticated, email: accountEmail, busy, status, login, register, logout, syncNow } =
+  const { authenticated, email: accountEmail, busy, status, login, register, logout, syncNow, senha } =
     useBackupSync(backup);
 
   return (
@@ -63,6 +64,7 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
           >
             {busy ? <ActivityIndicator size="small" color={c.accentText} /> : <Text style={styles.primaryBtnText}>{t('perfil.backup.sincronizarAgora')}</Text>}
           </Pressable>
+          {senha ? <TrocarSenha key={`senha:${accountEmail}`} trocar={senha.trocar} /> : null}
           <Pressable onPress={() => { void logout(); }} style={styles.linkBtn}>
             <Text style={styles.linkText}>{t('perfil.backup.sair')}</Text>
           </Pressable>
@@ -70,7 +72,7 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
       ) : (
         <View style={styles.card}>
           <Text style={styles.help}>{t('perfil.backup.help')}</Text>
-          <ContaAccessForm {...{ busy, status, login, register }} />
+          <ContaAccessForm {...{ busy, status, login, register, senha }} />
         </View>
       )}
       {authenticated && backup.vinculos ? (

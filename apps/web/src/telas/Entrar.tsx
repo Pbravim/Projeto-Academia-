@@ -1,6 +1,10 @@
 import { type FormEvent, useState } from 'react';
 
+import type { ApiDeSenha } from '../api/senha';
 import type { ErroDeEntrada } from '../sessao/sessao';
+
+import { RecuperarSenha } from './senha/RecuperarSenha';
+import { useFocoAoAparecer, useFocoDeVolta } from './foco';
 
 const MENSAGENS: Record<ErroDeEntrada, string> = {
   credenciais: 'E-mail ou senha incorretos.',
@@ -9,17 +13,24 @@ const MENSAGENS: Record<ErroDeEntrada, string> = {
   servidor: 'Não foi possível entrar agora. Tente de novo em instantes.',
 };
 
-export function Entrar({ erro, onEntrar, onRetomar, onDescartar }: {
+export function Entrar({ erro, onEntrar, onRetomar, onDescartar, senha: apiDeSenha }: {
   erro: ErroDeEntrada | null; onEntrar: (email: string, senha: string) => Promise<void>;
   /** Presente quando há uma sessão guardada que uma falha passageira não deixou retomar. */
   onRetomar?: () => Promise<void>;
   /** Apaga a sessão guardada. */
   onDescartar?: () => void;
+  /** Ausente = sem "Esqueci minha senha". */
+  senha?: ApiDeSenha;
 }) {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [retomando, setRetomando] = useState(false);
+  const [recuperando, setRecuperando] = useState(false);
+  const [redefinida, setRedefinida] = useState(false);
+  const botaoEsqueci = useFocoDeVolta(recuperando);
+  // Depois do anterior: ao terminar a redefinição, o foco fica no aviso, não no botão.
+  const avisoRedefinida = useFocoAoAparecer<HTMLParagraphElement>(redefinida);
 
   const retomar = async () => {
     setRetomando(true);
@@ -29,9 +40,17 @@ export function Entrar({ erro, onEntrar, onRetomar, onDescartar }: {
   const enviar = async (evento: FormEvent) => {
     evento.preventDefault();
     if (enviando || retomando) return;
+    setRedefinida(false);
     setEnviando(true);
     try { await onEntrar(email, senha); } finally { setEnviando(false); }
   };
+
+  if (apiDeSenha && recuperando) {
+    return (
+      <RecuperarSenha api={apiDeSenha} emailInicial={email} onVoltar={() => setRecuperando(false)}
+        onRedefinida={(conta) => { setEmail(conta); setSenha(''); setRedefinida(true); setRecuperando(false); }} />
+    );
+  }
 
   return (
     <main className="entrar">
@@ -40,13 +59,14 @@ export function Entrar({ erro, onEntrar, onRetomar, onDescartar }: {
         <h1>Painel</h1>
         <p className="apoio">Entre com a conta do aplicativo. O acesso é de administradores, da equipe e de personal com cadastro aprovado e acesso liberado ao piloto profissional.</p>
 
+        {redefinida ? <p ref={avisoRedefinida} className="aviso" role="status" tabIndex={-1}>Senha alterada. Entre com a senha nova.</p> : null}
         <label htmlFor="email">E-mail</label>
         <input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
 
         <label htmlFor="senha">Senha</label>
         <input id="senha" type="password" autoComplete="current-password" required value={senha} onChange={(e) => setSenha(e.target.value)} />
 
-        {erro ? <p className="erro" role="alert">{MENSAGENS[erro]}</p> : null}
+        {erro && !redefinida ? <p className="erro" role="alert">{MENSAGENS[erro]}</p> : null}
         {onRetomar ? (
           <div className="aviso">
             <p>
@@ -62,6 +82,12 @@ export function Entrar({ erro, onEntrar, onRetomar, onDescartar }: {
           </div>
         ) : null}
         <button type="submit" disabled={enviando || retomando}>{enviando ? 'Entrando…' : 'Entrar'}</button>
+        {apiDeSenha ? (
+          <button ref={botaoEsqueci} type="button" className="discreto" disabled={enviando || retomando}
+            onClick={() => { setRedefinida(false); setRecuperando(true); }}>
+            Esqueci minha senha
+          </button>
+        ) : null}
       </form>
     </main>
   );

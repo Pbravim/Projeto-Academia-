@@ -5,6 +5,7 @@ import type { ApiDeAvaliacoes } from './api/avaliacoes';
 import type { ApiDeCadastros } from './api/cadastros';
 import type { ApiDoPiloto } from './api/piloto';
 import type { ApiDePrescricoes } from './api/prescricoes';
+import type { ApiDeSenha } from './api/senha';
 import type { Sessao } from './sessao/sessao';
 import { EdicoesGuardadas } from './telas/avaliacoes/guardadas';
 import { SessaoInterrompida } from './telas/avaliacoes/SessaoInterrompida';
@@ -12,9 +13,9 @@ import { Entrar } from './telas/Entrar';
 import type { Armazenamento } from './telas/fichas/rascunhos';
 import { Painel } from './telas/Painel';
 
-export function App({ sessao, cadastros, piloto, alunos, prescricoes, rascunhos, avaliacoes }: {
+export function App({ sessao, cadastros, piloto, alunos, prescricoes, rascunhos, avaliacoes, senha }: {
   sessao: Sessao; cadastros?: ApiDeCadastros; piloto?: ApiDoPiloto; alunos?: ApiDeAlunos;
-  prescricoes?: ApiDePrescricoes; rascunhos?: Armazenamento; avaliacoes?: ApiDeAvaliacoes;
+  prescricoes?: ApiDePrescricoes; rascunhos?: Armazenamento; avaliacoes?: ApiDeAvaliacoes; senha?: ApiDeSenha;
 }) {
   const estado = useSyncExternalStore(sessao.acompanhar, () => sessao.estado);
   useEffect(() => { void sessao.retomar(); }, [sessao]);
@@ -25,7 +26,7 @@ export function App({ sessao, cadastros, piloto, alunos, prescricoes, rascunhos,
     return (
       <>
         <SessaoInterrompida alunos={guardadas.pendentes()} />
-        <Entrar erro={estado.erro} onEntrar={(email, senha) => sessao.entrar(email, senha)}
+        <Entrar erro={estado.erro} senha={senha} onEntrar={(email, digitada) => sessao.entrar(email, digitada)}
           onRetomar={sessao.podeRetomar ? () => sessao.retomar() : undefined} onDescartar={() => sessao.sair()} />
       </>
     );

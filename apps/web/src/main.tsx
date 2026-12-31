@@ -8,6 +8,7 @@ import { criarApiDeCadastros } from './api/cadastros';
 import { criarCliente } from './api/cliente';
 import { criarApiDoPiloto } from './api/piloto';
 import { criarApiDePrescricoes } from './api/prescricoes';
+import { criarApiDeSenha } from './api/senha';
 import { App } from './App';
 import { Sessao } from './sessao/sessao';
 
@@ -22,5 +23,6 @@ const piloto = criarApiDoPiloto(baseUrl, buscar);
 const alunos = criarApiDeAlunos(baseUrl, buscar);
 const prescricoes = criarApiDePrescricoes(baseUrl, buscar);
 const avaliacoes = criarApiDeAvaliacoes(baseUrl, buscar);
+const senha = criarApiDeSenha(baseUrl);
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App sessao={sessao} cadastros={cadastros} piloto={piloto} alunos={alunos} prescricoes={prescricoes} rascunhos={window.localStorage} avaliacoes={avaliacoes} /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><App sessao={sessao} cadastros={cadastros} piloto={piloto} alunos={alunos} prescricoes={prescricoes} rascunhos={window.localStorage} avaliacoes={avaliacoes} senha={senha} /></StrictMode>);
