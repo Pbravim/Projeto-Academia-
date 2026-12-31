@@ -1,0 +1,102 @@
+import type {
+  CompartilhamentoRelatorioCiclo, ConteudoRelatorioCiclo, EnviarRelatorioCiclo, RelatorioCicloRecebido, RelatoriosCicloDoVinculo,
+} from '@academia/contracts';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+
+import { PrismaService } from '../prisma/prisma.service';
+import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
+
+import { conteudoDoRelatorio } from './relatorio-ciclo-conteudo';
+
+const semCompartilhamento = (falha: unknown) => falha instanceof Prisma.PrismaClientKnownRequestError && falha.code === 'P2003';
+const DESLIGADO = 'O compartilhamento do relatório está desligado neste vínculo.';
+
+/**
+ * Relatório de ciclo compartilhado (P5). O aparelho do aluno calcula o relatório e envia uma cópia;
+ * o personal do vínculo a lê. Só existe cópia enquanto o aluno mantém o compartilhamento ligado:
+ * desligar apaga tudo.
+ */
+@Injectable()
+export class RelatoriosCicloService {
+  constructor(private readonly prisma: PrismaService, private readonly vinculos: VinculoAcompanhamentoPolicy) {}
+
+  /** A escolha do aluno neste vínculo, ativo ou encerrado. */
+  compartilhamento(alunoId: string, vinculoId: string): Promise<CompartilhamentoRelatorioCiclo> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.vinculoDoAluno(tx, alunoId, vinculoId, false);
+      return this.escolha(tx, vinculoId);
+    });
+  }
+
+  /**
+   * Ligar exige vínculo ativo e é idempotente (a data da primeira vez fica). Desligar vale também
+   * depois do encerramento e apaga as cópias junto, pela cascata do banco.
+   */
+  alterar(alunoId: string, vinculoId: string, compartilhando: boolean): Promise<CompartilhamentoRelatorioCiclo> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.vinculoDoAluno(tx, alunoId, vinculoId, compartilhando);
+      if (compartilhando) await tx.compartilhamentoRelatorioCiclo.upsert({ where: { vinculoId }, create: { vinculoId }, update: {} });
+      else await tx.compartilhamentoRelatorioCiclo.deleteMany({ where: { vinculoId } });
+      return this.escolha(tx, vinculoId);
+    });
+  }
+
+  /** Guarda a cópia do relatório do plano; a anterior do mesmo plano é substituída. */
+  async enviar(alunoId: string, vinculoId: string, dados: EnviarRelatorioCiclo): Promise<{ atualizadoEm: string }> {
+    const conteudo = conteudoDoRelatorio(dados) as unknown as Prisma.InputJsonValue;
+    const atualizadoEm = new Date();
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await this.vinculoDoAluno(tx, alunoId, vinculoId, true);
+        if (!await tx.compartilhamentoRelatorioCiclo.findUnique({ where: { vinculoId } })) throw new ForbiddenException(DESLIGADO);
+        // Só o ciclo de um plano que este personal publicou para este aluno.
+        const plano = await tx.planoPrescrito.findUnique({ where: { id_versao: { id: dados.planoId, versao: dados.versao } }, select: { vinculoId: true } });
+        if (plano?.vinculoId !== vinculoId) throw new NotFoundException('Plano não encontrado.');
+        await tx.relatorioCiclo.upsert({
+          where: { vinculoId_planoId: { vinculoId, planoId: dados.planoId } },
+          create: { vinculoId, planoId: dados.planoId, versao: dados.versao, conteudo, atualizadoEm },
+          update: { versao: dados.versao, conteudo, atualizadoEm },
+        });
+      });
+    } catch (falha) {
+      // O aluno desligou em outro aparelho no meio do envio: a cópia não entra.
+      if (semCompartilhamento(falha)) throw new ForbiddenException(DESLIGADO);
+      throw falha;
+    }
+    return { atualizadoEm: atualizadoEm.toISOString() };
+  }
+
+  /** O que o personal do vínculo ativo vê: se o aluno compartilha e as cópias, da mais recente para a mais antiga. */
+  recebidos(personalId: string, vinculoId: string): Promise<RelatoriosCicloDoVinculo> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.vinculos.exigirAcompanhamentoDoPersonal(tx, personalId, vinculoId, 'consulta');
+      if (!await tx.compartilhamentoRelatorioCiclo.findUnique({ where: { vinculoId } })) return { compartilhando: false, relatorios: [] };
+      const copias = await tx.relatorioCiclo.findMany({ where: { vinculoId }, orderBy: [{ atualizadoEm: 'desc' }, { planoId: 'asc' }] });
+      const planos = copias.length ? await tx.planoPrescrito.findMany({
+        where: { OR: copias.map(({ planoId, versao }) => ({ id: planoId, versao })) }, select: { id: true, nome: true },
+      }) : [];
+      const nomes = new Map(planos.map(({ id, nome }) => [id, nome]));
+      return {
+        compartilhando: true,
+        relatorios: copias.map((copia): RelatorioCicloRecebido => ({
+          ...(copia.conteudo as unknown as ConteudoRelatorioCiclo),
+          planoId: copia.planoId, versao: copia.versao, nomePlano: nomes.get(copia.planoId) ?? '', atualizadoEm: copia.atualizadoEm.toISOString(),
+        })),
+      };
+    });
+  }
+
+  private async escolha(tx: Prisma.TransactionClient, vinculoId: string): Promise<CompartilhamentoRelatorioCiclo> {
+    const linha = await tx.compartilhamentoRelatorioCiclo.findUnique({ where: { vinculoId } });
+    return { compartilhando: Boolean(linha), desde: linha?.concedidoEm.toISOString() ?? null };
+  }
+
+  /** Vínculo de outro aluno responde igual a vínculo que não existe. */
+  private async vinculoDoAluno(tx: Prisma.TransactionClient, alunoId: string, vinculoId: string, ativo: boolean) {
+    const vinculo = await tx.vinculoAcompanhamento.findFirst({
+      where: { id: vinculoId, alunoId, ...(ativo ? { encerradoEm: null } : {}) }, select: { id: true },
+    });
+    if (!vinculo) throw new NotFoundException(ativo ? 'Vínculo ativo não encontrado.' : 'Vínculo não encontrado.');
+  }
+}
