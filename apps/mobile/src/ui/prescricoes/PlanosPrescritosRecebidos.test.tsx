@@ -28,7 +28,7 @@ const recebido = (situacao: SituacaoDoPlanoPrescrito, over: Partial<PlanoPrescri
 const QUINTA = new Date(2026, 11, 31, 9);
 
 function acoes(dados: PlanosDoPersonal, over: Partial<Record<keyof AcoesPlanosPrescritos, ReturnType<typeof vi.fn>>> = {}) {
-  return { recebidos: vi.fn(async () => dados), usar: vi.fn(async () => undefined), voltarPara: vi.fn(async () => undefined), ...over };
+  return { recebidos: vi.fn(async () => dados), usar: vi.fn(async () => undefined), carregarFichas: vi.fn(async () => undefined), voltarPara: vi.fn(async () => undefined), ...over };
 }
 
 async function montar(api: ReturnType<typeof acoes>, hoje = QUINTA) {
@@ -143,9 +143,11 @@ describe('PlanosPrescritosRecebidos', () => {
     await tela.tocar('Planos do personal');
     expect(tela.textos().some((t) => t.includes('ainda não estão neste aparelho'))).toBe(true);
     await tela.tocar('Carregar as fichas · Ciclo de verão');
+    expect(tela.textos().some((t) => t.includes('Os blocos e os seus treinos ficam como estão'))).toBe(true);
+    expect(api.carregarFichas).not.toHaveBeenCalled();
+    await tela.tocar('Carregar as fichas');
+    expect(api.carregarFichas).toHaveBeenCalledWith(plano);
     expect(api.usar).not.toHaveBeenCalled();
-    await tela.tocar('Aplicar a versão nova');
-    expect(api.usar).toHaveBeenCalledWith(plano, '2026-12-31');
   });
 
   it('falha ao trocar mostra o erro e mantém a escolha aberta para tentar de novo', async () => {

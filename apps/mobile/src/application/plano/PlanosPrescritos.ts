@@ -4,8 +4,9 @@ import { NotAuthenticatedError } from '../auth/AuthSession';
 
 /**
  * `novo`: ainda não usado. `em-uso`: é o plano ativo, na versão vigente. `atualizacao`: é o plano
- * ativo, numa versão anterior. `sem-fichas`: é o plano ativo, mas chegou pela conta (outro aparelho)
- * sem as fichas de cada dia. `guardado`: já foi usado e está guardado no aparelho.
+ * ativo, numa versão anterior. `sem-fichas`: é o plano ativo e os blocos já são os da versão vigente
+ * (vieram pela conta, de outro aparelho), mas as fichas de cada dia não estão aqui. `guardado`: já
+ * foi usado e está guardado no aparelho.
  */
 export type SituacaoDoPlanoPrescrito = 'novo' | 'em-uso' | 'atualizacao' | 'sem-fichas' | 'guardado';
 export interface PlanoPrescritoDoAluno extends PlanoPrescritoRecebido {
@@ -18,7 +19,8 @@ export interface PlanosDoPersonal { planos: PlanoPrescritoDoAluno[]; guardados: 
 
 interface Api { planosRecebidos(): Promise<PlanoPrescritoRecebido[]> }
 interface Locais {
-  doPersonal(contaId: string): Promise<{ planoId: string; prescritoId: string; versao: number | null; ativo: boolean }[]>;
+  doPersonal(contaId: string): Promise<{ planoId: string; prescritoId: string; versao: number | null; versaoDosBlocos: number | null; ativo: boolean }[]>;
+  completarFichas(contaId: string, plano: PlanoPrescritoRecebido): Promise<boolean>;
   guardados(contaId: string): Promise<PlanoGuardadoDoAluno[]>;
   adotar(contaId: string, plano: PlanoPrescritoRecebido, dataInicio: string): Promise<void>;
   voltarPara(contaId: string, planoId: string): Promise<boolean>;
@@ -52,8 +54,8 @@ export class PlanosPrescritos {
       const local = locais.find((l) => l.prescritoId === plano.id);
       if (!local) return { ...plano, situacao: 'novo' };
       if (!local.ativo) return { ...plano, situacao: 'guardado', planoLocalId: local.planoId };
-      if (local.versao == null) return { ...plano, situacao: 'sem-fichas' };
-      return { ...plano, situacao: local.versao < plano.versao ? 'atualizacao' : 'em-uso' };
+      if (local.versao === plano.versao) return { ...plano, situacao: 'em-uso' };
+      return { ...plano, situacao: local.versaoDosBlocos === plano.versao ? 'sem-fichas' : 'atualizacao' };
     });
     // O plano guardado que aparece na lista do personal não se repete na dos guardados.
     const naLista = new Set(planos.map((plano) => plano.planoLocalId));
@@ -64,6 +66,13 @@ export class PlanosPrescritos {
   async usar(plano: PlanoPrescritoRecebido, dataInicio: string): Promise<void> {
     const contaId = this.conta();
     await this.locais.adotar(contaId, plano, dataInicio);
+    await this.concluir(contaId);
+  }
+
+  /** Traz para este aparelho as fichas de cada dia de um plano que chegou pela conta, sem trocar a estrutura dele. */
+  async carregarFichas(plano: PlanoPrescritoRecebido): Promise<void> {
+    const contaId = this.conta();
+    if (!await this.locais.completarFichas(contaId, plano)) throw new PlanoGuardadoIndisponivelError();
     await this.concluir(contaId);
   }
 

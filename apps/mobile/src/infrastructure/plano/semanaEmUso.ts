@@ -2,6 +2,12 @@ import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseC
 
 export interface PlanoEmUso { id: string; bloco_aplicado_id: string | null; prescrito_conta_id?: string | null }
 
+const PREFIXO_PRESCRITO = 'prescrito:';
+export const prefixoDaConta = (contaId: string) => `${PREFIXO_PRESCRITO}${contaId}:`;
+/** Plano do personal adotado por outra conta deste aparelho: não é da conta atual e não sobe para ela. */
+export const planoDeOutraConta = (planoId: string, contaId: string | null) =>
+  planoId.startsWith(PREFIXO_PRESCRITO) && !(contaId && planoId.startsWith(prefixoDaConta(contaId)));
+
 /** O plano em uso. Só deve haver um ativo; se houver mais, vale o mais antigo — a mesma escolha em todo o app. */
 export const PLANO_ATIVO = `SELECT id, bloco_aplicado_id, prescrito_conta_id FROM planos
   WHERE ativo = 1 AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1`;

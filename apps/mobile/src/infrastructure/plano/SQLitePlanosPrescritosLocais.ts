@@ -1,21 +1,26 @@
-import type { PlanoPrescritoRecebido } from '@academia/contracts';
+import type { BlocoPrescritoRecebido, PlanoPrescritoRecebido } from '@academia/contracts';
 
 import type { DiaSemana } from '../../domain/plano/entities/DiaSemana';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
-import { esvaziarSemanaEmUso, guardarSemanaEmUso, PLANO_ATIVO, type PlanoEmUso } from './semanaEmUso';
+import { esvaziarSemanaEmUso, guardarSemanaEmUso, PLANO_ATIVO, planoDeOutraConta, type PlanoEmUso, prefixoDaConta } from './semanaEmUso';
 
-/** `versao: null` = o plano chegou pela conta (outro aparelho), sem a origem nem as fichas de cada dia. */
-export interface PlanoDoPersonalLocal { planoId: string; prescritoId: string; versao: number | null; ativo: boolean }
+export interface PlanoDoPersonalLocal {
+  planoId: string; prescritoId: string; ativo: boolean;
+  /** Versão cujas fichas de cada dia estão neste aparelho; `null` se o plano só chegou pela conta. */
+  versao: number | null;
+  /** Versão dos blocos que o plano tem (a conta traz os blocos, não as fichas); `null` se nenhum bloco do personal restou. */
+  versaoDosBlocos: number | null;
+}
 export interface PlanoGuardado { id: string; nome: string; doPersonal: string | null }
 
-const PREFIXO = 'prescrito:';
-const prefixoDaConta = (contaId: string) => `${PREFIXO}${contaId}:`;
 /**
- * O plano local de um plano publicado tem sempre o mesmo id, em qualquer aparelho da conta: assim
- * o plano que chega pela sincronização é reconhecido, em vez de virar um segundo plano.
+ * O plano local de um plano publicado tem sempre o mesmo id, em qualquer aparelho da conta, e os
+ * blocos dele também (por versão e ordem): assim o que chega pela sincronização é reconhecido,
+ * em vez de virar um segundo plano ou de trocar os blocos de um aparelho pelos do outro.
  */
 export const idDoPlanoLocal = (contaId: string, prescritoId: string) => `${prefixoDaConta(contaId)}${prescritoId}`;
+const idDoBloco = (planoId: string, versao: number, ordem: number) => `${planoId}:v${versao}:${ordem}`;
 
 /**
  * O plano em blocos do personal dentro do "Meu plano" do aluno (P3). Usar um plano publicado
@@ -27,7 +32,6 @@ export class SQLitePlanosPrescritosLocais {
   constructor(
     private readonly db: SQLiteDatabaseClient,
     private readonly agora: () => string = () => new Date().toISOString(),
-    private readonly novoId: () => string = () => `bloco-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
   ) {}
 
   /** Os planos do personal que esta conta tem no aparelho, em uso ou guardados. */
@@ -36,17 +40,23 @@ export class SQLitePlanosPrescritosLocais {
     const planos = await this.db.getAll<{ id: string; ativo: number; prescrito_versao: number | null }>(
       'SELECT id, ativo, prescrito_versao FROM planos WHERE deleted_at IS NULL AND substr(id, 1, ?) = ?', [prefixo.length, prefixo],
     );
-    return planos.map((p) => ({ planoId: p.id, prescritoId: p.id.slice(prefixo.length), versao: p.prescrito_versao, ativo: p.ativo === 1 }));
+    const locais: PlanoDoPersonalLocal[] = [];
+    for (const p of planos) {
+      const blocos = await this.db.getAll<{ id: string }>('SELECT id FROM plano_blocos WHERE plano_id = ? AND deleted_at IS NULL', [p.id]);
+      const versoes = blocos.map((b) => (b.id.startsWith(`${p.id}:v`) ? Number.parseInt(b.id.slice(p.id.length + 2), 10) : NaN)).filter(Number.isFinite);
+      locais.push({
+        planoId: p.id, prescritoId: p.id.slice(prefixo.length), ativo: p.ativo === 1, versao: p.prescrito_versao,
+        versaoDosBlocos: versoes.length ? Math.max(...versoes) : null,
+      });
+    }
+    return locais;
   }
 
   /** Planos que saíram de uso e continuam no aparelho (menos os do personal de outra conta), do mais recente para o mais antigo. */
   async guardados(contaId: string): Promise<PlanoGuardado[]> {
-    const prefixo = prefixoDaConta(contaId);
-    return this.db.getAll<PlanoGuardado>(
-      `SELECT id, nome, prescrito_por AS doPersonal FROM planos
-       WHERE ativo = 0 AND deleted_at IS NULL AND (substr(id, 1, ?) <> ? OR substr(id, 1, ?) = ?) ORDER BY updated_at DESC, id`,
-      [PREFIXO.length, PREFIXO, prefixo.length, prefixo],
-    );
+    const planos = await this.db.getAll<PlanoGuardado>(
+      'SELECT id, nome, prescrito_por AS doPersonal FROM planos WHERE ativo = 0 AND deleted_at IS NULL ORDER BY updated_at DESC, id');
+    return planos.filter((plano) => !planoDeOutraConta(plano.id, contaId));
   }
 
   /** Dias em que o bloco (fora de uso) tem ficha do personal guardada para esta conta. */
@@ -57,10 +67,10 @@ export class SQLitePlanosPrescritosLocais {
   }
 
   /**
-   * Passa a usar o plano publicado. Se ele já está no aparelho, a estrutura é trocada no lugar:
-   * em uso, é uma atualização e a data de início fica; guardado, volta a ser usado a partir de
-   * `dataInicio`. Senão nasce um plano novo. O plano que estava em uso fica guardado.
-   * Dia com ficha indisponível vira descanso.
+   * Passa a usar o plano publicado, com a estrutura e as fichas dele. Se ele já está no aparelho,
+   * a estrutura é trocada no lugar: em uso, é uma atualização e a data de início fica; guardado,
+   * volta a ser usado a partir de `dataInicio`. Senão nasce um plano novo. O plano que estava em
+   * uso fica guardado. Dia com ficha indisponível vira descanso.
    */
   async adotar(contaId: string, plano: PlanoPrescritoRecebido, dataInicio: string): Promise<void> {
     await this.db.withTransaction(async () => {
@@ -79,29 +89,53 @@ export class SQLitePlanosPrescritosLocais {
         const emUso = existente.ativo === 1 && !existente.deleted_at;
         await this.db.run(
           `UPDATE planos SET nome = ?, data_inicio = CASE WHEN ? THEN data_inicio ELSE ? END, ativo = 1, bloco_aplicado_id = NULL, deleted_at = NULL,
-             prescrito_id = ?, prescrito_versao = ?, prescrito_por = ?, prescrito_conta_id = ?, updated_at = ?, dirty = 1 WHERE id = ?`,
-          [plano.nome, emUso ? 1 : 0, dataInicio, plano.id, plano.versao, plano.nomePersonal, contaId, agora, planoId]);
+             updated_at = ?, dirty = 1 WHERE id = ?`,
+          [plano.nome, emUso ? 1 : 0, dataInicio, agora, planoId]);
       } else {
         await this.db.run(
-          `INSERT INTO planos (id, nome, data_inicio, ativo, bloco_aplicado_id, created_at, updated_at, prescrito_id, prescrito_versao, prescrito_por, prescrito_conta_id)
-           VALUES (?, ?, ?, 1, NULL, ?, ?, ?, ?, ?, ?)`,
-          [planoId, plano.nome, dataInicio, agora, agora, plano.id, plano.versao, plano.nomePersonal, contaId]);
+          'INSERT INTO planos (id, nome, data_inicio, ativo, bloco_aplicado_id, created_at, updated_at) VALUES (?, ?, ?, 1, NULL, ?, ?)',
+          [planoId, plano.nome, dataInicio, agora, agora]);
       }
+      await this.marcarOrigem(planoId, contaId, plano);
 
       for (const [indice, bloco] of plano.blocos.entries()) {
-        const blocoId = this.novoId();
+        const blocoId = idDoBloco(planoId, plano.versao, indice + 1);
+        // O mesmo bloco da mesma versão volta com o mesmo id (reaproveita a linha apagada, se houver).
         await this.db.run(
-          `INSERT INTO plano_blocos (id, plano_id, ordem, nome, objetivo, semanas, regra, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO plano_blocos (id, plano_id, ordem, nome, objetivo, semanas, regra, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (id) DO UPDATE SET plano_id = excluded.plano_id, ordem = excluded.ordem, nome = excluded.nome, objetivo = excluded.objetivo,
+             semanas = excluded.semanas, regra = excluded.regra, updated_at = excluded.updated_at, deleted_at = NULL, dirty = 1`,
           [blocoId, planoId, indice + 1, bloco.nome, bloco.objetivo, bloco.semanas, bloco.regra, agora]);
-        for (const dia of bloco.dias) {
-          if (!dia.prescricaoId || dia.indisponivel) continue;
-          await this.db.run(
-            `INSERT INTO plano_bloco_dias_conectados (bloco_id, conta_id, dia_semana, prescricao_id, nome, estado_rev) VALUES (?, ?, ?, ?, ?, ?)
-             ON CONFLICT (bloco_id, conta_id, dia_semana) DO NOTHING`,
-            [blocoId, contaId, dia.dia, dia.prescricaoId, dia.nome ?? '', dia.estadoRev ?? 0]);
-        }
+        await this.guardarFichas(blocoId, contaId, bloco);
       }
       await esvaziarSemanaEmUso(this.db);
+    });
+  }
+
+  /**
+   * O plano veio pela conta (adotado ou atualizado noutro aparelho) com os blocos, mas sem as
+   * fichas de cada dia, que não são sincronizadas. Põe as fichas do personal nos dias em que o
+   * aluno não escolheu um treino próprio, sem mexer nos blocos nem nesses treinos. `false` se o
+   * plano não está no aparelho.
+   */
+  async completarFichas(contaId: string, plano: PlanoPrescritoRecebido): Promise<boolean> {
+    return this.db.withTransaction(async () => {
+      const planoId = idDoPlanoLocal(contaId, plano.id);
+      if (!await this.db.getFirst('SELECT id FROM planos WHERE id = ? AND deleted_at IS NULL', [planoId])) return false;
+      const atual = await this.db.getFirst<PlanoEmUso>(PLANO_ATIVO);
+      const emUso = atual?.id === planoId;
+      // Em uso: a semana volta para o bloco, para as fichas entrarem com ele quando o bloco do dia for carregado.
+      if (emUso) await guardarSemanaEmUso(this.db, atual, this.agora(), false);
+      for (const [indice, bloco] of plano.blocos.entries()) {
+        const blocoId = idDoBloco(planoId, plano.versao, indice + 1);
+        if (await this.db.getFirst('SELECT id FROM plano_blocos WHERE id = ? AND deleted_at IS NULL', [blocoId])) await this.guardarFichas(blocoId, contaId, bloco);
+      }
+      await this.marcarOrigem(planoId, contaId, plano);
+      if (emUso) {
+        await this.db.run('UPDATE planos SET bloco_aplicado_id = NULL WHERE id = ?', [planoId]);
+        await esvaziarSemanaEmUso(this.db);
+      }
+      return true;
     });
   }
 
@@ -118,9 +152,29 @@ export class SQLitePlanosPrescritosLocais {
     });
   }
 
+  /** De qual plano publicado este veio, e em que versão as fichas estão: só neste aparelho, não sobe para a conta. */
+  private marcarOrigem(planoId: string, contaId: string, plano: PlanoPrescritoRecebido) {
+    return this.db.run(
+      'UPDATE planos SET prescrito_id = ?, prescrito_versao = ?, prescrito_por = ?, prescrito_conta_id = ? WHERE id = ?',
+      [plano.id, plano.versao, plano.nomePersonal, contaId, planoId]);
+  }
+
+  /** Fichas do personal do bloco, nos dias sem treino próprio do aluno e sem ficha já guardada. */
+  private async guardarFichas(blocoId: string, contaId: string, bloco: BlocoPrescritoRecebido) {
+    for (const dia of bloco.dias) {
+      if (!dia.prescricaoId || dia.indisponivel) continue;
+      await this.db.run(
+        `INSERT INTO plano_bloco_dias_conectados (bloco_id, conta_id, dia_semana, prescricao_id, nome, estado_rev)
+         SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (
+           SELECT 1 FROM plano_bloco_dias WHERE bloco_id = ? AND dia_semana = ? AND treino_id IS NOT NULL)
+         ON CONFLICT (bloco_id, conta_id, dia_semana) DO NOTHING`,
+        [blocoId, contaId, dia.dia, dia.prescricaoId, dia.nome ?? '', dia.estadoRev ?? 0, blocoId, dia.dia]);
+    }
+  }
+
   /** Guarda o plano sem perder nada. Plano do personal de outra conta não é marcado para subir: não é desta conta. */
   private async tirarDeUso(plano: PlanoEmUso, contaId: string, agora: string): Promise<void> {
-    const daConta = !plano.id.startsWith(PREFIXO) || plano.id.startsWith(prefixoDaConta(contaId));
+    const daConta = !planoDeOutraConta(plano.id, contaId);
     await guardarSemanaEmUso(this.db, plano, agora, daConta);
     await this.db.run(
       'UPDATE planos SET ativo = 0, bloco_aplicado_id = NULL, updated_at = ?, dirty = CASE WHEN ? THEN 1 ELSE dirty END WHERE id = ?',

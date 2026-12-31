@@ -3,7 +3,7 @@ import type { PlanoBlocoSyncRow, PlanoSemanaSync, PlanoSyncRow } from '@academia
 import { DIAS_SEMANA } from '../../domain/plano/entities/DiaSemana';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
-import { esvaziarSemanaEmUso, guardarSemanaEmUso, PLANO_ATIVO, type PlanoEmUso } from './semanaEmUso';
+import { esvaziarSemanaEmUso, guardarSemanaEmUso, PLANO_ATIVO, planoDeOutraConta, type PlanoEmUso } from './semanaEmUso';
 
 interface PlanoRow {
   id: string; nome: string; data_inicio: string | null; ativo: number;
@@ -28,7 +28,11 @@ function semanaVazia(): PlanoSemanaSync {
  * está em uso é assunto de cada aparelho e não é sincronizado.
  */
 export class SQLitePlanoSyncRepository {
-  constructor(private readonly db: SQLiteDatabaseClient, private readonly agora: () => string = () => new Date().toISOString()) {}
+  constructor(
+    private readonly db: SQLiteDatabaseClient,
+    private readonly agora: () => string = () => new Date().toISOString(),
+    private readonly contaAtual: () => string | null = () => null,
+  ) {}
 
   async getDirty(): Promise<{ planos: PlanoSyncRow[]; planoBlocos: PlanoBlocoSyncRow[] }> {
     const blocos = await this.db.getAll<BlocoRow>(
@@ -97,25 +101,30 @@ export class SQLitePlanoSyncRepository {
 
   /**
    * O aparelho usa um plano só, e a conta pode trazer outro como ativo (plano trocado noutro
-   * aparelho). O plano em uso aqui continua, a não ser que a conta o tenha desativado: aí entra o
-   * ativo mais recente, e a semana em uso é guardada no plano que sai em vez de ser sobrescrita.
-   * Os demais ficam guardados; se nenhum sobrar ativo, o que estava em uso continua.
+   * aparelho). Vale o ativo alterado por último — a mesma escolha em todos os aparelhos da conta,
+   * para que eles cheguem ao mesmo plano. Se o plano em uso aqui perde, a semana em uso é guardada
+   * nele em vez de ser sobrescrita; se a conta não deixa nenhum ativo, ele continua em uso.
+   * Plano do personal de outra conta do aparelho cede a vez a qualquer ativo que chegue.
    */
   private async manterUmPlanoEmUso(emUso: PlanoEmUso | null): Promise<void> {
+    const conta = this.contaAtual();
     const ativos = await this.db.getAll<{ id: string }>(
-      'SELECT id FROM planos WHERE ativo = 1 AND deleted_at IS NULL ORDER BY updated_at DESC, created_at DESC, id');
+      'SELECT id FROM planos WHERE ativo = 1 AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC');
     const agora = this.agora();
     if (!ativos.length) {
       if (emUso) await this.db.run('UPDATE planos SET ativo = 1, updated_at = ?, dirty = 1 WHERE id = ? AND deleted_at IS NULL', [agora, emUso.id]);
       return;
     }
-    const fica = ativos.find((plano) => plano.id === emUso?.id) ?? ativos[0];
+    const fica = ativos.find((plano) => !planoDeOutraConta(plano.id, conta)) ?? ativos[0];
     for (const plano of ativos) {
       if (plano.id === fica.id) continue;
-      await this.db.run('UPDATE planos SET ativo = 0, bloco_aplicado_id = NULL, updated_at = ?, dirty = 1 WHERE id = ?', [agora, plano.id]);
+      await this.db.run(
+        'UPDATE planos SET ativo = 0, updated_at = ?, dirty = CASE WHEN ? THEN dirty ELSE 1 END WHERE id = ?',
+        [agora, planoDeOutraConta(plano.id, conta) ? 1 : 0, plano.id]);
     }
     if (!emUso || fica.id === emUso.id) return;
-    await guardarSemanaEmUso(this.db, emUso, agora);
+    // Mudar a semana de lugar não é edição: o bloco não é marcado, e o que a conta trouxer para ele vale.
+    await guardarSemanaEmUso(this.db, emUso, agora, false);
     await this.db.run('UPDATE planos SET bloco_aplicado_id = NULL WHERE id IN (?, ?)', [emUso.id, fica.id]);
     await esvaziarSemanaEmUso(this.db);
   }

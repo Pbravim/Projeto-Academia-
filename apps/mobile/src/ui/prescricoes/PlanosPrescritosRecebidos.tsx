@@ -11,7 +11,7 @@ import { CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, usePrescricaoUi
 import { ResumoDoPlanoPrescrito } from './PublicarPlanoPrescrito';
 import { useConsultaPrescricao } from './useConsultaPrescricao';
 
-export type AcoesPlanosPrescritos = Pick<PlanosPrescritos, 'recebidos' | 'usar' | 'voltarPara'>;
+export type AcoesPlanosPrescritos = Pick<PlanosPrescritos, 'recebidos' | 'usar' | 'carregarFichas' | 'voltarPara'>;
 
 /** Hoje e a próxima segunda-feira (se hoje já não for segunda), como `AAAA-MM-DD` e `DD/MM`. */
 export function iniciosPossiveis(hoje: Date): { data: string; rotulo: string; segunda: boolean }[] {
@@ -70,7 +70,6 @@ function ListaDePlanos({ api, hoje }: { api: AcoesPlanosPrescritos; hoje: () => 
   const acoes = (plano: PlanoPrescritoDoAluno) => {
     if (plano.situacao === 'em-uso') return <Text style={estilos.texto}>{texto.planoEmUso}</Text>;
     const { situacao, planoLocalId } = plano;
-    const substitui = situacao === 'atualizacao' || situacao === 'sem-fichas';
     if (confirmando !== plano.id) {
       const rotulo = situacao === 'guardado' ? texto.voltarAUsarPlano
         : situacao === 'atualizacao' ? texto.aplicarAtualizacaoDoPlano
@@ -85,7 +84,15 @@ function ListaDePlanos({ api, hoje }: { api: AcoesPlanosPrescritos; hoje: () => 
         <SecondaryButton label={texto.cancelarEdicao} disabled={enviando} onPress={() => setConfirmando(undefined)} />
       </>;
     }
-    if (substitui) {
+    if (situacao === 'sem-fichas') {
+      return <>
+        <Text style={estilos.texto}>{texto.avisoCarregarFichas}</Text>
+        <PrimaryButton label={texto.carregarFichasDoPlano} disabled={enviando}
+          onPress={() => { void executar(() => api.carregarFichas(plano)); }} />
+        <SecondaryButton label={texto.cancelarEdicao} disabled={enviando} onPress={() => setConfirmando(undefined)} />
+      </>;
+    }
+    if (situacao === 'atualizacao') {
       return <>
         <Text style={estilos.texto}>{texto.avisoAtualizacaoDoPlano}</Text>
         <PrimaryButton label={texto.confirmarAtualizacaoDoPlano} disabled={enviando}

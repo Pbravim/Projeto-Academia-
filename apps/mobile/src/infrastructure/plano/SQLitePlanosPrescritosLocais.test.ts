@@ -49,11 +49,10 @@ beforeEach(async () => {
   relogio = Date.parse(T);
   avisos = [];
   recebidos = [publicado()];
-  let seq = 0;
   const agora = () => new Date(relogio += 1000).toISOString();
   plano = new SQLitePlanoRepository(db, agora);
   semanal = new SQLitePlanoSemanalRepository(db, () => conta, agora);
-  locais = new SQLitePlanosPrescritosLocais(db, agora, () => `bloco-${++seq}`);
+  locais = new SQLitePlanosPrescritosLocais(db, agora);
   planos = new PlanosPrescritos(() => conta, () => ({ planosRecebidos: async () => recebidos }), locais,
     { execute: () => new AplicarBlocoDoDiaUseCase(plano).execute(hoje) }, (contaId) => { avisos.push(contaId); }, () => hoje);
   await db.run('INSERT INTO treinos (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)', ['tr-a', 'Treino A', T, T]);
@@ -71,7 +70,7 @@ describe('usar o plano do personal', () => {
     expect(await conectados()).toEqual({ seg: 'f-a', qui: 'f-b' });
     expect(await treinosDaSemana()).toEqual({});
     expect(avisos).toEqual([CONTA]);
-    await expect(locais.doPersonal(CONTA)).resolves.toEqual([{ planoId: 'prescrito:aluno:prescrito-1', prescritoId: 'prescrito-1', versao: 1, ativo: true }]);
+    await expect(locais.doPersonal(CONTA)).resolves.toEqual([{ planoId: 'prescrito:aluno:prescrito-1', prescritoId: 'prescrito-1', versao: 1, versaoDosBlocos: 1, ativo: true }]);
   });
 
   it('o plano que estava em uso fica guardado com a semana dele, e pode voltar', async () => {

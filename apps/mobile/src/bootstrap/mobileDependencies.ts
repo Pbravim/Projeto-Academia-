@@ -260,7 +260,7 @@ const authSession = new AuthSession(
   () => syncStorage.setItem(SYNC_CURSOR_KEY, ''),
   () => chatPushRef.current?.revogarAntesDoLogout() ?? Promise.resolve(),
 );
-const planoSyncRepository = new SQLitePlanoSyncRepository(databaseClient);
+const planoSyncRepository = new SQLitePlanoSyncRepository(databaseClient, undefined, () => authSession.accountId);
 const syncEngine = new SyncEngine(
   new SyncApiClient(API_BASE_URL, () => authSession.getAccessToken()),
   syncStorage,
@@ -490,7 +490,11 @@ export const mobileDependencies = {
   treinos: {
     ciclo: {
       planoRepository,
-      acompanharPlano: (ouvinte: () => void) => planoSemanalRepository.acompanharAplicacoes(ouvinte),
+      // O plano em uso muda quando o aluno troca de plano e quando a sincronização traz a troca de outro aparelho.
+      acompanharPlano: (ouvinte: () => void) => {
+        const cancelar = [planoSemanalRepository.acompanharAplicacoes(ouvinte), onTreinosSincronizados(ouvinte)];
+        return () => { for (const parar of cancelar) parar(); };
+      },
       aplicarBlocoDoDia: new AplicarBlocoDoDiaUseCase(planoRepository),
       salvarPlano: new SalvarPlanoUseCase(planoRepository),
       relatorioDoCiclo: new GerarRelatorioDoCicloUseCase({

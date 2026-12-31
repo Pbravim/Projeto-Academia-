@@ -1,4 +1,4 @@
-import type { PlanoPrescritoRecebido, PlanoSyncRow } from '@academia/contracts';
+import type { PlanoBlocoSyncRow, PlanoPrescritoRecebido, PlanoSyncRow } from '@academia/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { PlanosPrescritos } from '../../application/plano/PlanosPrescritos';
@@ -55,28 +55,43 @@ beforeEach(async () => {
   avisos = [];
   falhaNoBloco = false;
   recebidos = [publicado()];
-  let seq = 0;
   const agora = () => new Date(relogio += 1000).toISOString();
   plano = new SQLitePlanoRepository(db, agora);
   semanal = new SQLitePlanoSemanalRepository(db, () => conta, agora);
-  locais = new SQLitePlanosPrescritosLocais(db, agora, () => `bloco-${++seq}`);
-  sync = new SQLitePlanoSyncRepository(db, agora);
+  locais = new SQLitePlanosPrescritosLocais(db, agora);
+  sync = new SQLitePlanoSyncRepository(db, agora, () => conta);
   planos = new PlanosPrescritos(() => conta, () => ({ planosRecebidos: async () => recebidos }), locais,
     { execute: async () => { if (falhaNoBloco) throw new Error('disco'); return blocoDoDia(); } }, (contaId) => { avisos.push(contaId); }, () => hoje);
   await db.run('INSERT INTO treinos (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)', ['tr-a', 'Treino A', T, T]);
 });
 
+const semanaDeTreinos = (over: Partial<Record<typeof DIAS[number], string>> = {}) =>
+  ({ seg: null, ter: null, qua: null, qui: null, sex: null, sab: null, dom: null, ...over });
+const bloco = (id: string, planoId: string, over: Partial<PlanoBlocoSyncRow> = {}): PlanoBlocoSyncRow => ({
+  id, planoId, ordem: 1, nome: id, objetivo: 'livre', semanas: null, regra: 'livre', regraParams: null,
+  semana: semanaDeTreinos(), updatedAt: DEPOIS, deletedAt: null, ...over,
+});
+
 describe('sincronização com mais de um plano', () => {
-  it('outro aparelho reativou o plano antigo: o plano em uso aqui continua, com a semana e as fichas', async () => {
+  it('dois planos ativos na conta: vale o alterado por último, o outro fica guardado', async () => {
     await planos.usar(publicado(), '2027-01-04');
     await semanal.setDia('qua', 'tr-a');
-    await sync.applyServerRows([linha('plano-padrao', true)], []);
+    await db.run('UPDATE planos SET dirty = 0');
+    // O plano antigo chega ativo, mas com data anterior à da adoção: o plano do personal continua.
+    await sync.applyServerRows([linha('plano-padrao', true, T)], []);
     expect(await ativos()).toEqual([idDoPlanoLocal('aluno', 'p1')]);
     expect(await sujo('plano-padrao')).toBe(1);
     await blocoDoDia();
     expect(await conectados()).toEqual({ seg: 'f-a', qui: 'f-b' });
     expect(await treinosDaSemana()).toEqual({ qua: 'tr-a' });
-    await expect(planos.recebidos()).resolves.toMatchObject({ planos: [{ situacao: 'em-uso' }] });
+
+    // Agora ele chega ativo e mais novo (o aluno voltou a usá-lo noutro aparelho): a troca vale aqui também.
+    await db.run('UPDATE planos SET dirty = 0');
+    await sync.applyServerRows([linha('plano-padrao', true, DEPOIS)], []);
+    expect(await ativos()).toEqual(['plano-padrao']);
+    await planos.voltarPara(idDoPlanoLocal('aluno', 'p1'));
+    expect(await conectados()).toEqual({ seg: 'f-a', qui: 'f-b' });
+    expect(await treinosDaSemana()).toEqual({ qua: 'tr-a' });
   });
 
   it('outro aparelho trocou de plano: a semana em uso é guardada no plano que sai e volta com ele', async () => {
@@ -95,6 +110,23 @@ describe('sincronização com mais de um plano', () => {
     expect(await treinosDaSemana()).toEqual({ qua: 'tr-a' });
   });
 
+  it('a troca que chega não sobrescreve na conta a semana do plano que sai', async () => {
+    // Aparelho novo: o plano padrão está em uso e vazio; a conta traz o plano do personal ativo e a semana real do plano padrão.
+    await db.run('UPDATE planos SET dirty = 0');
+    await db.run('UPDATE plano_blocos SET dirty = 0');
+    const p1 = idDoPlanoLocal('aluno', 'p1');
+    await sync.applyServerRows(
+      [linha('plano-padrao', false), linha(p1, true, DEPOIS, 'Ciclo de verão')],
+      [bloco('bloco-padrao', 'plano-padrao', { semana: semanaDeTreinos({ ter: 'tr-a' }) }), bloco(`${p1}:v1:1`, p1)],
+    );
+    expect(await ativos()).toEqual([p1]);
+    // Nada do plano padrão fica por subir: a semana vazia daqui não vai por cima da que está na conta.
+    const { planoBlocos } = await sync.getDirty();
+    expect(planoBlocos.map((b) => b.id)).toEqual([]);
+    await planos.voltarPara('plano-padrao');
+    expect(await treinosDaSemana()).toEqual({ ter: 'tr-a' });
+  });
+
   it('a conta desativou o plano em uso sem trazer outro: ele continua em uso', async () => {
     await sync.applyServerRows([linha('plano-padrao', false)], []);
     expect(await ativos()).toEqual(['plano-padrao']);
@@ -111,24 +143,70 @@ describe('sincronização com mais de um plano', () => {
     expect(await conectados()).toEqual({ sex: 'f-solta' });
     expect(await sujo('plano-padrao')).toBe(0);
   });
+
+  it('plano do personal de outra conta em uso cede a vez ao plano ativo da conta que entrou, sem subir para ela', async () => {
+    await planos.usar(publicado(), '2027-01-04');
+    const p1 = idDoPlanoLocal('aluno', 'p1');
+    await db.run('UPDATE planos SET dirty = 0');
+    conta = 'outra';
+    const q1 = idDoPlanoLocal('outra', 'q1');
+    // O plano da conta que entrou é mais antigo que o da outra: ainda assim é ele que vale para ela.
+    await sync.applyServerRows([linha(q1, true, T, 'Plano da outra')], []);
+    expect(await ativos()).toEqual([q1]);
+    expect(await sujo(p1)).toBe(0);
+    expect(await sujo(q1)).toBe(0);
+  });
 });
 
 describe('segundo aparelho da conta', () => {
-  it('o plano chega pela conta sem as fichas: aparece como plano atual a completar, e completar não duplica', async () => {
-    const p1 = idDoPlanoLocal('aluno', 'p1');
-    await sync.applyServerRows(
-      [linha('plano-padrao', false), linha(p1, true, DEPOIS, 'Ciclo de verão')],
-      [{ id: 'b-remoto', planoId: p1, ordem: 1, nome: 'Acumulação', objetivo: 'hipertrofia', semanas: 2, regra: 'dupla', regraParams: null,
-        semana: { seg: null, ter: null, qua: null, qui: null, sex: null, sab: null, dom: null }, updatedAt: DEPOIS, deletedAt: null }],
-    );
+  const p1 = idDoPlanoLocal('aluno', 'p1');
+  const chegaPelaConta = () => sync.applyServerRows(
+    [linha('plano-padrao', false), linha(p1, true, DEPOIS, 'Ciclo de verão')],
+    [bloco('bloco-padrao', 'plano-padrao'),
+      bloco(`${p1}:v1:1`, p1, { nome: 'Acumulação', semanas: 2, semana: semanaDeTreinos({ qui: 'tr-a' }) }),
+      bloco(`${p1}:v1:2`, p1, { ordem: 2, nome: 'Deload', semanas: 1 })],
+  );
+
+  it('o plano chega pela conta sem as fichas: carregar as fichas completa no lugar, sem mexer em blocos nem treinos', async () => {
+    await chegaPelaConta();
     expect(await ativos()).toEqual([p1]);
     await expect(planos.recebidos()).resolves.toMatchObject({ planos: [{ situacao: 'sem-fichas' }], guardados: [{ id: 'plano-padrao' }] });
+    await blocoDoDia();
+    expect(await conectados()).toEqual({});
+    await db.run('UPDATE planos SET dirty = 0');
+    await db.run('UPDATE plano_blocos SET dirty = 0');
 
-    await planos.usar(publicado(), '2027-03-01');
-    expect(await ativos()).toEqual([p1]);
+    await planos.carregarFichas(publicado());
     expect(await plano.getAtivo()).toMatchObject({ id: p1, dataInicio: '2027-01-04' });
-    expect(await conectados()).toEqual({ seg: 'f-a', qui: 'f-b' });
+    // Quinta já tinha um treino do aluno: a ficha do personal não entra por cima.
+    expect(await conectados()).toEqual({ seg: 'f-a' });
+    expect(await treinosDaSemana()).toEqual({ qui: 'tr-a' });
     await expect(db.getAll('SELECT id FROM planos')).resolves.toHaveLength(2);
+    await expect(db.getAll('SELECT id FROM plano_blocos WHERE plano_id = ? AND deleted_at IS NULL', [p1])).resolves.toHaveLength(2);
+    // Nenhum bloco é marcado para subir: o outro aparelho não perde nada.
+    expect((await sync.getDirty()).planoBlocos).toEqual([]);
+    await expect(planos.recebidos()).resolves.toMatchObject({ planos: [{ situacao: 'em-uso' }] });
+  });
+
+  it('adotar aqui o plano que outro aparelho já adotou usa os mesmos blocos', async () => {
+    await planos.usar(publicado(), '2027-01-04');
+    const ids = (await plano.getAtivo())!.blocos.map((b) => b.id);
+    expect(ids).toEqual([`${p1}:v1:1`, `${p1}:v1:2`]);
+  });
+
+  it('versão nova aplicada noutro aparelho: os blocos chegam pela conta e aqui só faltam as fichas', async () => {
+    await planos.usar(publicado(), '2027-01-04');
+    await db.run('UPDATE planos SET dirty = 0');
+    await db.run('UPDATE plano_blocos SET dirty = 0');
+    await sync.applyServerRows([], [
+      bloco(`${p1}:v1:1`, p1, { deletedAt: DEPOIS }), bloco(`${p1}:v1:2`, p1, { deletedAt: DEPOIS }),
+      bloco(`${p1}:v2:1`, p1, { nome: 'Força' }),
+    ]);
+    const v2 = publicado({ versao: 2, blocos: [{ nome: 'Força', objetivo: 'forca', semanas: null, regra: 'linear', dias: semana({ ter: 'f-d' }) }] });
+    recebidos = [v2];
+    await expect(planos.recebidos()).resolves.toMatchObject({ planos: [{ situacao: 'sem-fichas' }] });
+    await planos.carregarFichas(v2);
+    expect(await conectados()).toEqual({ ter: 'f-d' });
     await expect(planos.recebidos()).resolves.toMatchObject({ planos: [{ situacao: 'em-uso' }] });
   });
 });
@@ -169,6 +247,21 @@ describe('plano guardado', () => {
 });
 
 describe('duas contas no mesmo aparelho', () => {
+  it('sair de um plano guarda as fichas de todas as contas do aparelho, e cada uma recebe as suas de volta', async () => {
+    await semanal.aplicarDia('aluno', { dia: 'sex', prescricaoId: 'f-aluno', nome: 'Ficha do aluno' });
+    conta = 'outra';
+    await semanal.aplicarDia('outra', { dia: 'sex', prescricaoId: 'f-outra', nome: 'Ficha da outra' });
+    conta = 'aluno';
+    await planos.usar(publicado(), '2027-01-04');
+    conta = 'outra';
+    expect(await conectados()).toEqual({});
+    conta = 'aluno';
+    await planos.voltarPara('plano-padrao');
+    expect(await conectados()).toEqual({ sex: 'f-aluno' });
+    conta = 'outra';
+    expect(await conectados()).toEqual({ sex: 'f-outra' });
+  });
+
   it('cada uma recupera as suas fichas, e não vê nem reativa o plano do personal da outra', async () => {
     await planos.usar(publicado(), '2027-01-04');
     const p1 = idDoPlanoLocal('aluno', 'p1');
