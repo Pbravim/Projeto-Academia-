@@ -47,7 +47,7 @@ export function TelaDeRecuperacao({ estado, emailInicial, onPedir, onRedefinir, 
         {noCodigo ? (
           <>
             <p id="codigo-apoio" className="apoio" role="status">
-              Se houver uma conta com {estado.email}, o código chega em instantes. Ele vale por 15 minutos.
+              {`Se ${estado.email} estiver cadastrado, o código chega em instantes e vale por 15 minutos. Um novo pedido só vale depois de 1 minuto, até 5 por hora: se você acabou de pedir, use o último código recebido.`}
             </p>
             {/* Para o gerenciador de senhas saber de qual conta é a senha nova. */}
             <input type="email" autoComplete="username" value={estado.email} readOnly hidden />
@@ -57,7 +57,7 @@ export function TelaDeRecuperacao({ estado, emailInicial, onPedir, onRedefinir, 
             <label htmlFor="senha-nova">Senha nova</label>
             <input id="senha-nova" type="password" autoComplete="new-password" aria-describedby="senha-nova-apoio" required
               value={senha} onChange={(e) => setSenha(e.target.value)} />
-            <p id="senha-nova-apoio" className="apoio">De {SENHA_MINIMA} a {SENHA_MAXIMA} caracteres.</p>
+            <p id="senha-nova-apoio" className="apoio">De {SENHA_MINIMA} a {SENHA_MAXIMA} caracteres; acentos e emojis contam mais de um.</p>
           </>
         ) : (
           <>

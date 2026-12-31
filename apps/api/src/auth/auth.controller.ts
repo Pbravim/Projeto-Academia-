@@ -26,8 +26,11 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Login and get tokens' })
-  async login(@CurrentUser() user: { id: string; email: string }) {
-    return this.authService.login(user.id, user.email);
+  async login(@CurrentUser() user: { id: string; email: string; password?: string }) {
+    // O LocalAuthGuard entrega o usuário do banco, com o hash conferido; só os testes do controller o omitem.
+    return user.password === undefined
+      ? this.authService.login(user.id, user.email)
+      : this.authService.login(user.id, user.email, user.password);
   }
 
   @Post('refresh')

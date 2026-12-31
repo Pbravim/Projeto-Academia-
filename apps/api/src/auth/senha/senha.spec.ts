@@ -28,7 +28,7 @@ const INICIO = new Date('2026-12-31T12:00:00.000Z').getTime();
 const MINUTO = 60_000;
 const sha256 = (valor: string) => createHash('sha256').update(valor).digest('hex');
 
-interface Conta { id: string; email: string; password: string; name: string | null }
+interface Conta { id: string; email: string; password: string; name: string | null; senhaAlteradaEm?: Date | null }
 interface Token { id: string; token: string; userId: string; expiresAt: Date }
 interface Estado { contas: Conta[]; tokens: Token[]; codigos: RedefinicaoSenha[]; push: { contaId: string }[] }
 
@@ -42,13 +42,13 @@ function bancoFalso(hashAntigo: string) {
     tokens: [], codigos: [], push: [{ contaId: 'u1' }, { contaId: 'u2' }],
   };
   const cliente = (ler: () => Estado) => ({
-    // As duas consultas com trava buscam a conta pelo único parâmetro: o e-mail ou o id.
+    // A busca pelo e-mail ignora maiúsculas e a trava usa o id: nas duas, o primeiro parâmetro.
     $queryRaw: jest.fn(async (_sql: TemplateStringsArray, valor: string) =>
-      ler().contas.filter((conta) => conta.email === valor || conta.id === valor).map((conta) => ({ ...conta }))),
+      ler().contas.filter((conta) => conta.email.toLowerCase() === valor.toLowerCase() || conta.id === valor).map((conta) => ({ ...conta }))),
     user: {
       findUnique: async ({ where }: { where: { id?: string; email?: string } }) =>
         ler().contas.find((conta) => (where.id ? conta.id === where.id : conta.email === where.email)) ?? null,
-      update: async ({ where, data }: { where: { id: string }; data: { password: string } }) => {
+      update: async ({ where, data }: { where: { id: string }; data: Partial<Conta> }) => {
         Object.assign(ler().contas.find((conta) => conta.id === where.id)!, data);
       },
     },
@@ -72,9 +72,6 @@ function bancoFalso(hashAntigo: string) {
       findUnique: async ({ where }: { where: { userId: string } }) => ler().codigos.find((codigo) => codigo.userId === where.userId) ?? null,
       upsert: async ({ where, create }: { where: { userId: string }; create: RedefinicaoSenha }) => {
         ler().codigos = [...ler().codigos.filter((codigo) => codigo.userId !== where.userId), { ...create }];
-      },
-      update: async ({ where }: { where: { userId: string } }) => {
-        ler().codigos.find((codigo) => codigo.userId === where.userId)!.tentativas += 1;
       },
       deleteMany: async ({ where }: { where: { userId: string } }) => {
         ler().codigos = ler().codigos.filter((codigo) => codigo.userId !== where.userId);
@@ -202,7 +199,7 @@ describe('Senha: esqueci, redefinir e trocar', () => {
       const codigo = await codigoEnviado();
       expect(codigo).toMatch(/^[a-f0-9]{24}$/);
       expect(banco.ler().codigos).toEqual([{
-        userId: 'u1', email, codigoHash: sha256(codigo), tentativas: 0,
+        userId: 'u1', email, codigoHash: sha256(codigo), envios: [new Date(INICIO)],
         criadoEm: new Date(INICIO), expiraEm: new Date(INICIO + 15 * MINUTO),
       }]);
     });
@@ -221,7 +218,46 @@ describe('Senha: esqueci, redefinir e trocar', () => {
       await redefinir(segundo).expect(204);
     });
 
+    it('envia no máximo cinco por hora por conta; o pedido a mais é ignorado e o código vigente continua valendo', async () => {
+      for (let vez = 1; vez <= 5; vez++) {
+        await esqueci(email).expect(204);
+        await codigoEnviado(vez);
+        avancar(MINUTO);
+      }
+      await esqueci(email).expect(204);
+      await respirar();
+      const vigente = await codigoEnviado(5);
+      avancar(55 * MINUTO - 1);
+      await esqueci(email).expect(204);
+      await respirar();
+      expect(enviar).toHaveBeenCalledTimes(5);
+      expect(banco.ler().codigos[0].codigoHash).toBe(sha256(vigente));
+      avancar(1);
+      await esqueci(email).expect(204);
+      await redefinir(await codigoEnviado(6)).expect(204);
+    });
+
+    it('acha a conta com espaços e maiúsculas diferentes e escreve para o endereço cadastrado', async () => {
+      const digitado = `  ${email.toUpperCase()} `;
+      await esqueci(digitado).expect(204);
+      const codigo = await codigoEnviado();
+      expect(enviar.mock.calls[0][0]).toBe(email);
+      await redefinir(codigo, digitado).expect(204);
+      await entrar(senhaNova).expect(200);
+    });
+
+    it('com duas contas que só diferem nas maiúsculas, vale só o endereço exato', async () => {
+      banco.ler().contas[1].email = 'Conta@example.test';
+      await esqueci('CONTA@example.test').expect(204);
+      await respirar();
+      expect(enviar).not.toHaveBeenCalled();
+      await esqueci('Conta@example.test').expect(204);
+      await codigoEnviado();
+      expect(enviar.mock.calls[0][0]).toBe('Conta@example.test');
+    });
+
     it('recusa e-mail malformado e campo desconhecido', async () => {
+      await post('/auth/senha/esqueci', { email: 1 }).expect(400);
       await esqueci('sem-arroba').expect(400);
       await post('/auth/senha/esqueci', { email, extra: 1 }).expect(400);
     });
@@ -272,20 +308,35 @@ describe('Senha: esqueci, redefinir e trocar', () => {
       await entrar(senhaNova).expect(200);
     });
 
-    it('cinco tentativas erradas inutilizam até o código certo', async () => {
+    it('tentativas erradas de terceiros não inutilizam o código certo', async () => {
       await esqueci(email).expect(204);
       const codigo = await codigoEnviado();
-      for (let i = 0; i < 5; i++) await redefinir(errado(codigo)).expect(400);
-      expect(banco.ler().codigos[0].tentativas).toBe(5);
-      await redefinir(codigo).expect(400);
-      await entrar(senhaAntiga).expect(200);
+      const antes = structuredClone(banco.ler());
+      await redefinir(errado(codigo)).expect(400);
+      expect(banco.ler()).toEqual(antes);
+      await Promise.all(Array.from({ length: 6 }, () => redefinir(errado(codigo)).expect(400)));
+      await redefinir(codigo).expect(204);
     });
 
-    it('na quinta tentativa o código certo ainda vale', async () => {
+    it('recusa na hora o token de acesso emitido antes da redefinição', async () => {
+      const { body: sessao } = await entrar(senhaAntiga).expect(200);
+      await esqueci(email).expect(204);
+      await redefinir(await codigoEnviado()).expect(204);
+      const trocar = (acesso: string) => post('/auth/senha/trocar', { senhaAtual: senhaNova, novaSenha: senhaFake('z') }).auth(acesso, { type: 'bearer' });
+      await trocar(sessao.accessToken).expect(401);
+      const { body: nova } = await entrar(senhaNova).expect(200);
+      const { body: renovada } = await post('/auth/refresh', { refreshToken: nova.refreshToken }).expect(200);
+      await trocar(renovada.accessToken).expect(200);
+    });
+
+    it('o login que conferiu a senha antiga antes da redefinição não ganha sessão', async () => {
       await esqueci(email).expect(204);
       const codigo = await codigoEnviado();
-      for (let i = 0; i < 4; i++) await redefinir(errado(codigo)).expect(400);
+      const auth = app.get(AuthService);
+      const conferida = (await auth.validateUser(email, senhaAntiga))!;
       await redefinir(codigo).expect(204);
+      await expect(auth.login(conferida.id, conferida.email, conferida.password)).rejects.toMatchObject({ status: 401 });
+      expect(banco.ler().tokens).toEqual([]);
     });
 
     it('dois pedidos simultâneos com o mesmo código: só um vale', async () => {
@@ -308,13 +359,15 @@ describe('Senha: esqueci, redefinir e trocar', () => {
       expect(hash).toHaveBeenCalledTimes(1);
     });
 
-    it('exige da senha nova as mesmas regras do cadastro, sem gastar tentativa', async () => {
+    it('exige da senha nova as mesmas regras do cadastro, contando bytes', async () => {
       await esqueci(email).expect(204);
       const codigo = await codigoEnviado();
       await redefinir(codigo, email, senhaFake('n', 7)).expect(400);
       await redefinir(codigo, email, senhaFake('n', 73)).expect(400);
       await redefinir('curto').expect(400);
-      expect(banco.ler().codigos[0].tentativas).toBe(0);
+      await redefinir(codigo, email, `${senhaFake('é', 36)}n`).expect(400);
+      await post('/auth/register', { email: 'nova@example.test', password: senhaFake('é', 37) }).expect(400);
+      await redefinir(codigo, email, senhaFake('é', 36)).expect(204);
     });
   });
 
@@ -351,6 +404,8 @@ describe('Senha: esqueci, redefinir e trocar', () => {
       await post('/auth/refresh', { refreshToken: sessao.refreshToken }).expect(401);
       await post('/auth/refresh', { refreshToken: outroAparelho.refreshToken }).expect(401);
       await post('/auth/refresh', { refreshToken: tokens.refreshToken }).expect(200);
+      await trocar(outroAparelho.accessToken, senhaNova).expect(401);
+      await trocar(tokens.accessToken, senhaFake('e')).expect(400);
       await redefinir(codigo).expect(400);
       await entrar(senhaNova).expect(200);
     });

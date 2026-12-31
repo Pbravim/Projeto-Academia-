@@ -6,6 +6,7 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import * as request from 'supertest';
 
 import { AppModule } from '../src/app.module';
+import { AuthService } from '../src/auth/auth.service';
 import { SenhaMailer } from '../src/auth/senha/senha.mailer';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { buildValidationPipe } from '../src/validation';
@@ -65,18 +66,19 @@ describe('Recuperação e troca de senha (E2E)', () => {
     await post('login', { email: titular.email, password: novaSenha }).expect(200);
   });
 
-  it('grava as tentativas erradas, mesmo simultâneas, e recusa o código vencido', async () => {
+  it('tentativas erradas simultâneas não inutilizam o código; o vencido é recusado', async () => {
     const titular = await conta('tentativas');
     const usuario = await prisma.user.findUniqueOrThrow({ where: { email: titular.email } });
     const where = { userId: usuario.id };
     const codigo = await pedirCodigo(titular.email);
     const tentar = (valor: string) => post('senha/redefinir', { email: titular.email, codigo: valor, novaSenha: randomUUID() });
     const errado = codigo.replace(/^./, codigo[0] === '0' ? '1' : '0');
-    await Promise.all(Array.from({ length: 5 }, () => tentar(errado).expect(400)));
-    expect(await prisma.redefinicaoSenha.findUnique({ where })).toMatchObject({ tentativas: 5 });
+    await Promise.all(Array.from({ length: 6 }, () => tentar(errado).expect(400)));
+    const { expiraEm } = await prisma.redefinicaoSenha.findUniqueOrThrow({ where });
+    await prisma.redefinicaoSenha.update({ where, data: { expiraEm: new Date(Date.now() - 1) } });
     await tentar(codigo).expect(400);
-    await prisma.redefinicaoSenha.update({ where, data: { tentativas: 0, expiraEm: new Date(Date.now() - 1) } });
-    await tentar(codigo).expect(400);
+    await prisma.redefinicaoSenha.update({ where, data: { expiraEm } });
+    await tentar(codigo).expect(204);
   });
 
   it('troca com a senha atual, derruba as sessões anteriores e devolve uma que vale', async () => {
@@ -86,5 +88,62 @@ describe('Recuperação e troca de senha (E2E)', () => {
     const { body } = await trocar(titular.senha).expect(200);
     await post('refresh', { refreshToken: titular.refreshToken }).expect(401);
     await post('refresh', { refreshToken: body.refreshToken }).expect(200);
+  });
+
+  const tokensDe = (email: string) => prisma.refreshToken.count({ where: { user: { email } } });
+
+  it('login que conferiu a senha antiga e só grava depois da redefinição: 401 e nenhuma sessão', async () => {
+    const titular = await conta('login-simultaneo');
+    const codigo = await pedirCodigo(titular.email);
+    const auth = app.get(AuthService);
+    const login = auth.login.bind(auth);
+    // A senha antiga já foi conferida pelo guard quando a redefinição entra e termina.
+    const espia = jest.spyOn(auth, 'login').mockImplementationOnce(async (...args) => {
+      await post('senha/redefinir', { email: titular.email, codigo, novaSenha: randomUUID() }).expect(204);
+      return login(...args);
+    });
+    await post('login', { email: titular.email, password: titular.senha }).expect(401);
+    expect(espia).toHaveBeenCalledTimes(1);
+    expect(await tokensDe(titular.email)).toBe(0);
+    espia.mockRestore();
+  });
+
+  it('refresh no meio de uma redefinição: sem impasse, e o token renovado também cai', async () => {
+    const titular = await conta('refresh-simultaneo');
+    const codigo = await pedirCodigo(titular.email);
+    const auth = app.get(AuthService);
+    const emitir = auth.emitirTokens.bind(auth);
+    let redefinicao: Promise<{ status: number }> | undefined;
+    // O refresh já apagou o token antigo; só grava o novo quando a redefinição estiver parada numa trava.
+    const espia = jest.spyOn(auth, 'emitirTokens').mockImplementationOnce(async (...args) => {
+      redefinicao = post('senha/redefinir', { email: titular.email, codigo, novaSenha: randomUUID() }).then((resposta) => resposta);
+      for (let i = 0; i < 80; i++) {
+        const [{ parados }] = await prisma.$queryRaw<{ parados: number }[]>`
+          SELECT count(*)::int AS parados FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+        if (parados) return emitir(...args);
+        await new Promise((resolve) => { setTimeout(resolve, 25); });
+      }
+      throw new Error('a redefinição não chegou a esperar o refresh');
+    });
+    const { body } = await post('refresh', { refreshToken: titular.refreshToken }).expect(200);
+    expect((await redefinicao!).status).toBe(204);
+    expect(await tokensDe(titular.email)).toBe(0);
+    await post('refresh', { refreshToken: body.refreshToken }).expect(401);
+    espia.mockRestore();
+  });
+
+  it('o token de acesso anterior à redefinição não registra mais o aparelho para avisos', async () => {
+    const titular = await conta('push');
+    const codigo = await pedirCodigo(` ${titular.email.toUpperCase()} `);
+    await post('senha/redefinir', { email: titular.email, codigo, novaSenha: randomUUID() }).expect(204);
+    await request(app.getHttpServer()).put(`/api/v1/chat-acompanhamento/dispositivos/${randomUUID()}`)
+      .auth(titular.accessToken, { type: 'bearer' }).send({ token: `ExponentPushToken[${randomUUID()}]` }).expect(401);
+    expect(await prisma.pushDispositivo.count({ where: { conta: { email: titular.email } } })).toBe(0);
+  });
+
+  it('mantém o índice da busca por e-mail sem maiúsculas, que o schema.prisma não declara', async () => {
+    const indices = await prisma.$queryRaw<{ indexdef: string }[]>`
+      SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'users_email_minusculas_idx'`;
+    expect(indices.map(({ indexdef }) => indexdef)).toEqual([expect.stringContaining('lower(email)')]);
   });
 });

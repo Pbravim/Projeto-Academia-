@@ -25,7 +25,7 @@ export function Campo({ rotulo, apoio, ...campo }: TextInputProps & { rotulo: st
 }
 
 /** A falha do último envio e o aviso de espera, anunciados pelo leitor de tela. */
-export function SituacaoDoEnvio({ enviando, falha }: { enviando: boolean; falha?: FalhaDeSenha }) {
+export function SituacaoDoEnvio({ enviando, falha }: { enviando: boolean; falha?: FalhaDeSenha | 'trocaSemResposta' }) {
   const text = senhaText[useLocale()];
   const styles = makeStyles(useTheme());
   return (

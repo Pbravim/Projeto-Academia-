@@ -66,7 +66,7 @@ describe('senha da conta no Perfil', () => {
     await tocar('Esqueci minha senha');
     expect(campo('E-mail da conta').props.value).toBe(` ${email} `);
     await tocar('Enviar código');
-    expect(textos()).toContain('Se houver uma conta com este e-mail, o código chega em instantes. Ele vale por 15 minutos.');
+    expect(textos()).toContain('Se o e-mail estiver cadastrado, o código chega em instantes e vale por 15 minutos. Um novo pedido só vale depois de 1 minuto, até 5 por hora: se você acabou de pedir, use o último código recebido.');
 
     expect(botao('Salvar senha nova')!.props.disabled).toBe(true);
     await digitar('Código recebido', ` ${codigo} `);
@@ -145,6 +145,28 @@ describe('senha da conta no Perfil', () => {
     expect(store.save).toHaveBeenCalledWith({ email, ...novos });
     expect(textos()).toContain('Senha trocada. Os outros aparelhos terão de entrar de novo.');
     expect(renderer.root.findAllByType('TextInput')).toHaveLength(0);
+  });
+
+  it('trocar: sem resposta, avisa que a senha pode já ter mudado; a sessão recusada orienta a entrar de novo', async () => {
+    buscar.mockRejectedValueOnce(new TypeError('Network request failed')).mockResolvedValueOnce(recusa(401));
+    await abrir({ email, accessToken: jwt, refreshToken: 'antigo' });
+    await tocar('Trocar senha');
+    await digitar('Senha atual', senhaFake('a'));
+    await digitar('Senha nova', senhaFake('n'));
+    await tocar('Salvar senha nova');
+    expect(alertas()).toEqual(['Sem resposta do servidor. A senha pode já ter sido trocada: se a atual não funcionar, saia da conta e entre com a senha nova.']);
+    await tocar('Salvar senha nova');
+    expect(alertas()).toEqual(['Sua sessão foi encerrada. Saia da conta e entre de novo; se você acabou de trocar a senha, use a nova.']);
+  });
+
+  it('trocar: a senha nova é medida em bytes, como na API', async () => {
+    await abrir({ email, accessToken: jwt, refreshToken: 'antigo' });
+    await tocar('Trocar senha');
+    await digitar('Senha atual', senhaFake('a'));
+    for (const [senha, recusada] of [[senhaFake('é', 36), false], [senhaFake('é', 37), true], [senhaFake('€', 24), false], [senhaFake('😀', 19), true]] as const) {
+      await digitar('Senha nova', senha);
+      expect(botao('Salvar senha nova')!.props.disabled).toBe(recusada);
+    }
   });
 
   it('trocar: cancelar apaga o que foi digitado', async () => {

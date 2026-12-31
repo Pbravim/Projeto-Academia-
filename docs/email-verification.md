@@ -20,10 +20,15 @@ Com configuração incompleta, rejeição do provedor ou falha de rede, o app ex
 
 ## Recuperação e troca de senha
 
-Usa o mesmo remetente e as mesmas variáveis da confirmação de e-mail. As regras do código também são as mesmas: 96 bits, só o hash guardado, 15 minutos de validade, cinco tentativas, 60 segundos entre envios e uso único.
+Usa o mesmo remetente e as mesmas variáveis da confirmação de e-mail. O código também tem 96 bits, só o hash guardado, 15 minutos de validade, 60 segundos entre envios e uso único. Há duas diferenças:
 
-- `POST /api/v1/auth/senha/esqueci` recebe `{ email }` e responde 204 com ou sem conta, sem esperar o banco nem o envio. A falha de envio aparece só no log da API, sem o endereço.
-- `POST /api/v1/auth/senha/redefinir` recebe `{ email, codigo, novaSenha }`. Responde 204, ou 400 `CODIGO_SENHA_INVALIDO` para código errado, vencido, usado, sem tentativas ou de conta inexistente.
+- Não há limite de tentativas por código. Com 96 bits, adivinhar é inviável, e o limite só deixava um terceiro inutilizar o código de outra pessoa. O limite de pedidos por IP continua.
+- Cada conta recebe no máximo cinco códigos em 60 minutos. O pedido a mais recebe a mesma resposta 204, não envia nada e não troca o código vigente.
+
+- `POST /api/v1/auth/senha/esqueci` recebe `{ email }`, sem diferenciar maiúsculas quando só uma conta corresponde, e responde 204 com ou sem conta, sem esperar o banco nem o envio. A falha de envio aparece só no log da API, sem o endereço.
+- `POST /api/v1/auth/senha/redefinir` recebe `{ email, codigo, novaSenha }`. Responde 204, ou 400 `CODIGO_SENHA_INVALIDO` para código errado, vencido, usado ou de conta inexistente.
 - `POST /api/v1/auth/senha/trocar` exige sessão e recebe `{ senhaAtual, novaSenha }`. Devolve tokens novos, ou 400 `SENHA_ATUAL_INCORRETA`.
 
-Redefinir e trocar apagam, na mesma transação, todos os tokens de renovação, o código pendente e os registros de push da conta. Um token de acesso já emitido continua aceito até vencer (`JWT_ACCESS_EXPIRES_IN`, 15 minutos por padrão).
+Redefinir e trocar apagam, na mesma transação, todos os tokens de renovação, o código pendente e os registros de push da conta. Os tokens de acesso já emitidos deixam de valer na hora: cada um leva o instante da última mudança de senha (`senhaEm`), que o `JwtAuthGuard` compara com `User.senhaAlteradaEm`. Login e renovação travam a conta antes de gravar tokens, então nenhuma sessão nasce no meio da mudança.
+
+O que sobra: quem sabe só o e-mail ainda pode pedir códigos em nome da conta, até cinco vezes por hora. Cada pedido troca o código vigente (vale sempre o último recebido), e, depois do quinto, a conta só recebe outro quando o primeiro completar uma hora. O titular ainda pode usar o último código recebido enquanto ele não vencer.

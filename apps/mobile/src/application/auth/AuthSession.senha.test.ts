@@ -79,6 +79,7 @@ describe('falhaDeSenha', () => {
     expect(await falhaCom(erroHttp(400, { code: 'CODIGO_SENHA_INVALIDO' }))).toBe('codigoInvalido');
     expect(await falhaCom(erroHttp(400, { code: 'SENHA_ATUAL_INCORRETA' }))).toBe('senhaAtual');
     expect(await falhaCom(erroHttp(400))).toBe('dadosInvalidos');
+    expect(await falhaCom(erroHttp(401))).toBe('sessaoEncerrada');
     expect(await falhaCom(erroHttp(429))).toBe('muitasTentativas');
     expect(await falhaCom(new Response('<html>', { status: 502 }))).toBe('servidor');
     expect(falhaDeSenha(new TypeError('Network request failed'))).toBe('semResposta');

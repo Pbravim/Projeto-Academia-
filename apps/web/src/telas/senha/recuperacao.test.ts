@@ -40,9 +40,11 @@ describe('recuperação de senha', () => {
     expect(recuperacao.estado.falha).toBe('O código tem 24 letras e números. Copie-o inteiro do e-mail.');
     for (const tamanho of [7, 73]) {
       await expect(recuperacao.redefinir(codigo, senhaFake(tamanho))).resolves.toBe(false);
-      expect(recuperacao.estado.falha).toBe('A senha nova precisa ter de 8 a 72 caracteres.');
+      expect(recuperacao.estado.falha).toBe('A senha nova precisa ter de 8 a 72 caracteres; acentos e emojis contam mais de um.');
     }
+    await expect(recuperacao.redefinir(codigo, 'é'.repeat(37))).resolves.toBe(false);
     expect(api.redefinir).not.toHaveBeenCalled();
+    await expect(recuperacao.redefinir(codigo, 'é'.repeat(36))).resolves.toBe(true);
   });
 
   it.each([
@@ -109,7 +111,8 @@ describe('telas', () => {
     expect(rotulado(html, 'Código recebido')).toContain('autoComplete="one-time-code"');
     expect(rotulado(html, 'Senha nova')).toMatch(/type="password".*autoComplete="new-password"|autoComplete="new-password".*type="password"/);
     expect(html).toContain('role="status"');
-    expect(html).toContain('Se houver uma conta com');
+    expect(html).toContain(`Se ${email} estiver cadastrado, o código chega em instantes`);
+    expect(html).toContain('Um novo pedido só vale depois de 1 minuto');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Reenviar código<\/button>/);
   });
 

@@ -50,7 +50,8 @@ function Formulario({ trocar, onFechar }: Pick<AcoesDeSenha, 'trocar'> & { onFec
         rotulo={text.senhaNova} apoio={text.regraSenha} value={nova} onChangeText={setNova}
         autoComplete="new-password" secureTextEntry editable={!enviando} onSubmitEditing={() => { void salvar(); }}
       />
-      <SituacaoDoEnvio {...{ enviando, falha }} />
+      {/* A resposta pode ter se perdido depois de a API gravar a senha nova. */}
+      <SituacaoDoEnvio enviando={enviando} falha={falha === 'semResposta' ? 'trocaSemResposta' : falha} />
       <PrimaryButton label={text.salvar} disabled={!podeSalvar} onPress={() => { void salvar(); }} />
       <SecondaryButton label={text.cancelar} disabled={enviando} onPress={() => onFechar(false)} />
     </View>

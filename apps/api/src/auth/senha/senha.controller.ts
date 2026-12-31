@@ -43,7 +43,7 @@ export class SenhaController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Troca a senha com o código recebido por e-mail e encerra todas as sessões da conta.' })
   @ApiNoContentResponse()
-  @ApiBadRequestResponse({ ...erro, description: 'Corpo inválido, ou código errado, vencido, já usado ou sem tentativas: a resposta é a mesma.' })
+  @ApiBadRequestResponse({ ...erro, description: 'Corpo inválido, ou código errado, vencido ou já usado: a resposta é a mesma.' })
   redefinir(@Body() { email, codigo, novaSenha }: RedefinirSenhaDto): Promise<void> {
     return this.senha.redefinir(email, codigo, novaSenha);
   }

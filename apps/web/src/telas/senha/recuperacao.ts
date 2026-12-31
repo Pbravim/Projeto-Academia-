@@ -12,6 +12,7 @@ export interface EstadoDaRecuperacao {
 }
 
 export const SENHA_MINIMA = 8;
+/** Em bytes UTF-8, não em caracteres: é o que o hash da API considera. */
 export const SENHA_MAXIMA = 72;
 const ESPERA_REENVIO_MS = 60_000;
 
@@ -26,8 +27,8 @@ export function mensagemDaFalha(erro: unknown): string {
 
 function erroDosDados(codigo: string, novaSenha: string): string | null {
   if (!/^[a-f0-9]{24}$/i.test(codigo)) return 'O código tem 24 letras e números. Copie-o inteiro do e-mail.';
-  if (novaSenha.length < SENHA_MINIMA || novaSenha.length > SENHA_MAXIMA) {
-    return `A senha nova precisa ter de ${SENHA_MINIMA} a ${SENHA_MAXIMA} caracteres.`;
+  if (novaSenha.length < SENHA_MINIMA || new TextEncoder().encode(novaSenha).length > SENHA_MAXIMA) {
+    return `A senha nova precisa ter de ${SENHA_MINIMA} a ${SENHA_MAXIMA} caracteres; acentos e emojis contam mais de um.`;
   }
   return null;
 }
