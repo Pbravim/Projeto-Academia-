@@ -15,6 +15,7 @@ import { useLocale } from '../shared/i18n';
 import { formatFullDate, formatTime } from '../shared/i18n/formatters';
 
 import { FichaComMidia } from './FichaComMidia';
+import { type AcoesPlanosPrescritos, PlanosPrescritosRecebidos } from './PlanosPrescritosRecebidos';
 import { CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, usePrescricaoUi } from './PrescricaoUi';
 import { type AcoesPropostasPlano, PropostasPlanoRecebidas } from './PropostasPlanoRecebidas';
 import { RegistrarSessaoPrescrita } from './RegistrarSessaoPrescrita';
@@ -43,19 +44,21 @@ interface Props {
   conta: Conta;
   sessaoNormal?: SessaoNormalDaFicha;
   propostas?: AcoesPropostasPlano;
+  /** Planos em blocos publicados pelo personal (P3). */
+  planos?: AcoesPlanosPrescritos;
   abertura?: { contaId: string; fichaId: string };
   consumirAbertura?: () => void;
 }
 
-export function PrescricoesRecebidas({ api, conta, sessaoNormal, propostas, abertura, consumirAbertura }: Props) {
+export function PrescricoesRecebidas({ api, conta, sessaoNormal, propostas, planos, abertura, consumirAbertura }: Props) {
   const subscribe = useCallback((listener: () => void) => conta.subscribe(listener), [conta]);
   const contaId = useSyncExternalStore(subscribe, () => 'accountId' in conta ? conta.accountId : conta.email);
-  return contaId ? <EntradaRecebidas key={contaId} api={api} sessaoNormal={sessaoNormal} propostas={propostas} consumirAbertura={consumirAbertura}
+  return contaId ? <EntradaRecebidas key={contaId} api={api} sessaoNormal={sessaoNormal} propostas={propostas} planos={planos} consumirAbertura={consumirAbertura}
     fichaSolicitada={abertura?.contaId === contaId ? abertura.fichaId : undefined} /> : null;
 }
 
-function EntradaRecebidas({ api, sessaoNormal, propostas, fichaSolicitada, consumirAbertura }: {
-  api: Api; sessaoNormal?: SessaoNormalDaFicha; propostas?: AcoesPropostasPlano; fichaSolicitada?: string; consumirAbertura?: () => void;
+function EntradaRecebidas({ api, sessaoNormal, propostas, planos, fichaSolicitada, consumirAbertura }: {
+  api: Api; sessaoNormal?: SessaoNormalDaFicha; propostas?: AcoesPropostasPlano; planos?: AcoesPlanosPrescritos; fichaSolicitada?: string; consumirAbertura?: () => void;
 }) {
   const { texto } = usePrescricaoUi();
   const [aberto, setAberto] = useState(false);
@@ -83,6 +86,7 @@ function EntradaRecebidas({ api, sessaoNormal, propostas, fichaSolicitada, consu
     <>
       <SecondaryButton label={texto.recebidas} onPress={() => abrir()} />
       {propostas ? <PropostasPlanoRecebidas api={propostas} /> : null}
+      {planos ? <PlanosPrescritosRecebidos api={planos} /> : null}
       {avisos.map((ficha) => <SecondaryButton key={ficha.id}
         label={`${ficha.retiradaEm ? texto.fichaRetirada : texto.fichaAtualizada} · ${ficha.nome}`}
         onPress={() => abrir(ficha.id)} />)}

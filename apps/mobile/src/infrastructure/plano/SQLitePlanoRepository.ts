@@ -5,6 +5,8 @@ import type { PlanoRepository } from '../../domain/plano/repositories/PlanoRepos
 import type { PlanoSemanal } from '../../domain/plano/repositories/PlanoSemanalRepository';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
+import { trocarDiasConectados } from './semanaEmUso';
+
 interface PlanoRow { id: string; nome: string; data_inicio: string | null; bloco_aplicado_id: string | null }
 interface BlocoRow { id: string; nome: string; ordem: number; objetivo: string; semanas: number | null; regra: string }
 interface DiaRow { dia_semana: string; treino_id: string | null }
@@ -32,12 +34,18 @@ export class SQLitePlanoRepository implements PlanoRepository {
     private readonly db: SQLiteDatabaseClient,
     private readonly agora: () => string = () => new Date().toISOString(),
     private readonly novoId: () => string = () => `bloco-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+    /**
+     * Trocar de bloco marca o plano como alterado. O app usa `false`: qual bloco está em uso é
+     * assunto de cada aparelho, e a virada automática de bloco não pode passar por cima de uma
+     * troca de plano feita noutro aparelho.
+     */
+    private readonly trocaDeBlocoAlteraPlano = true,
   ) {}
 
   async getAtivo(): Promise<Plano | null> {
     const plano = await this.db.getFirst<PlanoRow>(
       `SELECT id, nome, data_inicio, bloco_aplicado_id FROM planos
-       WHERE ativo = 1 AND deleted_at IS NULL ORDER BY created_at LIMIT 1`,
+       WHERE ativo = 1 AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1`,
     );
     if (!plano) return null;
     const blocos = await this.db.getAll<BlocoRow>(
@@ -69,13 +77,14 @@ export class SQLitePlanoRepository implements PlanoRepository {
 
   async aplicarBloco(blocoId: string): Promise<boolean> {
     return this.db.withTransaction(async () => {
-      const plano = await this.db.getFirst<{ id: string; bloco_aplicado_id: string | null }>(
-        `SELECT p.id, p.bloco_aplicado_id FROM planos p
+      const plano = await this.db.getFirst<{ id: string; bloco_aplicado_id: string | null; prescrito_conta_id: string | null }>(
+        `SELECT p.id, p.bloco_aplicado_id, p.prescrito_conta_id FROM planos p
          JOIN plano_blocos b ON b.plano_id = p.id AND b.deleted_at IS NULL
          WHERE b.id = ? AND p.ativo = 1 AND p.deleted_at IS NULL`,
         [blocoId],
       );
       if (!plano || plano.bloco_aplicado_id === blocoId) return false;
+      await trocarDiasConectados(this.db, plano, blocoId);
 
       if (plano.bloco_aplicado_id) {
         await this.db.run(
@@ -93,10 +102,14 @@ export class SQLitePlanoRepository implements PlanoRepository {
            WHERE d.bloco_id = ? AND d.dia_semana = plano_semanal.dia_semana)`,
         [blocoId],
       );
-      await this.db.run(
-        'UPDATE planos SET bloco_aplicado_id = ?, updated_at = ?, dirty = 1 WHERE id = ?',
-        [blocoId, this.agora(), plano.id],
-      );
+      if (this.trocaDeBlocoAlteraPlano) {
+        await this.db.run(
+          'UPDATE planos SET bloco_aplicado_id = ?, updated_at = ?, dirty = 1 WHERE id = ?',
+          [blocoId, this.agora(), plano.id],
+        );
+      } else {
+        await this.db.run('UPDATE planos SET bloco_aplicado_id = ? WHERE id = ?', [blocoId, plano.id]);
+      }
       return true;
     });
   }
@@ -168,6 +181,8 @@ export class SQLitePlanoRepository implements PlanoRepository {
          ON CONFLICT (bloco_id, dia_semana) DO UPDATE SET treino_id = excluded.treino_id`,
         [blocoId, dia, treinoId],
       );
+      // Treino próprio escolhido para o dia toma o lugar da ficha do personal guardada para ele.
+      if (treinoId) await this.db.run('DELETE FROM plano_bloco_dias_conectados WHERE bloco_id = ? AND dia_semana = ?', [blocoId, dia]);
       await this.db.run('UPDATE plano_blocos SET updated_at = ?, dirty = 1 WHERE id = ?', [this.agora(), blocoId]);
       return true;
     });

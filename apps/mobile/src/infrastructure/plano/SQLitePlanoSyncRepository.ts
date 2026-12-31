@@ -3,6 +3,8 @@ import type { PlanoBlocoSyncRow, PlanoSemanaSync, PlanoSyncRow } from '@academia
 import { DIAS_SEMANA } from '../../domain/plano/entities/DiaSemana';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
+import { esvaziarSemanaEmUso, guardarSemanaEmUso, PLANO_ATIVO, planoDeOutraConta, type PlanoEmUso } from './semanaEmUso';
+
 interface PlanoRow {
   id: string; nome: string; data_inicio: string | null; ativo: number;
   created_at: string; updated_at: string; deleted_at: string | null;
@@ -26,7 +28,11 @@ function semanaVazia(): PlanoSemanaSync {
  * está em uso é assunto de cada aparelho e não é sincronizado.
  */
 export class SQLitePlanoSyncRepository {
-  constructor(private readonly db: SQLiteDatabaseClient) {}
+  constructor(
+    private readonly db: SQLiteDatabaseClient,
+    private readonly agora: () => string = () => new Date().toISOString(),
+    private readonly contaAtual: () => string | null = () => null,
+  ) {}
 
   async getDirty(): Promise<{ planos: PlanoSyncRow[]; planoBlocos: PlanoBlocoSyncRow[] }> {
     const blocos = await this.db.getAll<BlocoRow>(
@@ -40,8 +46,11 @@ export class SQLitePlanoSyncRepository {
        WHERE p.dirty = 1 OR EXISTS (SELECT 1 FROM plano_blocos b WHERE b.plano_id = p.id AND b.dirty = 1) ORDER BY p.id`,
     );
 
+    // Plano do personal de outra conta deste aparelho não sobe para a conta atual.
+    const conta = this.contaAtual();
     const planoBlocos: PlanoBlocoSyncRow[] = [];
     for (const b of blocos) {
+      if (planoDeOutraConta(b.plano_id, conta)) continue;
       planoBlocos.push({
         id: b.id, planoId: b.plano_id, ordem: b.ordem, nome: b.nome, objetivo: b.objetivo, semanas: b.semanas,
         regra: b.regra, regraParams: b.regra_params, semana: await this.semanaDoBloco(b.id, b.aplicado === 1),
@@ -49,7 +58,7 @@ export class SQLitePlanoSyncRepository {
       });
     }
     return {
-      planos: planos.map((p) => ({
+      planos: planos.filter((p) => !planoDeOutraConta(p.id, conta)).map((p) => ({
         id: p.id, nome: p.nome, dataInicio: p.data_inicio, ativo: p.ativo === 1,
         createdAt: p.created_at, updatedAt: p.updated_at, deletedAt: p.deleted_at,
       })),
@@ -59,6 +68,7 @@ export class SQLitePlanoSyncRepository {
 
   /** Plano antes dos blocos. Chamar dentro da transação do sync, depois dos treinos. */
   async applyServerRows(planos: PlanoSyncRow[], planoBlocos: PlanoBlocoSyncRow[]): Promise<void> {
+    const emUso = await this.db.getFirst<PlanoEmUso>(PLANO_ATIVO);
     for (const p of planos) {
       await this.db.run(
         // Linha local com mudança ainda não enviada e mais nova que a do servidor fica como está.
@@ -71,6 +81,8 @@ export class SQLitePlanoSyncRepository {
         [p.id, p.nome, p.dataInicio, p.ativo ? 1 : 0, p.createdAt, p.updatedAt, p.deletedAt],
       );
     }
+    // Antes dos blocos: a semana de cada um vai para o lugar certo conforme o plano que ficou em uso.
+    if (planos.length) await this.manterUmPlanoEmUso(emUso);
 
     for (const b of planoBlocos) {
       const temPlano = await this.db.getFirst<{ id: string }>('SELECT id FROM planos WHERE id = ?', [b.planoId]);
@@ -88,6 +100,36 @@ export class SQLitePlanoSyncRepository {
       // A semana só entra junto com o bloco: se a edição local venceu, a semana local também fica.
       if (mudou > 0 && !b.deletedAt) await this.gravarSemana(b);
     }
+  }
+
+  /**
+   * O aparelho usa um plano só, e a conta pode trazer outro como ativo (plano trocado noutro
+   * aparelho). Vale o ativo alterado por último — a mesma escolha em todos os aparelhos da conta,
+   * para que eles cheguem ao mesmo plano. Se o plano em uso aqui perde, a semana em uso é guardada
+   * nele em vez de ser sobrescrita; se a conta não deixa nenhum ativo, ele continua em uso.
+   * Plano do personal de outra conta do aparelho cede a vez a qualquer ativo que chegue.
+   */
+  private async manterUmPlanoEmUso(emUso: PlanoEmUso | null): Promise<void> {
+    const conta = this.contaAtual();
+    const ativos = await this.db.getAll<{ id: string }>(
+      'SELECT id FROM planos WHERE ativo = 1 AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC');
+    const agora = this.agora();
+    if (!ativos.length) {
+      if (emUso) await this.db.run('UPDATE planos SET ativo = 1, updated_at = ?, dirty = 1 WHERE id = ? AND deleted_at IS NULL', [agora, emUso.id]);
+      return;
+    }
+    const fica = ativos.find((plano) => !planoDeOutraConta(plano.id, conta)) ?? ativos[0];
+    for (const plano of ativos) {
+      if (plano.id === fica.id) continue;
+      await this.db.run(
+        'UPDATE planos SET ativo = 0, updated_at = ?, dirty = CASE WHEN ? THEN dirty ELSE 1 END WHERE id = ?',
+        [agora, planoDeOutraConta(plano.id, conta) ? 1 : 0, plano.id]);
+    }
+    if (!emUso || fica.id === emUso.id) return;
+    // Mudar a semana de lugar não é edição: o bloco não é marcado, e o que a conta trouxer para ele vale.
+    await guardarSemanaEmUso(this.db, emUso, agora, false);
+    await this.db.run('UPDATE planos SET bloco_aplicado_id = NULL WHERE id IN (?, ?)', [emUso.id, fica.id]);
+    await esvaziarSemanaEmUso(this.db);
   }
 
   /** Troca de conta: o que estava por subir era da conta anterior e não vai para a nova. */
@@ -112,8 +154,15 @@ export class SQLitePlanoSyncRepository {
     const aplicado = await this.db.getFirst<{ id: string }>(
       'SELECT id FROM planos WHERE bloco_aplicado_id = ? AND ativo = 1 AND deleted_at IS NULL', [bloco.id],
     );
+    const dono = (await this.db.getFirst<{ prescrito_conta_id: string | null }>(
+      'SELECT prescrito_conta_id FROM planos WHERE id = ?', [bloco.planoId]))?.prescrito_conta_id;
     for (const dia of DIAS_SEMANA) {
       const treinoId = bloco.semana?.[dia] ?? null;
+      // Em plano do personal, o treino que o aluno pôs num dia (noutro aparelho) toma o lugar da ficha desse dia.
+      if (dono && treinoId) {
+        if (aplicado) await this.db.run('DELETE FROM dias_plano_conectado WHERE conta_id = ? AND dia_semana = ?', [dono, dia]);
+        else await this.db.run('DELETE FROM plano_bloco_dias_conectados WHERE bloco_id = ? AND conta_id = ? AND dia_semana = ?', [bloco.id, dono, dia]);
+      }
       if (aplicado) {
         await this.db.run(`INSERT OR REPLACE INTO plano_semanal (dia_semana, treino_id) VALUES (?, ${TREINO_VIVO})`, [dia, treinoId]);
       } else {

@@ -234,7 +234,7 @@ function AppContent() {
             fichasRecebidas={mobileDependencies.backup.prescricoesRecebidas ? (
               <PrescricoesRecebidas api={mobileDependencies.backup.prescricoesRecebidas} conta={mobileDependencies.backup.session}
                 sessaoNormal={sessaoNormalDaFicha}
-                propostas={mobileDependencies.backup.propostasPlano} abertura={fichaPlanejada} consumirAbertura={consumirFichaPlanejada} />
+                propostas={mobileDependencies.backup.propostasPlano} planos={mobileDependencies.backup.planosPrescritos} abertura={fichaPlanejada} consumirAbertura={consumirFichaPlanejada} />
             ) : null}
           />
         ))}

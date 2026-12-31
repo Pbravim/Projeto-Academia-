@@ -25,6 +25,7 @@ import { DeleteRegistroPesoUseCase } from '../application/peso/use-cases/DeleteR
 import { ListRegistrosPesoUseCase } from '../application/peso/use-cases/ListRegistrosPesoUseCase';
 import { RegistrarPesoUseCase } from '../application/peso/use-cases/RegistrarPesoUseCase';
 import { UpdateRegistroPesoUseCase } from '../application/peso/use-cases/UpdateRegistroPesoUseCase';
+import { PlanosPrescritos } from '../application/plano/PlanosPrescritos';
 import { PropostasPlano } from '../application/plano/PropostasPlano';
 import { AplicarBlocoDoDiaUseCase } from '../application/plano/use-cases/AplicarBlocoDoDiaUseCase';
 import { GerarRelatorioDoCicloUseCase } from '../application/plano/use-cases/GerarRelatorioDoCicloUseCase';
@@ -129,6 +130,7 @@ import { SQLiteMedidaCorporalRepository } from '../infrastructure/medidas/SQLite
 import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegistroPesoRepository';
 import { SQLitePlanoRepository } from '../infrastructure/plano/SQLitePlanoRepository';
 import { SQLitePlanoSemanalRepository } from '../infrastructure/plano/SQLitePlanoSemanalRepository';
+import { SQLitePlanosPrescritosLocais } from '../infrastructure/plano/SQLitePlanosPrescritosLocais';
 import { SQLitePlanoSyncRepository } from '../infrastructure/plano/SQLitePlanoSyncRepository';
 import { SQLiteTreinosDoCicloRepository } from '../infrastructure/plano/SQLiteTreinosDoCicloRepository';
 import { localizarMidiaPropria } from '../infrastructure/prescricoes/midiaPrescritaLocal';
@@ -258,7 +260,7 @@ const authSession = new AuthSession(
   () => syncStorage.setItem(SYNC_CURSOR_KEY, ''),
   () => chatPushRef.current?.revogarAntesDoLogout() ?? Promise.resolve(),
 );
-const planoSyncRepository = new SQLitePlanoSyncRepository(databaseClient);
+const planoSyncRepository = new SQLitePlanoSyncRepository(databaseClient, undefined, () => authSession.accountId);
 const syncEngine = new SyncEngine(
   new SyncApiClient(API_BASE_URL, () => authSession.getAccessToken()),
   syncStorage,
@@ -396,11 +398,17 @@ const baixarTodasMidias = new BaixarTodasMidiasUseCase({
 });
 const listTreinos = new ListTreinosUseCase(treinoRepository);
 const planoSemanalRepository = new SQLitePlanoSemanalRepository(databaseClient, contaAtual, () => new Date().toISOString());
-const planoRepository = new SQLitePlanoRepository(databaseClient);
+const planoRepository = new SQLitePlanoRepository(databaseClient, undefined, undefined, false);
 // Fotos de progresso: só no aparelho, uma pasta por conta, fora do banco e do sync.
 const fotosDeProgresso = new ExpoFotosDeProgresso(undefined, undefined, contaAtual);
 const perfilCorporal = criarPerfilCorporalStore(syncStorage);
 const propostasPlano = new PropostasPlano(contaAtual, prescricoesDaConta, planoSemanalRepository);
+const planosPrescritosLocais = new SQLitePlanosPrescritosLocais(databaseClient);
+// Plano em blocos do personal (P3): vira o "Meu plano" só quando o aluno pede; o plano anterior fica guardado.
+const planosPrescritos = new PlanosPrescritos(
+  contaAtual, prescricoesDaConta, planosPrescritosLocais, new AplicarBlocoDoDiaUseCase(planoRepository),
+  (contaId) => planoSemanalRepository.avisarMudanca(contaId),
+);
 
 function acompanharDiasConectados(ouvinte: (contaMudou?: boolean) => void) {
   const cancelarAplicacoes = planoSemanalRepository.acompanharAplicacoes(ouvinte);
@@ -443,6 +451,7 @@ export const mobileDependencies = {
       ativaId: async () => (await sessaoTreinoRepository.findAtiva())?.toPrimitives().id ?? null,
     },
     propostasPlano,
+    planosPrescritos,
     iniciarSyncPrescricoes,
     syncNow: () => backupSync.syncNow(),
     getLastResult: () => backupSync.getLastResult(),
@@ -481,11 +490,20 @@ export const mobileDependencies = {
   treinos: {
     ciclo: {
       planoRepository,
+      // O plano em uso muda quando o aluno troca de plano e quando a sincronização traz a troca de outro aparelho.
+      acompanharPlano: (ouvinte: () => void) => {
+        const cancelar = [planoSemanalRepository.acompanharAplicacoes(ouvinte), onTreinosSincronizados(ouvinte)];
+        return () => { for (const parar of cancelar) parar(); };
+      },
       aplicarBlocoDoDia: new AplicarBlocoDoDiaUseCase(planoRepository),
       salvarPlano: new SalvarPlanoUseCase(planoRepository),
       relatorioDoCiclo: new GerarRelatorioDoCicloUseCase({
         planoRepository, treinosDoCiclo: new SQLiteTreinosDoCicloRepository(databaseClient),
         diasConectados: () => planoSemanalRepository.getDiasConectados(),
+        diasComFichaDoBloco: async (blocoId) => {
+          const contaId = contaAtual();
+          return contaId ? planosPrescritosLocais.diasComFicha(contaId, blocoId) : [];
+        },
         registroPesoRepository, medidaRepository: medidaCorporalRepository,
         perfil: perfilCorporal, fotos: fotosDeProgresso, now: () => new Date(),
       }),

@@ -81,6 +81,11 @@ export class SQLitePlanoSemanalRepository implements PlanoSemanalRepository {
     this.notificar(contaId);
   }
 
+  /** A semana em uso desta conta mudou por fora deste repositório (plano do personal adotado ou trocado). */
+  avisarMudanca(contaId: string) {
+    this.notificar(contaId);
+  }
+
   private notificar(contaId: string) {
     if (this.contaAtual() === contaId) for (const ouvinte of this.ouvintes) ouvinte();
   }
