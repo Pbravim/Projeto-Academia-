@@ -14,3 +14,13 @@ process.env.E2E_CHAVE_JWT ??= randomBytes(32).toString('hex');
 export const CHAVE_JWT = process.env.E2E_CHAVE_JWT;
 export const URL_API = `http://localhost:${PORTA_API}`;
 export const URL_WEB = `http://localhost:${PORTA_WEB}`;
+
+/** A suíte apaga o banco: só aceita o `academia_web` desta máquina. */
+export function exigirBancoDescartavel(): void {
+  const { hostname, pathname } = new URL(BANCO);
+  if (pathname !== '/academia_web' || !['localhost', '127.0.0.1'].includes(hostname)) {
+    throw new Error('A suíte só usa (e apaga) o banco academia_web em localhost.');
+  }
+}
+// Antes de qualquer servidor subir: o Playwright inicia a API antes do preparo global.
+exigirBancoDescartavel();

@@ -3,7 +3,7 @@ import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
 
-import { BANCO, CHAVE_JWT, URL_API } from './ambiente';
+import { BANCO, CHAVE_JWT, exigirBancoDescartavel, URL_API } from './ambiente';
 
 export const prisma = new PrismaClient({ datasources: { db: { url: BANCO } } });
 
@@ -18,7 +18,7 @@ export const EXERCICIOS = [
 
 /** Apaga tudo e recria o catálogo. Recusa qualquer banco que não seja o descartável da suíte. */
 export async function reiniciarBanco(): Promise<void> {
-  if (new URL(BANCO).pathname !== '/academia_web') throw new Error('A suíte só apaga o banco academia_web.');
+  exigirBancoDescartavel();
   await prisma.$executeRawUnsafe('TRUNCATE TABLE users, exercises CASCADE');
   const agora = new Date().toISOString();
   await prisma.exercise.createMany({
