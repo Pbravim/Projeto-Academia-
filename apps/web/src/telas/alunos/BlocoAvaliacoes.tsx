@@ -22,13 +22,52 @@ export function Medidas({ avaliacao }: { avaliacao: Avaliacao | AvaliacaoCompart
   );
 }
 
-export function AvaliacoesRegistradas({ estado, onTentar }: { estado: EstadoDaConsulta<Avaliacao[]>; onTentar: () => void }) {
+/** Entradas do personal; ausente = bloco só de leitura. */
+export interface AcoesDeAvaliacao {
+  /** Falso em modo de consulta: abre, mas não registra nem corrige. */
+  podeEscrever: boolean;
+  onNova: (anterior?: Avaliacao) => void;
+  onAbrir: (avaliacao: Avaliacao) => void;
+  onContinuar: (avaliacao: Avaliacao) => void;
+  onCorrigir: (avaliacao: Avaliacao) => void;
+}
+
+/** De onde uma avaliação nova tira sexo e nascimento (a lista vem da mais recente). */
+const anteriorDe = (avaliacoes: Avaliacao[]) => avaliacoes.find((item) => item.composicao?.sexo || item.composicao?.nascimento);
+
+function EntradasDaAvaliacao({ avaliacao, acoes }: { avaliacao: Avaliacao; acoes: AcoesDeAvaliacao }) {
+  const data = formatarDia(avaliacao.data);
+  return (
+    <div className="confirmar">
+      <button type="button" className="discreto" aria-label={`Abrir a avaliação de ${data}`} onClick={() => acoes.onAbrir(avaliacao)}>Abrir</button>
+      {acoes.podeEscrever && (avaliacao.publicadaEm ? (
+        <button type="button" className="discreto" aria-label={`Corrigir a avaliação de ${data}`}
+          onClick={() => acoes.onCorrigir(avaliacao)}>Corrigir</button>
+      ) : (
+        <button type="button" className="discreto" aria-label={`Continuar o rascunho de ${data}`}
+          onClick={() => acoes.onContinuar(avaliacao)}>Continuar rascunho</button>
+      ))}
+    </div>
+  );
+}
+
+export function AvaliacoesRegistradas({ estado, onTentar, acoes }: {
+  estado: EstadoDaConsulta<Avaliacao[]>; onTentar: () => void; acoes?: AcoesDeAvaliacao;
+}) {
   return (
     <>
       <h4>Registradas neste acompanhamento</h4>
+      {acoes && !acoes.podeEscrever && (
+        <p className="aviso">
+          Novas avaliações e correções suspensas: este vínculo está em modo de consulta porque o limite de alunos ativos foi reduzido.
+        </p>
+      )}
       <Situacao estado={estado} onTentar={onTentar}>
         {(avaliacoes) => (
           <>
+            {acoes?.podeEscrever && (
+              <button type="button" className="acao" onClick={() => acoes.onNova(anteriorDe(avaliacoes))}>Nova avaliação</button>
+            )}
             {avaliacoes.length === 0 && <p className="vazio">Nenhuma avaliação registrada.</p>}
             <ul>
               {avaliacoes.map((avaliacao) => (
@@ -37,6 +76,7 @@ export function AvaliacoesRegistradas({ estado, onTentar }: { estado: EstadoDaCo
                     Avaliação de {formatarDia(avaliacao.data)}{avaliacao.publicadaEm ? '' : ' · Rascunho'}
                   </span>
                   <Medidas avaliacao={avaliacao} />
+                  {acoes && <EntradasDaAvaliacao avaliacao={avaliacao} acoes={acoes} />}
                 </li>
               ))}
             </ul>
@@ -104,14 +144,14 @@ function DetalheCompartilhado({ api, vinculoId, avaliacaoId }: { api: ApiDeAluno
   );
 }
 
-export function BlocoAvaliacoes({ api, vinculoId }: { api: ApiDeAlunos; vinculoId: string }) {
+export function BlocoAvaliacoes({ api, vinculoId, acoes }: { api: ApiDeAlunos; vinculoId: string; acoes?: AcoesDeAvaliacao }) {
   const lerProprias = useCallback(() => api.avaliacoes(vinculoId), [api, vinculoId]);
   const lerItens = useCallback(() => api.itensCompartilhados(vinculoId), [api, vinculoId]);
   const proprias = useConsulta(lerProprias);
   const itens = useConsulta(lerItens);
   return (
     <Bloco titulo="Avaliações e medidas">
-      <AvaliacoesRegistradas estado={proprias.estado} onTentar={() => void proprias.carregar()} />
+      <AvaliacoesRegistradas estado={proprias.estado} onTentar={() => void proprias.carregar()} acoes={acoes} />
       <AvaliacoesCompartilhadas estado={itens.estado} onTentar={() => void itens.carregar()}
         onMais={() => void itens.mais((atuais) => juntarItens(atuais, (cursor) => api.itensCompartilhados(vinculoId, cursor)))}
         detalhe={(item) => <ItemDeAvaliacao api={api} vinculoId={vinculoId} item={item} />} />

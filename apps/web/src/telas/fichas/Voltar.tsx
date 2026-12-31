@@ -3,7 +3,7 @@ export function Voltar({ rotulo, bloqueado, onVoltar }: { rotulo: string; bloque
   return (
     <>
       <button type="button" className="discreto" disabled={bloqueado} onClick={onVoltar}>{rotulo}</button>
-      <p className="vazio" aria-live="polite">{bloqueado && 'Publicando: aguarde a resposta antes de sair.'}</p>
+      <p className="vazio" aria-live="polite">{bloqueado && 'Enviando: aguarde a resposta antes de sair.'}</p>
     </>
   );
 }

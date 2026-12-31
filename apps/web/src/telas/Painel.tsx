@@ -1,12 +1,14 @@
 import { useState } from 'react';
 
 import type { ApiDeAlunos } from '../api/alunos';
+import type { ApiDeAvaliacoes } from '../api/avaliacoes';
 import type { ApiDeCadastros } from '../api/cadastros';
 import type { ContaAtual } from '../api/cliente';
 import type { ApiDoPiloto } from '../api/piloto';
 import type { ApiDePrescricoes } from '../api/prescricoes';
 
 import { Alunos } from './alunos/Alunos';
+import { montagemDeAvaliacoes, podeSair } from './avaliacoes/montagem';
 import { Cadastros } from './cadastros/Cadastros';
 import { montagemDeFichas, sairDaConta } from './fichas/montagem';
 import type { Armazenamento } from './fichas/rascunhos';
@@ -45,12 +47,14 @@ function perfil(conta: ContaAtual): string {
   return conta.permissoes.revisarCadastros || conta.permissoes.administrarPiloto ? 'Equipe' : 'Personal';
 }
 
-export function Painel({ conta, onSair, cadastros, piloto, alunos, prescricoes, rascunhos }: {
+export function Painel({ conta, onSair, cadastros, piloto, alunos, prescricoes, rascunhos, avaliacoes }: {
   conta: ContaAtual; onSair: () => void; cadastros?: ApiDeCadastros; piloto?: ApiDoPiloto; alunos?: ApiDeAlunos;
-  prescricoes?: ApiDePrescricoes; rascunhos?: Armazenamento;
+  prescricoes?: ApiDePrescricoes; rascunhos?: Armazenamento; avaliacoes?: ApiDeAvaliacoes;
 }) {
   const [tela, setTela] = useState<Tela>('inicio');
   const [publicando, setPublicando] = useState(false);
+  const [naoSalvo, setNaoSalvo] = useState(false);
+  const seNadaSePerde = (sair: () => void) => { if (podeSair(naoSalvo, (pergunta) => window.confirm(pergunta))) sair(); };
   const areas = areasDoPainel(conta);
   const ligada = { cadastros: Boolean(cadastros), piloto: Boolean(piloto), alunos: Boolean(alunos) };
 
@@ -64,8 +68,8 @@ export function Painel({ conta, onSair, cadastros, piloto, alunos, prescricoes, 
         <div className="topo-acoes">
           <span className="selo">{perfil(conta)}</span>
           <button type="button" className="secundario" disabled={publicando}
-            title={publicando ? 'Publicando: aguarde a resposta antes de sair.' : undefined}
-            onClick={() => sairDaConta(conta, rascunhos, onSair)}>Sair</button>
+            title={publicando ? 'Enviando: aguarde a resposta antes de sair.' : undefined}
+            onClick={() => seNadaSePerde(() => sairDaConta(conta, rascunhos, onSair))}>Sair</button>
         </div>
       </header>
 
@@ -86,11 +90,12 @@ export function Painel({ conta, onSair, cadastros, piloto, alunos, prescricoes, 
         </main>
       ) : (
         <main className="tela">
-          <Voltar rotulo="← Início" bloqueado={publicando} onVoltar={() => setTela('inicio')} />
+          <Voltar rotulo="← Início" bloqueado={publicando} onVoltar={() => seNadaSePerde(() => setTela('inicio'))} />
           <h1>{areas.find((area) => area.tela === tela)?.titulo}</h1>
           {tela === 'cadastros' && cadastros && <Cadastros api={cadastros} />}
           {tela === 'piloto' && piloto && <Piloto api={piloto} />}
-          {tela === 'alunos' && alunos && <Alunos api={alunos} montagem={montagemDeFichas(conta, prescricoes, rascunhos, setPublicando)} />}
+          {tela === 'alunos' && alunos && <Alunos api={alunos} montagem={montagemDeFichas(conta, prescricoes, rascunhos, setPublicando)}
+            avaliacoes={montagemDeAvaliacoes(conta, avaliacoes, { aoEnviar: setPublicando, aoMudarPendencia: setNaoSalvo })} />}
         </main>
       )}
     </div>
