@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ResumoFicha } from './PrescricaoUi';
 import {
-  EditarRecomendacoes, lerRecomendacoes, metodosDoExercicio, preencherRecomendacoes, type RascunhoRecomendacoes,
+  EditarRecomendacoes, lerRecomendacoes, metodosDoExercicio, podeAgruparComAnterior, preencherRecomendacoes, type RascunhoRecomendacoes,
+  removerDoRascunho,
 } from './RecomendacoesPrescricao';
 
 const host = vi.hoisted(() => (nome: string) => (props: Record<string, unknown>) =>
@@ -34,8 +35,8 @@ describe('recomendações da ficha: ler e preencher', () => {
       ex('a', 'reps_load', { series: 3, repeticoes: 8, repeticoesMax: 12, metodo: 'drop_set', grupo: 4 }),
       ex('b', 'reps_only', { metodo: 'rest_pause', grupo: 4 }),
       ex('c', 'reps_load', { repeticoes: 5 }),
-      ex('d', 'cardio', { grupo: 7 }),
-      ex('e', 'hold', { duracaoSegundos: 30, grupo: 7 }),
+      ex('d', 'reps_only', { grupo: 7 }),
+      ex('e', 'reps_load', { repeticoes: 10, grupo: 7 }),
       ex('f', 'reps_load', { grupo: 7 }),
     ];
     // Os números são renumerados na ordem da ficha; o que importa é quem está com quem.
@@ -44,7 +45,7 @@ describe('recomendações da ficha: ler e preencher', () => {
       { exercicioId: 'b', metodo: 'rest_pause', grupo: 1 },
       { exercicioId: 'c', repeticoes: 5 },
       { exercicioId: 'd', grupo: 2 },
-      { exercicioId: 'e', duracaoSegundos: 30, grupo: 2 },
+      { exercicioId: 'e', repeticoes: 10, grupo: 2 },
       { exercicioId: 'f', grupo: 2 },
     ]);
   });
@@ -63,6 +64,39 @@ describe('recomendações da ficha: ler e preencher', () => {
     expect(lerRecomendacoes([exercicios[0], exercicios[2], exercicios[3]], rascunho)!.map((r) => [r.exercicioId, r.grupo])).toEqual([['c', 1], ['d', 1]]);
     // Só o "d": a marca dele perde o sentido.
     expect(lerRecomendacoes([exercicios[3]], rascunho)).toEqual([]);
+  });
+
+  it('tirar o primeiro de um grupo não junta o resto a um exercício de fora', () => {
+    const exercicios = [ex('x'), ex('a'), ex('b'), ex('c'), ex('d')];
+    const rascunho: RascunhoRecomendacoes = { x: {}, a: {}, b: { agrupado: '1', series: '3' }, c: {}, d: { agrupado: '1' } };
+    const sem = (id: string) => lerRecomendacoes(exercicios.filter((e) => e.id !== id), removerDoRascunho(exercicios, rascunho, id))!
+      .map((r) => [r.exercicioId, r.grupo]);
+    // [a+b] sem o "a": o "b" fica solto, com os valores dele, em vez de grudar no "x".
+    expect(sem('a')).toEqual([['b', undefined], ['c', 1], ['d', 1]]);
+    // [c+d] sem o "c": o "d" não entra no grupo [a+b].
+    expect(sem('c')).toEqual([['a', 1], ['b', 1]]);
+    // Tirar quem não abre grupo não mexe nos outros.
+    expect(sem('x')).toEqual([['a', 1], ['b', 1], ['c', 2], ['d', 2]]);
+    expect(sem('d')).toEqual([['a', 1], ['b', 1]]);
+  });
+
+  it('tirar o do meio de um tri-set mantém os outros dois juntos', () => {
+    const exercicios = [ex('a'), ex('b'), ex('c')];
+    const rascunho: RascunhoRecomendacoes = { a: {}, b: { agrupado: '1' }, c: { agrupado: '1' } };
+    expect(lerRecomendacoes([exercicios[0], exercicios[2]], removerDoRascunho(exercicios, rascunho, 'b'))!.map((r) => r.grupo)).toEqual([1, 1]);
+  });
+
+  it('exercício por tempo não entra em grupo: a tela de grupo da sessão não registra tempo', () => {
+    const exercicios = [ex('a', 'reps_load', { grupo: 1 }), ex('p', 'hold', { grupo: 1 }), ex('b', 'reps_load', { grupo: 1 }), ex('c', 'cardio', { grupo: 2 }), ex('d', 'reps_only', { grupo: 2 })];
+    expect(exercicios.map((_, i) => podeAgruparComAnterior(exercicios, i))).toEqual([false, false, false, false, false]);
+    expect(lerRecomendacoes(exercicios, preencherRecomendacoes(exercicios))).toEqual([]);
+    // Marca que ficou no rascunho (o tipo mudou de vizinho) também é ignorada.
+    expect(lerRecomendacoes(exercicios, { p: { agrupado: '1' }, b: { agrupado: '1' }, d: { agrupado: '1' } })).toEqual([]);
+  });
+
+  it('o teto da faixa respeita o limite da sincronização do aluno', () => {
+    expect(lerRecomendacoes([ex('a')], { a: { repeticoes: '8', repeticoesMax: '999' } })).toEqual([{ exercicioId: 'a', repeticoes: 8, repeticoesMax: 999 }]);
+    expect(lerRecomendacoes([ex('a')], { a: { repeticoes: '8', repeticoesMax: '1000' } })).toBeNull();
   });
 
   it('grupo sem vizinho na ficha recebida não vira marca', () => {
@@ -96,7 +130,7 @@ function Editor({ exercicios, bloqueado = false }: { exercicios: ExercicioDePres
   return (
     <>
       {exercicios.map((exercicio, indice) => (
-        <EditarRecomendacoes key={exercicio.id} exercicio={exercicio} valores={rascunho[exercicio.id]} bloqueado={bloqueado} podeAgrupar={indice > 0}
+        <EditarRecomendacoes key={exercicio.id} exercicio={exercicio} valores={rascunho[exercicio.id]} bloqueado={bloqueado} podeAgrupar={podeAgruparComAnterior(exercicios, indice)}
           alterar={(campo, valor) => setRascunho((atual) => ({ ...atual, [exercicio.id]: { ...atual[exercicio.id], [campo]: valor } }))} />
       ))}
       {createElement('Saida', { valor: lerRecomendacoes(exercicios, rascunho) })}
@@ -150,10 +184,9 @@ describe('EditarRecomendacoes', () => {
   });
 
   it('juntar com o anterior forma o grupo, avisa no exercício e desfaz ao tocar de novo', async () => {
-    const tela = await montar([ex('a'), ex('b', 'hold')]);
+    const tela = await montar([ex('a'), ex('b', 'reps_only')]);
     await tela.tocar('Ajustar recomendações · Exercício b');
-    // Exercício por tempo não tem método, mas pode entrar num circuito.
-    expect(tela.opcoes()).toEqual(['b-agrupar']);
+    expect(tela.opcoes()).toEqual(['b-metodo-normal', 'b-metodo-rest_pause', 'b-agrupar']);
     expect(tela.textos()).not.toContain('Em sequência com o exercício anterior');
 
     await tela.tocar('Exercício b · Fazer em sequência com o anterior');
@@ -163,6 +196,13 @@ describe('EditarRecomendacoes', () => {
 
     await tela.tocar('Exercício b · Fazer em sequência com o anterior');
     expect(tela.saida()).toEqual([]);
+  });
+
+  it('exercício por tempo, ou logo depois de um por tempo, não oferece a sequência', async () => {
+    const tela = await montar([ex('a'), ex('p', 'hold'), ex('b')]);
+    await tela.tocar('Ajustar recomendações · Exercício p');
+    await tela.tocar('Ajustar recomendações · Exercício b');
+    expect(tela.opcoes()).toEqual(['b-metodo-normal', 'b-metodo-drop_set', 'b-metodo-piramide', 'b-metodo-rest_pause']);
   });
 
   it('exercício só de repetições oferece apenas rest-pause', async () => {
@@ -187,19 +227,26 @@ describe('ResumoFicha: método, faixa e sequência', () => {
       exercicios: [
         ex('a', 'reps_load', { series: 3, repeticoes: 8, repeticoesMax: 12, metodo: 'drop_set', grupo: 1 }),
         ex('b', 'reps_only', { repeticoes: 15, grupo: 1 }),
-        ex('c', 'reps_load', { series: 4, repeticoes: 5, metodo: 'piramide' }),
-        // Grupo sem vizinho não é sequência.
-        ex('d', 'reps_load', { grupo: 2, metodo: 'rest_pause' }),
+        ex('c', 'reps_load', { series: 4, repeticoes: 5, metodo: 'piramide', grupo: 2 }),
+        ex('d', 'reps_load', { repeticoes: 6, grupo: 2 }),
+        // Grupo sem vizinho, ou com exercício por tempo, não é sequência.
+        ex('e', 'reps_load', { grupo: 3, metodo: 'rest_pause' }),
+        ex('f', 'hold', { duracaoSegundos: 30, grupo: 4 }),
+        ex('g', 'reps_load', { repeticoes: 9, grupo: 4 }),
       ],
     };
     let r!: ReactTestRenderer;
     await act(async () => { r = TestRenderer.create(<ResumoFicha ficha={ficha} />); });
     const linhas = r.root.findAll((n) => (n.type as unknown) === 'Text').map((n) => [n.props.children].flat().join(''));
+    // Dois grupos encostados aparecem com letras diferentes.
     expect(linhas).toEqual(expect.arrayContaining([
-      'Em sequência · Drop-set · Séries · 3 · Repetições · 8–12',
-      'Em sequência · Repetições · 15',
-      'Pirâmide · Séries · 4 · Repetições · 5',
+      'Sequência A · Drop-set · Séries · 3 · Repetições · 8–12',
+      'Sequência A · Repetições · 15',
+      'Sequência B · Pirâmide · Séries · 4 · Repetições · 5',
+      'Sequência B · Repetições · 6',
       'Rest-pause',
+      'Duração (s) · 30',
+      'Repetições · 9',
     ]));
   });
 });

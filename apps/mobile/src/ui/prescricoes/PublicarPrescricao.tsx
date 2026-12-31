@@ -15,7 +15,9 @@ import {
   CampoPrescricao, CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, ResumoFicha, usePrescricaoUi,
 } from './PrescricaoUi';
 import { ProporPlanoSemanal } from './ProporPlanoSemanal';
-import { EditarRecomendacoes, lerRecomendacoes, preencherRecomendacoes } from './RecomendacoesPrescricao';
+import {
+  EditarRecomendacoes, lerRecomendacoes, podeAgruparComAnterior, preencherRecomendacoes, removerDoRascunho,
+} from './RecomendacoesPrescricao';
 import { useConsultaPrescricao } from './useConsultaPrescricao';
 
 type Api = Pick<PrescricoesApi, 'vinculosPublicaveis' | 'doVinculo' | 'catalogo' | 'publicar' | 'atualizar' | 'retirar' | 'enviarProposta'>;
@@ -176,7 +178,7 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, rascunho, aoPublicar 
       {selecionados.map((exercicio, indice) => (
         <View key={exercicio.id} style={estilos.grupo}>
           <EditarRecomendacoes exercicio={exercicio} valores={parametros[exercicio.id]} bloqueado={enviando}
-            podeAgrupar={indice > 0}
+            podeAgrupar={podeAgruparComAnterior(selecionados, indice)}
             alterar={(campo, valor) => {
               editar();
               setParametros((atual) => ({ ...atual, [exercicio.id]: { ...atual[exercicio.id], [campo]: valor } }));
@@ -189,7 +191,7 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, rascunho, aoPublicar 
             onPress={() => {
               editar();
               setSelecionados((itens) => itens.filter((item) => item.id !== exercicio.id));
-              setParametros((atual) => ({ ...atual, [exercicio.id]: {} }));
+              setParametros((atual) => removerDoRascunho(selecionados, atual, exercicio.id));
               setInstrucoes((atual) => ({ ...atual, [exercicio.id]: '' }));
             }} />
         </View>

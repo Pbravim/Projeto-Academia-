@@ -2,6 +2,7 @@ import type { ExercicioDePrescricao, MetodoPrescrito, ParametrosPrescricao, Reco
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { gruposDaFicha, podeEntrarEmGrupo } from '../../application/prescricoes/gruposDaFicha';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 
 import { CampoPrescricao, usePrescricaoUi } from './PrescricaoUi';
@@ -20,7 +21,8 @@ export type RascunhoRecomendacoes = Record<string, Entradas>;
 const campos = {
   series: { label: 'series', min: 1, max: 9999 },
   repeticoes: { label: 'repeticoes', min: 1, max: 9999 },
-  repeticoesMax: { label: 'repeticoesMax', min: 2, max: 9999 },
+  // 999: teto que a sincronização da sessão do aluno aceita.
+  repeticoesMax: { label: 'repeticoesMax', min: 2, max: 999 },
   cargaKg: { label: 'carga', min: 0, max: 9999 },
   duracaoSegundos: { label: 'duracao', min: 1, max: 86400 },
   descansoSegundos: { label: 'descanso', min: 0, max: 86400 },
@@ -40,13 +42,32 @@ export function metodosDoExercicio(tipo: ExercicioDePrescricao['tipo']): MetodoP
   return tipo === 'reps_only' ? ['rest_pause'] : [];
 }
 
+/** O exercício desta posição pode ser feito em sequência com o anterior: os dois são de repetições. */
+export function podeAgruparComAnterior(exercicios: readonly ExercicioDePrescricao[], indice: number): boolean {
+  return indice > 0 && podeEntrarEmGrupo(exercicios[indice].tipo) && podeEntrarEmGrupo(exercicios[indice - 1].tipo);
+}
+
+/**
+ * Rascunho depois de tirar um exercício da ficha. Tirar o primeiro de um grupo solta o seguinte:
+ * sem isso, ele ficaria "em sequência" com um exercício que nunca fez parte do grupo.
+ */
+export function removerDoRascunho(exercicios: readonly ExercicioDePrescricao[], rascunho: RascunhoRecomendacoes, id: string): RascunhoRecomendacoes {
+  const indice = exercicios.findIndex((item) => item.id === id);
+  const seguinte = exercicios[indice + 1];
+  const abriaOGrupo = indice >= 0 && !(rascunho[id]?.agrupado && podeAgruparComAnterior(exercicios, indice));
+  return {
+    ...rascunho, [id]: {},
+    ...(seguinte && abriaOGrupo ? { [seguinte.id]: { ...rascunho[seguinte.id], agrupado: '' } } : {}),
+  };
+}
+
 export function preencherRecomendacoes(exercicios: ExercicioDePrescricao[]): RascunhoRecomendacoes {
+  const grupos = gruposDaFicha(exercicios);
   return Object.fromEntries(exercicios.map(({ id, tipo, recomendacao }, indice) => {
     const entradas: Entradas = Object.fromEntries(camposDoExercicio(tipo).map((campo) => [campo, recomendacao?.[campo]?.toString() ?? '']));
     const metodo = recomendacao?.metodo;
     if (metodo && metodosDoExercicio(tipo).includes(metodo)) entradas.metodo = metodo;
-    const grupo = recomendacao?.grupo;
-    if (grupo !== undefined && indice > 0 && exercicios[indice - 1].recomendacao?.grupo === grupo) entradas.agrupado = '1';
+    if (grupos[indice] !== undefined && grupos[indice] === grupos[indice - 1]) entradas.agrupado = '1';
     return [id, entradas];
   }));
 }
@@ -58,7 +79,7 @@ export function lerRecomendacoes(exercicios: ExercicioDePrescricao[], rascunho: 
   const grupos: (number | undefined)[] = [];
   let proximoGrupo = 0;
   exercicios.forEach(({ id }, indice) => {
-    if (indice === 0 || !rascunho[id]?.agrupado) return;
+    if (!rascunho[id]?.agrupado || !podeAgruparComAnterior(exercicios, indice)) return;
     grupos[indice - 1] ??= ++proximoGrupo;
     grupos[indice] = grupos[indice - 1];
   });
@@ -87,7 +108,7 @@ export function EditarRecomendacoes({ exercicio, valores, bloqueado, alterar, po
   valores?: Entradas;
   bloqueado: boolean;
   alterar: (campo: CampoDoRascunho, valor: string) => void;
-  /** Há um exercício antes deste na ficha para fazer em sequência. */
+  /** Há antes deste, na ficha, um exercício com que ele pode ser feito em sequência. */
   podeAgrupar?: boolean;
 }) {
   const { texto, estilos, tema } = usePrescricaoUi();

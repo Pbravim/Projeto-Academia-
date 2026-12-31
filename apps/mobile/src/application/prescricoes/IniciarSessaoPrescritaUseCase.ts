@@ -12,6 +12,7 @@ import { normalizeText } from '../../shared/utils/normalizeText';
 import { SessaoJaAtivaError } from '../sessoes/errors/SessaoJaAtivaError';
 import { TreinoSemExerciciosError } from '../sessoes/errors/TreinoSemExerciciosError';
 
+import { gruposDaFicha } from './gruposDaFicha';
 import { idDoExercicioNaSessao, idLocalDoExercicioPrescrito } from './sessaoPrescritaNaSessaoNormal';
 
 /** Grupo muscular do exercício criado para a ficha: a prescrição não informa o grupo. */
@@ -73,6 +74,7 @@ export class IniciarSessaoPrescritaUseCase {
     const agora = d.now();
     const sessao = SessaoTreino.create({ id, treinoId: null, treinoNomeSnapshot: ficha.nome, dataHoraInicio: agora });
 
+    const grupos = gruposDaFicha(ficha.exercicios);
     const salvar = async () => {
       await d.sessaoTreinoRepository.save(sessao);
       for (const [ordem, item] of ficha.exercicios.entries()) {
@@ -80,11 +82,15 @@ export class IniciarSessaoPrescritaUseCase {
           ?? (await this.criarExercicio(ficha, item, agora));
         const ex = exercicio.toPrimitives();
         const recomendacao = item.recomendacao ?? {};
-        // Bi-set, tri-set ou circuito: só vale com um vizinho no mesmo grupo; sozinho, é exercício solto.
-        const grupo = recomendacao.grupo;
-        const vizinhoNoGrupo = (indice: number) => grupo !== undefined && ficha.exercicios[indice]?.recomendacao?.grupo === grupo;
-        const agrupado = vizinhoNoGrupo(ordem - 1) || vizinhoNoGrupo(ordem + 1);
-        const metodo = METODOS_EXERCICIO.find((m) => m === recomendacao.metodo) ?? 'normal';
+        const grupo = grupos[ordem];
+        // A tela de grupo lê séries e descanso do primeiro exercício: o grupo inteiro leva o mesmo valor.
+        const doGrupo = grupo === undefined ? [recomendacao]
+          : ficha.exercicios.filter((_, i) => grupos[i] === grupo).map((e) => e.recomendacao ?? {});
+        const series = doGrupo.find((r) => r.series != null)?.series ?? null;
+        const descanso = doGrupo.find((r) => r.descansoSegundos != null)?.descansoSegundos ?? null;
+        // Método pede carga no segundo degrau; em grupo, exercício sem carga travaria o registro.
+        const metodo = grupo !== undefined && item.tipo !== 'reps_load' ? 'normal'
+          : METODOS_EXERCICIO.find((m) => m === recomendacao.metodo) ?? 'normal';
         await d.sessaoExercicioRepository.save(SessaoExercicio.create({
           id: idDoExercicioNaSessao(id, item.id),
           sessaoTreinoId: id,
@@ -98,13 +104,15 @@ export class IniciarSessaoPrescritaUseCase {
           musculoAlvoSnapshot: ex.musculoAlvo,
           movementPatternSnapshot: ex.movementPattern,
           realizado: false,
-          seriesRecomendadas: recomendacao.series ?? null,
+          seriesRecomendadas: series,
           execucoesRecomendadas: recomendacao.repeticoes ?? null,
           cargaPadrao: recomendacao.cargaKg ?? null,
-          tempoDescansoSegundos: recomendacao.descansoSegundos ?? null,
+          tempoDescansoSegundos: descanso,
           metodo,
-          grupoId: agrupado ? `${id}:grupo-${grupo}` : null,
+          grupoId: grupo === undefined ? null : `${id}:grupo-${grupo}`,
+          // 999 é o teto da sincronização do aluno; acima disso a faixa não é levada.
           ...(recomendacao.repeticoesMax != null && recomendacao.repeticoes != null && recomendacao.repeticoesMax > recomendacao.repeticoes
+            && recomendacao.repeticoesMax <= 999
             ? { execucoesMaximas: recomendacao.repeticoesMax } : {}),
           trackingTypeSnapshot: item.tipo,
           duracaoRecomendadaSegundos: recomendacao.duracaoSegundos ?? null,

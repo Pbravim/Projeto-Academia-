@@ -2,6 +2,7 @@ import type { ExercicioDePrescricao, PrescricaoRecebida } from '@academia/contra
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 
+import { gruposDaFicha } from '../../application/prescricoes/gruposDaFicha';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
@@ -63,6 +64,7 @@ export function FalhaPrescricao({ repetir, mensagem }: { repetir: () => void; me
 
 export function ResumoFicha({ ficha, abrirMidia }: { ficha: PrescricaoRecebida; abrirMidia?: (item: ExercicioDePrescricao) => void }) {
   const { texto, estilos } = usePrescricaoUi();
+  const grupos = gruposDaFicha(ficha.exercicios);
   return (
     <View style={estilos.grupo}>
       <Text accessibilityRole="header" style={estilos.titulo}>{ficha.nome}</Text>
@@ -76,29 +78,24 @@ export function ResumoFicha({ ficha, abrirMidia }: { ficha: PrescricaoRecebida; 
           {item.temMidia && abrirMidia ? <SecondaryButton label={`${texto.abrirMidia} · ${item.nome}`}
             onPress={() => abrirMidia(item)} /> : null}
           <ResumoRecomendacao recomendacao={item.recomendacao}
-            emSequencia={emSequencia(ficha.exercicios, indice)} />
+            sequencia={grupos[indice]} />
         </View>
       ))}
     </View>
   );
 }
 
-/** O exercício faz parte de um bi-set, tri-set ou circuito: tem um vizinho na ficha com o mesmo grupo. */
-export function emSequencia(exercicios: readonly ExercicioDePrescricao[], indice: number): boolean {
-  const grupo = exercicios[indice]?.recomendacao?.grupo;
-  return grupo !== undefined && (exercicios[indice - 1]?.recomendacao?.grupo === grupo || exercicios[indice + 1]?.recomendacao?.grupo === grupo);
-}
-
 const ROTULO_DO_METODO = { drop_set: 'metodoDropSet', piramide: 'metodoPiramide', rest_pause: 'metodoRestPause' } as const;
 
-function ResumoRecomendacao({ recomendacao, emSequencia: junto = false }: {
-  recomendacao?: ExercicioDePrescricao['recomendacao']; emSequencia?: boolean;
+/** `sequencia`: número do bi-set, tri-set ou circuito na ficha; aparece como letra (Sequência A, B…). */
+function ResumoRecomendacao({ recomendacao, sequencia }: {
+  recomendacao?: ExercicioDePrescricao['recomendacao']; sequencia?: number;
 }) {
   const { texto, estilos } = usePrescricaoUi();
   const repeticoes = recomendacao?.repeticoes === undefined ? ''
     : recomendacao.repeticoesMax === undefined ? `${recomendacao.repeticoes}` : `${recomendacao.repeticoes}–${recomendacao.repeticoesMax}`;
   return recomendacao ? <Text style={estilos.texto}>{[
-    junto ? texto.emSequencia : '',
+    sequencia === undefined ? '' : `${texto.emSequencia} ${String.fromCharCode(64 + sequencia)}`,
     recomendacao.metodo ? texto[ROTULO_DO_METODO[recomendacao.metodo]] : '',
     recomendacao.series === undefined ? '' : `${texto.series} · ${recomendacao.series}`,
     repeticoes ? `${texto.repeticoes} · ${repeticoes}` : '',

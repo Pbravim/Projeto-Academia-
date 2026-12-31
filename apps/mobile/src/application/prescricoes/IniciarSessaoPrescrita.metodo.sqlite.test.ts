@@ -81,6 +81,32 @@ describe('ficha do personal na sessão: método, grupo e faixa de repetições',
     expect(segunda.gravados[0].grupoId).not.toBe(primeira.gravados[0].grupoId);
   });
 
+  it('exercício por tempo não entra no grupo: a tela de grupo não registra tempo', async () => {
+    const { sessaoId, gravados } = await iniciar([
+      ex('a', { grupo: 1 }), ex('prancha', { grupo: 1, duracaoSegundos: 30 }, 'hold'), ex('b', { grupo: 1 }),
+      ex('c', { grupo: 2 }), ex('d', { grupo: 2 }), ex('corrida', { grupo: 2 }, 'cardio'),
+    ]);
+    expect(gravados.map((e) => e.grupoId)).toEqual([null, null, null, `${sessaoId}:grupo-1`, `${sessaoId}:grupo-1`, null]);
+  });
+
+  it('no grupo, séries e descanso valem para todos; fora dele, cada um tem o seu', async () => {
+    const { gravados } = await iniciar([
+      ex('a', { grupo: 1, repeticoes: 8 }), ex('b', { grupo: 1, series: 4, descansoSegundos: 90 }), ex('c', { grupo: 1, series: 2 }),
+      ex('solto', { series: 5 }), ex('outro', { descansoSegundos: 30 }),
+    ]);
+    expect(gravados.map((e) => [e.seriesRecomendadas, e.tempoDescansoSegundos])).toEqual([[4, 90], [4, 90], [4, 90], [5, null], [null, 30]]);
+    expect(gravados[0].execucoesRecomendadas).toBe(8);
+  });
+
+  it('no grupo, exercício sem carga fica no método normal; faixa acima do teto da sincronização não é levada', async () => {
+    const { gravados } = await iniciar([
+      ex('a', { grupo: 1, metodo: 'rest_pause' }, 'reps_only'), ex('b', { grupo: 1, metodo: 'drop_set' }),
+      ex('c', { repeticoes: 8, repeticoesMax: 1200 }), ex('d', { repeticoes: 8, repeticoesMax: 999 }),
+    ]);
+    expect(gravados.map((e) => e.metodo)).toEqual(['normal', 'drop_set', 'normal', 'normal']);
+    expect(gravados.map((e) => e.execucoesMaximas ?? null)).toEqual([null, null, null, 999]);
+  });
+
   it('dado que não vale é ignorado em vez de quebrar a sessão', async () => {
     const { gravados } = await iniciar([
       // Grupo sem vizinho, método desconhecido e faixa invertida: servidor antigo ou ficha editada por outra versão.
