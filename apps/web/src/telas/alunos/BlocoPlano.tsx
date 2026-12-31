@@ -45,15 +45,30 @@ function Plano({ plano }: { plano: PlanoPrescritoRecebido }) {
   );
 }
 
-export function FichasPublicadas({ estado, onTentar }: { estado: EstadoDaConsulta<PrescricaoRecebida[]>; onTentar: () => void }) {
+/** Montagem de fichas; ausente = bloco só de leitura. */
+export interface AcoesDeFicha {
+  onNova: () => void;
+  onEditar: (ficha: PrescricaoRecebida) => void;
+  temRascunho: (prescricaoId?: string) => boolean;
+}
+
+export function FichasPublicadas({ estado, onTentar, acoes }: {
+  estado: EstadoDaConsulta<PrescricaoRecebida[]>; onTentar: () => void; acoes?: AcoesDeFicha;
+}) {
   return (
     <>
       <h4>Fichas publicadas</h4>
+      {acoes && (
+        <>
+          {acoes.temRascunho() && <p className="aviso">Há um rascunho de ficha nova guardado neste navegador.</p>}
+          <button type="button" className="acao" onClick={acoes.onNova}>{acoes.temRascunho() ? 'Continuar rascunho' : 'Nova ficha'}</button>
+        </>
+      )}
       <Situacao estado={estado} onTentar={onTentar}>
         {(fichas) => (
           <>
             {fichas.length === 0 && <p className="vazio">Nenhuma ficha publicada para este vínculo.</p>}
-            <ul>{fichas.map((ficha) => <Ficha key={ficha.id} ficha={ficha} />)}</ul>
+            <ul>{fichas.map((ficha) => <Ficha key={ficha.id} ficha={ficha} acoes={acoes} />)}</ul>
           </>
         )}
       </Situacao>
@@ -61,7 +76,7 @@ export function FichasPublicadas({ estado, onTentar }: { estado: EstadoDaConsult
   );
 }
 
-function Ficha({ ficha }: { ficha: PrescricaoRecebida }) {
+function Ficha({ ficha, acoes }: { ficha: PrescricaoRecebida; acoes?: AcoesDeFicha }) {
   const situacao = ficha.retiradaEm ? ' · Ficha retirada' : ficha.arquivada ? ' · Ficha arquivada' : '';
   return (
     <li className="linha linha-parada">
@@ -81,11 +96,19 @@ function Ficha({ ficha }: { ficha: PrescricaoRecebida }) {
           })}
         </ul>
       </details>
+      {acoes && !ficha.retiradaEm && (
+        <>
+          {acoes.temRascunho(ficha.id) && <span className="linha-apoio">Há uma edição não publicada guardada neste navegador.</span>}
+          <button type="button" className="discreto" aria-label={`Editar a ficha ${ficha.nome}`} onClick={() => acoes.onEditar(ficha)}>
+            {acoes.temRascunho(ficha.id) ? 'Continuar edição' : 'Editar ficha'}
+          </button>
+        </>
+      )}
     </li>
   );
 }
 
-export function BlocoPlano({ api, vinculoId }: { api: ApiDeAlunos; vinculoId: string }) {
+export function BlocoPlano({ api, vinculoId, acoes }: { api: ApiDeAlunos; vinculoId: string; acoes?: AcoesDeFicha }) {
   const lerPlanos = useCallback(() => api.planos(vinculoId), [api, vinculoId]);
   const lerFichas = useCallback(() => api.fichas(vinculoId), [api, vinculoId]);
   const planos = useConsulta(lerPlanos);
@@ -93,7 +116,7 @@ export function BlocoPlano({ api, vinculoId }: { api: ApiDeAlunos; vinculoId: st
   return (
     <Bloco titulo="Plano e fichas">
       <PlanosPublicados estado={planos.estado} onTentar={() => void planos.carregar()} />
-      <FichasPublicadas estado={fichas.estado} onTentar={() => void fichas.carregar()} />
+      <FichasPublicadas estado={fichas.estado} onTentar={() => void fichas.carregar()} acoes={acoes} />
     </Bloco>
   );
 }

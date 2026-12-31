@@ -4,9 +4,12 @@ import type { ApiDeAlunos } from '../api/alunos';
 import type { ApiDeCadastros } from '../api/cadastros';
 import type { ContaAtual } from '../api/cliente';
 import type { ApiDoPiloto } from '../api/piloto';
+import type { ApiDePrescricoes } from '../api/prescricoes';
+import type { Guarda } from '../sessao/sessao';
 
 import { Alunos } from './alunos/Alunos';
 import { Cadastros } from './cadastros/Cadastros';
+import { montagemDeFichas } from './fichas/montagem';
 import { Piloto } from './piloto/Piloto';
 
 type Tela = 'inicio' | 'cadastros' | 'piloto' | 'alunos';
@@ -41,8 +44,9 @@ function perfil(conta: ContaAtual): string {
   return conta.permissoes.revisarCadastros || conta.permissoes.administrarPiloto ? 'Equipe' : 'Personal';
 }
 
-export function Painel({ conta, onSair, cadastros, piloto, alunos }: {
+export function Painel({ conta, onSair, cadastros, piloto, alunos, prescricoes, rascunhos }: {
   conta: ContaAtual; onSair: () => void; cadastros?: ApiDeCadastros; piloto?: ApiDoPiloto; alunos?: ApiDeAlunos;
+  prescricoes?: ApiDePrescricoes; rascunhos?: Guarda;
 }) {
   const [tela, setTela] = useState<Tela>('inicio');
   const areas = areasDoPainel(conta);
@@ -82,7 +86,7 @@ export function Painel({ conta, onSair, cadastros, piloto, alunos }: {
           <h1>{areas.find((area) => area.tela === tela)?.titulo}</h1>
           {tela === 'cadastros' && cadastros && <Cadastros api={cadastros} />}
           {tela === 'piloto' && piloto && <Piloto api={piloto} />}
-          {tela === 'alunos' && alunos && <Alunos api={alunos} />}
+          {tela === 'alunos' && alunos && <Alunos api={alunos} montagem={montagemDeFichas(conta, prescricoes, rascunhos)} />}
         </main>
       )}
     </div>

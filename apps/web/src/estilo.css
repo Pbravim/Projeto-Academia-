@@ -93,3 +93,19 @@ button.perigo { background: var(--erro); color: #fff; }
 .bloco summary:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
 .lista .compacta { gap: 2px; padding-left: 0; font-size: 14px; }
 .falha { display: grid; gap: 8px; justify-items: start; }
+
+.editor { display: grid; gap: 16px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+@media (max-width: 860px) { .editor { grid-template-columns: 1fr; } }
+.campos, .rodape, .exercicio { display: grid; gap: 8px; }
+.exercicio { margin: 0; padding: 0; border: 0; min-width: 0; }
+.exercicio legend { padding: 0; }
+.numeros { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); align-items: end; }
+.numero { display: grid; gap: 4px; }
+.numero input, .numero select { width: 100%; min-width: 0; }
+select { height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--borda); background: var(--fundo); color: var(--texto); font-size: 16px; }
+select:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+input[aria-invalid='true'] { border-color: var(--erro); }
+.marcar { display: flex; gap: 8px; align-items: center; }
+.marcar input { width: 20px; height: 20px; accent-color: var(--acento); }
+.rodape ul.erro { display: block; padding-left: 28px; list-style: disc; }
+.rodape button:disabled { cursor: not-allowed; }
