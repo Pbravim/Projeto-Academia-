@@ -116,6 +116,20 @@ function composicaoDosCampos(campos: CamposAvaliacao): ComposicaoAvaliacao | und
   return Object.keys(composicao).length || campos.tinhaComposicao ? composicao : undefined;
 }
 
+/** O conteúdo de uma avaliação em forma comparável (o que a API guarda, sem fotos nem cálculo). */
+export function assinatura(dados: SalvarAvaliacao): string {
+  return JSON.stringify([
+    dados.data,
+    ...camposTexto.map((campo) => dados[campo] ?? ''),
+    ...camposMedida.map((campo) => dados[campo] ?? null),
+    (dados.circunferencias ?? []).map(({ nome, valorCm }) => [nome, valorCm]),
+    (dados.testes ?? []).map(({ nome, resultado, unidade }) => [nome, resultado, unidade]),
+    dobras.map((dobra) => dados.composicao?.dobrasMm?.[dobra] ?? null),
+    dados.composicao?.sexo ?? '',
+    dados.composicao?.nascimento ?? '',
+  ]);
+}
+
 export function montarDados(campos: CamposAvaliacao): SalvarAvaliacao | undefined {
   const data = campos.data.trim();
   if (!dataValida(data)) return undefined;

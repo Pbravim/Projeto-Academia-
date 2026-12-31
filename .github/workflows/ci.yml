@@ -38,6 +38,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # O typecheck do web cobre a suíte no navegador, que usa o Prisma Client da API.
+      - run: npx prisma generate --schema apps/api/prisma/schema.prisma
       - run: npm --prefix apps/web run typecheck
       - run: npm --prefix apps/web run test
       - run: npm --prefix apps/web run build

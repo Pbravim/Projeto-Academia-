@@ -33,6 +33,20 @@ export function SecaoFotos({ text, styles, estado, ocupado, quantidade, onAnexar
   );
 }
 
+/** O rascunho mudou em outro aparelho: a versão de lá está no formulário e a pessoa escolhe qual fica. */
+export function EscolhaDoRascunho({ text, styles, onReaplicar, onManterServidor }: {
+  text: Texto; styles: Estilos; onReaplicar: () => void; onManterServidor: () => void;
+}) {
+  return (
+    <View style={styles.formulario}>
+      <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text.rascunhoMudou}</Text>
+      <Text style={styles.texto}>{text.avisoReaplicar}</Text>
+      <PrimaryButton label={text.reaplicar} onPress={onReaplicar} />
+      <SecondaryButton label={text.manterServidor} onPress={onManterServidor} />
+    </View>
+  );
+}
+
 /** Botões do formulário: salvar e publicar o rascunho, ou corrigir a avaliação publicada, com a confirmação. */
 export function AcoesAvaliacao({ text, styles, modoCorrecao, confirmar, ocupado, persistido, onSalvar, onPublicar, onConfirmar, onCancelar }: {
   text: Texto; styles: Estilos; modoCorrecao: boolean; confirmar: boolean; ocupado: boolean; persistido: boolean;

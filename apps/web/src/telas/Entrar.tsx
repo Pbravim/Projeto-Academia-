@@ -9,14 +9,26 @@ const MENSAGENS: Record<ErroDeEntrada, string> = {
   servidor: 'Não foi possível entrar agora. Tente de novo em instantes.',
 };
 
-export function Entrar({ erro, onEntrar }: { erro: ErroDeEntrada | null; onEntrar: (email: string, senha: string) => Promise<void> }) {
+export function Entrar({ erro, onEntrar, onRetomar, onDescartar }: {
+  erro: ErroDeEntrada | null; onEntrar: (email: string, senha: string) => Promise<void>;
+  /** Presente quando há uma sessão guardada que uma falha passageira não deixou retomar. */
+  onRetomar?: () => Promise<void>;
+  /** Apaga a sessão guardada. */
+  onDescartar?: () => void;
+}) {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [retomando, setRetomando] = useState(false);
+
+  const retomar = async () => {
+    setRetomando(true);
+    try { await onRetomar?.(); } finally { setRetomando(false); }
+  };
 
   const enviar = async (evento: FormEvent) => {
     evento.preventDefault();
-    if (enviando) return;
+    if (enviando || retomando) return;
     setEnviando(true);
     try { await onEntrar(email, senha); } finally { setEnviando(false); }
   };
@@ -35,7 +47,21 @@ export function Entrar({ erro, onEntrar }: { erro: ErroDeEntrada | null; onEntra
         <input id="senha" type="password" autoComplete="current-password" required value={senha} onChange={(e) => setSenha(e.target.value)} />
 
         {erro ? <p className="erro" role="alert">{MENSAGENS[erro]}</p> : null}
-        <button type="submit" disabled={enviando}>{enviando ? 'Entrando…' : 'Entrar'}</button>
+        {onRetomar ? (
+          <div className="aviso">
+            <p>
+              Há uma sessão guardada nesta aba, que não deu para retomar agora. Tentar de novo volta a ela sem pedir a senha; para
+              entrar com e-mail e senha, use os campos acima.
+            </p>
+            <div className="confirmar">
+              <button type="button" className="discreto" disabled={enviando || retomando} onClick={() => { void retomar(); }}>
+                {retomando ? 'Tentando…' : 'Tentar de novo'}
+              </button>
+              <button type="button" className="discreto" disabled={enviando || retomando} onClick={onDescartar}>Usar outra conta</button>
+            </div>
+          </div>
+        ) : null}
+        <button type="submit" disabled={enviando || retomando}>{enviando ? 'Entrando…' : 'Entrar'}</button>
       </form>
     </main>
   );
