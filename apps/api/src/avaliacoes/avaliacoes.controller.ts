@@ -23,6 +23,7 @@ import {
   RevisaoAvaliacaoDto, SalvarAvaliacaoDto,
 } from './avaliacoes.dto';
 import { AvaliacoesService, LIMITE_FOTO_AVALIACAO } from './avaliacoes.service';
+import { POSES_FOTO_AVALIACAO } from './composicao-avaliacao';
 
 const erro = { schema: erroAvaliacaoSchema };
 const papeis = { aluno: 'aluno', personal: 'personal' } as const;
@@ -121,13 +122,14 @@ export class AvaliacoesController {
   @Throttle({ default: { limit: LIMITE_ENVIOS_FOTO_POR_MINUTO, ttl: 60_000 } })
   // O semáforo vem antes do multer: pedido recusado não chega a bufferizar o arquivo.
   @UseInterceptors(SemaforoAnexosInterceptor, FileInterceptor('foto', {
-    limits: { files: 1, fields: 0, fileSize: LIMITE_FOTO_AVALIACAO + 2 },
+    limits: { files: 1, fields: 1, fieldSize: 32, fileSize: LIMITE_FOTO_AVALIACAO + 2 },
   }))
   @ApiParam({ name: 'vinculoId', format: 'uuid' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({ schema: { type: 'object', required: ['foto'], properties: {
     foto: { type: 'string', format: 'binary', description: 'Imagem JPEG ou PNG, até 20 MiB.' },
+    pose: { type: 'string', enum: [...POSES_FOTO_AVALIACAO], description: 'Opcional: de que ângulo a foto foi tirada.' },
   } } })
   @ApiOkResponse({ type: FotoAvaliacaoRecebidaDto })
   @ApiConflictResponse(erro)
@@ -135,8 +137,8 @@ export class AvaliacoesController {
   @ApiTooManyRequestsResponse({ description: 'Limite de envios de foto por conta excedido, ou já há um arquivo em transferência nesta conta.' })
   @ApiServiceUnavailableResponse({ description: 'Limite de arquivos em transferência no servidor. Repita após Retry-After.' })
   anexarFoto(@CurrentUser() conta: Conta, @Param('vinculoId', uuid) vinculoId: string,
-    @Param('id', uuid) id: string, @UploadedFile() foto?: { buffer: Buffer; mimetype?: string }) {
-    return this.avaliacoes.anexarFoto(conta.id, vinculoId, id, foto);
+    @Param('id', uuid) id: string, @UploadedFile() foto?: { buffer: Buffer; mimetype?: string }, @Body('pose') pose?: unknown) {
+    return this.avaliacoes.anexarFoto(conta.id, vinculoId, id, foto, pose === undefined || pose === '' ? undefined : String(pose));
   }
 
   @Get('consulta/:papel/:id/fotos/:fotoId')

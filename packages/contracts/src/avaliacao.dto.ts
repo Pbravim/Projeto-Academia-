@@ -9,11 +9,32 @@ export interface TesteAvaliacao {
   unidade: string;
 }
 
+export type DobraAvaliacao = 'peito' | 'axilar_media' | 'triceps' | 'subescapular' | 'abdomen' | 'supra_iliaca' | 'coxa';
+export type SexoAvaliacao = 'masculino' | 'feminino';
+export type PoseFotoAvaliacao = 'frente' | 'costas' | 'ladoDireito' | 'ladoEsquerdo';
+
+/** Dobras cutâneas e o que a fórmula do % de gordura precisa saber do aluno (P4). */
+export interface ComposicaoAvaliacao {
+  /** Dobras em milímetros; as mesmas chaves do registro de medidas do aluno. */
+  dobrasMm?: Partial<Record<DobraAvaliacao, number>>;
+  sexo?: SexoAvaliacao;
+  /** Data de nascimento, em AAAA-MM-DD. */
+  nascimento?: string;
+}
+
+/** % de gordura calculado pelo servidor (Jackson e Pollock, 7 ou 3 dobras) na data da avaliação. */
+export interface GorduraAvaliacao {
+  percentual: number;
+  protocolo: 'jp7' | 'jp3';
+}
+
 export interface FotoAvaliacao {
   /** UUID estável da foto; #93/#95 deve referenciar este ID sem recalculá-lo ao corrigir/compartilhar a avaliação. */
   id: string;
   tipo: 'image/jpeg' | 'image/png';
   tamanho: number;
+  /** Ausente nas fotos anteriores à P4 e nas que o personal não marcou. */
+  pose?: PoseFotoAvaliacao;
 }
 
 export interface SalvarAvaliacao {
@@ -27,9 +48,12 @@ export interface SalvarAvaliacao {
   alturaCm?: number;
   circunferencias?: CircunferenciaAvaliacao[];
   testes?: TesteAvaliacao[];
+  composicao?: ComposicaoAvaliacao;
 }
 
 export interface Avaliacao extends SalvarAvaliacao {
+  /** Presente quando as dobras, o sexo e o nascimento bastam para a conta. */
+  gordura?: GorduraAvaliacao;
   id: string;
   vinculoId: string;
   publicadaEm: string | null;
@@ -45,6 +69,7 @@ export interface CorrigirAvaliacao extends Omit<SalvarAvaliacao, 'data'> {
 }
 
 export interface RevisaoAvaliacao extends SalvarAvaliacao {
+  gordura?: GorduraAvaliacao;
   revisao: number;
   publicadaEm: string;
   corrigidaEm: string;
