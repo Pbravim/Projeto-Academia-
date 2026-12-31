@@ -213,7 +213,7 @@ describe('segundo aparelho da conta', () => {
 
 describe('o que sobe e o que chega', () => {
   it('no app, virar de bloco não marca o plano como alterado', async () => {
-    const doApp = new SQLitePlanoRepository(db, () => DEPOIS, undefined, false);
+    const doApp = new SQLitePlanoRepository(db, () => DEPOIS);
     await planos.usar(publicado(), '2027-01-04');
     const p1 = idDoPlanoLocal('aluno', 'p1');
     await db.run('UPDATE planos SET dirty = 0');
