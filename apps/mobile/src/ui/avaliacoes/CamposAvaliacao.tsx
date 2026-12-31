@@ -6,7 +6,9 @@ import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
 
-import { type CamposAvaliacao as Campos, camposMedida, camposTexto, dataValida, limiteItens, numeroMedida } from './avaliacaoFormulario';
+import {
+  type CamposAvaliacao as Campos, camposMedida, camposTexto, dataValida, dobras, limiteItens, nascimentoValido, numeroDobra, numeroMedida,
+} from './avaliacaoFormulario';
 import { avaliacaoText } from './translations';
 
 interface Props {
@@ -36,6 +38,7 @@ export function CamposAvaliacao({ campos, trocar, validar, bloqueado, ocultarDat
           numerico {...{ validar, bloqueado }} />
       ))}
       <Circunferencias {...{ campos, trocar, validar, bloqueado }} />
+      <Composicao {...{ campos, trocar, validar, bloqueado }} />
       <Testes {...{ campos, trocar, validar, bloqueado }} />
     </>
   );
@@ -66,6 +69,32 @@ function Circunferencias({ campos, trocar, validar, bloqueado }: Props) {
       ))}
       <SecondaryButton label={text.adicionarMedida} disabled={bloqueado || circunferencias.length >= limiteItens}
         onPress={() => trocar('circunferencias', [...circunferencias, { chave: generateId(), nome: '', valor: '' }])} />
+    </View>
+  );
+}
+
+/** Dobras cutâneas e o que a conta do % de gordura precisa: sexo e nascimento. Tudo opcional. */
+function Composicao({ campos, trocar, validar, bloqueado }: Props) {
+  const text = avaliacaoText[useLocale()];
+  const styles = estilos(useTheme());
+  return (
+    <View style={styles.grupo}>
+      <Text accessibilityRole="header" style={styles.titulo}>{text.dobras}</Text>
+      <Text style={styles.label}>{text.dobrasDica}</Text>
+      {dobras.map((dobra) => (
+        <Campo key={dobra} label={`${text.dobra[dobra]} (mm)`} valor={campos.dobras[dobra]} numerico
+          mudar={(valor) => trocar('dobras', { ...campos.dobras, [dobra]: valor })}
+          erro={campos.dobras[dobra].trim() && numeroDobra(campos.dobras[dobra]) === undefined ? text.dobraInvalida : undefined}
+          {...{ validar, bloqueado }} />
+      ))}
+      <Text style={styles.label}>{text.sexo}</Text>
+      {(['masculino', 'feminino'] as const).map((sexo) => (
+        <SecondaryButton key={sexo} disabled={bloqueado}
+          label={campos.sexo === sexo ? `${text[sexo]} · ${text.selecionado}` : text[sexo]}
+          onPress={() => trocar('sexo', campos.sexo === sexo ? '' : sexo)} />
+      ))}
+      <Campo label={text.nascimento} valor={campos.nascimento} mudar={(valor) => trocar('nascimento', valor)} max={10}
+        erro={nascimentoValido(campos.nascimento, campos.data) ? undefined : text.nascimentoInvalido} {...{ validar, bloqueado }} />
     </View>
   );
 }

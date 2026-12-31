@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useMemo, useState } from 'react';
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { DeleteRegistroPesoUseCase } from '../../../application/peso/use-cases/DeleteRegistroPesoUseCase';
 import type { ListRegistrosPesoUseCase } from '../../../application/peso/use-cases/ListRegistrosPesoUseCase';
@@ -13,7 +13,7 @@ import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
 import { parseDecimalInput } from '../../../shared/utils/parseDecimalInput';
 import { translate, useLocale } from '../../shared/i18n';
 import { buildPesoEvolucaoViewModel, type PesoEvolucaoViewModel } from '../presenters/buildPesoEvolucaoViewModel';
-import { buildPesoViewModel, type PesoViewModel } from '../presenters/buildPesoViewModel';
+import { buildPesoViewModel, type PesoNaLinhaDoTempo, type PesoViewModel } from '../presenters/buildPesoViewModel';
 
 export interface PesoControllerDependencies {
   registrarPeso: RegistrarPesoUseCase;
@@ -21,6 +21,10 @@ export interface PesoControllerDependencies {
   deleteRegistroPeso: DeleteRegistroPesoUseCase;
   /** Opcional: sem ele a tela não oferece edição. */
   updateRegistroPeso?: UpdateRegistroPesoUseCase;
+  /** Pesos das avaliações publicadas pelo personal, só para leitura. Ausente = só o registro do aluno. */
+  pesosDoPersonal?: () => Promise<{ id: string; dataRegistro: string; pesoKg: number }[]>;
+  /** As avaliações são por conta: avisa quando a sessão muda, para a tela reler. */
+  aoMudarConta?: (ouvinte: () => void) => () => void;
   logger: AppLogger;
 }
 
@@ -55,6 +59,7 @@ export function parsePesoInput(input: string): number {
 export function usePesoController(dependencies: PesoControllerDependencies): PesoControllerState {
   const locale = useLocale();
   const [registros, setRegistros] = useState<RegistroPesoPrimitives[]>([]);
+  const [doPersonal, setDoPersonal] = useState<{ id: string; dataRegistro: string; pesoKg: number }[]>([]);
   const [pesoKgInput, setPesoKgInput] = useState('');
   const [observacaoInput, setObservacaoInput] = useState('');
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
@@ -66,6 +71,7 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
   // Enquanto a pessoa não escolhe, o período é o primeiro que tem pesagem.
   const [periodoEscolhido, setPeriodo] = useState<PeriodoPeso | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const pedidoDoPersonal = useRef(0);
 
   const loadRegistros = async () => {
     try {
@@ -81,6 +87,18 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
 
   useEffect(() => {
     void loadRegistros();
+    // As avaliações vêm do servidor: chegam depois, sem segurar o registro local, e a falha não vira erro na tela.
+    const carregarDoPersonal = () => {
+      const pedido = ++pedidoDoPersonal.current;
+      dependencies.pesosDoPersonal?.().then(
+        // Resposta de um pedido antigo (outra conta, por exemplo) não entra.
+        (pesos) => { if (pedido === pedidoDoPersonal.current) startTransition(() => setDoPersonal(pesos)); },
+        (error: unknown) => dependencies.logger.error('peso.do_personal_failed', error),
+      );
+    };
+    carregarDoPersonal();
+    // Troca de conta: o que estava na tela era de outra pessoa.
+    return dependencies.aoMudarConta?.(() => { setDoPersonal([]); carregarDoPersonal(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadRegistros é recriada a cada render; este efeito é só de montagem (roda 1x)
   }, []);
 
@@ -173,16 +191,21 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
     }
   };
 
-  const viewModel = useMemo(() => buildPesoViewModel(registros, locale), [registros, locale]);
+  // Registro do aluno e avaliações do personal numa linha do tempo só, da mais nova para a mais antiga.
+  const linhaDoTempo = useMemo<PesoNaLinhaDoTempo[]>(() => (doPersonal.length === 0 ? registros : [
+    ...registros,
+    ...doPersonal.map((peso) => ({ ...peso, observacao: translate(locale, 'peso.doPersonal'), doPersonal: true as const })),
+  ].sort((a, b) => b.dataRegistro.localeCompare(a.dataRegistro))), [registros, doPersonal, locale]);
+  const viewModel = useMemo(() => buildPesoViewModel(linhaDoTempo, locale), [linhaDoTempo, locale]);
   // "Hoje" vem da chave do dia: com a aba montada de um dia para o outro, o memo é refeito na virada.
   const hojeKey = chaveDiaLocal(new Date());
   const periodo = useMemo(
-    () => periodoEscolhido ?? periodoInicialComDados(valoresPorDia(registros), dataDoDia(hojeKey)),
-    [periodoEscolhido, registros, hojeKey],
+    () => periodoEscolhido ?? periodoInicialComDados(valoresPorDia(linhaDoTempo), dataDoDia(hojeKey)),
+    [periodoEscolhido, linhaDoTempo, hojeKey],
   );
   const evolucao = useMemo(
-    () => buildPesoEvolucaoViewModel(registros, periodo, dataDoDia(hojeKey), locale),
-    [registros, periodo, locale, hojeKey],
+    () => buildPesoEvolucaoViewModel(linhaDoTempo, periodo, dataDoDia(hojeKey), locale),
+    [linhaDoTempo, periodo, locale, hojeKey],
   );
 
   return {

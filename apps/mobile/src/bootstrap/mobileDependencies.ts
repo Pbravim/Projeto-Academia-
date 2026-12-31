@@ -1,6 +1,7 @@
 import { AppState } from 'react-native';
 
 import { AuthSession, NotAuthenticatedError } from '../application/auth/AuthSession';
+import { criarAvaliacoesDoPersonal } from '../application/avaliacoes/AvaliacoesDoPersonal';
 import { ArquivarSessaoUseCase } from '../application/dashboard/use-cases/ArquivarSessaoUseCase';
 import { DeletarSessaoUseCase } from '../application/dashboard/use-cases/DeletarSessaoUseCase';
 import { DesarquivarSessaoUseCase } from '../application/dashboard/use-cases/DesarquivarSessaoUseCase';
@@ -150,6 +151,7 @@ import { SQLiteTreinoExercicioRepository } from '../infrastructure/treinos/SQLit
 import { SQLiteTreinoRepository } from '../infrastructure/treinos/SQLiteTreinoRepository';
 import { VinculoAcompanhamentoApi } from '../infrastructure/vinculos-acompanhamento/VinculoAcompanhamentoApi';
 import { generateId } from '../shared/utils/generateId';
+import { medidasDoPersonal, pesosDoPersonal } from '../ui/medidas/medidasDoPersonal';
 
 import { databaseClient } from './databaseClient';
 
@@ -423,6 +425,16 @@ function acompanharDiasConectados(ouvinte: (contaMudou?: boolean) => void) {
   return () => { cancelarAplicacoes(); cancelarFichas(); cancelarConta(); };
 }
 
+const vinculosApi = new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken());
+const avaliacoesApi = new AvaliacoesApi(API_BASE_URL, () => authSession.getAccessToken());
+/** Avaliações publicadas pelos personais da conta: entram nos gráficos do aluno, só para leitura. */
+const avaliacoesDoPersonal = criarAvaliacoesDoPersonal({
+  contaAtual: () => authSession.accountId,
+  vinculos: () => vinculosApi.consultar('aluno'),
+  avaliacoes: (vinculoId) => avaliacoesApi.listar(vinculoId, 'aluno'),
+  registrarErro: (onde, erro) => logger.error(onde, erro instanceof Error ? erro : new Error(String(erro))),
+});
+
 export const mobileDependencies = {
   logger,
   baixarTodasMidias,
@@ -437,8 +449,8 @@ export const mobileDependencies = {
     geracaoTreinoIa: new GeracaoTreinoIaApi(API_BASE_URL, () => authSession.getAccessToken()),
     avaliacaoTreinoIa: new AvaliacaoTreinoIaApi(API_BASE_URL, () => authSession.getAccessToken()),
     reducaoCapacidade: new ReducaoCapacidadeApi(API_BASE_URL, () => authSession.getAccessToken()),
-    vinculos: new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
-    avaliacoes: new AvaliacoesApi(API_BASE_URL, () => authSession.getAccessToken()),
+    vinculos: vinculosApi,
+    avaliacoes: avaliacoesApi,
     chat: new ChatAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), fetch, chatPushRef.current, anexosChat),
     prescricoes: new PrescricoesApi(API_BASE_URL, () => authSession.getAccessToken(), undefined, async (exercicioId) => {
       const exercicio = (await exerciseRepository.findById(exercicioId))?.toPrimitives();
@@ -758,6 +770,8 @@ export const mobileDependencies = {
     idGenerator: () => generateId('medida'),
     now: () => new Date(),
     registrarErro: (onde: string, erro: unknown) => logger.error(onde, erro instanceof Error ? erro : new Error(String(erro))),
+    doPersonal: async () => medidasDoPersonal(await avaliacoesDoPersonal.publicadas()),
+    aoMudarConta: (ouvinte: () => void) => authSession.subscribe(ouvinte),
     fotos: {
       fotos: fotosDeProgresso,
       aoMudarConta: (ouvinte: () => void) => authSession.subscribe(ouvinte),
@@ -773,6 +787,8 @@ export const mobileDependencies = {
       now: () => new Date(),
     }),
     listRegistrosPeso: new ListRegistrosPesoUseCase(registroPesoRepository),
+    pesosDoPersonal: async () => pesosDoPersonal(await avaliacoesDoPersonal.publicadas()),
+    aoMudarConta: (ouvinte: () => void) => authSession.subscribe(ouvinte),
     deleteRegistroPeso: new DeleteRegistroPesoUseCase(registroPesoRepository),
     updateRegistroPeso: new UpdateRegistroPesoUseCase({ registroPesoRepository, now: () => new Date() }),
     logger,

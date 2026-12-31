@@ -9,6 +9,7 @@ import { formatNumber } from '../shared/i18n/formatters';
 import type { Suspensao } from '../shared/suspensao';
 import { useTheme } from '../shared/theme';
 
+import { CompararAvaliacoes } from './CompararAvaliacoes';
 import { DadosAvaliacao } from './DadosAvaliacao';
 import { EditarAvaliacao } from './EditarAvaliacao';
 import { FotoProtegida } from './FotoProtegida';
@@ -60,6 +61,7 @@ function AvaliacoesConteudo({ api, vinculoId, papel, suspenso: motivoSuspensao =
   selecaoAtual.current = selecao;
   const revisoesVistas = useRef(new Map<string, number>());
   const [publicada, setPublicada] = useState<'publicada' | 'corrigida' | false>(false);
+  const [comparando, setComparando] = useState(false);
   const personal = papel === 'personal';
 
   useEffect(() => {
@@ -123,6 +125,7 @@ function AvaliacoesConteudo({ api, vinculoId, papel, suspenso: motivoSuspensao =
       </> : null}
       {consulta.estado === 'erro' ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text.erroConsulta}</Text> : null}
       <EditarAvaliacao api={api} vinculoId={vinculoId} avaliacao={selecao.avaliacao} modoCorrecao={selecao.corrigir} onSalvar={guardar}
+        anterior={consulta.estado === 'pronto' ? consulta.avaliacoes.find((item) => item.composicao?.sexo || item.composicao?.nascimento) : undefined}
         onVoltar={() => setSelecao(null)}
         onPublicar={(avaliacao) => { guardar(avaliacao); setSelecao(null); setPublicada(selecao.corrigir ? 'corrigida' : 'publicada'); }} />
     </>;
@@ -159,6 +162,11 @@ function AvaliacoesConteudo({ api, vinculoId, papel, suspenso: motivoSuspensao =
           setSelecao({ avaliacao });
         }} onCorrigir={() => { setPublicada(false); setSelecao({ avaliacao, corrigir: true }); }} />
       ))}
+      {consulta.avaliacoes.filter((item) => item.publicadaEm).length >= 2 ? <>
+        <SecondaryButton label={comparando ? text.fecharComparacao : text.comparar} onPress={() => setComparando(!comparando)} />
+        {comparando ? <CompararAvaliacoes api={api} vinculoId={vinculoId} papel={papel}
+          avaliacoes={consulta.avaliacoes.filter((item) => item.publicadaEm)} /> : null}
+      </> : null}
       {personal ? <SecondaryButton label={text.nova} disabled={suspenso} onPress={() => { setPublicada(false); setSelecao({}); }} /> : null}
       {personal && suspenso ? <Text accessibilityLiveRegion="polite" style={styles.texto}>{text[motivoSuspensao === 'vinculo-em-consulta' ? 'suspensaVinculo' : 'suspensaAssinatura']}</Text> : null}
     </>
@@ -222,7 +230,7 @@ function Detalhes({ avaliacao, api, vinculoId, papel }: {
   return (
     <DadosAvaliacao avaliacao={avaliacao}>
       {(avaliacao.fotos ?? []).map((foto, index) => (
-        <FotoProtegida key={`${vinculoId}/${papel}/${avaliacao.id}/${foto.id}`} rotulo={`${text.foto} ${index + 1}`}
+        <FotoProtegida key={`${vinculoId}/${papel}/${avaliacao.id}/${foto.id}`} rotulo={`${text.foto} ${index + 1}${foto.pose ? ` · ${text.pose[foto.pose]}` : ''}`}
           carregar={() => api.abrirFoto(vinculoId, papel, avaliacao.id, foto.id)} />
       ))}
     </DadosAvaliacao>
