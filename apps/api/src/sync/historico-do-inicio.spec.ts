@@ -20,7 +20,7 @@ const asBody = (linha: unknown) => pipe.transform({
 
 describe('sync — histórico do início do plano: validação', () => {
   it('aceita o histórico e o entrega como veio', async () => {
-    const trechos = [trecho(), trecho({ de: '2027-02-07', ate: '2027-02-06', blocos: [bloco({ semanas: null, dias: [] })] })];
+    const trechos = [trecho(), trecho({ de: '2027-02-07', ate: '2027-02-06', blocos: [bloco({ semanas: null, dias: [] }), bloco({ dias: null })] })];
     const lido = await asBody(plano({ historicoDoInicio: trechos }));
     expect(lido.changes.planos[0].historicoDoInicio).toEqual(trechos);
   });
@@ -34,7 +34,11 @@ describe('sync — histórico do início do plano: validação', () => {
     ['nulo', null],
     ['que não é lista', { de: '2027-01-04' }],
     ['com trechos demais', Array.from({ length: 61 }, () => trecho())],
-    ['com blocos demais', [trecho({ blocos: Array.from({ length: 101 }, () => bloco()) })]],
+    ['com blocos demais', [trecho({ blocos: Array.from({ length: 21 }, () => bloco()) })]],
+    ['com trechos fora de ordem', [trecho({ de: '2027-03-01', ate: '2027-03-07' }), trecho()]],
+    ['com trechos sobrepostos', [trecho(), trecho({ de: '2027-02-06', ate: '2027-02-20' })]],
+    ['com nome com caractere nulo', [trecho({ blocos: [bloco({ nome: 'a\u0000' })] })]],
+    ['com nome com metade de emoji', [trecho({ blocos: [bloco({ nome: 'a\uD800' })] })]],
     ['com lista dentro de lista', [[trecho()]]],
     ['com data que não existe', [trecho({ de: '2027-02-30' })]],
     ['com data fora do formato', [trecho({ inicio: '04/01/2027' })]],

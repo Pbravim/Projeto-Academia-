@@ -1,6 +1,6 @@
 import type { PlanoPrescritoRecebido, PosicaoDoAlunoNoPlano, RelatoriosCicloDoVinculo } from '@academia/contracts';
 
-import { SUFIXO_DE_BLOCO_ANTERIOR } from '../../application/plano/copiaDoRelatorioDoCiclo';
+import { lerNomeDoBloco } from '../../domain/plano/marcasDoRelatorio';
 
 import type { PlanoEmRascunho } from './planoPrescritoModel';
 
@@ -37,7 +37,8 @@ export type SituacaoDoAluno =
     /** Índice do bloco no plano que o aluno está usando (o do relatório). */
     indice: number;
     nome: string;
-    semana: number;
+    /** `null` = o relatório não permite saber (bloco sem fim que começou antes de o aluno começar). */
+    semana: number | null;
     atualizadoEm: string;
     blocos: { nome: string; objetivo: string; semanas: number | null }[];
   };
@@ -45,7 +46,9 @@ export type SituacaoDoAluno =
 const DIA_MS = 86_400_000;
 
 /** Posição de HOJE pela cópia do relatório: conta as semanas da data em que o aluno começou, como o app dele. */
-export function situacaoDoAluno(dados: RelatoriosCicloDoVinculo, planoId: string, hoje: Date): SituacaoDoAluno {
+export function situacaoDoAluno(
+  dados: RelatoriosCicloDoVinculo, planoId: string, hoje: Date, publicado?: PlanoPrescritoRecebido,
+): SituacaoDoAluno {
   if (!dados.compartilhando) return { tipo: 'nao-compartilha' };
   const relatorio = dados.relatorios.find((item) => item.planoId === planoId);
   if (!relatorio) return { tipo: 'sem-relatorio' };
@@ -53,15 +56,30 @@ export function situacaoDoAluno(dados: RelatoriosCicloDoVinculo, planoId: string
   const dias = (Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()) - Date.UTC(ano, mes - 1, dia)) / DIA_MS;
   if (dias < 0) return { tipo: 'nao-iniciado' };
   const semanaNoPlano = Math.floor(dias / 7) + 1;
-  const atuais = relatorio.blocos.filter((b) => !b.nome.endsWith(SUFIXO_DE_BLOCO_ANTERIOR));
+  // As linhas dos trechos antigos vêm depois das do plano atual e não entram na posição.
+  const atuais = relatorio.blocos.map((b) => ({ ...b, ...lerNomeDoBloco(b.nome) }))
+    .filter((b) => b.marca !== 'anterior' && b.marca !== 'anteriorSemPrevistos');
   // O último que contém a semana: bloco que ficou antes do começo do aluno vem espremido na primeira.
   const indice = atuais.reduce((achado, b, i) => (
     semanaNoPlano >= b.semanaInicial && (b.semanaFinal === null || semanaNoPlano <= b.semanaFinal) ? i : achado), -1);
   if (indice < 0) return { tipo: 'encerrado' };
+  // Os blocos publicados, quando o relatório é da mesma versão e fala deles.
+  const doPublicado = publicado && relatorio.versao === publicado.versao && atuais.length === publicado.blocos.length
+    && publicado.blocos.every((bloco, i) => bloco.nome === atuais[i].nome) ? publicado.blocos : undefined;
+  const bloco = atuais[indice];
+  // Bloco que começou antes de o aluno começar aparece cortado: a semana sai do fim dele e da duração.
+  let semana: number | null = semanaNoPlano - bloco.semanaInicial + 1;
+  if (bloco.marca === 'comecouAntes') {
+    const duracao = doPublicado?.[indice].semanas;
+    semana = bloco.semanaFinal !== null && duracao ? duracao - (bloco.semanaFinal - semanaNoPlano) : null;
+  }
   return {
-    tipo: 'posicao', indice, nome: atuais[indice].nome, semana: semanaNoPlano - atuais[indice].semanaInicial + 1,
-    atualizadoEm: relatorio.atualizadoEm,
-    blocos: atuais.map((b) => ({ nome: b.nome, objetivo: b.objetivo, semanas: b.semanaFinal === null ? null : b.semanaFinal - b.semanaInicial + 1 })),
+    tipo: 'posicao', indice, nome: bloco.nome, semana, atualizadoEm: relatorio.atualizadoEm,
+    blocos: atuais.map((b, i) => ({
+      nome: b.nome, objetivo: b.objetivo,
+      semanas: b.semanaFinal === null ? null : b.marca === 'comecouAntes' && doPublicado
+        ? doPublicado[i].semanas : b.semanaFinal - b.semanaInicial + 1,
+    })),
   };
 }
 
@@ -73,7 +91,7 @@ export interface EscolhaDaPosicao { chave: string; semana: string }
  * mesmos blocos da versão publicada, o bloco continua no rascunho e a semana cabe nele.
  */
 export function posicaoSugerida(situacao: SituacaoDoAluno, publicado: PlanoPrescritoRecebido, rascunho: PlanoEmRascunho): EscolhaDaPosicao | null {
-  if (situacao.tipo !== 'posicao') return null;
+  if (situacao.tipo !== 'posicao' || situacao.semana === null) return null;
   const mesmosBlocos = situacao.blocos.length === publicado.blocos.length && publicado.blocos.every((bloco, indice) => {
     const doAluno = situacao.blocos[indice];
     // Dos blocos que o aluno já deixou para trás, a duração pode não caber no relatório dele.

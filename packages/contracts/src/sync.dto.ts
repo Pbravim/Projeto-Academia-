@@ -172,7 +172,8 @@ export interface BlocoDoTrecho {
   objetivo: string;
   /** `null` = sem fim. */
   semanas: number | null;
-  dias: string[];
+  /** `null` = não se sabe: o aparelho que guardou o trecho não tinha as fichas de cada dia. */
+  dias: string[] | null;
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { AderenciaRelatorioCiclo, EnviarRelatorioCiclo } from '@academia/contracts';
 
-import type { Aderencia, RelatorioDoCiclo } from '../../domain/plano/relatorioDoCiclo';
+import { MARCAS_DO_BLOCO } from '../../domain/plano/marcasDoRelatorio';
+import type { Aderencia, BlocoDoRelatorio, RelatorioDoCiclo } from '../../domain/plano/relatorioDoCiclo';
 
 /** Os tetos que a API aplica à cópia do relatório. O app não limita o que o aluno digita; a cópia se ajusta a eles. */
 const NOME_MAXIMO = 255;
@@ -23,12 +24,17 @@ function nome(valor: string, reserva: string): string {
   return limpo || reserva;
 }
 
-/** Marca, no nome, a linha de um trecho anterior a uma mudança de posição: a cópia não ganha campo novo. */
-export const SUFIXO_DE_BLOCO_ANTERIOR = ' (antes da mudança do plano)';
+function marcaDoBloco(bloco: BlocoDoRelatorio): string {
+  if (bloco.anterior) return bloco.indisponivel ? MARCAS_DO_BLOCO.anteriorSemPrevistos : MARCAS_DO_BLOCO.anterior;
+  if (bloco.antesDaPosicao) return MARCAS_DO_BLOCO.antesDaPosicao;
+  return bloco.comecouAntes ? MARCAS_DO_BLOCO.comecouAntes : '';
+}
 
-function nomeDoBloco(valor: string, reserva: string, anterior?: true): string {
-  if (!anterior) return nome(valor, reserva);
-  return `${[...nome(valor, reserva)].slice(0, NOME_MAXIMO - SUFIXO_DE_BLOCO_ANTERIOR.length).join('')}${SUFIXO_DE_BLOCO_ANTERIOR}`;
+/** O nome com a marca cabendo no teto da API. */
+function nomeDoBloco(bloco: BlocoDoRelatorio, reserva: string): string {
+  const marca = marcaDoBloco(bloco);
+  const limpo = nome(bloco.nome, reserva);
+  return marca ? `${[...limpo].slice(0, NOME_MAXIMO - [...marca].length).join('')}${marca}` : limpo;
 }
 
 const contagem = (valor: number) => Math.min(CONTAGEM_MAXIMA, Math.max(0, Math.round(valor)));
@@ -63,7 +69,7 @@ export function copiaDoRelatorioDoCiclo(relatorio: RelatorioDoCiclo, planoId: st
     // Ciclo muito longo: ficam as semanas mais recentes.
     semanas: relatorio.semanas.slice(-SEMANAS_LISTADAS).map((s) => ({ numero: s.numero, parcial: s.parcial, ...aderencia(s) })),
     blocos: relatorio.blocos.slice(0, BLOCOS).map((b, i) => ({
-      nome: nomeDoBloco(b.nome, `Bloco ${i + 1}`, b.anterior), objetivo: b.objetivo, semanaInicial: b.semanaInicial, semanaFinal: b.semanaFinal,
+      nome: nomeDoBloco(b, `Bloco ${i + 1}`), objetivo: b.objetivo, semanaInicial: b.semanaInicial, semanaFinal: b.semanaFinal,
       series: contagem(b.series), futuro: b.futuro, ...aderencia(b),
     })),
     totalSeries: contagem(relatorio.totalSeries),

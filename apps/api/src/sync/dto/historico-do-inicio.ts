@@ -1,8 +1,12 @@
 import type { TrechoDoHistorico } from '@academia/contracts';
 
+import { MAXIMO_BLOCOS } from '../../prescricoes/plano-prescrito-conteudo';
+import { naoGuardavel } from '../../prescricoes/relatorio-ciclo-conteudo';
+
 /** Tetos do histórico: bem acima de qualquer uso real, e suficientes para limitar o que se guarda. */
 export const MAXIMO_TRECHOS = 60;
-export const MAXIMO_BLOCOS_POR_TRECHO = 100;
+/** Só plano do personal guarda trechos, e ele tem no máximo estes blocos; o app resume o que passar disso. */
+export const MAXIMO_BLOCOS_POR_TRECHO = MAXIMO_BLOCOS;
 const MAXIMO_NOME = 255;
 /** O mesmo teto de duração de um bloco sincronizado. */
 const MAXIMO_SEMANAS = 52;
@@ -27,10 +31,10 @@ function temAsChaves(valor: unknown, chaves: readonly string[]): valor is Record
 function blocoValido(bloco: unknown): boolean {
   if (!temAsChaves(bloco, ['nome', 'objetivo', 'semanas', 'dias'])) return false;
   const { nome, objetivo, semanas, dias } = bloco;
-  return typeof nome === 'string' && nome.length <= MAXIMO_NOME && !nome.includes('\u0000')
+  return typeof nome === 'string' && nome.length <= MAXIMO_NOME && !naoGuardavel.test(nome)
     && typeof objetivo === 'string' && OBJETIVOS.has(objetivo)
     && (semanas === null || (Number.isInteger(semanas) && (semanas as number) >= 1 && (semanas as number) <= MAXIMO_SEMANAS))
-    && Array.isArray(dias) && dias.length <= DIAS.size && new Set(dias).size === dias.length && dias.every((d) => DIAS.has(d));
+    && (dias === null || (Array.isArray(dias) && dias.length <= DIAS.size && new Set(dias).size === dias.length && dias.every((d) => DIAS.has(d))));
 }
 
 function trechoValido(trecho: unknown): boolean {
@@ -43,5 +47,7 @@ function trechoValido(trecho: unknown): boolean {
 }
 
 export function historicoDoInicioValido(valor: unknown): valor is TrechoDoHistorico[] {
-  return Array.isArray(valor) && valor.length <= MAXIMO_TRECHOS && valor.every(trechoValido);
+  return Array.isArray(valor) && valor.length <= MAXIMO_TRECHOS && valor.every(trechoValido)
+    // Em ordem e sem se sobrepor: cada um começa depois do último dia do anterior.
+    && valor.every((trecho, i) => i === 0 || (trecho as TrechoDoHistorico).de > (valor[i - 1] as TrechoDoHistorico).ate);
 }

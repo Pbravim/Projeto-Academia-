@@ -24,7 +24,7 @@ export function EscolhaDaPosicaoDoAluno({ situacao, blocos, escolha, desabilitad
       <p>Escolha o bloco e a semana em que o aluno continua. Vale no dia em que ele aplicar a versão nova; quem ainda não começou o plano começa do início.</p>
       <p role="status">
         {situacao.tipo === 'posicao'
-          ? `Posição atual do aluno: bloco ${situacao.nome}, semana ${situacao.semana} (relatório de ${formatarData(situacao.atualizadoEm)}).`
+          ? `Posição atual do aluno: bloco ${situacao.nome}, semana ${situacao.semana ?? 'desconhecida'} (relatório de ${formatarData(situacao.atualizadoEm)}).`
           : DESCONHECIDA[situacao.tipo]}
       </p>
       <label htmlFor="posicao-bloco">Bloco em que o aluno continua</label>

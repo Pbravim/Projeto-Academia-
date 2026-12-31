@@ -2,6 +2,7 @@ import type { CompartilhamentoRelatorioCiclo, PapelNoVinculo, RelatorioCicloRece
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { lerNomeDoBloco, semanaSemPrevisto, temPrevistoDesconhecido } from '../../domain/plano/marcasDoRelatorio';
 import type { RelatoriosCicloClient } from '../../infrastructure/plano/RelatoriosCicloApi';
 import { muscleGroupLabel } from '../exercises/muscleGroupLabel';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
@@ -25,6 +26,11 @@ const textos = {
     volume: 'Volume por grupo', total: 'Séries no ciclo', cargas: 'Evolução de carga', sessoes: 'sessões',
     medidas: 'Peso e medidas', semMedicao: 'sem medição',
     estado: { 'nao-iniciado': 'Ainda não começou', 'em-andamento': 'Em andamento', encerrado: 'Encerrado' },
+    indisponivel: 'não disponível',
+    marcas: {
+      anterior: ' (antes da mudança do plano)', anteriorSemPrevistos: ' (antes da mudança do plano)',
+      antesDaPosicao: ' (antes de onde o aluno continuou)', comecouAntes: '',
+    },
   },
   en: {
     titulo: 'Share the cycle report',
@@ -42,6 +48,11 @@ const textos = {
     volume: 'Volume by group', total: 'Sets in the cycle', cargas: 'Load progress', sessoes: 'sessions',
     medidas: 'Weight and measurements', semMedicao: 'no measurement',
     estado: { 'nao-iniciado': 'Not started', 'em-andamento': 'In progress', encerrado: 'Finished' },
+    indisponivel: 'not available',
+    marcas: {
+      anterior: ' (before the plan change)', anteriorSemPrevistos: ' (before the plan change)',
+      antesDaPosicao: ' (before where the client continued)', comecouAntes: '',
+    },
   },
 };
 type Texto = typeof textos['pt-BR'];
@@ -184,6 +195,10 @@ function linhaDeAderencia(a: { previstos: number; cumpridos: number; percentual:
 
 /** O relatório recebido, só para leitura: os mesmos números que o aluno vê no aparelho dele. */
 function Conteudo({ relatorio: r, text, locale }: { relatorio: RelatorioCicloRecebido; text: Texto; locale: string }) {
+  const nomeDoBloco = (gravado: string) => {
+    const { nome, marca } = lerNomeDoBloco(gravado);
+    return marca ? `${nome}${text.marcas[marca]}` : nome;
+  };
   const styles = makeStyles(useTheme());
   const t = useT();
   // Os mesmos nomes e unidades que o aluno vê no relatório dele.
@@ -194,18 +209,19 @@ function Conteudo({ relatorio: r, text, locale }: { relatorio: RelatorioCicloRec
     <View style={styles.conteudo}>
       <Text style={styles.detalhe}>{text.estado[r.estado]}</Text>
       <Text style={styles.detalhe}>{text.periodo}: {dataCivil(r.inicio, locale)} – {r.fim ? dataCivil(r.fim, locale) : text.semFim}</Text>
-      <Text style={styles.detalhe}>{text.aderencia}: {linhaDeAderencia(r.aderencia, text)}</Text>
+      <Text style={styles.detalhe}>{text.aderencia}: {temPrevistoDesconhecido(r.blocos) ? text.indisponivel : linhaDeAderencia(r.aderencia, text)}</Text>
       <Text style={styles.detalhe}>{text.total}: {r.totalSeries}</Text>
       {r.blocos.length ? <Text style={styles.subtitulo}>{text.blocos}</Text> : null}
       {r.blocos.map((b, i) => (
         <Text key={`b${i}`} style={styles.detalhe}>
-          {b.nome}: {b.futuro ? text.futuro : `${linhaDeAderencia(b, text)} · ${b.series} ${text.series}`}
+          {nomeDoBloco(b.nome)}: {b.futuro ? text.futuro
+            : `${temPrevistoDesconhecido([b]) ? text.indisponivel : linhaDeAderencia(b, text)} · ${b.series} ${text.series}`}
         </Text>
       ))}
       {r.semanas.length ? <Text style={styles.subtitulo}>{text.semanas}</Text> : null}
       {r.semanas.map((s) => (
         <Text key={`s${s.numero}`} style={styles.detalhe}>
-          {text.semana} {s.numero}: {linhaDeAderencia(s, text)}{s.parcial ? ` · ${text.parcial}` : ''}
+          {text.semana} {s.numero}: {s.percentual === null && semanaSemPrevisto(r.blocos, s.numero) ? text.indisponivel : linhaDeAderencia(s, text)}{s.parcial ? ` · ${text.parcial}` : ''}
         </Text>
       ))}
       {r.volume.length ? <Text style={styles.subtitulo}>{text.volume}</Text> : null}

@@ -849,6 +849,10 @@ export const ptBR = {
     relatorio: {
       abrir: 'Relatório do ciclo',
       abrirDica: 'Aderência, volume, cargas e evolução do corpo no plano salvo.',
+      aderenciaIndisponivel: '%{feitos} dias de treino. A aderência não está disponível: não se sabe o que estava previsto em parte do período.',
+      semanaIndisponivel: '%{feitos} · previsto não disponível',
+      antesDaPosicao: 'Antes de onde você continuou',
+      contaDesdeOInicio: 'Conta desde o dia em que você começou; a semana da tela inicial segue o plano.',
       blocoAnterior: '%{nome} (antes da mudança do plano)',
       titulo: 'Relatório do ciclo',
       carregando: 'Montando o relatório…',

@@ -192,14 +192,19 @@ export class SQLitePlanosPrescritosLocais {
 
   /** Acrescenta ao histórico o trecho que a mudança de posição encerra (só o plano em uso muda de posição). */
   private async guardarTrecho(planoId: string, contaId: string, blocoAplicadoId: string | null, hoje: Date): Promise<void> {
-    const plano = await this.db.getFirst<{ data_inicio: string; historico_inicio: string | null }>(
-      'SELECT data_inicio, historico_inicio FROM planos WHERE id = ?', [planoId]);
+    const plano = await this.db.getFirst<{ data_inicio: string; historico_inicio: string | null; prescrito_versao: number | null }>(
+      'SELECT data_inicio, historico_inicio, prescrito_versao FROM planos WHERE id = ?', [planoId]);
     if (!plano) return;
+    // Sem as fichas da versão que está sendo encerrada (os blocos vieram pela conta e as fichas não foram
+    // carregadas neste aparelho), não se sabe em que dias havia treino do personal: fica marcado como tal.
+    const versaoDosBlocos = await this.versaoDosBlocos(planoId);
+    const semFichas = versaoDosBlocos !== null && versaoDosBlocos !== plano.prescrito_versao;
     const linhas = await this.db.getAll<{ id: string; nome: string; objetivo: string; semanas: number | null }>(
       'SELECT id, nome, objetivo, semanas FROM plano_blocos WHERE plano_id = ? AND deleted_at IS NULL ORDER BY ordem, id', [planoId]);
     const blocos = [];
     for (const { id, nome, objetivo, semanas } of linhas) {
-      blocos.push({ nome, objetivo, semanas, dias: await this.diasPrevistos(id, contaId, id === blocoAplicadoId) });
+      const desconhecidos = semFichas && id.startsWith(`${planoId}:v`);
+      blocos.push({ nome, objetivo, semanas, dias: desconhecidos ? null : await this.diasPrevistos(id, contaId, id === blocoAplicadoId) });
     }
     const historico = fecharTrecho(lerHistorico(plano.historico_inicio), plano.data_inicio, blocos, dataLocalIso(hoje));
     await this.db.run('UPDATE planos SET historico_inicio = ? WHERE id = ?', [JSON.stringify(historico), planoId]);

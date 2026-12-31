@@ -5,7 +5,7 @@ import { copiaDoRelatorioDoCiclo } from '../../application/plano/copiaDoRelatori
 import { PlanosPrescritos } from '../../application/plano/PlanosPrescritos';
 import { AplicarBlocoDoDiaUseCase } from '../../application/plano/use-cases/AplicarBlocoDoDiaUseCase';
 import { GerarRelatorioDoCicloUseCase } from '../../application/plano/use-cases/GerarRelatorioDoCicloUseCase';
-import { fecharTrecho } from '../../domain/plano/historicoDoInicio';
+import { fecharTrecho, historicoEnviavel } from '../../domain/plano/historicoDoInicio';
 import { createTestDatabase } from '../../test/db-setup';
 import { rascunhoDoPlano } from '../../ui/prescricoes/planoPrescritoModel';
 import { posicaoSugerida, situacaoDoAluno } from '../../ui/prescricoes/posicaoDoAlunoModel';
@@ -164,7 +164,8 @@ describe('quando a mudança acontece', () => {
   it('o passado conta com os dias dos blocos antigos, não com os da versão nova', async () => {
     await aDesde('2027-02-07');
     await usar(versao(2, ['B', 'C'], { bloco: 0, semana: 1 }, ['seg']));
-    expect((await historico())![0].blocos.map((b) => b.dias)).toEqual([TRES_DIAS, TRES_DIAS, TRES_DIAS]);
+    // Só o que foi vivido no trecho é guardado: C não tinha começado.
+    expect((await historico())![0].blocos.map((b) => b.dias)).toEqual([TRES_DIAS, TRES_DIAS]);
     expect((await gerar()).aderencia).toEqual(tudo(15));
   });
 
@@ -247,7 +248,8 @@ describe('a cópia que vai ao personal', () => {
     await usar(publicada);
     const copia = copiaDoRelatorioDoCiclo(await gerar(), 'prescrito-1', 2)!;
     expect(copia.blocos.map((b) => b.nome)).toEqual([
-      'C', 'A', 'B', 'A (antes da mudança do plano)', 'B (antes da mudança do plano)',
+      // C e A ficaram antes de onde o aluno continuou; B é o atual.
+      'C ⤼', 'A ⤼', 'B', 'A ↩', 'B ↩',
     ]);
     expect(Object.keys(copia.blocos[3]).sort()).toEqual(Object.keys(copia.blocos[0]).sort());
     expect(copia.blocos.every((b) => b.semanaInicial >= 1 && (b.semanaFinal ?? 1) >= 1)).toBe(true);
@@ -267,5 +269,98 @@ describe('tamanho do histórico', () => {
     expect(trechos).toHaveLength(60);
     expect(trechos[0].de).toBe('2027-01-04');
     expect(trechos[59].ate).toBe(somar('2027-01-11', 63));
+  });
+});
+
+describe('mudança aplicada num aparelho sem as fichas da versão encerrada', () => {
+  /** Conta restaurada noutro aparelho: chegam o plano, os blocos e as sessões; as fichas de cada dia, não. */
+  async function restaurado() {
+    await aDesde('2027-02-07');
+    const enviado = await new SQLitePlanoSyncRepository(aparelho.db, undefined, () => 'aluno').getDirty();
+    aparelho = montar();
+    await new SQLitePlanoSyncRepository(aparelho.db).applyServerRows(enviado.planos, enviado.planoBlocos);
+    await treinar(treinosEntre('2027-01-04', '2027-02-07'));
+  }
+
+  it('não inventa uma porcentagem: a aderência do período fica indisponível, e isso sobe para a conta', async () => {
+    await restaurado();
+    await usar(versao(2, ['B', 'C'], { bloco: 0, semana: 1 }));
+    await treinar(treinosEntre('2027-02-08', '2027-02-14'));
+    await em('2027-02-14');
+    const relatorio = await gerar();
+    expect(relatorio.aderencia).toEqual({ feitos: 18, previstos: 0, cumpridos: 0, percentual: null, indisponivel: true });
+    // A semana vivida já na versão nova, com as fichas dela, segue conhecida.
+    expect(relatorio.semanas.map((s) => Boolean(s.indisponivel))).toEqual([true, true, true, true, true, false]);
+    expect(relatorio.semanas[5]).toMatchObject({ cumpridos: 3, previstos: 3 });
+    expect((await historico())![0].blocos.map((b) => b.dias)).toEqual([null, null]);
+
+    const copia = copiaDoRelatorioDoCiclo(relatorio, 'prescrito-1', 2)!;
+    expect(copia.aderencia).toEqual({ feitos: 18, previstos: 0, cumpridos: 0, percentual: null });
+    expect(copia.blocos.map((b) => b.nome)).toEqual(['B', 'C', 'A ↩?', 'B ↩?']);
+    const enviado = await new SQLitePlanoSyncRepository(aparelho.db, undefined, () => 'aluno').getDirty();
+    expect(enviado.planos.find((p) => p.id === PLANO_ID)!.historicoDoInicio![0].blocos[0].dias).toBeNull();
+  });
+
+  it('com as fichas carregadas antes, os dias previstos são conhecidos', async () => {
+    await restaurado();
+    await aparelho.planos.carregarFichas(versao(1, ['A', 'B', 'C']));
+    await usar(versao(2, ['B', 'C'], { bloco: 0, semana: 1 }));
+    expect((await gerar()).aderencia).toEqual(tudo(15));
+  });
+});
+
+describe('o fim do plano atual e o que já foi vivido', () => {
+  /** Começou em 04/01, foi adiantado em 07/02 e depois apagou blocos no editor, sem mexer na data. */
+  async function adiantadoQueApaga(restam: number) {
+    await aDesde('2027-02-07');
+    await usar(versao(2, ['A', 'B', 'C'], { bloco: 2, semana: 3 }));
+    const atual = (await aparelho.plano.getAtivo())!;
+    await aparelho.plano.salvarEstrutura({ nome: 'Ciclo', dataInicio: atual.dataInicio, blocos: atual.blocos.slice(0, restam) });
+    return gerar();
+  }
+
+  it.each([2, 1])('com %i bloco(s) restante(s), a última semana vivida não se perde', async (restam) => {
+    const relatorio = await adiantadoQueApaga(restam);
+    expect(relatorio).toMatchObject({ estado: 'encerrado', inicio: '2027-01-04', fim: '2027-02-06', ate: '2027-02-06', semanasDecorridas: 5 });
+    expect(relatorio.aderencia).toEqual(tudo(15));
+    expect(copiaDoRelatorioDoCiclo(relatorio, 'prescrito-1', 2)).not.toBeNull();
+  });
+
+  it('dias entre o fim do plano e a mudança contam como treino feito, sem previsto, e a numeração não salta', async () => {
+    hoje = data('2027-01-04');
+    await usar(versao(1, ['A', 'B']));
+    await treinar(treinosEntre('2027-01-04', '2027-03-24'));
+    // Os dois blocos acabaram em 28/02 (24 dias previstos); a mudança vem na quarta, 24/03, o 25º.
+    await em('2027-03-24');
+    await usar(versao(2, ['C'], { bloco: 0, semana: 1 }));
+    const relatorio = await gerar();
+    expect(relatorio.semanas.map((s) => s.numero)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
+    expect(relatorio.semanas[9]).toMatchObject({ feitos: 3, previstos: 0, cumpridos: 0 });
+    expect(relatorio.aderencia).toMatchObject({ feitos: treinosEntre('2027-01-04', '2027-03-24').length, cumpridos: 25, previstos: 25 });
+  });
+});
+
+describe('o que o app manda é sempre aceitável para a API', () => {
+  const umBloco = (nome: string, semanas: number | null = 1) => ({ nome, objetivo: 'livre', semanas, dias: ['seg'] });
+  const trecho = (de: string, ate: string, blocos = [umBloco('A')]) => ({ de, ate, inicio: de, blocos });
+
+  it('guarda só os blocos vividos; acima de 20, o resto vira um bloco de previstos desconhecidos', () => {
+    const muitos = Array.from({ length: 30 }, (_, i) => umBloco(`B${i}`));
+    expect(fecharTrecho([], '2027-01-04', muitos, '2027-01-18')[0].blocos).toHaveLength(2);
+    const [{ blocos }] = fecharTrecho([], '2027-01-04', muitos, '2027-12-01');
+    expect(blocos).toHaveLength(20);
+    expect(blocos[19]).toEqual({ nome: '…', objetivo: 'livre', semanas: null, dias: null });
+  });
+
+  it('corta nome estragado e deixa de fora trecho fora de ordem, sobreposto ou com data impossível', () => {
+    const enviados = historicoEnviavel([
+      trecho('2027-01-04', '2027-01-10', [umBloco('a\u0000b\uD800', 99)]),
+      trecho('2027-01-09', '2027-01-20'),
+      trecho('2027-02-30', '2027-03-01'),
+      trecho('2027-01-11', '2027-01-09'),
+      trecho('2027-01-11', '2027-01-17'),
+    ]);
+    expect(enviados.map((t) => t.de)).toEqual(['2027-01-04', '2027-01-11']);
+    expect(enviados[0].blocos[0]).toMatchObject({ nome: 'ab', semanas: 52 });
   });
 });

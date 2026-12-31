@@ -46,7 +46,7 @@ export function RelatorioDoCicloScreen({ carregar, onVoltar }: Props) {
 
   const data = (dia: string) => formatMediumDate(instanteDoDia(dia), locale);
   const textoDaAderencia = (a: Aderencia) => (a.percentual == null
-    ? t('plano.relatorio.semPrevisto', { feitos: a.feitos })
+    ? t(a.indisponivel ? 'plano.relatorio.aderenciaIndisponivel' : 'plano.relatorio.semPrevisto', { feitos: a.feitos })
     : t('plano.relatorio.feitosDePrevistos', { feitos: a.cumpridos, previstos: a.previstos, percentual: a.percentual }));
   const valor = (chave: ChaveDeEvolucao, n: number) => {
     const unidade = unidadeDe(chave);
@@ -104,6 +104,7 @@ export function RelatorioDoCicloScreen({ carregar, onVoltar }: Props) {
               : r.totalSemanas == null ? t('plano.relatorio.estado.andamentoSemFim', { semana: r.semanasDecorridas })
                 : t('plano.relatorio.estado.andamento', { semana: r.semanasDecorridas, total: r.totalSemanas })}
         </Text>
+        {r.contaDesdeOInicio ? <Text style={styles.heroTexto}>{t('plano.relatorio.contaDesdeOInicio')}</Text> : null}
       </View>
 
       {r.estado === 'nao-iniciado' ? (
@@ -123,7 +124,8 @@ export function RelatorioDoCicloScreen({ carregar, onVoltar }: Props) {
                   </Text>
                   <Text style={styles.dica}>{nomeDoBloco.get(semana.blocoId) ?? ''}</Text>
                 </View>
-                <Text style={styles.linhaValor}>{semana.percentual == null ? formatNumber(semana.feitos, locale) : `${semana.feitos}/${semana.previstos}`}</Text>
+                <Text style={styles.linhaValor}>{semana.indisponivel ? t('plano.relatorio.semanaIndisponivel', { feitos: semana.feitos })
+                    : semana.percentual == null ? formatNumber(semana.feitos, locale) : `${semana.feitos}/${semana.previstos}`}</Text>
               </View>
             ))}
             <Text style={styles.dica}>{t('plano.relatorio.aderenciaNota')}</Text>
@@ -135,14 +137,18 @@ export function RelatorioDoCicloScreen({ carregar, onVoltar }: Props) {
               <View key={bloco.id} style={styles.linha} testID={`relatorio-bloco-${bloco.id}`}>
                 <View style={styles.linhaTextos}>
                   <Text style={styles.linhaTitulo}>{titulo(bloco)}</Text>
-                  <Text style={styles.dica}>
-                    {bloco.semanaFinal == null
-                      ? t('plano.relatorio.semanasSemFim', { de: bloco.semanaInicial })
-                      : t('plano.relatorio.semanasDoBloco', { de: bloco.semanaInicial, ate: bloco.semanaFinal })}
-                  </Text>
-                  <Text style={styles.dica}>
-                    {bloco.futuro ? t('plano.relatorio.blocoFuturo') : `${textoDaAderencia(bloco)} · ${t('plano.relatorio.series', { n: bloco.series })}`}
-                  </Text>
+                  {bloco.antesDaPosicao ? <Text style={styles.dica}>{t('plano.relatorio.antesDaPosicao')}</Text> : (
+                    <>
+                      <Text style={styles.dica}>
+                        {bloco.semanaFinal == null
+                          ? t('plano.relatorio.semanasSemFim', { de: bloco.semanaInicial })
+                          : t('plano.relatorio.semanasDoBloco', { de: bloco.semanaInicial, ate: bloco.semanaFinal })}
+                      </Text>
+                      <Text style={styles.dica}>
+                        {bloco.futuro ? t('plano.relatorio.blocoFuturo') : `${textoDaAderencia(bloco)} · ${t('plano.relatorio.series', { n: bloco.series })}`}
+                      </Text>
+                    </>
+                  )}
                 </View>
               </View>
             ))}

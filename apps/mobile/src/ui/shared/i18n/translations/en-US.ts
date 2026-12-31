@@ -848,6 +848,10 @@ export const enUS = {
     relatorio: {
       abrir: 'Cycle report',
       abrirDica: 'Adherence, volume, loads and body changes for the saved plan.',
+      aderenciaIndisponivel: '%{feitos} training days. Adherence is not available: what was planned for part of the period is unknown.',
+      semanaIndisponivel: '%{feitos} · planned not available',
+      antesDaPosicao: 'Before where you continued',
+      contaDesdeOInicio: 'Counted from the day you started; the week on the home screen follows the plan.',
       blocoAnterior: '%{nome} (before the plan change)',
       titulo: 'Cycle report',
       carregando: 'Building the report…',

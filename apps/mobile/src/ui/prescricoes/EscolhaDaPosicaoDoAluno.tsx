@@ -21,7 +21,7 @@ export function EscolhaDaPosicaoDoAluno({ situacao, mudancas, blocos, escolha, d
   const locale = useLocale();
   const posicao = texto.posicaoDoAluno;
   const atual = situacao.tipo !== 'posicao' ? posicao.situacao[situacao.tipo] : posicao.atual
-    .replace('{bloco}', () => situacao.nome).replace('{semana}', String(situacao.semana))
+    .replace('{bloco}', () => situacao.nome).replace('{semana}', String(situacao.semana ?? posicao.semanaDesconhecida))
     .replace('{data}', new Date(situacao.atualizadoEm).toLocaleDateString(locale));
   return (
     <View style={estilos.grupo}>

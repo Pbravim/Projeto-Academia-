@@ -113,10 +113,10 @@ export function ResumoDoPlanoPrescrito({ plano }: { plano: PlanoPrescritoRecebid
 }
 
 /** A posição atual do aluno no plano em edição; só consulta quando há plano publicado. */
-function useSituacaoDoAluno(relatorios: Props['relatorios'], vinculoId: string, planoId: string | undefined): SituacaoDoAluno {
+function useSituacaoDoAluno(relatorios: Props['relatorios'], vinculoId: string, plano: PlanoPrescritoRecebido | undefined): SituacaoDoAluno {
   const consultar = useCallback(
-    async () => relatorios && planoId ? situacaoDoAluno(await relatorios.recebidos(vinculoId), planoId, new Date()) : null,
-    [relatorios, vinculoId, planoId],
+    async () => relatorios && plano ? situacaoDoAluno(await relatorios.recebidos(vinculoId), plano.id, new Date(), plano) : null,
+    [relatorios, vinculoId, plano],
   );
   const { resultado } = useConsultaPrescricao(consultar);
   if (resultado.estado === 'carregando') return { tipo: 'consultando' };
@@ -135,17 +135,19 @@ function EditorDoPlano({ api, vinculoId, fichas, plano, relatorios, cancelar, co
   const [escolha, setEscolha] = useState<{ chave: string; dia: DiaDaSemana }>();
   const [estado, setEstado] = useState<'enviando' | 'erro' | 'mudou' | 'consulta'>();
   // A API compara os blocos sem a identidade que a tela tem: quando ela pede a posição, a escolha abre mesmo assim.
-  const [servidorPediu, setServidorPediu] = useState(false);
+  // Os blocos que a API recusou pedindo a posição; mexeu neles, o pedido deixa de valer.
+  const [blocosRecusados, setBlocosRecusados] = useState<BlocoEmRascunho[] | null>(null);
   const [tentou, setTentou] = useState(false);
   const id = useRef<string | undefined>(undefined);
   const emEnvio = useRef(false);
   const enviando = estado === 'enviando';
   const lido = lerPlano(rascunho, fichas.map((ficha) => ficha.id));
-  const situacao = useSituacaoDoAluno(relatorios, vinculoId, plano?.id);
+  const situacao = useSituacaoDoAluno(relatorios, vinculoId, plano);
   const mudancas = plano && relatorios ? mudancasNosBlocos(plano, rascunho) : [];
   // Sem toque do personal vale a sugestão (a posição atual, quando ainda faz sentido); senão, nada escolhido.
   const [escolhaDoPersonal, setEscolhaDoPersonal] = useState<EscolhaDaPosicao | null>(null);
   const escolhaDaPosicao = escolhaDoPersonal ?? (plano ? posicaoSugerida(situacao, plano, rascunho) : null);
+  const servidorPediu = blocosRecusados === rascunho.blocos;
   const pedePosicao = servidorPediu || mudancas.length > 0;
   const posicao = pedePosicao ? posicaoEscolhida(escolhaDaPosicao, rascunho) : null;
   const faltaPosicao = pedePosicao && !posicao;
@@ -170,7 +172,7 @@ function EditorDoPlano({ api, vinculoId, fichas, plano, relatorios, cancelar, co
       concluir();
     } catch (erro) {
       if (erro instanceof PosicaoDoAlunoObrigatoriaError) {
-        setServidorPediu(true);
+        setBlocosRecusados(rascunho.blocos);
         setEstado(undefined);
       } else {
         setEstado(vinculoEmConsulta(erro) ? 'consulta' : erro instanceof PrescricoesApiError && erro.status === 409 ? 'mudou' : 'erro');

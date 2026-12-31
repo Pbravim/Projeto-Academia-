@@ -1,7 +1,7 @@
 import type { PlanoBlocoSyncRow, PlanoSemanaSync, PlanoSyncRow } from '@academia/contracts';
 
 import { DIAS_SEMANA } from '../../domain/plano/entities/DiaSemana';
-import { lerHistorico } from '../../domain/plano/historicoDoInicio';
+import { historicoEnviavel, lerHistorico } from '../../domain/plano/historicoDoInicio';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
 import { esvaziarSemanaEmUso, guardarSemanaEmUso, PLANO_ATIVO, planoDeOutraConta, type PlanoEmUso } from './semanaEmUso';
@@ -63,7 +63,7 @@ export class SQLitePlanoSyncRepository {
         id: p.id, nome: p.nome, dataInicio: p.data_inicio, ativo: p.ativo === 1,
         createdAt: p.created_at, updatedAt: p.updated_at, deletedAt: p.deleted_at,
         // Só vai quando há o que dizer: servidor sem o campo recusa o plano.
-        ...(p.historico_inicio == null ? {} : { historicoDoInicio: lerHistorico(p.historico_inicio) }),
+        ...(p.historico_inicio == null ? {} : { historicoDoInicio: historicoEnviavel(lerHistorico(p.historico_inicio)) }),
       })),
       planoBlocos,
     };

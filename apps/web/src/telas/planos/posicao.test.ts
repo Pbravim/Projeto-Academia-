@@ -192,7 +192,7 @@ describe('relatório de quem já teve a posição mudada', () => {
   const linha = (nome: string, semanaInicial: number, semanaFinal: number) => ({ nome, objetivo: 'livre', semanaInicial, semanaFinal });
   const relatorio = {
     planoId: 'p', inicio: '2027-01-04', atualizadoEm: '2027-02-08T10:00:00.000Z',
-    blocos: [linha('X', 1, 1), linha('Y', 2, 5), linha('Z', 6, 9), linha('X (antes da mudança do plano)', 1, 5)],
+    blocos: [linha('X', 1, 1), linha('Y', 2, 5), linha('Z', 6, 9), linha('X ↩', 1, 5)],
   };
   const situacao = (hoje: string) => situacaoDoAluno(
     consulta({ compartilhando: true, relatorios: [relatorio] } as unknown as RelatoriosCicloDoVinculo), 'p', new Date(`${hoje}T12:00:00`));
@@ -205,5 +205,56 @@ describe('relatório de quem já teve a posição mudada', () => {
 
   it('depois do último bloco atual, o ciclo está encerrado', () => {
     expect(situacao('2027-03-15')).toEqual({ tipo: 'encerrado' });
+  });
+});
+
+describe('semana atual de quem foi adiantado dentro do bloco', () => {
+  // Aluno na 2ª semana; o personal alongou o A para 6 semanas e o pôs na 4ª: o A começou antes dele.
+  const versaoSeis = { ...publicado, versao: 3, blocos: [bloco('A', 6), bloco('B')] } as unknown as PlanoPrescritoRecebido;
+  const lido = (blocos: unknown[], versao = 3) => consulta(relatorios({ versao, inicio: '2027-02-01', blocos }));
+  const hoje = new Date(2027, 1, 10, 12);
+  const cortado = { ...faixa('A ⇤', 1, 4) };
+  const depois = faixa('B', 5);
+
+  it('usa a duração publicada quando o relatório é da mesma versão', () => {
+    const situacao = situacaoDoAluno(lido([cortado, depois]), 'p', hoje, versaoSeis);
+    expect(situacao).toMatchObject({ tipo: 'posicao', indice: 0, nome: 'A', semana: 4, blocos: [{ nome: 'A', semanas: 6 }, { nome: 'B', semanas: 4 }] });
+    const rascunho = rascunhoDoPlano(versaoSeis);
+    expect(posicaoSugerida(situacao, versaoSeis, rascunho)).toEqual({ chave: rascunho.blocos[0].chave, semana: '4' });
+  });
+
+  it('noutra versão, ou num bloco sem fim, a semana é desconhecida e nada é sugerido', () => {
+    const outra = situacaoDoAluno(lido([cortado, depois], 2), 'p', hoje, versaoSeis);
+    expect(outra).toMatchObject({ tipo: 'posicao', nome: 'A', semana: null });
+    expect(posicaoSugerida(outra, versaoSeis, rascunhoDoPlano(versaoSeis))).toBeNull();
+    expect(situacaoDoAluno(lido([{ ...cortado, semanaFinal: null }]), 'p', hoje, versaoSeis)).toMatchObject({ semana: null });
+  });
+
+  it('a tela diz que a semana é desconhecida', () => {
+    const situacao = situacaoDoAluno(lido([cortado, depois], 2), 'p', hoje, versaoSeis);
+    const saida = renderToStaticMarkup(createElement(FormularioDoPlano, {
+      estado: { rascunho: igual, fase: 'confirmando', falha: null, guardado: 'guardado' }, consulta: consulta([]), publicado,
+      situacao, exigida: true, onTentar: vi.fn(), onAlterar: vi.fn(), onPublicar: vi.fn(), onConfirmar: vi.fn(), onCancelar: vi.fn(),
+    }));
+    expect(saida).toContain('semana desconhecida');
+  });
+});
+
+describe('o pedido do servidor vale para os blocos recusados', () => {
+  it('mexer nos blocos tira a escolha obrigatória', async () => {
+    const { publicacao, atualizarPlano } = publicacaoDe();
+    atualizarPlano.mockRejectedValueOnce(new ErroDaApi(400, 'Os blocos mudaram.', 'POSICAO_DO_ALUNO_OBRIGATORIA'));
+    publicacao.alterar((plano) => alterarBloco(plano, 'b1', { nome: 'Adaptação' }));
+    await publicacao.publicar();
+    await publicacao.confirmar();
+    expect(publicacao.servidorPediuPosicao).toBe(true);
+    publicacao.alterar((plano) => ({ ...plano, nome: 'Outro nome' }));
+    expect(publicacao.servidorPediuPosicao).toBe(true);
+    publicacao.alterar((plano) => alterarBloco(plano, 'b1', { nome: 'A' }));
+    expect(publicacao.servidorPediuPosicao).toBe(false);
+    publicacao.posicao = { bloco: 0, semana: 1 };
+    await publicacao.publicar();
+    await publicacao.confirmar();
+    expect(atualizarPlano.mock.calls[1][1]).not.toHaveProperty('posicaoDoAluno');
   });
 });

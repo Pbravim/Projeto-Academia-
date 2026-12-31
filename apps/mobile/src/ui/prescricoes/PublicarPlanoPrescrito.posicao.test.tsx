@@ -169,6 +169,26 @@ describe('publicar versão nova no app do personal', () => {
     expect(cliente.atualizarPlano).toHaveBeenLastCalledWith('plano-1', expect.objectContaining({ posicaoDoAluno: { bloco: 1, semana: 3 } }));
   });
 
+  it('desfazer a mudança nos blocos depois da recusa tira a escolha obrigatória', async () => {
+    const cliente = api();
+    cliente.atualizarPlano.mockRejectedValueOnce(new PosicaoDoAlunoObrigatoriaError());
+    const tela = await editar(cliente, async () => relatorios());
+    await tela.digitar('plano.editor.bloco(1) · plano.editor.nomeBloco', 'Adaptação');
+    await tela.tocar('Publicar nova versão');
+    expect(tela.textos()).toContain('Onde o aluno continua');
+    await tela.digitar('plano.editor.bloco(1) · plano.editor.nomeBloco', 'A');
+    expect(tela.textos()).not.toContain('Onde o aluno continua');
+    await tela.tocar('Publicar nova versão');
+    expect(cliente.atualizarPlano).toHaveBeenLastCalledWith('plano-1', expect.not.objectContaining({ posicaoDoAluno: expect.anything() }));
+  });
+
+  it('semana que o relatório não permite saber aparece como desconhecida', async () => {
+    const aberto = { ...faixa('A ⇤', 1), semanaFinal: null };
+    const tela = await editar(api(), async () => relatorios({ blocos: [aberto] }));
+    await tela.tocar('Remover bloco · plano.editor.bloco(2)');
+    expect(tela.textos().join('\n')).toContain('bloco A, semana desconhecida');
+  });
+
   it('a API reconhece a recusa pelo código; outro 400 segue genérico', async () => {
     const responder = (code?: string) => new PrescricoesApi('https://api.test', async () => 't',
       vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ code }), { status: 400 })));

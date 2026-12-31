@@ -140,7 +140,7 @@ export function EditorDoPlano({ montagem, vinculoId, aluno, plano, lerFichas, le
       <Voltar rotulo="← Voltar ao aluno" bloqueado={bloqueado} onVoltar={onSair} />
       <h2>{plano ? 'Editar plano publicado' : 'Novo plano'} · {aluno}</h2>
       <FormularioDoPlano estado={estado} consulta={consulta} onTentar={() => void carregar()} publicado={publicacao.publicado}
-        situacao={situacaoDoAluno(relatorios, plano?.id ?? '', new Date())} exigida={publicacao.servidorPediuPosicao} escolha={escolha} onEscolher={setEscolha}
+        situacao={situacaoDoAluno(relatorios, plano?.id ?? '', new Date(), plano)} exigida={publicacao.servidorPediuPosicao} escolha={escolha} onEscolher={setEscolha}
         onAlterar={publicacao.alterar} onPublicar={() => void publicacao.publicar()}
         onConfirmar={(posicao) => { publicacao.posicao = posicao; void publicacao.confirmar(); }}
         onCancelar={publicacao.cancelar} />

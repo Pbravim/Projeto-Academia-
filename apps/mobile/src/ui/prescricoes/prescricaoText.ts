@@ -107,6 +107,7 @@ const pt = {
   avisoAtualizacaoComPosicao: 'Os blocos e as fichas de cada dia passam a ser os da versão nova; o que você mudou neste plano é substituído. O seu histórico fica; a data de início do plano é ajustada para você continuar onde o personal escolheu. O relatório do ciclo continua contando desde o dia em que você começou.',
   personalDefiniuPosicao: 'Seu personal definiu que você continua no bloco {bloco}, semana {semana}.',
   posicaoDoAluno: {
+    semanaDesconhecida: 'desconhecida',
     titulo: 'Onde o aluno continua',
     dica: 'Esta versão mexe nos blocos do plano. Escolha o bloco e a semana em que o aluno continua. Vale no dia em que ele aplicar a versão nova; quem ainda não começou o plano começa do início.',
     atual: 'Posição atual do aluno: bloco {bloco}, semana {semana} (relatório de {data}).',
@@ -317,6 +318,7 @@ export const prescricaoText: Record<AppLocale, typeof pt> = {
     avisoAtualizacaoComPosicao: 'The blocks and each day\'s workout become those of the new version; what you changed in this plan is replaced. Your history stays; the plan start date is adjusted so you continue where your trainer chose. The cycle report keeps counting from the day you started.',
     personalDefiniuPosicao: 'Your trainer set that you continue in block {bloco}, week {semana}.',
     posicaoDoAluno: {
+      semanaDesconhecida: 'unknown',
       titulo: 'Where the student continues',
       dica: 'This version changes the blocks of the plan. Choose the block and week where the student continues. It takes effect on the day they apply the new version; someone who has not started the plan starts from the beginning.',
       atual: 'Current student position: block {bloco}, week {semana} (report from {data}).',

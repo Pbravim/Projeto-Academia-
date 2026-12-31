@@ -23,7 +23,7 @@ export const MAXIMO_NOME = 255;
 export const chaveDeMedida = /^(?:peso|gordura|(?:circ|dobra)\.[a-z_]{1,30})$/;
 
 /** Caractere nulo ou metade solta de um par (emoji cortado): o `jsonb` do Postgres recusa. */
-const naoGuardavel = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+export const naoGuardavel = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 const dataCalendario = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 function recusar(campo: string): never {
