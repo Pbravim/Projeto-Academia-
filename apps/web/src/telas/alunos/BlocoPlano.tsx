@@ -3,19 +3,35 @@ import { useCallback } from 'react';
 
 import type { ApiDeAlunos } from '../../api/alunos';
 
+import { fichasDisponiveis } from '../planos/publicacao';
+
 import { type EstadoDaConsulta, useConsulta } from './consulta';
 import { DIAS, formatarData, linhaDeRecomendacao, OBJETIVOS, REGRAS } from './formato';
 import { Bloco, Situacao } from './Situacao';
 
-export function PlanosPublicados({ estado, onTentar }: { estado: EstadoDaConsulta<PlanoPrescritoRecebido[]>; onTentar: () => void }) {
+/** Montagem de planos; ausente = bloco só de leitura. */
+export interface AcoesDePlano {
+  onNovo: () => void;
+  onEditar: (plano: PlanoPrescritoRecebido) => void;
+  temRascunho: (planoId?: string) => boolean;
+}
+
+export function PlanosPublicados({ estado, onTentar, acoes, fichas }: {
+  estado: EstadoDaConsulta<PlanoPrescritoRecebido[]>;
+  onTentar: () => void;
+  acoes?: AcoesDePlano;
+  /** Fichas do vínculo: sem nenhuma disponível não há o que pôr num plano novo. */
+  fichas?: EstadoDaConsulta<PrescricaoRecebida[]>;
+}) {
   return (
     <>
       <h4>Plano publicado</h4>
+      {acoes && <NovoPlano acoes={acoes} fichas={fichas} />}
       <Situacao estado={estado} onTentar={onTentar}>
         {(planos) => (
           <>
             {planos.length === 0 && <p className="vazio">Nenhum plano publicado para este vínculo.</p>}
-            <ul>{planos.map((plano) => <Plano key={plano.id} plano={plano} />)}</ul>
+            <ul>{planos.map((plano) => <Plano key={plano.id} plano={plano} acoes={acoes} />)}</ul>
           </>
         )}
       </Situacao>
@@ -23,7 +39,24 @@ export function PlanosPublicados({ estado, onTentar }: { estado: EstadoDaConsult
   );
 }
 
-function Plano({ plano }: { plano: PlanoPrescritoRecebido }) {
+function NovoPlano({ acoes, fichas }: { acoes: AcoesDePlano; fichas?: EstadoDaConsulta<PrescricaoRecebida[]> }) {
+  const rascunho = acoes.temRascunho();
+  const dados = fichas?.dados;
+  // O rascunho guardado continua acessível mesmo que as fichas tenham saído.
+  const liberado = rascunho || Boolean(dados && fichasDisponiveis(dados).length);
+  return (
+    <>
+      {rascunho && <p className="aviso">Há um rascunho de plano novo guardado neste navegador.</p>}
+      {!liberado && dados && <p className="aviso">Publique pelo menos uma ficha para este aluno antes de montar o plano.</p>}
+      {!liberado && !dados && fichas?.falha && <p className="vazio">Para montar um plano é preciso consultar as fichas: tente de novo abaixo.</p>}
+      {liberado && (
+        <button type="button" className="acao" onClick={acoes.onNovo}>{rascunho ? 'Continuar rascunho do plano' : 'Novo plano'}</button>
+      )}
+    </>
+  );
+}
+
+function Plano({ plano, acoes }: { plano: PlanoPrescritoRecebido; acoes?: AcoesDePlano }) {
   return (
     <li className="linha linha-parada">
       <span className="linha-nome">{plano.nome}</span>
@@ -41,6 +74,14 @@ function Plano({ plano }: { plano: PlanoPrescritoRecebido }) {
           ))}
         </ul>
       </details>
+      {acoes && (
+        <>
+          {acoes.temRascunho(plano.id) && <span className="linha-apoio">Há uma edição não publicada guardada neste navegador.</span>}
+          <button type="button" className="discreto" aria-label={`Editar o plano ${plano.nome}`} onClick={() => acoes.onEditar(plano)}>
+            {acoes.temRascunho(plano.id) ? 'Continuar edição' : 'Editar plano'}
+          </button>
+        </>
+      )}
     </li>
   );
 }
@@ -108,14 +149,16 @@ function Ficha({ ficha, acoes }: { ficha: PrescricaoRecebida; acoes?: AcoesDeFic
   );
 }
 
-export function BlocoPlano({ api, vinculoId, acoes }: { api: ApiDeAlunos; vinculoId: string; acoes?: AcoesDeFicha }) {
+export function BlocoPlano({ api, vinculoId, acoes, acoesDePlano }: {
+  api: ApiDeAlunos; vinculoId: string; acoes?: AcoesDeFicha; acoesDePlano?: AcoesDePlano;
+}) {
   const lerPlanos = useCallback(() => api.planos(vinculoId), [api, vinculoId]);
   const lerFichas = useCallback(() => api.fichas(vinculoId), [api, vinculoId]);
   const planos = useConsulta(lerPlanos);
   const fichas = useConsulta(lerFichas);
   return (
     <Bloco titulo="Plano e fichas">
-      <PlanosPublicados estado={planos.estado} onTentar={() => void planos.carregar()} />
+      <PlanosPublicados estado={planos.estado} onTentar={() => void planos.carregar()} acoes={acoesDePlano} fichas={fichas.estado} />
       <FichasPublicadas estado={fichas.estado} onTentar={() => void fichas.carregar()} acoes={acoes} />
     </Bloco>
   );

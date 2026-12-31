@@ -1,9 +1,11 @@
-import type { PrescricaoRecebida, RegistroVinculoAcompanhamento } from '@academia/contracts';
-import { useState } from 'react';
+import type { PlanoPrescritoRecebido, PrescricaoRecebida, RegistroVinculoAcompanhamento } from '@academia/contracts';
+import { useCallback, useState } from 'react';
 
 import type { ApiDeAlunos } from '../../api/alunos';
 import { EditorDeFicha } from '../fichas/EditorDeFicha';
 import type { Montagem } from '../fichas/montagem';
+import { EditorDoPlano } from '../planos/EditorDoPlano';
+import { rascunhosDePlano } from '../planos/publicacao';
 
 import { BlocoAvaliacoes } from './BlocoAvaliacoes';
 import { BlocoPlano } from './BlocoPlano';
@@ -16,9 +18,17 @@ export function ResumoDoAluno({ api, vinculo, onVoltar, montagem }: {
   api: ApiDeAlunos; vinculo: RegistroVinculoAcompanhamento; onVoltar: () => void; montagem?: Montagem;
 }) {
   const [editor, setEditor] = useState<{ ficha?: PrescricaoRecebida } | null>(null);
+  const [editorDePlano, setEditorDePlano] = useState<{ plano?: PlanoPrescritoRecebido } | null>(null);
+  const lerFichas = useCallback(() => api.fichas(vinculo.id), [api, vinculo.id]);
   // Só vínculo ativo recebe ficha; em modo de consulta, a API recusa a publicação.
   const podeMontar = montagem && vinculo.estado === 'ativo' && !vinculo.emConsulta ? montagem : undefined;
 
+  if (podeMontar && editorDePlano) {
+    return (
+      <EditorDoPlano montagem={podeMontar} vinculoId={vinculo.id} aluno={nomeDoAluno(vinculo)} plano={editorDePlano.plano}
+        lerFichas={lerFichas} onSair={() => setEditorDePlano(null)} />
+    );
+  }
   if (podeMontar && editor) {
     return (
       <EditorDeFicha montagem={podeMontar} vinculoId={vinculo.id} aluno={nomeDoAluno(vinculo)} ficha={editor.ficha}
@@ -42,6 +52,10 @@ export function ResumoDoAluno({ api, vinculo, onVoltar, montagem }: {
         onNova: () => setEditor({}),
         onEditar: (ficha) => setEditor({ ficha }),
         temRascunho: (prescricaoId) => podeMontar.rascunhos.ler(vinculo.id, prescricaoId) !== null,
+      }} acoesDePlano={podeMontar && {
+        onNovo: () => setEditorDePlano({}),
+        onEditar: (plano) => setEditorDePlano({ plano }),
+        temRascunho: (planoId) => rascunhosDePlano(podeMontar).ler(vinculo.id, planoId) !== null,
       }} />
     </div>
   );
