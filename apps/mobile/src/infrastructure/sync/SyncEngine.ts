@@ -9,11 +9,14 @@ import type {
   SerieSegmentoSyncRow,
   SessaoExercicioSyncRow,
   SessaoTreinoSyncRow,
+  SyncChanges,
   SyncRequest,
   SyncResponse,
   TreinoExercicioSyncRow,
   TreinoSyncRow,
 } from '@academia/contracts';
+
+import { dividirEmLotes } from './lotesDoPush';
 
 export const SYNC_CURSOR_KEY = '@sync/cursor';
 export const SYNC_ACCOUNT_KEY = '@sync/account';
@@ -58,6 +61,10 @@ function isTransient(err: unknown): boolean {
   if (err instanceof TypeError) return true;
   const status = (err as { status?: number }).status;
   return typeof status === 'number' && status >= 500;
+}
+
+function temPlano(changes: SyncChanges): boolean {
+  return (changes.planos?.length ?? 0) > 0 || (changes.planoBlocos?.length ?? 0) > 0;
 }
 
 export class SyncEngine {
@@ -145,58 +152,80 @@ export class SyncEngine {
     ]);
     const plano = this.planoRepo ? await this.planoRepo.getDirty() : null;
 
-    // Os campos do plano só vão quando há o que enviar: servidor anterior ao plano
-    // em blocos recusa campo desconhecido (400) e derrubaria o sync inteiro.
-    const temPlano = plano != null && (plano.planos.length > 0 || plano.planoBlocos.length > 0);
-    // O mesmo vale para as medidas corporais, mais novas que o plano.
     const medidasCorporais = this.medidaRepo ? await this.medidaRepo.getDirty() : [];
-    const temMedidas = medidasCorporais.length > 0;
-    const enviar = (comPlano: boolean, comMedidas: boolean) => this.syncWithRetry({
-      since,
-      changes: {
-        exercises,
-        treinos,
-        treinoExercicios,
-        sessaoTreinos,
-        sessaoExercicios,
-        seriesRegistradas,
-        serieSegmentos,
-        registrosPeso,
-        userSettings: [],
-        exerciseAlternatives,
-        ...(comPlano && plano ? plano : {}),
-        ...(comMedidas ? { medidasCorporais } : {}),
-      },
+
+    const lotes = dividirEmLotes({
+      exercises,
+      treinos,
+      treinoExercicios,
+      sessaoTreinos,
+      sessaoExercicios,
+      seriesRegistradas,
+      serieSegmentos,
+      registrosPeso,
+      userSettings: [],
+      exerciseAlternatives,
+      ...(plano ?? {}),
+      medidasCorporais,
     });
 
-    let response: SyncResponse;
+    // Cada lote só é dado como enviado quando a resposta dele é aplicada, e o cursor avança junto.
+    // Se um falha, os anteriores ficam confirmados e o resto segue pendente para o próximo sync.
+    let mudouTreinos = false;
     try {
-      // Recusado (400) com um campo novo junto: tenta sem as medidas, depois sem
-      // o plano e por fim sem os dois. O resto do backup segue, e o que ficou de
-      // fora continua pendente para quando o servidor passar a aceitá-lo.
-      const tentativas: [boolean, boolean][] = [[temPlano, temMedidas]];
-      if (temMedidas) tentativas.push([temPlano, false]);
-      if (temPlano && temMedidas) tentativas.push([false, true]);
-      if (temPlano) tentativas.push([false, false]);
-      for (let i = 0; ; i += 1) {
-        try {
-          response = await enviar(...tentativas[i]);
-          break;
-        } catch (err: unknown) {
-          if (i === tentativas.length - 1 || (err as { status?: number }).status !== 400) throw err;
-        }
+      for (const lote of lotes) {
+        const resposta = await this.enviarLote(since, lote).catch((err: unknown) => {
+          // Esgotadas as tentativas com backoff: offline continua silencioso
+          // (o auto-sync do foreground tenta de novo depois).
+          if (err instanceof TypeError) return null;
+          throw err;
+        });
+        if (!resposta) return;
+        const { serverChanges, newCursor } = resposta;
+        await this.aplicar(serverChanges, lote.treinos);
+        await this.storage.setItem(SYNC_CURSOR_KEY, newCursor);
+        if (account) await this.storage.setItem(SYNC_ACCOUNT_KEY, account);
+        since = newCursor;
+        mudouTreinos ||= serverChanges.treinos.length > 0 || serverChanges.treinoExercicios.length > 0
+          || (this.planoRepo !== undefined && temPlano(serverChanges));
       }
-    } catch (err: unknown) {
-      // Esgotadas as tentativas com backoff: offline continua silencioso
-      // (o auto-sync do foreground tenta de novo depois).
-      if (err instanceof TypeError) return;
-      throw err;
+    } finally {
+      if (mudouTreinos) this.treinoListeners.forEach((listener) => listener());
     }
+  }
 
-    const { serverChanges, newCursor } = response;
+  /**
+   * Recusado (400) com um campo novo junto: tenta sem as medidas, depois sem o plano e por fim sem os
+   * dois (servidor anterior a eles recusa campo desconhecido). O resto do backup segue, e o que ficou
+   * de fora continua pendente para quando o servidor passar a aceitá-lo.
+   */
+  private async enviarLote(since: string | null, lote: SyncChanges): Promise<SyncResponse> {
+    const { planos, planoBlocos, medidasCorporais, ...semCamposNovos } = lote;
+    const comPlano = temPlano(lote);
+    const comMedidas = (medidasCorporais?.length ?? 0) > 0;
+    const tentativas: [boolean, boolean][] = [[comPlano, comMedidas]];
+    if (comMedidas) tentativas.push([comPlano, false]);
+    if (comPlano && comMedidas) tentativas.push([false, true]);
+    if (comPlano) tentativas.push([false, false]);
+    for (let i = 0; ; i += 1) {
+      const [enviaPlano, enviaMedidas] = tentativas[i];
+      try {
+        return await this.syncWithRetry({
+          since,
+          changes: {
+            ...semCamposNovos,
+            ...(enviaPlano ? { planos, planoBlocos } : {}),
+            ...(enviaMedidas ? { medidasCorporais } : {}),
+          },
+        });
+      } catch (err: unknown) {
+        if (i === tentativas.length - 1 || (err as { status?: number }).status !== 400) throw err;
+      }
+    }
+  }
 
-    const planoMudou = (serverChanges.planos?.length ?? 0) > 0 || (serverChanges.planoBlocos?.length ?? 0) > 0;
-
+  /** Grava a resposta de um lote; `enviados` são só as fichas que foram nele. */
+  private async aplicar(serverChanges: SyncChanges, enviados: TreinoSyncRow[]): Promise<void> {
     const applyIfAny = <T>(rows: T[], repo: { applyServerRows(r: T[]): Promise<void> }) =>
       rows.length > 0 ? repo.applyServerRows(rows) : Promise.resolve();
 
@@ -210,7 +239,7 @@ export class SyncEngine {
       // Depois de exercises (FK para exercises com ON DELETE CASCADE):
       await applyIfAny(serverChanges.exerciseAlternatives ?? [], this.exerciseAlternativeRepo);
       if (serverChanges.treinos.length > 0) {
-        await this.treinoRepo.applyServerRows(serverChanges.treinos, treinos);
+        await this.treinoRepo.applyServerRows(serverChanges.treinos, enviados);
       }
       await applyIfAny(serverChanges.treinoExercicios, this.treinoExercicioRepo);
       await applyIfAny(serverChanges.sessaoTreinos, this.sessaoTreinoRepo);
@@ -222,7 +251,7 @@ export class SyncEngine {
       // `?? []`: servidor anterior às medidas corporais.
       if (this.medidaRepo) await applyIfAny(serverChanges.medidasCorporais ?? [], this.medidaRepo);
       // Depois dos treinos: a semana do bloco aponta para eles. `?? []`: servidor anterior ao plano em blocos.
-      if (this.planoRepo && planoMudou) {
+      if (this.planoRepo && temPlano(serverChanges)) {
         await this.planoRepo.applyServerRows(serverChanges.planos ?? [], serverChanges.planoBlocos ?? []);
       }
     };
@@ -231,12 +260,6 @@ export class SyncEngine {
       await this.database.withTransaction(applyAll);
     } else {
       await applyAll();
-    }
-
-    await this.storage.setItem(SYNC_CURSOR_KEY, newCursor);
-    if (account) await this.storage.setItem(SYNC_ACCOUNT_KEY, account);
-    if (serverChanges.treinos.length > 0 || serverChanges.treinoExercicios.length > 0 || (this.planoRepo && planoMudou)) {
-      this.treinoListeners.forEach((listener) => listener());
     }
   }
 }

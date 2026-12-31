@@ -1,5 +1,7 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
 
+import { PayloadTooLargeException } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 
 import { buildValidationPipe } from './validation';
@@ -81,6 +83,30 @@ export function validarAmbienteDeProducao(ambiente: NodeJS.ProcessEnv): void {
   }
 }
 
+const PREFIXO = 'api/v1';
+/** O app divide o backup em lotes de até 200 KB (`lotesDoPush`); a folga é para o que não se divide e para versões antigas. */
+const LIMITE_CORPO_SYNC = '5mb';
+const LIMITE_CORPO_PADRAO = '100kb';
+const ROTA_SYNC = new RegExp(`^/${PREFIXO}/sync/?(\\?|$)`, 'i');
+
+function ehJsonDoSync(req: IncomingMessage): boolean {
+  return ROTA_SYNC.test(req.url ?? '') && /^application\/json\s*(;|$)/i.test(req.headers['content-type'] ?? '');
+}
+
+/**
+ * Só o sync aceita corpo grande; nas demais rotas, muitas sem autenticação, vale o padrão. O primeiro
+ * leitor pula o que não é do sync e o segundo pula o corpo já lido. Os dois são explícitos porque o
+ * Nest deixa de registrar o leitor padrão quando já existe um de JSON.
+ */
+function limitarCorpo(app: NestExpressApplication): void {
+  app.useBodyParser('json', { limit: LIMITE_CORPO_SYNC, type: ehJsonDoSync });
+  app.useBodyParser('json', { limit: LIMITE_CORPO_PADRAO });
+  // O erro do leitor não é uma exceção do Nest: sem isto a resposta sairia sem o campo `error`.
+  app.use((erro: { type?: string }, _req: IncomingMessage, _res: ServerResponse, next: (erro: unknown) => void) => {
+    next(erro.type === 'entity.too.large' ? new PayloadTooLargeException('O pedido é grande demais.') : erro);
+  });
+}
+
 /** Tudo que o processo HTTP aplica antes de escutar; separado do main.ts para ser testado. */
 export function configurarAplicacao(app: NestExpressApplication, ambiente: NodeJS.ProcessEnv): void {
   const origens = origensCorsDoAmbiente(ambiente.CORS_ORIGINS);
@@ -91,6 +117,9 @@ export function configurarAplicacao(app: NestExpressApplication, ambiente: NodeJ
   const proxies = trustProxyDoAmbiente(ambiente.TRUST_PROXY);
   if (proxies !== null) app.set('trust proxy', proxies);
 
+  // Depois do CORS, para que a recusa por tamanho chegue legível ao navegador.
+  limitarCorpo(app);
+
   app.useGlobalPipes(buildValidationPipe());
-  app.setGlobalPrefix('api/v1');
+  app.setGlobalPrefix(PREFIXO);
 }
