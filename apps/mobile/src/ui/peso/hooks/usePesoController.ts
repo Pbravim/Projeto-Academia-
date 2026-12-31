@@ -98,7 +98,7 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
     };
     carregarDoPersonal();
     // Troca de conta: o que estava na tela era de outra pessoa.
-    return dependencies.aoMudarConta?.(() => { setDoPersonal([]); carregarDoPersonal(); });
+    return dependencies.aoMudarConta?.(() => { setDoPersonal([]); void loadRegistros(); carregarDoPersonal(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadRegistros é recriada a cada render; este efeito é só de montagem (roda 1x)
   }, []);
 
