@@ -32,8 +32,10 @@ export class AvaliacoesApi {
     return this.request<Avaliacao>(vinculoId, `/${encodeURIComponent(id)}`, 'PUT', dados);
   }
 
-  publicar(vinculoId: string, id: string) {
-    return this.request<Avaliacao>(vinculoId, `/${encodeURIComponent(id)}/publicar`, 'POST');
+  /** Com `versaoDoRascunho`, só publica se o rascunho ainda estiver nela. */
+  publicar(vinculoId: string, id: string, versaoDoRascunho?: number) {
+    const versao = versaoDoRascunho === undefined ? '' : `?versaoDoRascunho=${versaoDoRascunho}`;
+    return this.request<Avaliacao>(vinculoId, `/${encodeURIComponent(id)}/publicar${versao}`, 'POST');
   }
 
   async anexarFoto(vinculoId: string, id: string, foto: FotoAvaliacaoParaEnvio, pose?: PoseFotoAvaliacao) {

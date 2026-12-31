@@ -9,14 +9,24 @@ const MENSAGENS: Record<ErroDeEntrada, string> = {
   servidor: 'Não foi possível entrar agora. Tente de novo em instantes.',
 };
 
-export function Entrar({ erro, onEntrar }: { erro: ErroDeEntrada | null; onEntrar: (email: string, senha: string) => Promise<void> }) {
+export function Entrar({ erro, onEntrar, onRetomar }: {
+  erro: ErroDeEntrada | null; onEntrar: (email: string, senha: string) => Promise<void>;
+  /** Presente quando há uma sessão guardada que uma falha passageira não deixou retomar. */
+  onRetomar?: () => Promise<void>;
+}) {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [retomando, setRetomando] = useState(false);
+
+  const retomar = async () => {
+    setRetomando(true);
+    try { await onRetomar?.(); } finally { setRetomando(false); }
+  };
 
   const enviar = async (evento: FormEvent) => {
     evento.preventDefault();
-    if (enviando) return;
+    if (enviando || retomando) return;
     setEnviando(true);
     try { await onEntrar(email, senha); } finally { setEnviando(false); }
   };
@@ -35,7 +45,15 @@ export function Entrar({ erro, onEntrar }: { erro: ErroDeEntrada | null; onEntra
         <input id="senha" type="password" autoComplete="current-password" required value={senha} onChange={(e) => setSenha(e.target.value)} />
 
         {erro ? <p className="erro" role="alert">{MENSAGENS[erro]}</p> : null}
-        <button type="submit" disabled={enviando}>{enviando ? 'Entrando…' : 'Entrar'}</button>
+        {onRetomar ? (
+          <div className="aviso">
+            <p>Sua sessão continua guardada nesta aba: tente de novo para voltar sem digitar a senha, ou entre abaixo.</p>
+            <button type="button" className="discreto" disabled={enviando || retomando} onClick={() => { void retomar(); }}>
+              {retomando ? 'Tentando…' : 'Tentar de novo'}
+            </button>
+          </div>
+        ) : null}
+        <button type="submit" disabled={enviando || retomando}>{enviando ? 'Entrando…' : 'Entrar'}</button>
       </form>
     </main>
   );

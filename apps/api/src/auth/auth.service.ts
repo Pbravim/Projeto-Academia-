@@ -45,18 +45,28 @@ export class AuthService {
     if (!stored || stored.expiresAt < new Date()) {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
-    // O token é de uso único: de dois pedidos simultâneos com o mesmo token, só um o apaga.
-    // O outro recebe 401, não 500.
-    try {
-      await this.prisma.refreshToken.delete({ where: { id: stored.id } });
-    } catch (erro) {
-      if ((erro as { code?: string }).code === 'P2025') throw new UnauthorizedException('Invalid or expired refresh token');
-      throw erro;
-    }
-    return this.generateTokens(stored.userId, stored.user.email);
+    // Apagar o antigo e criar o novo valem juntos: se a criação falhar, o token continua servindo.
+    return this.emTransacao(async (cliente) => {
+      // O token é de uso único: de dois pedidos simultâneos com o mesmo token, só um o apaga.
+      // O outro recebe 401, não 500.
+      try {
+        await cliente.refreshToken.delete({ where: { id: stored.id } });
+      } catch (erro) {
+        if ((erro as { code?: string }).code === 'P2025') throw new UnauthorizedException('Invalid or expired refresh token');
+        throw erro;
+      }
+      return this.generateTokens(stored.userId, stored.user.email, cliente);
+    });
   }
 
-  private async generateTokens(userId: string, email: string) {
+  /** Sem `$transaction` (o Prisma falso de alguns testes), o trabalho roda direto no cliente. */
+  private emTransacao<T>(trabalho: (cliente: Pick<PrismaService, 'refreshToken'>) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction ? this.prisma.$transaction(trabalho) : trabalho(this.prisma);
+  }
+
+  private async generateTokens(
+    userId: string, email: string, cliente: Pick<PrismaService, 'refreshToken'> = this.prisma,
+  ) {
     const secret = process.env.JWT_ACCESS_SECRET;
     if (!secret) throw new Error('JWT_ACCESS_SECRET not set');
     const payload = { sub: userId, email };
@@ -71,7 +81,7 @@ export class AuthService {
     const expiresAt = new Date();
     const refreshDays = Number(process.env.JWT_REFRESH_EXPIRES_IN_DAYS);
     expiresAt.setDate(expiresAt.getDate() + (Number.isFinite(refreshDays) && refreshDays > 0 ? refreshDays : 30));
-    await this.prisma.refreshToken.create({
+    await cliente.refreshToken.create({
       data: { token: tokenHash, userId, expiresAt },
     });
     return { accessToken, refreshToken: rawRefresh }; // return raw, store hash

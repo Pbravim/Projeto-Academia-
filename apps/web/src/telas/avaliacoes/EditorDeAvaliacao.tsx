@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { formatarDia } from '../alunos/formato';
 import { Voltar } from '../fichas/Voltar';
+import { useFocoDeVolta } from '../foco';
 
 import { CamposDaAvaliacao } from './Campos';
 import { EdicaoDeAvaliacao, type EstadoDaEdicao } from './edicao';
@@ -41,6 +42,7 @@ export function FormularioDaAvaliacao({ estado, modo, acoes }: {
   const enviandoFotos = envios.some((envio) => envio.estado === 'enviando');
   const ocupada = fase === 'salvando' || fase === 'publicando' || fase === 'corrigindo';
   const confirmando = fase === 'confirmando' || fase === 'publicando' || fase === 'corrigindo';
+  const botaoQuePede = useFocoDeVolta(confirmando);
   return (
     <section className="lista bloco campos" aria-label="Avaliação">
       <p className="apoio">
@@ -104,7 +106,7 @@ export function FormularioDaAvaliacao({ estado, modo, acoes }: {
               {fase === 'salvando' ? 'Salvando…' : 'Salvar rascunho'}
             </button>
           )}
-          <button type="button" className="acao" disabled={fase !== 'editando' || enviandoFotos} onClick={acoes.pedir}>
+          <button type="button" ref={botaoQuePede} className="acao" disabled={fase !== 'editando' || enviandoFotos} onClick={acoes.pedir}>
             {corrigindo ? 'Corrigir avaliação' : 'Publicar avaliação'}
           </button>
         </div>
@@ -123,6 +125,7 @@ export function EditorDeAvaliacao({ montagem, vinculoId, aluno, modo, avaliacao,
     ?? new EdicaoDeAvaliacao({ api: montagem.api, vinculoId, modo, avaliacao, anterior }));
   const estado = useSyncExternalStore(edicao.acompanhar, () => edicao.estado, () => edicao.estado);
   const [saindo, setSaindo] = useState(false);
+  const botaoVoltar = useFocoDeVolta(saindo);
   const { pendente, ocupada } = edicao;
 
   // Recarregar ou fechar a aba com algo por salvar pede confirmação.
@@ -143,7 +146,7 @@ export function EditorDeAvaliacao({ montagem, vinculoId, aluno, modo, avaliacao,
   const voltar = () => (edicao.pendente ? setSaindo(true) : sair());
   return (
     <div className="resumo">
-      <Voltar rotulo="← Voltar ao aluno" bloqueado={ocupada} onVoltar={voltar} />
+      <Voltar ref={botaoVoltar} rotulo="← Voltar ao aluno" bloqueado={ocupada} onVoltar={voltar} />
       {saindo && (
         <div className="aviso" role="alertdialog" aria-label="Sair sem salvar">
           <p>Há textos, mudanças ou fotos que não foram salvos. Se sair agora, eles se perdem.</p>

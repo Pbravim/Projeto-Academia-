@@ -8,16 +8,18 @@ import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
 
-import { AcoesAvaliacao, SecaoFotos } from './AcoesAvaliacao';
+import { AcoesAvaliacao, EscolhaDoRascunho, SecaoFotos } from './AcoesAvaliacao';
 import { type CamposAvaliacao as Campos, iniciarFormulario, montarDados } from './avaliacaoFormulario';
 import { CamposAvaliacao } from './CamposAvaliacao';
-import { entregarSeJaPublicada, type EstadoEdicao, recusadaPeloVinculo } from './controleAvaliacao';
+import { type EstadoEdicao, recusadaPeloVinculo } from './controleAvaliacao';
 import { avaliacaoText } from './translations';
 import { useCorrecaoAvaliacao } from './useCorrecaoAvaliacao';
 import { useFotosAvaliacao } from './useFotosAvaliacao';
+import { useRascunhoAvaliacao } from './useRascunhoAvaliacao';
 
 const ESTADOS_OCUPADOS = new Set<EstadoEdicao>(['salvando', 'anexando', 'publicando']);
-const ESTADOS_ERRO = ['erroSalvar', 'erroCorrigir', 'erroConflitoCorrigir', 'erroRecarregarConflito', 'erroFoto', 'erroPublicar'] as const;
+const ESTADOS_ERRO = ['erroSalvar', 'erroCorrigir', 'erroConflitoCorrigir', 'erroRecarregarConflito', 'erroRecarregarRascunho',
+  'erroRascunhoResalvo', 'erroFoto', 'erroPublicar'] as const;
 
 function ehErro(estado: EstadoEdicao): estado is (typeof ESTADOS_ERRO)[number] {
   return (ESTADOS_ERRO as readonly EstadoEdicao[]).includes(estado);
@@ -48,10 +50,13 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, anterior, modoCorre
   const [validar, setValidar] = useState(false);
   const [confirmar, setConfirmar] = useState(false);
   const [estado, setEstado] = useState<EstadoEdicao>('pronto');
+  /** O que estava digitado quando a versão do servidor tomou o lugar; com isto, falta escolher qual fica. */
+  const [digitado, setDigitado] = useState<Campos | null>(null);
   const emCurso = useRef(false);
   const ocupado = ESTADOS_OCUPADOS.has(estado);
   const controle = { api, vinculoId, id, emCurso, setEstado, onPublicar };
   const fotos = useFotosAvaliacao(controle, { avaliacao, persistido, onSalvar });
+  const rascunho = useRascunhoAvaliacao(controle, avaliacao);
   const correcao = useCorrecaoAvaliacao(controle, {
     avaliacao,
     aoConflito: (atualizada) => {
@@ -71,6 +76,24 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, anterior, modoCorre
     setEstado('pronto');
   }
 
+  function mostrarServidor(servidor: Avaliacao, texto: Campos) {
+    setDigitado(texto);
+    setCampos(iniciarFormulario(servidor));
+    fotos.sincronizar(servidor);
+    onSalvar(servidor);
+    setPersistido(true);
+    setValidar(false);
+    setConfirmar(false);
+    setEstado('pronto');
+  }
+
+  function reaplicar() {
+    if (!digitado) return;
+    setCampos({ ...digitado, tinhaComposicao: digitado.tinhaComposicao || campos.tinhaComposicao });
+    setDigitado(null);
+    setPersistido(false);
+  }
+
   async function salvar() {
     if (emCurso.current) return;
     setValidar(true);
@@ -87,7 +110,13 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, anterior, modoCorre
         await correcao.corrigir(dados);
         return;
       }
-      const salva = await api.salvar(vinculoId, id, dados);
+      const gravacao = await rascunho.gravar(dados);
+      if ('semRecarga' in gravacao) { setEstado('erroRecarregarRascunho'); return; }
+      if ('servidor' in gravacao) {
+        mostrarServidor(gravacao.servidor, { ...campos, tinhaComposicao: campos.tinhaComposicao || Boolean(dados.composicao) });
+        return;
+      }
+      const { salva } = gravacao;
       onSalvar(salva);
       fotos.sincronizar(salva);
       setPersistido(true);
@@ -107,10 +136,15 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, anterior, modoCorre
     emCurso.current = true;
     setEstado('publicando');
     try {
-      onPublicar(await api.publicar(vinculoId, id));
+      const resultado = await rascunho.publicar();
+      if ('publicada' in resultado) onPublicar(resultado.publicada);
+      else if ('servidor' in resultado) mostrarServidor(resultado.servidor, campos);
+      else {
+        setConfirmar(false);
+        setEstado('resalvo' in resultado ? 'erroRascunhoResalvo' : 'erroRecarregarRascunho');
+      }
     } catch (erro) {
-      if (recusadaPeloVinculo(controle, erro)) return;
-      if (!await entregarSeJaPublicada(controle)) setEstado('erroPublicar');
+      if (!recusadaPeloVinculo(controle, erro)) setEstado('erroPublicar');
     } finally {
       emCurso.current = false;
     }
@@ -120,19 +154,22 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, anterior, modoCorre
     <View style={styles.formulario}>
       <Text accessibilityRole="header" style={styles.titulo}>{tituloDe(text, modoCorrecao, avaliacao)}</Text>
       {modoCorrecao ? <Text style={styles.texto}>{text.dataOriginal}{campos.data}</Text> : <Text style={styles.texto}>{text.privacidade}</Text>}
-      <CamposAvaliacao {...{ campos, trocar, validar }} ocultarData={modoCorrecao} bloqueado={ocupado || confirmar} />
+      <CamposAvaliacao {...{ campos, trocar, validar }} ocultarData={modoCorrecao} bloqueado={ocupado || confirmar || digitado !== null} />
       {ehErro(estado) ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text[estado]}</Text> : null}
       {estado === 'erroVinculoEmConsulta'
         ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text.suspensaVinculo}</Text> : null}
       {estado === 'salvo' ? <Text accessibilityLiveRegion="polite" style={styles.texto}>{text.salvo}</Text> : null}
-      {persistido && !avaliacao?.publicadaEm ? (
+      {persistido && !digitado && !avaliacao?.publicadaEm ? (
         <SecaoFotos {...{ text, styles, estado, ocupado, pose }} quantidade={fotos.fotos.length} onPose={setPose}
           onAnexar={() => { void fotos.anexarFoto(pose); }} />
       ) : null}
-      <AcoesAvaliacao {...{ text, styles, modoCorrecao, confirmar, ocupado, persistido }}
-        onSalvar={() => { void salvar(); }} onPublicar={() => { void publicar(); }}
-        onConfirmar={() => setConfirmar(true)} onCancelar={() => { setConfirmar(false); setEstado('pronto'); }} />
-      <SecondaryButton label={text.voltar} disabled={ocupado} onPress={onVoltar} />
+      {digitado ? <EscolhaDoRascunho {...{ text, styles }} onReaplicar={reaplicar} onManterServidor={() => setDigitado(null)} /> : (
+        <AcoesAvaliacao {...{ text, styles, modoCorrecao, confirmar, ocupado, persistido }}
+          onSalvar={() => { void salvar(); }} onPublicar={() => { void publicar(); }}
+          onConfirmar={() => setConfirmar(true)} onCancelar={() => { setConfirmar(false); setEstado('pronto'); }} />
+      )}
+      {/* Sair com a escolha por fazer perderia o que foi digitado sem a pessoa decidir. */}
+      <SecondaryButton label={text.voltar} disabled={ocupado || digitado !== null} onPress={onVoltar} />
     </View>
   );
 }

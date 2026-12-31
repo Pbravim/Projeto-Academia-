@@ -45,6 +45,11 @@ export class Sessao {
 
   get estado(): EstadoDaSessao { return this.estadoAtual; }
 
+  /** Fora do painel, mas com a sessão da aba ainda guardada: `retomar` pode trazê-la de volta. */
+  get podeRetomar(): boolean {
+    return this.estadoAtual.tipo === 'fora' && this.guarda.getItem(CHAVE_RENOVACAO) !== null;
+  }
+
   acompanhar = (ouvinte: () => void): (() => void) => {
     this.ouvintes.add(ouvinte);
     return () => { this.ouvintes.delete(ouvinte); };
@@ -102,7 +107,9 @@ export class Sessao {
       await this.entrarCom(tokens.accessToken, tokens.refreshToken, geracao);
     } catch (erro) {
       if (geracao !== this.geracao) return;
-      this.sairLocalmente(erroDeEntrada(erro));
+      // Só uma entrada que dá certo substitui a sessão que ainda esteja guardada.
+      this.accessToken = null;
+      this.mudar({ tipo: 'fora', erro: erroDeEntrada(erro) });
     }
   }
 
