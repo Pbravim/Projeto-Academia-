@@ -52,7 +52,7 @@ export function Rodape<T extends { versaoBase?: number }>({
           <p>{textos.porCima(versaoPublicada!)}</p>
           {alerta}
           <div className="confirmar">
-            <button type="button" className="discreto" disabled={enviando} onClick={onCancelar}>Cancelar</button>
+            <button type="button" className="discreto" autoFocus disabled={enviando} onClick={onCancelar}>Cancelar</button>
             <button type="button" className="acao" disabled={enviando} onClick={onConfirmar}>
               {enviando ? textos.publicando : 'Confirmar nova versão'}
             </button>
