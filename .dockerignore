@@ -1,0 +1,22 @@
+# Lista do que PODE entrar no contexto da imagem da API (apps/api/Dockerfile). Bloquear tudo e liberar
+# o necessário evita que um .env, um backup ou os arquivos de mídia do app entrem por esquecimento.
+*
+!package.json
+!package-lock.json
+!apps/api/package.json
+!apps/api/nest-cli.json
+!apps/api/tsconfig.json
+!apps/api/prisma
+!apps/api/src
+!apps/mobile/package.json
+!apps/web/package.json
+!packages/contracts/package.json
+!packages/contracts/tsconfig.json
+!packages/contracts/src
+
+**/.env*
+**/*.env.bak
+**/node_modules
+**/dist
+**/coverage
+**/*.spec.ts

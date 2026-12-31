@@ -28,6 +28,10 @@
 
 ---
 
+A URL da API de cada perfil fica em `apps/mobile/eas.json` (`EXPO_PUBLIC_API_URL`). A build `production` falha enquanto ela não for um endereço HTTPS público; ver [Produção](producao.md).
+
+---
+
 ## Comandos
 
 ### Build de preview (Android APK — mais rápido para testar)
