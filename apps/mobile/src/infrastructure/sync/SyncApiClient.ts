@@ -4,11 +4,12 @@ export class SyncApiClient {
   constructor(
     private readonly baseUrl: string,
     private readonly getAccessToken: () => Promise<string>,
+    private readonly fetchFn: typeof fetch = (url, init) => fetch(url, init),
   ) {}
 
   async sync(request: SyncRequest): Promise<SyncResponse> {
     const token = await this.getAccessToken();
-    const response = await fetch(`${this.baseUrl}/sync`, {
+    const response = await this.fetchFn(`${this.baseUrl}/sync`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

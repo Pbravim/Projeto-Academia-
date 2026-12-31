@@ -1,6 +1,7 @@
 import { AppState } from 'react-native';
 
 import { AuthSession, NotAuthenticatedError } from '../application/auth/AuthSession';
+import { criarBuscaAutenticada } from '../application/auth/buscaAutenticada';
 import { criarDadosDaConta, DadosDeOutraContaError } from '../application/auth/dadosDaConta';
 import { criarAvaliacoesDoPersonal } from '../application/avaliacoes/AvaliacoesDoPersonal';
 import { ArquivarSessaoUseCase } from '../application/dashboard/use-cases/ArquivarSessaoUseCase';
@@ -269,6 +270,8 @@ const authSession = new AuthSession(
   () => syncStorage.setItem(SYNC_CURSOR_KEY, ''),
   () => chatPushRef.current?.revogarAntesDoLogout() ?? Promise.resolve(),
 );
+/** O `fetch` dos clientes que usam a sessão: após um 401, renova o token e repete a chamada uma vez. */
+const buscar = criarBuscaAutenticada(authSession);
 const planoSyncRepository = new SQLitePlanoSyncRepository(databaseClient, undefined, () => authSession.accountId);
 /**
  * De quem são os dados pessoais no aparelho: a conta do token; num token que não traz a conta,
@@ -286,7 +289,7 @@ const syncEngine = new SyncEngine(
     const token = await authSession.getAccessToken();
     if (donoDaSessao() !== conta) throw new NotAuthenticatedError();
     return token;
-  }),
+  }, buscar),
   syncStorage,
   exerciseRepository,
   treinoRepository,
@@ -353,7 +356,7 @@ const backupSync = new BackupSyncService(authSession, {
 });
 const onTreinosSincronizados = (listener: () => void) => syncEngine.subscribeTreinos(listener);
 const contaAtual = () => authSession.accountId;
-chatPushRef.current = new ChatPushNotifications(API_BASE_URL, () => authSession.getAccessToken(), contaAtual);
+chatPushRef.current = new ChatPushNotifications(API_BASE_URL, () => authSession.getAccessToken(), contaAtual, buscar);
 sincronizarPushAoRetomar = () => { void chatPushRef.current?.sincronizarSePermitido(); };
 authSession.subscribe(() => { void chatPushRef.current?.sincronizarSePermitido(); });
 const anexosChat = new ExpoAnexosChatLocais(contaAtual);
@@ -365,7 +368,7 @@ const prescricoesDaConta = (contaId: string) => new PrescricoesApi(API_BASE_URL,
   const token = await authSession.getAccessToken();
   if (contaAtual() !== contaId) throw new NotAuthenticatedError();
   return token;
-});
+}, buscar);
 const prescricoesRecebidas = new PrescricoesOffline(
   new SQLitePrescricoesLocais(databaseClient),
   contaAtual,
@@ -487,8 +490,8 @@ function acompanharDiasConectados(ouvinte: (contaMudou?: boolean) => void) {
   return () => { cancelarAplicacoes(); cancelarFichas(); cancelarConta(); };
 }
 
-const vinculosApi = new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken());
-const avaliacoesApi = new AvaliacoesApi(API_BASE_URL, () => authSession.getAccessToken());
+const vinculosApi = new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), buscar);
+const avaliacoesApi = new AvaliacoesApi(API_BASE_URL, () => authSession.getAccessToken(), buscar);
 /** Avaliações publicadas pelos personais da conta: entram nos gráficos do aluno, só para leitura. */
 const avaliacoesDoPersonal = criarAvaliacoesDoPersonal({
   contaAtual: () => authSession.accountId,
@@ -507,7 +510,7 @@ const gerarRelatorioDoCiclo = new GerarRelatorioDoCicloUseCase({
     registroPesoRepository, medidaRepository: medidaCorporalRepository,
     perfil: perfilCorporal, fotos: fotosDeProgresso, now: () => new Date(),
 });
-const relatoriosCicloApi = new RelatoriosCicloApi(API_BASE_URL, () => authSession.getAccessToken());
+const relatoriosCicloApi = new RelatoriosCicloApi(API_BASE_URL, () => authSession.getAccessToken(), buscar);
 /** P5: a cópia do relatório vai ao personal que publicou o plano em uso, se o aluno ligou o compartilhamento. */
 const enviarRelatorioDoCiclo = new EnviarRelatorioDoCicloUseCase({
   relatorio: gerarRelatorioDoCiclo,
@@ -556,19 +559,19 @@ export const mobileDependencies = {
 
   backup: {
     session: authSession,
-    cadastroProfissional: new CadastroProfissionalApi(API_BASE_URL, authSession),
-    emailVerification: new EmailVerificationApiClient(API_BASE_URL, () => authSession.getAccessToken()),
-    convites: new ConviteAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken()),
-    assinaturaProfissional: new AssinaturaProfissionalApi(API_BASE_URL, () => authSession.getAccessToken()),
-    cotaProfissionalIa: new CotaProfissionalIaApi(API_BASE_URL, () => authSession.getAccessToken()),
-    geracaoTreinoIa: new GeracaoTreinoIaApi(API_BASE_URL, () => authSession.getAccessToken()),
-    avaliacaoTreinoIa: new AvaliacaoTreinoIaApi(API_BASE_URL, () => authSession.getAccessToken()),
-    reducaoCapacidade: new ReducaoCapacidadeApi(API_BASE_URL, () => authSession.getAccessToken()),
+    cadastroProfissional: new CadastroProfissionalApi(API_BASE_URL, authSession, buscar),
+    emailVerification: new EmailVerificationApiClient(API_BASE_URL, () => authSession.getAccessToken(), buscar),
+    convites: new ConviteAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), buscar),
+    assinaturaProfissional: new AssinaturaProfissionalApi(API_BASE_URL, () => authSession.getAccessToken(), buscar),
+    cotaProfissionalIa: new CotaProfissionalIaApi(API_BASE_URL, () => authSession.getAccessToken(), buscar),
+    geracaoTreinoIa: new GeracaoTreinoIaApi(API_BASE_URL, () => authSession.getAccessToken(), buscar),
+    avaliacaoTreinoIa: new AvaliacaoTreinoIaApi(API_BASE_URL, () => authSession.getAccessToken(), buscar),
+    reducaoCapacidade: new ReducaoCapacidadeApi(API_BASE_URL, () => authSession.getAccessToken(), buscar),
     vinculos: vinculosApi,
     avaliacoes: avaliacoesApi,
     relatoriosCiclo: { api: relatoriosCicloApi, aoLigar: enviarRelatorioDoCicloSemEsperar },
-    chat: new ChatAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), fetch, chatPushRef.current, anexosChat),
-    prescricoes: new PrescricoesApi(API_BASE_URL, () => authSession.getAccessToken(), undefined, async (exercicioId) => {
+    chat: new ChatAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), buscar, chatPushRef.current, anexosChat, authSession),
+    prescricoes: new PrescricoesApi(API_BASE_URL, () => authSession.getAccessToken(), buscar, async (exercicioId) => {
       const exercicio = (await exerciseRepository.findById(exercicioId))?.toPrimitives();
       return exercicio?.isCustom ? localizarMidiaPropria(exercicio.mediaLocal) : undefined;
     }),
@@ -629,7 +632,7 @@ export const mobileDependencies = {
           const token = await authSession.getAccessToken();
           if (contaAtual() !== contaId) throw new NotAuthenticatedError();
           return token;
-        }),
+        }, buscar),
       }),
       contaAtual,
       aoMudarConta: (ouvinte: () => void) => dadosDaConta.acompanhar(ouvinte),
