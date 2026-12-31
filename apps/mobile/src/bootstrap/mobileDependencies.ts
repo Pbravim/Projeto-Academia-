@@ -526,6 +526,8 @@ const enviarRelatorioDoCiclo = new EnviarRelatorioDoCicloUseCase({
  */
 const enviarRelatorioDoCicloSemEsperar = umPorVez(async () => {
   try {
+    // O relatório leva peso e medidas: só sai se os dados em uso forem mesmo da conta conectada.
+    await dadosDaConta.garantir();
     if (await enviarRelatorioDoCiclo.execute() === 'nao-cabe') logger.error('relatorio_ciclo.nao_cabe', new Error('relatório fora do que a API aceita'));
   } catch (erro) {
     // Recusa do servidor fica registrada (só o status); falha de rede é esperada e passa em silêncio.
