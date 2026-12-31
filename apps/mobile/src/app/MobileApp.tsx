@@ -21,6 +21,9 @@ import { LocaleProvider, useT } from '../ui/shared/i18n';
 import { TabActivityContext } from '../ui/shared/tabActivity';
 import { ThemeContext, useTheme, useThemeProvider } from '../ui/shared/theme';
 import { type RenderEvolucaoExercicio, VerEvolucaoExercicioContext } from '../ui/shared/verEvolucaoExercicio';
+import { codigosDaAba } from '../ui/treinos/codigo/codigosDaAba';
+import { EntradaLinkTreino, type LinkDeTreino } from '../ui/treinos/codigo/EntradaLinkTreino';
+import { EntrarNaContaParaCodigo } from '../ui/treinos/codigo/EntrarNaContaParaCodigo';
 import { TreinoFeature } from '../ui/treinos/TreinoFeature';
 
 type ActiveModule = 'sessao' | 'exercicios' | 'treinos' | 'evolucao' | 'perfil';
@@ -29,6 +32,11 @@ type TabModule = Exclude<ActiveModule, 'perfil'>;
 /** Plano em blocos na aba Treinos; no nível do módulo para ter identidade estável entre renders. */
 function useCicloDaAbaTreinos(onSemanaMudou: () => void, abaAtiva: boolean) {
   return useCicloDosTreinos(mobileDependencies.treinos.ciclo, onSemanaMudou, abaAtiva);
+}
+
+function codigosDaAbaTreinos() {
+  const codigos = mobileDependencies.treinos.codigos;
+  return codigos && codigosDaAba({ ...codigos, entrada: <EntrarNaContaParaCodigo backup={mobileDependencies.backup} /> });
 }
 
 const PERFIL_DEPS = {
@@ -82,6 +90,9 @@ function AppContent() {
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [fichaPlanejada, setFichaPlanejada] = useState<{ contaId: string; fichaId: string }>();
   const consumirFichaPlanejada = useCallback(() => setFichaPlanejada(undefined), []);
+  const [linkDeTreino, setLinkDeTreino] = useState<LinkDeTreino>();
+  const consumirLinkDeTreino = useCallback(() => setLinkDeTreino(undefined), []);
+  const codigosDeTreino = useMemo(codigosDaAbaTreinos, []);
   const lastTabRef = useRef<TabModule>('sessao');
   const insets = useSafeAreaInsets();
   const c = useTheme();
@@ -159,6 +170,12 @@ function AppContent() {
       </View>
     ) : null;
 
+  const abrirLinkDeTreino = useCallback((link: LinkDeTreino) => {
+    lastTabRef.current = 'treinos';
+    setActiveModule('treinos');
+    setLinkDeTreino(link);
+  }, []);
+
   const handleProfilePress = () => {
     if (activeModule === 'perfil') {
       setActiveModule(lastTabRef.current);
@@ -174,6 +191,7 @@ function AppContent() {
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
+      {codigosDeTreino ? <EntradaLinkTreino onLink={abrirLinkDeTreino} /> : null}
 
       {/* ── Top bar ── */}
       <View style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
@@ -226,6 +244,9 @@ function AppContent() {
               plano: mobileDependencies.treinos.plano,
             }}
             useCiclo={useCicloDaAbaTreinos}
+            codigos={codigosDeTreino}
+            linkDeTreino={linkDeTreino}
+            consumirLinkDeTreino={consumirLinkDeTreino}
             onGoToSessao={() => handleTabPress('sessao')}
             onAbrirFichaPlanejada={(fichaId) => {
               const contaId = mobileDependencies.backup.session.accountId;

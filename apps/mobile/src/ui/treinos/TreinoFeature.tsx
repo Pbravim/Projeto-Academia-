@@ -4,6 +4,8 @@ import { BackHandler } from 'react-native';
 import type { TreinoPrimitives } from '../../domain/treinos/entities/Treino';
 import { useTabActive } from '../shared/tabActivity';
 
+import type { LinkDeTreino } from './codigo/EntradaLinkTreino';
+import type { CodigosTreinoDaAba } from './codigo/tipos';
 import type { UseImportarTreinoControllerDependencies } from './hooks/useImportarTreinoController';
 import { useImportarTreinoController } from './hooks/useImportarTreinoController';
 import type { PlanoControllerDependencies } from './hooks/usePlanoController';
@@ -30,11 +32,20 @@ interface Props {
   onAbrirFichaPlanejada?: (id: string) => void;
   /** Hook do plano em blocos (periodização), injetado por quem monta o app. */
   useCiclo?: UsoDoCiclo;
+  /** Compartilhar e receber treino por código. */
+  codigos?: CodigosTreinoDaAba;
+  /** Link de treino aberto e ainda não atendido. */
+  linkDeTreino?: LinkDeTreino;
+  consumirLinkDeTreino?: () => void;
 }
 
-export function TreinoFeature({ dependencies, onGoToSessao, fichasRecebidas, onAbrirFichaPlanejada, useCiclo = semCiclo }: Props) {
+export function TreinoFeature({
+  dependencies, onGoToSessao, fichasRecebidas, onAbrirFichaPlanejada, useCiclo = semCiclo,
+  codigos, linkDeTreino, consumirLinkDeTreino,
+}: Props) {
   const [selectedTreino, setSelectedTreino] = useState<TreinoPrimitives | null>(null);
   const [importando, setImportando] = useState(false);
+  const [linkAtendido, setLinkAtendido] = useState<LinkDeTreino>();
 
   // Race P3 (rodada 3): criar treino e trocar de aba durante o submit fazia a
   // aba escondida (keep-alive) navegar sozinha para o editor — ao voltar, o
@@ -66,6 +77,16 @@ export function TreinoFeature({ dependencies, onGoToSessao, fichasRecebidas, onA
     selectTreinoSeVisivel(treino);
   };
 
+  // Link de treino: abre a importação com o código; salvar continua pedindo a confirmação.
+  useEffect(() => {
+    if (!linkDeTreino) return;
+    if (selectedTreino) closeDetail();
+    setLinkAtendido(linkDeTreino);
+    setImportando(true);
+    consumirLinkDeTreino?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só um link novo abre a importação
+  }, [linkDeTreino]);
+
   useEffect(() => {
     if (!selectedTreino && !importando && !editandoPlano) return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -89,6 +110,9 @@ export function TreinoFeature({ dependencies, onGoToSessao, fichasRecebidas, onA
   if (importando) {
     return (
       <ImportarTreinoView
+        key={linkAtendido?.id ?? 0}
+        codigos={codigos}
+        codigoInicial={linkAtendido?.codigo}
         dependencies={dependencies.list}
         onImportado={onImportado}
         onCancelar={() => setImportando(false)}
@@ -103,12 +127,13 @@ export function TreinoFeature({ dependencies, onGoToSessao, fichasRecebidas, onA
         dependencies={dependencies.detail}
         onBack={closeDetail}
         onGoToSessao={onGoToSessao}
+        codigos={codigos}
       />
     );
   }
 
   return <TreinoListScreen {...listController} plano={planoController} fichasRecebidas={fichasRecebidas}
-    onAbrirFichaPlanejada={onAbrirFichaPlanejada} onImportar={() => setImportando(true)}
+    onAbrirFichaPlanejada={onAbrirFichaPlanejada} onImportar={() => { setLinkAtendido(undefined); setImportando(true); }}
     resumoCiclo={ciclo?.resumo ?? null} onEditarPlano={ciclo?.abrirEditor} />;
 }
 
@@ -116,11 +141,19 @@ interface ImportarTreinoViewProps {
   dependencies: UseImportarTreinoControllerDependencies;
   onImportado: (treino: TreinoPrimitives) => void;
   onCancelar: () => void;
+  codigos?: CodigosTreinoDaAba;
+  codigoInicial?: string;
 }
 
-function ImportarTreinoView({ dependencies, onImportado, onCancelar }: ImportarTreinoViewProps) {
+function ImportarTreinoView({ dependencies, onImportado, onCancelar, codigos, codigoInicial }: ImportarTreinoViewProps) {
   const controller = useImportarTreinoController(dependencies, onImportado);
-  return <ImportarTreinoScreen {...controller} onCancelar={onCancelar} />;
+  return (
+    <ImportarTreinoScreen
+      {...controller}
+      onCancelar={onCancelar}
+      campoCodigo={codigos?.campo(controller.analisarDocumento, codigoInicial)}
+    />
+  );
 }
 
 interface TreinoDetailViewProps {
@@ -128,9 +161,15 @@ interface TreinoDetailViewProps {
   dependencies: TreinoDetailControllerDependencies;
   onBack: () => void;
   onGoToSessao: () => void;
+  codigos?: CodigosTreinoDaAba;
 }
 
-function TreinoDetailView({ treino, dependencies, onBack, onGoToSessao }: TreinoDetailViewProps) {
+function TreinoDetailView({ treino, dependencies, onBack, onGoToSessao, codigos }: TreinoDetailViewProps) {
   const controller = useTreinoDetailController(treino, dependencies, onBack, onGoToSessao);
-  return <TreinoDetailScreen {...controller} />;
+  return (
+    <TreinoDetailScreen
+      {...controller}
+      acaoDeCompartilhar={codigos?.compartilhar(treino.id)}
+    />
+  );
 }

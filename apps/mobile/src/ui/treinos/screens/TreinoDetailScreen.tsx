@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { normalizeText } from '../../../shared/utils/normalizeText';
@@ -82,7 +82,8 @@ export function TreinoDetailScreen({
   onExportar,
   onBack,
   onGoToSessao,
-}: TreinoDetailControllerState) {
+  acaoDeCompartilhar,
+}: TreinoDetailControllerState & { acaoDeCompartilhar?: ReactNode }) {
   const c = useTheme();
   const t = useT();
   const locale = useLocale();
@@ -266,6 +267,7 @@ export function TreinoDetailScreen({
         onUpdateNome={onUpdateNome}
         onUpdateObjetivo={onUpdateObjetivo}
         onExportar={() => { void onExportar(); }}
+        acaoDeCompartilhar={acaoDeCompartilhar}
       />
 
       <View style={styles.card}>

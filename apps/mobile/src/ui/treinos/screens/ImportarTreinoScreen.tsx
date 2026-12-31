@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
@@ -7,8 +7,10 @@ import { useTheme } from '../../shared/theme';
 import { EscolherExercicioModal } from '../components/EscolherExercicioModal';
 import type { ImportarTreinoControllerState } from '../hooks/useImportarTreinoController';
 
-interface Props extends ImportarTreinoControllerState {
+interface Props extends Omit<ImportarTreinoControllerState, 'analisarDocumento'> {
   onCancelar: () => void;
+  /** "Tenho um código", quando o app tem conta para isso. */
+  campoCodigo?: ReactNode;
 }
 
 export function ImportarTreinoScreen({
@@ -27,6 +29,7 @@ export function ImportarTreinoScreen({
   criarCustom,
   salvar,
   onCancelar,
+  campoCodigo,
 }: Props) {
   const c = useTheme();
   const t = useT();
@@ -43,7 +46,8 @@ export function ImportarTreinoScreen({
       </View>
 
       {etapa === 'entrada' ? (
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {campoCodigo}
           <Text style={styles.label}>{t('treinos.importar.colarLabel')}</Text>
           <TextInput
             style={styles.textarea}

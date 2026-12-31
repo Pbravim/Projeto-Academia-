@@ -49,6 +49,8 @@ export interface ImportarTreinoControllerState {
   onChangeTexto: (texto: string) => void;
   escolherArquivo: () => Promise<void>;
   analisar: () => Promise<void>;
+  /** Um documento que chegou de fora (código): segue como se tivesse sido colado. */
+  analisarDocumento: (conteudo: string) => Promise<void>;
   resolverItem: (index: number, exercicioId: string) => void;
   criarCustom: (index: number, input: CriarCustomInput) => Promise<void>;
   salvar: () => Promise<void>;
@@ -99,8 +101,8 @@ export function useImportarTreinoController(
     }
   };
 
-  const analisar = async () => {
-    if (texto.trim().length === 0) {
+  const analisarTexto = async (conteudo: string) => {
+    if (conteudo.trim().length === 0) {
       setErrorMessage(translate(locale, 'treinos.importar.erros.vazio'));
       return;
     }
@@ -108,7 +110,7 @@ export function useImportarTreinoController(
     setIsAnalisando(true);
     setErrorMessage(null);
     try {
-      const proposta = await dependencies.importarTreino.execute(texto);
+      const proposta = await dependencies.importarTreino.execute(conteudo);
       setNome(proposta.nome);
       setObjetivo(proposta.objetivo);
       setItens(
@@ -131,6 +133,13 @@ export function useImportarTreinoController(
     } finally {
       setIsAnalisando(false);
     }
+  };
+
+  const analisar = () => analisarTexto(texto);
+
+  const analisarDocumento = (conteudo: string) => {
+    setTexto(conteudo);
+    return analisarTexto(conteudo);
   };
 
   const resolverItem = (index: number, exercicioId: string) => {
@@ -198,6 +207,7 @@ export function useImportarTreinoController(
     onChangeTexto,
     escolherArquivo,
     analisar,
+    analisarDocumento,
     resolverItem,
     criarCustom,
     salvar,

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useT } from '../../shared/i18n';
@@ -16,6 +16,7 @@ export interface TreinoDetailHeaderProps {
   onUpdateNome: (novoNome: string) => Promise<void>;
   onUpdateObjetivo: (novoObjetivo: string | null) => Promise<void>;
   onExportar: () => void;
+  acaoDeCompartilhar?: ReactNode;
 }
 
 export function TreinoDetailHeader({
@@ -27,6 +28,7 @@ export function TreinoDetailHeader({
   onUpdateNome,
   onUpdateObjetivo,
   onExportar,
+  acaoDeCompartilhar,
 }: TreinoDetailHeaderProps) {
   const c = useTheme();
   const t = useT();
@@ -63,6 +65,7 @@ export function TreinoDetailHeader({
           <Text style={styles.eyebrow}>{t('treinos.detail.eyebrow')}</Text>
           <ExportarTreinoButton isExporting={isExporting} onPress={onExportar} />
         </View>
+        {acaoDeCompartilhar}
         {editingNome ? (
           <View style={styles.editNomeRow}>
             <TextInput

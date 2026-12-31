@@ -62,6 +62,7 @@ import { SugerirTreinoUseCase } from '../application/sessoes/use-cases/SugerirTr
 import { ToggleExercicioRealizadoUseCase } from '../application/sessoes/use-cases/ToggleExercicioRealizadoUseCase';
 import { UpdateSerieUseCase } from '../application/sessoes/use-cases/UpdateSerieUseCase';
 import { BackupSyncService } from '../application/sync/BackupSyncService';
+import { CodigosTreino } from '../application/treinos/CodigosTreino';
 import { AddExercicioAoTreinoUseCase } from '../application/treinos/use-cases/AddExercicioAoTreinoUseCase';
 import { ConfirmarImportacaoTreinoUseCase } from '../application/treinos/use-cases/ConfirmarImportacaoTreinoUseCase';
 import { CreateTreinoUseCase } from '../application/treinos/use-cases/CreateTreinoUseCase';
@@ -150,6 +151,7 @@ import { SQLiteSessaoTreinoRepository } from '../infrastructure/sessoes/SQLiteSe
 import { SettingsStorageAdapter } from '../infrastructure/sync/SettingsStorageAdapter';
 import { SyncApiClient } from '../infrastructure/sync/SyncApiClient';
 import { SYNC_CURSOR_KEY,SyncEngine } from '../infrastructure/sync/SyncEngine';
+import { CodigosTreinoApi } from '../infrastructure/treinos/CodigosTreinoApi';
 import { compartilharArquivoTexto } from '../infrastructure/treinos/compartilharArquivoTexto';
 import { lerArquivoTexto } from '../infrastructure/treinos/lerArquivoTexto';
 import { SQLiteTreinoExercicioRepository } from '../infrastructure/treinos/SQLiteTreinoExercicioRepository';
@@ -614,6 +616,21 @@ export const mobileDependencies = {
   },
 
   treinos: {
+    codigos: {
+      codigos: new CodigosTreino({
+        exportarTreino: new ExportarTreinoUseCase({ treinoRepository, treinoExercicioRepository, exerciseRepository }),
+        contaAtual,
+        garantirConta: () => dadosDaConta.garantir(),
+        api: (contaId) => new CodigosTreinoApi(API_BASE_URL, async () => {
+          if (contaAtual() !== contaId) throw new NotAuthenticatedError();
+          const token = await authSession.getAccessToken();
+          if (contaAtual() !== contaId) throw new NotAuthenticatedError();
+          return token;
+        }),
+      }),
+      contaAtual,
+      aoMudarConta: (ouvinte: () => void) => dadosDaConta.acompanhar(ouvinte),
+    },
     ciclo: {
       planoRepository,
       // O plano em uso muda quando o aluno troca de plano e quando a sincronização traz a troca de outro aparelho.
