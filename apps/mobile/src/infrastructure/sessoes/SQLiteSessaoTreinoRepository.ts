@@ -43,7 +43,9 @@ export class SQLiteSessaoTreinoRepository implements SessaoTreinoRepository {
 
   async findAtiva(): Promise<SessaoTreino | null> {
     const row = await this.database.getFirst<SessaoTreinoRow>(
-      "SELECT * FROM sessao_treinos WHERE status = 'em_andamento' AND deleted_at IS NULL LIMIT 1"
+      // A mais recente primeiro: com mais de uma em andamento (uma feita sem conta e outra que voltou
+      // com a conta), a escolha é sempre a mesma, e a outra aparece quando esta terminar.
+      "SELECT * FROM sessao_treinos WHERE status = 'em_andamento' AND deleted_at IS NULL ORDER BY data_hora_inicio DESC, id LIMIT 1"
     );
     return row ? SessaoTreino.restore(mapRow(row)) : null;
   }
@@ -87,12 +89,14 @@ export class SQLiteSessaoTreinoRepository implements SessaoTreinoRepository {
       await this.database.run(
         // No created_at column on sessao_treinos; createdAt rides on the wire only.
         // Guarda LWW: linha local dirty mais nova nunca e sobrescrita pelo echo-back.
+        // treino_id: o servidor devolve a sessão sem ficha quando a ficha não é da conta (fichas são
+        // do aparelho, não da conta); a ligação local com a ficha não se perde por isso.
         `INSERT INTO sessao_treinos
            (id, treino_id, treino_nome_snapshot, data_hora_inicio, data_hora_fim,
             status, arquivado, updated_at, deleted_at, dirty, server_rev)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1)
          ON CONFLICT(id) DO UPDATE SET
-           treino_id = excluded.treino_id,
+           treino_id = COALESCE(excluded.treino_id, sessao_treinos.treino_id),
            treino_nome_snapshot = excluded.treino_nome_snapshot,
            data_hora_inicio = excluded.data_hora_inicio,
            data_hora_fim = excluded.data_hora_fim,

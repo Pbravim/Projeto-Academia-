@@ -5,6 +5,8 @@ import type { DatabaseExportPort } from '../../../domain/dashboard/ports/Databas
 
 interface ExportarBancoDependencies {
   databaseClient: DatabaseExportPort;
+  /** Tira da cópia o que está guardado de outras contas do aparelho; recebe o caminho do arquivo. */
+  limparCopia?: (caminho: string) => Promise<void>;
 }
 
 /** Copia o arquivo .db para a pasta de cache e abre o diálogo de compartilhamento. */
@@ -24,6 +26,13 @@ export class ExportarBancoUseCase {
     const dest = new File(Paths.cache, destName);
     if (dest.exists) dest.delete();
     await source.copy(dest);
+    try {
+      // A cópia só sai do aparelho sem os registros de outras contas; se a limpeza falha, não sai.
+      await this.deps.limparCopia?.(decodeURIComponent(dest.uri.replace(/^file:\/\//, '')));
+    } catch (erro) {
+      this.apagarCopia(dest);
+      throw erro;
+    }
 
     const canShare = await Sharing.isAvailableAsync();
     if (!canShare) throw new Error('Compartilhamento nao disponivel neste dispositivo.');
@@ -35,7 +44,14 @@ export class ExportarBancoUseCase {
         UTI: 'public.database',
       });
     } finally {
-      if (dest.exists) dest.delete();
+      this.apagarCopia(dest);
+    }
+  }
+
+  /** A cópia e os arquivos auxiliares que o banco pode ter criado ao lado dela. */
+  private apagarCopia(dest: File): void {
+    for (const arquivo of [dest, new File(`${dest.uri}-wal`), new File(`${dest.uri}-shm`)]) {
+      if (arquivo.exists) arquivo.delete();
     }
   }
 }

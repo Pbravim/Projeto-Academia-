@@ -29,13 +29,21 @@ export async function applySessaoTreinos(
   );
   skip(log, 'sessaoTreino', userId, rejected);
 
+  // A ficha de treino pode nunca ter chegado ao servidor (criada sem conta, ou por outra conta no
+  // mesmo aparelho). A sessão é guardada assim mesmo, sem a ligação: o nome da ficha fica no
+  // snapshot. Sem isto, a chave estrangeira recusaria o backup inteiro, a cada tentativa.
+  const fichas = [...new Set(rows.map((r) => r.treinoId).filter((id): id is string => typeof id === 'string'))];
+  const conhecidas = new Set<string>(fichas.length === 0 ? [] : (await tx.treino.findMany({
+    where: { id: { in: fichas }, userId }, select: { id: true },
+  })).map((r: any) => r.id));
+
   for (const row of rows) {
     if (rejected.has(row.id)) continue;
     const winner = lwwUpdate(row, existingMap.get(row.id));
     await tx.sessaoTreino.upsert({
       where: { id: row.id },
       create: {
-        id: winner.id, treinoId: winner.treinoId,
+        id: winner.id, treinoId: winner.treinoId && conhecidas.has(winner.treinoId) ? winner.treinoId : null,
         treinoNomeSnapshot: winner.treinoNomeSnapshot,
         dataHoraInicio: winner.dataHoraInicio, dataHoraFim: winner.dataHoraFim,
         status: winner.status, arquivado: winner.arquivado,

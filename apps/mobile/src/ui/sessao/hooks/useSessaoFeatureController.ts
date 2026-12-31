@@ -27,6 +27,8 @@ export interface SessaoFeatureControllerDependencies {
   listTreinos: ListTreinosUseCase;
   listTreinoExercicios: ListTreinoExerciciosUseCase;
   onTreinosSincronizados: (listener: () => void) => () => void;
+  /** O treino em andamento é de quem está usando o app: avisa quando a conta muda, para conferir de novo. */
+  aoMudarConta?: (ouvinte: () => void) => () => void;
   logger: AppLogger;
 }
 
@@ -90,6 +92,8 @@ export function useSessaoFeatureController(
 
   useEffect(() => {
     void checkSessaoAtiva();
+    // Troca de conta: o treino na tela era de outra pessoa (ou o desta conta acabou de voltar).
+    return dependencies.aoMudarConta?.(() => { void checkSessaoAtiva(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- checkSessaoAtiva é recriada a cada render; este efeito é só de montagem (roda 1x)
   }, []);
 

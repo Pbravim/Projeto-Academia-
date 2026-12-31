@@ -1,6 +1,7 @@
 import { AppState } from 'react-native';
 
 import { AuthSession, NotAuthenticatedError } from '../application/auth/AuthSession';
+import { criarDadosDaConta, DadosDeOutraContaError } from '../application/auth/dadosDaConta';
 import { criarAvaliacoesDoPersonal } from '../application/avaliacoes/AvaliacoesDoPersonal';
 import { ArquivarSessaoUseCase } from '../application/dashboard/use-cases/ArquivarSessaoUseCase';
 import { DeletarSessaoUseCase } from '../application/dashboard/use-cases/DeletarSessaoUseCase';
@@ -128,6 +129,7 @@ import { GeracaoTreinoIaApi } from '../infrastructure/ia-treino/GeracaoTreinoIaA
 import { ConsoleAppLogger } from '../infrastructure/logging/AppLogger';
 import { criarPerfilCorporalStore } from '../infrastructure/medidas/perfilCorporalStore';
 import { SQLiteMedidaCorporalRepository } from '../infrastructure/medidas/SQLiteMedidaCorporalRepository';
+import { SQLiteDadosPorConta, TABELAS_POR_CONTA } from '../infrastructure/persistence/sqlite/SQLiteDadosPorConta';
 import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegistroPesoRepository';
 import { SQLitePlanoRepository } from '../infrastructure/plano/SQLitePlanoRepository';
 import { SQLitePlanoSemanalRepository } from '../infrastructure/plano/SQLitePlanoSemanalRepository';
@@ -263,8 +265,23 @@ const authSession = new AuthSession(
   () => chatPushRef.current?.revogarAntesDoLogout() ?? Promise.resolve(),
 );
 const planoSyncRepository = new SQLitePlanoSyncRepository(databaseClient, undefined, () => authSession.accountId);
+/**
+ * De quem são os dados pessoais no aparelho: a conta do token; num token que não traz a conta,
+ * o e-mail da sessão faz esse papel.
+ */
+const donoDaSessao = () => authSession.accountId ?? (authSession.email ? `email:${authSession.email.toLowerCase()}` : null);
+/** A conta para a qual o backup em curso foi montado; `null` fora de um backup. */
+let contaDoBackup: string | null = null;
 const syncEngine = new SyncEngine(
-  new SyncApiClient(API_BASE_URL, () => authSession.getAccessToken()),
+  // O que foi lido para a conta do backup só sai com o token dela: se a conta mudou no meio
+  // (inclusive durante uma nova tentativa), o envio é abandonado.
+  new SyncApiClient(API_BASE_URL, async () => {
+    const conta = contaDoBackup;
+    if (!conta || donoDaSessao() !== conta) throw new NotAuthenticatedError();
+    const token = await authSession.getAccessToken();
+    if (donoDaSessao() !== conta) throw new NotAuthenticatedError();
+    return token;
+  }),
   syncStorage,
   exerciseRepository,
   treinoRepository,
@@ -275,7 +292,14 @@ const syncEngine = new SyncEngine(
   serieSegmentoRepository,
   registroPesoRepository,
   new SQLiteExerciseAlternativeSyncRepository(databaseClient),
-  databaseClient,
+  {
+    // A resposta do servidor só é gravada se a conta do backup continua conectada e os dados em
+    // uso ainda são dela; senão, registros de quem saiu cairiam nas tabelas de outra pessoa.
+    withTransaction: (aplicar) => databaseClient.withTransaction(async () => {
+      if (!contaDoBackup || !await dadosDaConta.saoDe(contaDoBackup)) throw new DadosDeOutraContaError();
+      return aplicar();
+    }),
+  },
   undefined,
   {
     current: () => authSession.email,
@@ -283,7 +307,10 @@ const syncEngine = new SyncEngine(
     // dados da conta anterior para a conta nova.
     onSwitch: () =>
       databaseClient.withTransaction(async () => {
+        // Peso, medidas e sessões ficam de fora: são separados por conta (dadosDaConta), e a
+        // pendência de quem volta a entrar tem de sobreviver para ser enviada.
         for (const table of SYNC_DIRTY_TABLES) {
+          if ((TABELAS_POR_CONTA as readonly string[]).includes(table)) continue;
           await databaseClient.run(`UPDATE ${table} SET dirty = 0 WHERE dirty = 1`);
         }
         await databaseClient.run('UPDATE treinos SET arquivado_dirty = 0 WHERE arquivado_dirty = 1');
@@ -293,7 +320,32 @@ const syncEngine = new SyncEngine(
   planoSyncRepository,
   medidaCorporalRepository,
 );
-const backupSync = new BackupSyncService(authSession, syncEngine);
+/**
+ * Peso, medidas e sessões de treino em uso no aparelho são sempre os de quem está usando o app:
+ * os de outra conta ficam guardados à parte e voltam quando ela entra de novo.
+ */
+const dadosPorConta = new SQLiteDadosPorConta(databaseClient, syncStorage);
+const dadosDaConta = criarDadosDaConta({
+  sessao: {
+    isAuthenticated: () => authSession.isAuthenticated(),
+    get accountId() { return donoDaSessao(); },
+    subscribe: (ouvinte) => authSession.subscribe(ouvinte),
+  },
+  dados: dadosPorConta,
+  registrarErro: (erro) => logger.error('dados_da_conta.acertar_failed', erro instanceof Error ? erro : new Error(String(erro))),
+});
+// O backup só lê e grava depois de os dados em uso serem os da conta conectada.
+const backupSync = new BackupSyncService(authSession, {
+  run: async () => {
+    // Sem a garantia de que os dados em uso são da conta conectada, nada é lido nem enviado.
+    contaDoBackup = await dadosDaConta.garantir();
+    try {
+      await syncEngine.run();
+    } finally {
+      contaDoBackup = null;
+    }
+  },
+});
 const onTreinosSincronizados = (listener: () => void) => syncEngine.subscribeTreinos(listener);
 const contaAtual = () => authSession.accountId;
 chatPushRef.current = new ChatPushNotifications(API_BASE_URL, () => authSession.getAccessToken(), contaAtual);
@@ -368,8 +420,10 @@ function iniciarSyncPrescricoes() {
   };
 }
 // Rehydrate any saved session at startup (fire-and-forget; UI also awaits via restore()).
-void authSession.restore().catch((e) =>
-  logger.error('AuthSession.restore failed', e instanceof Error ? e : new Error(String(e))),
+// Só uma leitura que deu certo diz se há conta: falha ao ler o cofre não é "saiu da conta".
+void authSession.restore().then(
+  () => dadosDaConta.sessaoLida(),
+  (e) => logger.error('AuthSession.restore failed', e instanceof Error ? e : new Error(String(e))),
 );
 
 // Auto-sync de foreground no nível do APP (P3 rodada 3): quando o listener
@@ -467,7 +521,10 @@ export const mobileDependencies = {
     iniciarSyncPrescricoes,
     syncNow: () => backupSync.syncNow(),
     getLastResult: () => backupSync.getLastResult(),
-    restore: () => authSession.restore(),
+    restore: async () => {
+      await authSession.restore();
+      await dadosDaConta.sessaoLida();
+    },
   },
 
   exerciseCatalog: {
@@ -649,6 +706,7 @@ export const mobileDependencies = {
       listTreinos,
       listTreinoExercicios: new ListTreinoExerciciosUseCase(treinoExercicioRepository),
       onTreinosSincronizados,
+      aoMudarConta: (ouvinte: () => void) => dadosDaConta.acompanhar(ouvinte),
       logger,
     },
     ativa: {
@@ -771,10 +829,10 @@ export const mobileDependencies = {
     now: () => new Date(),
     registrarErro: (onde: string, erro: unknown) => logger.error(onde, erro instanceof Error ? erro : new Error(String(erro))),
     doPersonal: async () => medidasDoPersonal(await avaliacoesDoPersonal.publicadas()),
-    aoMudarConta: (ouvinte: () => void) => authSession.subscribe(ouvinte),
+    aoMudarConta: (ouvinte: () => void) => dadosDaConta.acompanhar(ouvinte),
     fotos: {
       fotos: fotosDeProgresso,
-      aoMudarConta: (ouvinte: () => void) => authSession.subscribe(ouvinte),
+      aoMudarConta: (ouvinte: () => void) => dadosDaConta.acompanhar(ouvinte),
       now: () => new Date(),
       registrarErro: (onde: string, erro: unknown) => logger.error(onde, erro instanceof Error ? erro : new Error(String(erro))),
     },
@@ -788,7 +846,7 @@ export const mobileDependencies = {
     }),
     listRegistrosPeso: new ListRegistrosPesoUseCase(registroPesoRepository),
     pesosDoPersonal: async () => pesosDoPersonal(await avaliacoesDoPersonal.publicadas()),
-    aoMudarConta: (ouvinte: () => void) => authSession.subscribe(ouvinte),
+    aoMudarConta: (ouvinte: () => void) => dadosDaConta.acompanhar(ouvinte),
     deleteRegistroPeso: new DeleteRegistroPesoUseCase(registroPesoRepository),
     updateRegistroPeso: new UpdateRegistroPesoUseCase({ registroPesoRepository, now: () => new Date() }),
     logger,
@@ -799,10 +857,14 @@ export const mobileDependencies = {
     getTreinoEvolucao: new GetTreinoEvolucaoUseCase({ dashboardRepository }),
     resetHistorico: new ResetHistoricoUseCase({ database: databaseClient }),
     exportarHistorico: new ExportarHistoricoUseCase({ historicoExportRepository }),
-    exportarBanco: new ExportarBancoUseCase({ databaseClient }),
+    exportarBanco: new ExportarBancoUseCase({ databaseClient, limparCopia: (caminho) => dadosPorConta.limparCopia(caminho, authSession.accountId) }),
     importarBanco: new ImportarBancoUseCase({
       databaseClient,
-      reidentificarArquivamentoImportado: () => treinoRepository.reidentificarArquivamentoImportado(),
+      reidentificarArquivamentoImportado: async () => {
+        await treinoRepository.reidentificarArquivamentoImportado();
+        // O arquivo traz a marca de quem o exportou; quem importa fica com os dados em uso dele.
+        await dadosPorConta.assumir(donoDaSessao());
+      },
     }),
     arquivarSessao: new ArquivarSessaoUseCase({ dashboardRepository }),
     desarquivarSessao: new DesarquivarSessaoUseCase({ dashboardRepository }),

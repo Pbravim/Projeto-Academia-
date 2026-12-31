@@ -45,7 +45,7 @@ export function PerfilFeature({ dependencies, onNameChange, onPhotoChange, abrir
   const t = useT();
   const peso = usePesoController(dependencies.peso);
   const perfil = usePerfilController(onNameChange, onPhotoChange);
-  const statsState = useStatsController(dependencies.getDashboardStats);
+  const statsState = useStatsController(dependencies.getDashboardStats, dependencies.peso.aoMudarConta);
   const contaConectada = useContaConectada(dependencies.backup?.session);
 
   const [isResetting, setIsResetting] = useState(false);
