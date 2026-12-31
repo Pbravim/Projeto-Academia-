@@ -8,7 +8,9 @@ import { reconhecerImagem, type TipoImagem } from '../arquivos/assinatura-arquiv
 import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
-import { composicaoGravada, composicaoNormalizada, gorduraDaAvaliacao, gorduraGravada, poseGravada, POSES_FOTO_AVALIACAO } from './composicao-avaliacao';
+import {
+  composicaoGravada, composicaoNormalizada, gorduraDaAvaliacao, gorduraGravada, idadeNaData, poseGravada, POSES_FOTO_AVALIACAO,
+} from './composicao-avaliacao';
 import { gravarPartesFoto, lerPartesFoto } from './partes-foto';
 
 const isolamento = { isolationLevel: 'ReadCommitted' } as const;
@@ -18,9 +20,17 @@ export const LIMITE_FOTO_AVALIACAO = 20 * 1024 * 1024;
 type MetadadoFoto = Pick<FotoAvaliacao, 'id' | 'tipo' | 'tamanho' | 'pose'>;
 type FotoPersistida = Pick<FotoAvaliacao, 'id' | 'tamanho'> & { tipo: string; pose?: string | null };
 
-/** Dobras, sexo e nascimento como vão para o banco, com o % de gordura calculado na data da avaliação. */
+/**
+ * Dobras, sexo e nascimento como vão para o banco, com o % de gordura calculado na data da
+ * avaliação. Composição ausente do pedido não mexe no que está gravado (app anterior à P4, que
+ * não conhece o campo); composição vazia (`{}`) apaga.
+ */
 function camposDaComposicao(composicao: ComposicaoAvaliacao | undefined, data: string) {
+  if (composicao === undefined) return {};
   const normalizada = composicaoNormalizada(composicao);
+  if (normalizada?.nascimento && idadeNaData(normalizada.nascimento, data) === null) {
+    throw new BadRequestException('A data de nascimento não é compatível com a data da avaliação.');
+  }
   const gordura = gorduraDaAvaliacao(normalizada, data);
   return {
     composicao: normalizada ? normalizada as object : Prisma.DbNull,
@@ -210,9 +220,14 @@ export class AvaliacoesService {
         circunferencias: (dados.circunferencias ?? []).map(({ nome, valorCm }) => ({ nome, valorCm })),
         testes: (dados.testes ?? []).map(({ nome, resultado, unidade }) => ({ nome, resultado, unidade })),
       };
-      // A composição só entra na impressão quando veio no pedido: tentativas anteriores à P4 continuam reconhecidas.
-      const composicao = composicaoNormalizada(dados.composicao);
-      const impressao = { revisaoBase: dados.revisaoBase, ...campos, ...(composicao ? { composicao } : {}) };
+      // Antes de qualquer gravação: nascimento incompatível com a data da avaliação recusa o pedido inteiro.
+      const composicaoNova = camposDaComposicao(dados.composicao, linha.data.toISOString().slice(0, 10));
+      // A composição só entra na impressão quando veio no pedido (vazia = apagar): tentativas de apps
+      // anteriores à P4, que não mandam o campo, continuam reconhecidas e não mexem nela.
+      const impressao = {
+        revisaoBase: dados.revisaoBase, ...campos,
+        ...(dados.composicao === undefined ? {} : { composicao: composicaoNormalizada(dados.composicao) }),
+      };
       const anteriorTentativa = await tx.revisaoAvaliacao.findUnique({
         where: { avaliacaoId_tentativaId: { avaliacaoId: id, tentativaId: dados.tentativaId } },
       });
@@ -235,7 +250,7 @@ export class AvaliacoesService {
         fotosIds: fotos.map(({ id: fotoId }) => fotoId), publicadaEm: linha.publicadaEm, corrigidaEm,
       } });
       await tx.avaliacao.update({ where: { id }, data: {
-        ...campos, ...camposDaComposicao(dados.composicao, linha.data.toISOString().slice(0, 10)), revisaoAtual: linha.revisaoAtual + 1,
+        ...campos, ...composicaoNova, revisaoAtual: linha.revisaoAtual + 1,
       } });
       return obter(tx, vinculoId, id);
     }, isolamento);
@@ -312,8 +327,10 @@ export class AvaliacoesService {
   }
 
   async anexarFoto(contaId: string, vinculoId: string, id: string,
-    arquivo?: { buffer: Buffer; mimetype?: string }, pose?: string): Promise<Pick<FotoAvaliacao, 'id'>> {
-    if (pose !== undefined && !poseGravada(pose)) {
+    arquivo?: { buffer: Buffer; mimetype?: string }, poseInformada?: unknown): Promise<Pick<FotoAvaliacao, 'id'>> {
+    // Campo ausente ou vazio = sem pose; qualquer outra coisa precisa ser uma das poses conhecidas.
+    const pose = poseInformada === undefined || poseInformada === '' ? undefined : poseGravada(poseInformada);
+    if (poseInformada !== undefined && poseInformada !== '' && !pose) {
       throw new BadRequestException(`A pose da foto deve ser uma de: ${POSES_FOTO_AVALIACAO.join(', ')}.`);
     }
     return this.prisma.$transaction(async (tx) => {

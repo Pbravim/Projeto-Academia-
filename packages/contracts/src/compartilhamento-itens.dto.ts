@@ -57,7 +57,8 @@ export interface PaginaItensCompartilhados {
 }
 
 /** Conteúdo da revisão concedida, sem fotos nem histórico de correções. */
-export interface AvaliacaoCompartilhada extends SalvarAvaliacao {
+/** Sem a composição (dobras, sexo, nascimento): o compartilhamento não leva esses dados. */
+export interface AvaliacaoCompartilhada extends Omit<SalvarAvaliacao, 'composicao'> {
   id: string;
   revisao: number;
   publicadaEm: string;

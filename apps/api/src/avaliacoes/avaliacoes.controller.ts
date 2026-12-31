@@ -138,7 +138,7 @@ export class AvaliacoesController {
   @ApiServiceUnavailableResponse({ description: 'Limite de arquivos em transferência no servidor. Repita após Retry-After.' })
   anexarFoto(@CurrentUser() conta: Conta, @Param('vinculoId', uuid) vinculoId: string,
     @Param('id', uuid) id: string, @UploadedFile() foto?: { buffer: Buffer; mimetype?: string }, @Body('pose') pose?: unknown) {
-    return this.avaliacoes.anexarFoto(conta.id, vinculoId, id, foto, pose === undefined || pose === '' ? undefined : String(pose));
+    return this.avaliacoes.anexarFoto(conta.id, vinculoId, id, foto, pose);
   }
 
   @Get('consulta/:papel/:id/fotos/:fotoId')
