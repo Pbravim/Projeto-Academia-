@@ -48,6 +48,18 @@ export async function todasAsSessoes(ler: (cursor?: string) => Promise<PaginaSes
   return { ...pagina, sessoes };
 }
 
+/** Junta a próxima página de sessões (já vêm da mais nova para a mais antiga). */
+export async function juntarSessoes(
+  atuais: PaginaSessoesCompartilhadas, ler: (cursor: string) => Promise<PaginaSessoesCompartilhadas>,
+): Promise<PaginaSessoesCompartilhadas> {
+  if (!atuais.proximoCursor) return atuais;
+  const pagina = await ler(atuais.proximoCursor);
+  // A autorização pode ter sido revogada entre uma página e outra: aí nada do que já veio fica na tela.
+  if (!pagina.autorizado) return { ...pagina, sessoes: [] };
+  const vistas = new Set(atuais.sessoes.map((sessao) => sessao.id));
+  return { ...pagina, sessoes: [...atuais.sessoes, ...pagina.sessoes.filter((sessao) => !vistas.has(sessao.id))] };
+}
+
 export async function juntarItens(
   atuais: PaginaItensCompartilhados, ler: (cursor: string) => Promise<PaginaItensCompartilhados>,
 ): Promise<PaginaItensCompartilhados> {
