@@ -5,6 +5,7 @@ import type {
   ExercicioDePrescricao,
   IdentidadePrescricao,
   IniciarSessaoPrescrita,
+  MetodoPrescrito,
   ParametrosPrescricao,
   PrescricaoRecebida,
   PublicarPrescricao,
@@ -18,11 +19,12 @@ import type {
 import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsInt, IsISO8601, IsNumber, IsString,
+  ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsNumber, IsString,
   IsUUID, Length, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 
 import { tiposPrescritos } from './prescricao-catalogo';
+import { metodosPrescritos } from './prescricao-recomendacoes';
 
 export class IdentidadePrescricaoDto implements IdentidadePrescricao {
   @ApiProperty({ type: String })
@@ -60,6 +62,25 @@ export class ParametrosPrescricaoDto implements ParametrosPrescricao {
   @Min(1)
   @Max(9999)
   repeticoes?: number;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 2, maximum: 9999, description: 'Teto da faixa de repetições; exige `repeticoes` e é maior que ele.' })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsInt()
+  @Min(2)
+  @Max(9999)
+  repeticoesMax?: number;
+
+  @ApiPropertyOptional({ enum: metodosPrescritos, description: 'Ausente = execução normal.' })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsIn(metodosPrescritos)
+  metodo?: MetodoPrescrito;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 50, description: 'Exercícios vizinhos com o mesmo número formam um bi-set, tri-set ou circuito.' })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  grupo?: number;
 
   @ApiPropertyOptional({ minimum: 0, maximum: 9999 })
   @ValidateIf((_, value: unknown) => value !== undefined)

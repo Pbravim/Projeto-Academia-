@@ -4,7 +4,7 @@ import type { Prisma } from '@prisma/client';
 
 import { filtroCatalogoPrescricao, selecaoCatalogo, tipoPrescrito, urlMidiaPrescrita } from './prescricao-catalogo';
 import type { Ficha } from './prescricao-leitura';
-import { type ConteudoFicha, recomendacaoCompativel, recomendacoesPorExercicio } from './prescricao-recomendacoes';
+import { type ConteudoFicha, recomendacaoCompativel, recomendacoesPorExercicio, validarGrupos } from './prescricao-recomendacoes';
 
 export function detalhesPorExercicio({ exercicioIds, detalhesExercicios }: ConteudoFicha) {
   const detalhes = new Map<string, DetalhesExercicioPrescrito>();
@@ -20,6 +20,7 @@ export function detalhesPorExercicio({ exercicioIds, detalhesExercicios }: Conte
 
 export async function exerciciosDaVersao(tx: Prisma.TransactionClient, personalId: string, dados: ConteudoFicha, anterior?: Ficha) {
   const recomendacoes = recomendacoesPorExercicio(dados);
+  validarGrupos(dados.exercicioIds.map((id) => recomendacoes.get(id)?.grupo as number | undefined));
   const detalhes = detalhesPorExercicio(dados);
   const idsMidia = [...detalhes.values()].flatMap(({ midiaId }) => midiaId ? [midiaId] : []);
   const [catalogo, midias] = await Promise.all([
