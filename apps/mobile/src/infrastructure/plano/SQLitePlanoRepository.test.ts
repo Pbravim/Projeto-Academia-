@@ -81,13 +81,17 @@ describe('SQLitePlanoRepository', () => {
     await semanal.setDia('qua', 'tr-b');
     await db.run("INSERT INTO plano_bloco_dias (bloco_id, dia_semana, treino_id) VALUES ('deload', 'ter', 'tr-b')");
 
+    const antes = { dirty: 0, updated_at: '2020-01-01T00:00:00.000Z' };
+    await db.run('UPDATE planos SET dirty = ?, updated_at = ?', [antes.dirty, antes.updated_at]);
+
     await expect(repo.aplicarBloco('deload')).resolves.toBe(true);
 
     await expect(semanal.getPlano()).resolves.toEqual({ seg: null, ter: 'tr-b', qua: null, qui: null, sex: null, sab: null, dom: null });
     await expect(repo.getSemanaDoBloco('bloco-padrao')).resolves.toMatchObject({ seg: 'tr-a', ter: null, qua: 'tr-b' });
     await expect(repo.getSemanaDoBloco('deload')).resolves.toMatchObject({ ter: 'tr-b', seg: null });
+    // Qual bloco está em uso é assunto do aparelho: a troca não marca o plano como alterado.
     await expect(db.getFirst('SELECT bloco_aplicado_id, dirty, updated_at FROM planos'))
-      .resolves.toEqual({ bloco_aplicado_id: 'deload', dirty: 1, updated_at: T });
+      .resolves.toEqual({ bloco_aplicado_id: 'deload', ...antes });
 
     // E a volta devolve a semana original, com o que mudou no meio do caminho.
     await semanal.setDia('sex', 'tr-a');
