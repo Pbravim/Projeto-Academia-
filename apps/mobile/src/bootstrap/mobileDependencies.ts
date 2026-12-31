@@ -29,6 +29,7 @@ import { UpdateRegistroPesoUseCase } from '../application/peso/use-cases/UpdateR
 import { PlanosPrescritos } from '../application/plano/PlanosPrescritos';
 import { PropostasPlano } from '../application/plano/PropostasPlano';
 import { AplicarBlocoDoDiaUseCase } from '../application/plano/use-cases/AplicarBlocoDoDiaUseCase';
+import { EnviarRelatorioDoCicloUseCase } from '../application/plano/use-cases/EnviarRelatorioDoCicloUseCase';
 import { GerarRelatorioDoCicloUseCase } from '../application/plano/use-cases/GerarRelatorioDoCicloUseCase';
 import { GetPlanoSemanalUseCase } from '../application/plano/use-cases/GetPlanoSemanalUseCase';
 import { SalvarPlanoUseCase } from '../application/plano/use-cases/SalvarPlanoUseCase';
@@ -129,6 +130,7 @@ import { ConsoleAppLogger } from '../infrastructure/logging/AppLogger';
 import { criarPerfilCorporalStore } from '../infrastructure/medidas/perfilCorporalStore';
 import { SQLiteMedidaCorporalRepository } from '../infrastructure/medidas/SQLiteMedidaCorporalRepository';
 import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegistroPesoRepository';
+import { RelatoriosCicloApi } from '../infrastructure/plano/RelatoriosCicloApi';
 import { SQLitePlanoRepository } from '../infrastructure/plano/SQLitePlanoRepository';
 import { SQLitePlanoSemanalRepository } from '../infrastructure/plano/SQLitePlanoSemanalRepository';
 import { SQLitePlanosPrescritosLocais } from '../infrastructure/plano/SQLitePlanosPrescritosLocais';
@@ -435,6 +437,43 @@ const avaliacoesDoPersonal = criarAvaliacoesDoPersonal({
   registrarErro: (onde, erro) => logger.error(onde, erro instanceof Error ? erro : new Error(String(erro))),
 });
 
+const gerarRelatorioDoCiclo = new GerarRelatorioDoCicloUseCase({
+    planoRepository, treinosDoCiclo: new SQLiteTreinosDoCicloRepository(databaseClient),
+    diasConectados: () => planoSemanalRepository.getDiasConectados(),
+    diasComFichaDoBloco: async (blocoId) => {
+      const contaId = contaAtual();
+      return contaId ? planosPrescritosLocais.diasComFicha(contaId, blocoId) : [];
+    },
+    registroPesoRepository, medidaRepository: medidaCorporalRepository,
+    perfil: perfilCorporal, fotos: fotosDeProgresso, now: () => new Date(),
+});
+const relatoriosCicloApi = new RelatoriosCicloApi(API_BASE_URL, () => authSession.getAccessToken());
+/** P5: a cópia do relatório vai ao personal que publicou o plano em uso, se o aluno ligou o compartilhamento. */
+const enviarRelatorioDoCiclo = new EnviarRelatorioDoCicloUseCase({
+  relatorio: gerarRelatorioDoCiclo,
+  planoEmUso: async () => {
+    const contaId = contaAtual();
+    const emUso = contaId ? (await planosPrescritosLocais.doPersonal(contaId)).find((plano) => plano.ativo) : undefined;
+    const versao = emUso?.versao ?? emUso?.versaoDosBlocos;
+    return emUso && versao ? { prescritoId: emUso.prescritoId, versao } : null;
+  },
+  planosRecebidos: async () => {
+    const contaId = contaAtual();
+    return contaId ? prescricoesDaConta(contaId).planosRecebidos() : [];
+  },
+  api: relatoriosCicloApi,
+});
+/** Sem conexão ou sem conta, o envio fica para a próxima vez; nunca atrapalha a tela. */
+const enviarRelatorioDoCicloSemEsperar = () => { void enviarRelatorioDoCiclo.execute().catch(() => undefined); };
+/** Abrir o relatório também atualiza a cópia do personal. */
+const relatorioDoCicloComEnvio = {
+  execute: async () => {
+    const relatorio = await gerarRelatorioDoCiclo.execute();
+    if (relatorio) enviarRelatorioDoCicloSemEsperar();
+    return relatorio;
+  },
+};
+
 export const mobileDependencies = {
   logger,
   baixarTodasMidias,
@@ -451,6 +490,7 @@ export const mobileDependencies = {
     reducaoCapacidade: new ReducaoCapacidadeApi(API_BASE_URL, () => authSession.getAccessToken()),
     vinculos: vinculosApi,
     avaliacoes: avaliacoesApi,
+    relatoriosCiclo: { api: relatoriosCicloApi, aoLigar: enviarRelatorioDoCicloSemEsperar },
     chat: new ChatAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), fetch, chatPushRef.current, anexosChat),
     prescricoes: new PrescricoesApi(API_BASE_URL, () => authSession.getAccessToken(), undefined, async (exercicioId) => {
       const exercicio = (await exerciseRepository.findById(exercicioId))?.toPrimitives();
@@ -509,16 +549,7 @@ export const mobileDependencies = {
       },
       aplicarBlocoDoDia: new AplicarBlocoDoDiaUseCase(planoRepository),
       salvarPlano: new SalvarPlanoUseCase(planoRepository),
-      relatorioDoCiclo: new GerarRelatorioDoCicloUseCase({
-        planoRepository, treinosDoCiclo: new SQLiteTreinosDoCicloRepository(databaseClient),
-        diasConectados: () => planoSemanalRepository.getDiasConectados(),
-        diasComFichaDoBloco: async (blocoId) => {
-          const contaId = contaAtual();
-          return contaId ? planosPrescritosLocais.diasComFicha(contaId, blocoId) : [];
-        },
-        registroPesoRepository, medidaRepository: medidaCorporalRepository,
-        perfil: perfilCorporal, fotos: fotosDeProgresso, now: () => new Date(),
-      }),
+      relatorioDoCiclo: relatorioDoCicloComEnvio,
       setDiaDoBloco: new SetDiaDoBlocoUseCase(planoRepository, planoSemanalRepository),
     },
     plano: {
@@ -708,7 +739,11 @@ export const mobileDependencies = {
       finalizarSessao: new FinalizarSessaoUseCase({
         sessaoTreinoRepository,
         now: () => new Date(),
-        aoFinalizar: async (sessao) => { await enviarSessaoPrescrita.execute(sessao.id); },
+        aoFinalizar: async (sessao) => {
+          // O relatório do ciclo do personal acompanha o treino recém-terminado; não segura a finalização.
+          enviarRelatorioDoCicloSemEsperar();
+          await enviarSessaoPrescrita.execute(sessao.id);
+        },
         registrarErro: (erro) => logger.error('prescricoes.envio_da_sessao_failed', erro instanceof Error ? erro : new Error(String(erro))),
       }),
       getDecisaoFinalizacao: new GetDecisaoFinalizacaoUseCase({

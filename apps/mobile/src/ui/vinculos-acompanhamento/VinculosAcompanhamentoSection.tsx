@@ -15,6 +15,7 @@ import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
 
 import type { ItensClient } from './CompartilhamentoItensVinculo';
+import type { RelatoriosCicloDoCartao } from './RelatorioCicloVinculo';
 import { vinculoText } from './translations';
 import { VinculoAcompanhamentoCard } from './VinculoAcompanhamentoCard';
 
@@ -46,9 +47,10 @@ interface Props {
   pecasDivulgacao?: PecasDivulgacaoClient;
   /** Com ela, os vínculos em que a conta é personal refletem o Modo de consulta da assinatura. */
   assinatura?: Pick<AssinaturaProfissionalClient, 'consultar'>;
+  relatoriosCiclo?: RelatoriosCicloDoCartao;
 }
 
-export function VinculosAcompanhamentoSection({ api, avisos, resumo, avaliacoes, chat, pecasDivulgacao, assinatura }: Props) {
+export function VinculosAcompanhamentoSection({ api, avisos, resumo, avaliacoes, chat, pecasDivulgacao, assinatura, relatoriosCiclo }: Props) {
   const [aberto, setAberto] = useState(false);
   const text = vinculoText[useLocale()];
   const c = useTheme();
@@ -64,7 +66,7 @@ export function VinculosAcompanhamentoSection({ api, avisos, resumo, avaliacoes,
       >
         <Text style={styles.toggleText}>{aberto ? text.fechar : text.abrir}</Text>
       </Pressable>
-      {aberto ? <VinculosConteudo api={api} avisos={avisos} resumo={resumo} avaliacoes={avaliacoes} chat={chat} pecasDivulgacao={pecasDivulgacao} assinatura={assinatura} /> : null}
+      {aberto ? <VinculosConteudo api={api} avisos={avisos} resumo={resumo} avaliacoes={avaliacoes} chat={chat} pecasDivulgacao={pecasDivulgacao} assinatura={assinatura} relatoriosCiclo={relatoriosCiclo} /> : null}
     </ContentCard>
   );
 }
@@ -74,7 +76,7 @@ type Consulta =
   | { estado: 'erro' }
   | { estado: 'consultado'; vinculos: RegistroVinculoAcompanhamento[] };
 
-function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat, pecasDivulgacao, assinatura }: Props) {
+function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat, pecasDivulgacao, assinatura, relatoriosCiclo }: Props) {
   const text = vinculoText[useLocale()];
   const styles = makeStyles(useTheme());
   const [consulta, setConsulta] = useState<Consulta>({ estado: 'carregando' });
@@ -133,7 +135,7 @@ function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat, pecasDivulgac
     <>
       {consulta.estado === 'erro' ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.text}>{text.erroConsulta}</Text>
-      ) : <VinculosLista vinculos={consulta.vinculos} api={api} onEncerrar={encerrar} resumo={resumo} avaliacoes={avaliacoes} chat={chat} pecasDivulgacao={pecasDivulgacao} atendimentoSuspenso={atendimentoSuspenso} />}
+      ) : <VinculosLista vinculos={consulta.vinculos} api={api} onEncerrar={encerrar} resumo={resumo} avaliacoes={avaliacoes} chat={chat} pecasDivulgacao={pecasDivulgacao} atendimentoSuspenso={atendimentoSuspenso} relatoriosCiclo={relatoriosCiclo} />}
       {assinaturaFalhou ? <View style={styles.noticeList}>
         <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.text}>{text.erroAssinatura}</Text>
         <SecondaryButton label={text.tentarAssinatura} onPress={() => { void consultarAssinatura(); }} />
@@ -147,7 +149,7 @@ function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat, pecasDivulgac
   );
 }
 
-function VinculosLista({ vinculos, api, onEncerrar, resumo, avaliacoes, chat, pecasDivulgacao, atendimentoSuspenso }: {
+function VinculosLista({ vinculos, api, onEncerrar, resumo, avaliacoes, chat, pecasDivulgacao, atendimentoSuspenso, relatoriosCiclo }: {
   vinculos: RegistroVinculoAcompanhamento[];
   api: VinculosClient;
   onEncerrar: (vinculo: RegistroVinculoAcompanhamento) => Promise<void>;
@@ -156,6 +158,7 @@ function VinculosLista({ vinculos, api, onEncerrar, resumo, avaliacoes, chat, pe
   chat?: ChatClient;
   pecasDivulgacao?: PecasDivulgacaoClient;
   atendimentoSuspenso: boolean;
+  relatoriosCiclo?: RelatoriosCicloDoCartao;
 }) {
   const text = vinculoText[useLocale()];
   const styles = makeStyles(useTheme());
@@ -167,7 +170,7 @@ function VinculosLista({ vinculos, api, onEncerrar, resumo, avaliacoes, chat, pe
     return (
       <View key={papel} style={styles.group}>
         <Text accessibilityRole="header" style={styles.title}>{text[papel]}</Text>
-        {lista.map((registro) => <VinculoAcompanhamentoCard key={registro.id} {...{ registro, onEncerrar, resumo, avaliacoes, chat, atendimentoSuspenso }}
+        {lista.map((registro) => <VinculoAcompanhamentoCard key={registro.id} {...{ registro, onEncerrar, resumo, avaliacoes, chat, atendimentoSuspenso, relatoriosCiclo }}
           compartilhamento={api.consultarCompartilhamento && api.concederCompartilhamento && api.revogarCompartilhamento && api.listarSessoesCompartilhadas
             ? api as VinculoAcompanhamentoApi : undefined} itens={clienteItens(api)} pecasDivulgacao={pecasDivulgacao} />)}
         {pecasDivulgacao ? <PecasDivulgacaoAcompanhamento api={pecasDivulgacao} papel={papel} suspenso={papel === 'personal' && atendimentoSuspenso} /> : null}

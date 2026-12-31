@@ -17,6 +17,7 @@ import { useTheme } from '../shared/theme';
 
 import { CompartilhamentoItensVinculo, type ItensClient } from './CompartilhamentoItensVinculo';
 import { CompartilhamentoSessoesVinculo, type RetornoApi, retornoApiDe } from './CompartilhamentoSessoesVinculo';
+import { RelatorioCicloVinculo, type RelatoriosCicloDoCartao } from './RelatorioCicloVinculo';
 import { vinculoText } from './translations';
 
 type Encerrar = (registro: RegistroVinculoAcompanhamento) => Promise<void>;
@@ -24,7 +25,7 @@ type Encerrar = (registro: RegistroVinculoAcompanhamento) => Promise<void>;
 type ClienteSessoes = Pick<VinculoAcompanhamentoApi, 'consultarCompartilhamento' | 'concederCompartilhamento' | 'revogarCompartilhamento' | 'listarSessoesCompartilhadas'>
   & Partial<RetornoApi>;
 
-export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avaliacoes, chat, compartilhamento, itens, pecasDivulgacao, atendimentoSuspenso }: {
+export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avaliacoes, chat, compartilhamento, itens, pecasDivulgacao, atendimentoSuspenso, relatoriosCiclo }: {
   registro: RegistroVinculoAcompanhamento;
   onEncerrar: Encerrar;
   resumo?: ResumoAcompanhamentoClient;
@@ -36,6 +37,8 @@ export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avalia
   pecasDivulgacao?: PecasDivulgacaoClient;
   /** Assinatura do personal em Modo de consulta: as ações de atendimento deste vínculo ficam suspensas. */
   atendimentoSuspenso?: boolean;
+  /** Relatório do ciclo (P5): a escolha do aluno e a leitura do personal. */
+  relatoriosCiclo?: RelatoriosCicloDoCartao;
 }) {
   const text = vinculoText[useLocale()];
   const styles = makeStyles(useTheme());
@@ -48,6 +51,10 @@ export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avalia
       <CabecalhoVinculo registro={registro} nome={nome} />
       {registro.estado === 'ativo' ? (
         <FerramentasDoVinculoAtivo {...{ registro, nome, resumo, compartilhamento, itens, pecasDivulgacao, suspenso }} />
+      ) : null}
+      {relatoriosCiclo ? (
+        <RelatorioCicloVinculo api={relatoriosCiclo.api} aoLigar={relatoriosCiclo.aoLigar} vinculoId={registro.id} papel={registro.papel}
+          ativo={registro.estado === 'ativo'} />
       ) : null}
       {avaliacoes && (registro.papel === 'aluno' || registro.estado === 'ativo') ? (
         <AvaliacoesVinculo api={avaliacoes} vinculoId={registro.id} papel={registro.papel}

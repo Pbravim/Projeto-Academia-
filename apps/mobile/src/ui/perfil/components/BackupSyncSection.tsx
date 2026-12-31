@@ -17,6 +17,7 @@ import type { GeracaoIaClient } from '../../ia-treino/GerarTreinoIa';
 import { PublicarPrescricao } from '../../prescricoes/PublicarPrescricao';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
+import type { RelatoriosCicloDoCartao } from '../../vinculos-acompanhamento/RelatorioCicloVinculo';
 import { VinculosAcompanhamentoSection, type VinculosClient } from '../../vinculos-acompanhamento/VinculosAcompanhamentoSection';
 import { type BackupSyncDependencies, useBackupSync } from '../hooks/useBackupSync';
 
@@ -33,6 +34,7 @@ export interface ContaPerfilDependencies extends BackupSyncDependencies {
   reducaoCapacidade?: ReducaoCapacidadeClient;
   vinculos?: VinculosClient;
   avaliacoes?: AvaliacoesClient;
+  relatoriosCiclo?: RelatoriosCicloDoCartao;
   chat?: ChatClient;
   prescricoes?: PrescricoesApi;
   modelosPrescricao?: ModelosPrescricao;
@@ -72,7 +74,7 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
         </View>
       )}
       {authenticated && backup.vinculos ? (
-        <VinculosAcompanhamentoSection key={accountEmail} api={backup.vinculos} assinatura={backup.assinaturaProfissional} avisos={backup.convites ? () => backup.convites!.avisos() : undefined} resumo={backup.prescricoes} avaliacoes={backup.avaliacoes} chat={backup.chat} pecasDivulgacao={backup.prescricoes} />
+        <VinculosAcompanhamentoSection key={accountEmail} api={backup.vinculos} assinatura={backup.assinaturaProfissional} avisos={backup.convites ? () => backup.convites!.avisos() : undefined} resumo={backup.prescricoes} avaliacoes={backup.avaliacoes} chat={backup.chat} pecasDivulgacao={backup.prescricoes} relatoriosCiclo={backup.relatoriosCiclo} />
       ) : null}
       {backup.cadastroProfissional ? (
         <CadastroProfissionalSection
