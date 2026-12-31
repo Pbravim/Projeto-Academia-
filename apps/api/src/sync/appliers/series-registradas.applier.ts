@@ -1,4 +1,4 @@
-import type { SyncRequest } from '@academia/contracts';
+import type { SerieRegistradaSyncRow, SyncRequest } from '@academia/contracts';
 
 import { lwwUpdate, skip } from '../lww';
 
@@ -31,11 +31,11 @@ export async function applySeriesRegistradas(
   }
   skip(log, 'serieRegistrada', userId, rejected);
 
+  // A linha inteira: se ela vencer, é ela que vai para o upsert (ver lwwUpdate).
   const existing = rows.length === 0 ? [] : await tx.serieRegistrada.findMany({
     where: { id: { in: rows.map((r) => r.id) } },
-    select: { id: true, updatedAt: true, deletedAt: true },
   });
-  const existingMap = new Map<string, { updatedAt: string | null; deletedAt: string | null }>(
+  const existingMap = new Map<string, SerieRegistradaSyncRow>(
     existing.map((r: any) => [r.id, r]),
   );
   for (const row of rows) {

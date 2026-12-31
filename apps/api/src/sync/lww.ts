@@ -12,12 +12,15 @@ export function skip(logger: Logger, table: string, userId: string, ids: Iterabl
   );
 }
 
+// `existing` é a linha INTEIRA, nunca só os carimbos: quando a guardada vence, é ela que vai
+// para o upsert, e o Prisma valida o `create` mesmo ao atualizar. Linha parcial derrubava o
+// sync inteiro com PrismaClientValidationError (issue #221).
 export function lwwUpdate<T extends { updatedAt: string | null; deletedAt: string | null }>(
   incoming: T,
-  existing: { updatedAt: string | null; deletedAt: string | null } | undefined,
+  existing: T | undefined,
 ): T {
   if (!existing) return incoming;
-  return lwwTime(incoming) >= lwwTime(existing) ? incoming : (existing as T);
+  return lwwTime(incoming) >= lwwTime(existing) ? incoming : existing;
 }
 
 // Effective LWW timestamp: deletes carry their time in deletedAt (updatedAt may lag),

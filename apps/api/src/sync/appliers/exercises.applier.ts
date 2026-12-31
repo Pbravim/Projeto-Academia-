@@ -1,4 +1,4 @@
-import type { SyncRequest } from '@academia/contracts';
+import type { ExerciseSyncRow, SyncRequest } from '@academia/contracts';
 
 import { lwwUpdate, skip } from '../lww';
 
@@ -14,11 +14,11 @@ export async function applyExercises(
   const customRows = rows.filter((r) => r.isCustom);
   const customIds = customRows.map((r) => r.id);
 
+  // A linha inteira: se ela vencer, é ela que vai para o upsert (ver lwwUpdate).
   const existing = customRows.length === 0 ? [] : await tx.exercise.findMany({
     where: { id: { in: customIds }, userId },
-    select: { id: true, updatedAt: true, deletedAt: true },
   });
-  const existingMap = new Map<string, { updatedAt: string | null; deletedAt: string | null }>(
+  const existingMap = new Map<string, ExerciseSyncRow>(
     existing.map((r: any) => [r.id, r]),
   );
 

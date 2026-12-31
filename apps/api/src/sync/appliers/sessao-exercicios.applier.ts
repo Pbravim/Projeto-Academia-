@@ -1,4 +1,4 @@
-import type { SyncRequest } from '@academia/contracts';
+import type { SessaoExercicioSyncRow, SyncRequest } from '@academia/contracts';
 
 import { lwwUpdate, skip } from '../lww';
 
@@ -31,11 +31,11 @@ export async function applySessaoExercicios(
   }
   skip(log, 'sessaoExercicio', userId, rejected);
 
+  // A linha inteira: se ela vencer, é ela que vai para o upsert (ver lwwUpdate).
   const existing = rows.length === 0 ? [] : await tx.sessaoExercicio.findMany({
     where: { id: { in: rows.map((r) => r.id) } },
-    select: { id: true, updatedAt: true, deletedAt: true },
   });
-  const existingMap = new Map<string, { updatedAt: string | null; deletedAt: string | null }>(
+  const existingMap = new Map<string, SessaoExercicioSyncRow>(
     existing.map((r: any) => [r.id, r]),
   );
   for (const row of rows) {

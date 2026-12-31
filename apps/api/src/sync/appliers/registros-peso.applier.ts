@@ -1,4 +1,4 @@
-import type { SyncRequest } from '@academia/contracts';
+import type { RegistroPesoSyncRow, SyncRequest } from '@academia/contracts';
 
 import { lwwUpdate, skip } from '../lww';
 
@@ -10,11 +10,11 @@ export async function applyRegistrosPeso(
 ) {
   const { tx, userId, now, log } = ctx;
   // Fetch only rows owned by this user
+  // A linha inteira: se ela vencer, é ela que vai para o upsert (ver lwwUpdate).
   const existing = rows.length === 0 ? [] : await tx.registroPeso.findMany({
     where: { id: { in: rows.map((r) => r.id) }, userId },
-    select: { id: true, updatedAt: true, deletedAt: true },
   });
-  const existingMap = new Map<string, { updatedAt: string | null; deletedAt: string | null }>(
+  const existingMap = new Map<string, RegistroPesoSyncRow>(
     existing.map((r: any) => [r.id, r]),
   );
 
