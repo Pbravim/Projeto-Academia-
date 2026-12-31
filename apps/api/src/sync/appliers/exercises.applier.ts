@@ -1,6 +1,6 @@
-import type { ExerciseSyncRow, SyncRequest } from '@academia/contracts';
+import type { SyncRequest } from '@academia/contracts';
 
-import { lwwUpdate, skip } from '../lww';
+import { guardadaVence, type Relogio, skip } from '../lww';
 
 import type { ApplyCtx } from './types';
 
@@ -14,11 +14,11 @@ export async function applyExercises(
   const customRows = rows.filter((r) => r.isCustom);
   const customIds = customRows.map((r) => r.id);
 
-  // A linha inteira: se ela vencer, é ela que vai para o upsert (ver lwwUpdate).
   const existing = customRows.length === 0 ? [] : await tx.exercise.findMany({
     where: { id: { in: customIds }, userId },
+    select: { id: true, updatedAt: true, deletedAt: true },
   });
-  const existingMap = new Map<string, ExerciseSyncRow>(
+  const existingMap = new Map<string, Relogio>(
     existing.map((r: any) => [r.id, r]),
   );
 
@@ -43,39 +43,44 @@ export async function applyExercises(
     // Skip any row that resolves to a global catalogue entry (extra safety net)
     if (globalCatalogueIds.has(row.id)) continue;
 
-    const winner = lwwUpdate(row, existingMap.get(row.id));
+    if (guardadaVence(row, existingMap.get(row.id))) {
+      // Só o carimbo, nunca a cópia lida (ver guardadaVence).
+      await tx.exercise.updateMany({ where: { id: row.id, userId }, data: { serverUpdatedAt: now } });
+      continue;
+    }
     await tx.exercise.upsert({
       where: { id: row.id },
       create: {
-        id: winner.id, name: winner.name, normalizedName: winner.normalizedName,
-        groupMuscle: winner.groupMuscle, category: winner.category,
-        equipment: winner.equipment, loadUnit: winner.loadUnit,
+        id: row.id, name: row.name, normalizedName: row.normalizedName,
+        groupMuscle: row.groupMuscle, category: row.category,
+        equipment: row.equipment, loadUnit: row.loadUnit,
         // Always force isCustom: true on create — never trust the client value
-        isCustom: true, mediaOnline: winner.mediaOnline,
-        mediaLocal: winner.mediaLocal, musculoAlvo: winner.musculoAlvo,
-        movementPattern: winner.movementPattern, stabilizers: winner.stabilizers,
-        executionType: winner.executionType, nameVariations: winner.nameVariations,
-        primaryEquipment: winner.primaryEquipment, secondaryEquipment: winner.secondaryEquipment,
-        catalogVersion: winner.catalogVersion, trackingType: winner.trackingType,
-        createdAt: winner.createdAt, updatedAt: winner.updatedAt,
-        deletedAt: winner.deletedAt, dirty: false, serverUpdatedAt: now,
+        isCustom: true, mediaOnline: row.mediaOnline,
+        mediaLocal: row.mediaLocal, musculoAlvo: row.musculoAlvo,
+        movementPattern: row.movementPattern, stabilizers: row.stabilizers,
+        executionType: row.executionType, nameVariations: row.nameVariations,
+        primaryEquipment: row.primaryEquipment, secondaryEquipment: row.secondaryEquipment,
+        catalogVersion: row.catalogVersion, trackingType: row.trackingType,
+        createdAt: row.createdAt, updatedAt: row.updatedAt,
+        deletedAt: row.deletedAt, dirty: false, serverUpdatedAt: now,
         userId,
       },
       update: {
-        name: winner.name, normalizedName: winner.normalizedName,
-        groupMuscle: winner.groupMuscle, category: winner.category,
-        equipment: winner.equipment, loadUnit: winner.loadUnit,
+        name: row.name, normalizedName: row.normalizedName,
+        groupMuscle: row.groupMuscle, category: row.category,
+        equipment: row.equipment, loadUnit: row.loadUnit,
         // isCustom is intentionally omitted from updates — it must never change
-        mediaOnline: winner.mediaOnline,
-        mediaLocal: winner.mediaLocal, musculoAlvo: winner.musculoAlvo,
-        movementPattern: winner.movementPattern, stabilizers: winner.stabilizers,
-        executionType: winner.executionType, nameVariations: winner.nameVariations,
-        primaryEquipment: winner.primaryEquipment, secondaryEquipment: winner.secondaryEquipment,
-        catalogVersion: winner.catalogVersion, trackingType: winner.trackingType,
-        updatedAt: winner.updatedAt, deletedAt: winner.deletedAt,
+        mediaOnline: row.mediaOnline,
+        mediaLocal: row.mediaLocal, musculoAlvo: row.musculoAlvo,
+        movementPattern: row.movementPattern, stabilizers: row.stabilizers,
+        executionType: row.executionType, nameVariations: row.nameVariations,
+        primaryEquipment: row.primaryEquipment, secondaryEquipment: row.secondaryEquipment,
+        catalogVersion: row.catalogVersion, trackingType: row.trackingType,
+        updatedAt: row.updatedAt, deletedAt: row.deletedAt,
         dirty: false, serverUpdatedAt: now,
       },
     });
+    existingMap.set(row.id, row);
   }
 }
 

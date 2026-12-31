@@ -1,6 +1,6 @@
-import type { SessaoExercicioSyncRow, SyncRequest } from '@academia/contracts';
+import type { SyncRequest } from '@academia/contracts';
 
-import { lwwUpdate, skip } from '../lww';
+import { guardadaVence, type Relogio, skip } from '../lww';
 
 import type { ApplyCtx } from './types';
 
@@ -31,56 +31,61 @@ export async function applySessaoExercicios(
   }
   skip(log, 'sessaoExercicio', userId, rejected);
 
-  // A linha inteira: se ela vencer, é ela que vai para o upsert (ver lwwUpdate).
   const existing = rows.length === 0 ? [] : await tx.sessaoExercicio.findMany({
     where: { id: { in: rows.map((r) => r.id) } },
+    select: { id: true, updatedAt: true, deletedAt: true },
   });
-  const existingMap = new Map<string, SessaoExercicioSyncRow>(
+  const existingMap = new Map<string, Relogio>(
     existing.map((r: any) => [r.id, r]),
   );
   for (const row of rows) {
     if (rejected.has(row.id)) continue;
-    const winner = lwwUpdate(row, existingMap.get(row.id));
+    if (guardadaVence(row, existingMap.get(row.id))) {
+      // Só o carimbo, nunca a cópia lida (ver guardadaVence).
+      await tx.sessaoExercicio.updateMany({ where: { id: row.id }, data: { serverUpdatedAt: now } });
+      continue;
+    }
     await tx.sessaoExercicio.upsert({
       where: { id: row.id },
       create: {
-        id: winner.id, sessaoTreinoId: winner.sessaoTreinoId,
-        exercicioId: winner.exercicioId, ordem: winner.ordem,
-        nomeSnapshot: winner.nomeSnapshot, grupoMuscularSnapshot: winner.grupoMuscularSnapshot,
-        categoriaSnapshot: winner.categoriaSnapshot, equipamentoSnapshot: winner.equipamentoSnapshot,
-        musculoAlvoSnapshot: winner.musculoAlvoSnapshot, nomeOriginalSnapshot: winner.nomeOriginalSnapshot,
-        movementPatternSnapshot: winner.movementPatternSnapshot,
-        realizado: winner.realizado, seriesRecomendadas: winner.seriesRecomendadas,
-        execucoesRecomendadas: winner.execucoesRecomendadas,
-        execucoesMaximas: winner.execucoesMaximas, rirAlvo: winner.rirAlvo,
-        cargaPadrao: winner.cargaPadrao,
-        tempoDescansoSegundos: winner.tempoDescansoSegundos, metodo: winner.metodo,
-        grupoId: winner.grupoId, substituidoPorExercicioId: winner.substituidoPorExercicioId,
-        substituicaoMotivo: winner.substituicaoMotivo,
-        trackingTypeSnapshot: winner.trackingTypeSnapshot,
-        duracaoRecomendadaSegundos: winner.duracaoRecomendadaSegundos,
-        distanciaRecomendadaMetros: winner.distanciaRecomendadaMetros,
-        intensidadeRecomendada: winner.intensidadeRecomendada,
-        createdAt: winner.createdAt, updatedAt: winner.updatedAt,
-        deletedAt: winner.deletedAt, dirty: false, serverUpdatedAt: now,
+        id: row.id, sessaoTreinoId: row.sessaoTreinoId,
+        exercicioId: row.exercicioId, ordem: row.ordem,
+        nomeSnapshot: row.nomeSnapshot, grupoMuscularSnapshot: row.grupoMuscularSnapshot,
+        categoriaSnapshot: row.categoriaSnapshot, equipamentoSnapshot: row.equipamentoSnapshot,
+        musculoAlvoSnapshot: row.musculoAlvoSnapshot, nomeOriginalSnapshot: row.nomeOriginalSnapshot,
+        movementPatternSnapshot: row.movementPatternSnapshot,
+        realizado: row.realizado, seriesRecomendadas: row.seriesRecomendadas,
+        execucoesRecomendadas: row.execucoesRecomendadas,
+        execucoesMaximas: row.execucoesMaximas, rirAlvo: row.rirAlvo,
+        cargaPadrao: row.cargaPadrao,
+        tempoDescansoSegundos: row.tempoDescansoSegundos, metodo: row.metodo,
+        grupoId: row.grupoId, substituidoPorExercicioId: row.substituidoPorExercicioId,
+        substituicaoMotivo: row.substituicaoMotivo,
+        trackingTypeSnapshot: row.trackingTypeSnapshot,
+        duracaoRecomendadaSegundos: row.duracaoRecomendadaSegundos,
+        distanciaRecomendadaMetros: row.distanciaRecomendadaMetros,
+        intensidadeRecomendada: row.intensidadeRecomendada,
+        createdAt: row.createdAt, updatedAt: row.updatedAt,
+        deletedAt: row.deletedAt, dirty: false, serverUpdatedAt: now,
       },
       update: {
-        nomeSnapshot: winner.nomeSnapshot, realizado: winner.realizado,
-        movementPatternSnapshot: winner.movementPatternSnapshot,
-        seriesRecomendadas: winner.seriesRecomendadas, execucoesRecomendadas: winner.execucoesRecomendadas,
-        execucoesMaximas: winner.execucoesMaximas, rirAlvo: winner.rirAlvo,
-        cargaPadrao: winner.cargaPadrao, tempoDescansoSegundos: winner.tempoDescansoSegundos,
-        metodo: winner.metodo, grupoId: winner.grupoId,
-        substituidoPorExercicioId: winner.substituidoPorExercicioId,
-        substituicaoMotivo: winner.substituicaoMotivo,
-        trackingTypeSnapshot: winner.trackingTypeSnapshot,
-        duracaoRecomendadaSegundos: winner.duracaoRecomendadaSegundos,
-        distanciaRecomendadaMetros: winner.distanciaRecomendadaMetros,
-        intensidadeRecomendada: winner.intensidadeRecomendada,
-        updatedAt: winner.updatedAt, deletedAt: winner.deletedAt,
+        nomeSnapshot: row.nomeSnapshot, realizado: row.realizado,
+        movementPatternSnapshot: row.movementPatternSnapshot,
+        seriesRecomendadas: row.seriesRecomendadas, execucoesRecomendadas: row.execucoesRecomendadas,
+        execucoesMaximas: row.execucoesMaximas, rirAlvo: row.rirAlvo,
+        cargaPadrao: row.cargaPadrao, tempoDescansoSegundos: row.tempoDescansoSegundos,
+        metodo: row.metodo, grupoId: row.grupoId,
+        substituidoPorExercicioId: row.substituidoPorExercicioId,
+        substituicaoMotivo: row.substituicaoMotivo,
+        trackingTypeSnapshot: row.trackingTypeSnapshot,
+        duracaoRecomendadaSegundos: row.duracaoRecomendadaSegundos,
+        distanciaRecomendadaMetros: row.distanciaRecomendadaMetros,
+        intensidadeRecomendada: row.intensidadeRecomendada,
+        updatedAt: row.updatedAt, deletedAt: row.deletedAt,
         dirty: false, serverUpdatedAt: now,
       },
     });
+    existingMap.set(row.id, row);
   }
 }
 

@@ -1,11 +1,9 @@
 import type { PlanoBlocoSyncRow, PlanoSemanaSync, PlanoSyncRow } from '@academia/contracts';
 import type { Prisma } from '@prisma/client';
 
-import { lwwUpdate } from '../lww';
+import { guardadaVence, lwwUpdate, type Relogio } from '../lww';
 
 import type { ApplyCtx } from './types';
-
-interface Relogio { updatedAt: string | null; deletedAt: string | null }
 
 const DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'] as const;
 
@@ -79,8 +77,10 @@ export async function applyPlanoBlocos(ctx: ApplyCtx, rows: PlanoBlocoSyncRow[])
     await tx.planoBloco.upsert({
       where: { userId_id: { userId, id: row.id } },
       create: { userId, id: row.id, ...campos },
-      update: campos,
+      // Só o carimbo quando a guardada vence, nunca a cópia lida (ver guardadaVence).
+      update: guardadaVence(row, atual) ? { serverUpdatedAt: now } : campos,
     });
+    existingMap.set(row.id, winner);
   }
 }
 

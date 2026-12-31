@@ -23,6 +23,7 @@ process.env.DATABASE_URL ||= 'postgresql://academia:academia@localhost:5433/acad
 const CRIADA = '2026-01-01T10:00:00.000Z';
 const EDICAO_DE_A = '2026-01-01T11:00:00.000Z';
 const EDICAO_DE_B = '2026-01-01T12:00:00.000Z';
+const EDICAO_DE_C = '2026-01-01T13:00:00.000Z';
 
 const vazio = (): SyncChanges => ({
   exercises: [], treinos: [], treinoExercicios: [], sessaoTreinos: [], sessaoExercicios: [],
@@ -99,6 +100,39 @@ describe('Sync: conflito entre dois aparelhos (PostgreSQL)', () => {
     const { serverChanges } = await sincronizar({ registrosPeso: [{ ...peso(id), pesoKg: 99, updatedAt: EDICAO_DE_A }] });
 
     expect(serverChanges.registrosPeso.find((r) => r.id === id)).toMatchObject({ pesoKg: 80, deletedAt: EDICAO_DE_B });
+  });
+
+  it('peso: edição de um terceiro aparelho gravada entre a leitura e a escrita de A não é desfeita', async () => {
+    const id = randomUUID();
+    await sincronizar({ registrosPeso: [{ ...peso(id), updatedAt: EDICAO_DE_B }] });
+    const deC = { ...peso(id), pesoKg: 70, observacao: 'de C', updatedAt: EDICAO_DE_C };
+
+    // Sem depender de tempo: a transação de A só segue depois que C gravou e confirmou, logo após
+    // A ler a linha guardada.
+    let cGravou = false;
+    const transacao = prisma.$transaction.bind(prisma) as (fn: (tx: any) => Promise<unknown>) => Promise<unknown>;
+    const espiao = jest.spyOn(prisma, '$transaction').mockImplementationOnce(((fn: (tx: any) => Promise<unknown>) => transacao((tx) => {
+      const registroPeso = new Proxy(tx.registroPeso, {
+        get: (alvo, nome) => (nome !== 'findMany' ? alvo[nome] : async (args: unknown) => {
+          const lidas = await alvo.findMany(args);
+          if (!cGravou) {
+            cGravou = true;
+            await sincronizar({ registrosPeso: [deC] });
+          }
+          return lidas;
+        }),
+      });
+      return fn(new Proxy(tx, { get: (alvo, nome) => (nome === 'registroPeso' ? registroPeso : alvo[nome]) }));
+    })) as never);
+
+    try {
+      const { serverChanges } = await sincronizar({ registrosPeso: [{ ...peso(id), pesoKg: 99, updatedAt: EDICAO_DE_A }] });
+      expect(cGravou).toBe(true);
+      expect(await prisma.registroPeso.findUnique({ where: { id } })).toMatchObject(deC);
+      expect(serverChanges.registrosPeso.find((r) => r.id === id)).toEqual(deC);
+    } finally {
+      espiao.mockRestore();
+    }
   });
 
   it('sessão de treino: o aparelho atrasado recebe a versão vencedora, com a ligação com a ficha', async () => {
