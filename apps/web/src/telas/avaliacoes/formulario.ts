@@ -45,7 +45,15 @@ export type CamposAvaliacao = Record<(typeof camposTexto)[number] | (typeof camp
   nascimento: string;
   /** A avaliação aberta já tinha dobras, sexo ou nascimento: esvaziar tudo passa a ser apagar. */
   tinhaComposicao: boolean;
+  /** Datas digitadas pela metade: o campo do navegador as entrega vazias. */
+  incompletas?: { data?: boolean; nascimento?: boolean };
 };
+
+export function lerData(campo: { value: string; validity: { badInput: boolean } }) {
+  return { valor: campo.value, incompleta: campo.validity.badInput };
+}
+
+const DATA_INCOMPLETA = 'Data incompleta: preencha dia, mês e ano, ou apague o campo.';
 
 const digitado = (valor: number | undefined) => valor?.toString().replace('.', ',') ?? '';
 
@@ -141,7 +149,7 @@ function composicaoDosCampos(campos: CamposAvaliacao): ComposicaoAvaliacao | und
 
 export function montarDados(campos: CamposAvaliacao): SalvarAvaliacao | undefined {
   const data = campos.data.trim();
-  if (!dataValida(data)) return undefined;
+  if (!dataValida(data) || campos.incompletas?.data || campos.incompletas?.nascimento) return undefined;
   const dados: SalvarAvaliacao = { data };
   for (const campo of camposTexto) {
     const valor = campos[campo].trim();
@@ -191,7 +199,10 @@ export function errosDoFormulario(campos: CamposAvaliacao): ErroDeCampo[] {
   const apontar = (ruim: boolean, campo: string, rotulo: string, mensagem: string) => {
     if (ruim) erros.push({ campo, rotulo, mensagem });
   };
-  apontar(!dataValida(campos.data.trim()), 'data', ROTULOS.data, 'Informe uma data válida.');
+  const { incompletas } = campos;
+  apontar(Boolean(incompletas?.data) || !dataValida(campos.data.trim()), 'data', ROTULOS.data,
+    incompletas?.data ? DATA_INCOMPLETA : 'Informe uma data válida.');
+  apontar(Boolean(incompletas?.nascimento), 'nascimento', ROTULOS.nascimento, DATA_INCOMPLETA);
   for (const campo of camposMedida) {
     apontar(Boolean(campos[campo].trim()) && numeroMedida(campos[campo]) === undefined, campo, ROTULOS[campo], MEDIDA_INVALIDA);
   }

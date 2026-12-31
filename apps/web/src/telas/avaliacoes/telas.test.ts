@@ -12,9 +12,10 @@ import { ResumoDoAluno } from '../alunos/ResumoDoAluno';
 import { AvaliacaoAberta, VersoesAnteriores } from './AvaliacaoAberta';
 import type { EstadoDaEdicao } from './edicao';
 import { type AcoesDoFormulario, EditorDeAvaliacao, FormularioDaAvaliacao } from './EditorDeAvaliacao';
-import { iniciarFormulario } from './formulario';
+import { errosDoFormulario, iniciarFormulario, lerData, montarDados } from './formulario';
 import { QuadroDaFoto } from './Fotos';
 import { montagemDeAvaliacoes, podeSair } from './montagem';
+import { SessaoInterrompida } from './SessaoInterrompida';
 
 const nada = () => {};
 function html<P extends object>(componente: FunctionComponent<P>, props: P) {
@@ -27,7 +28,7 @@ const avaliacao: Avaliacao = {
 };
 const rascunho = { ...avaliacao, publicadaEm: null };
 const acoes = {
-  alterar: nada, salvar: nada, pedir: nada, confirmar: nada, cancelar: nada, recuperar: nada, anexar: nada, repetir: nada, desistir: nada,
+  alterar: nada, salvar: nada, pedir: nada, confirmar: nada, cancelar: nada, recuperar: nada, continuarComoCorrecao: nada, anexar: nada, repetir: nada, desistir: nada,
   lerFoto: async () => new Blob(),
 } as AcoesDoFormulario;
 const estado = (over: Partial<EstadoDaEdicao> = {}): EstadoDaEdicao => ({
@@ -159,5 +160,47 @@ describe('avaliação aberta, histórico e foto', () => {
     expect(ver({ tipo: 'carregando' })).toContain('Carregando foto…');
     expect(ver({ tipo: 'aberta', url: 'blob:x' })).toContain('<img src="blob:x" alt="foto 1 · Frente"/>');
     expect(ver({ tipo: 'erro', mensagem: 'Falhou.' })).toContain('Falhou.');
+  });
+});
+
+describe('achados da revisão', () => {
+  it('6: repetir foto fica desabilitado fora da edição', () => {
+    const envios = [{ chave: '1', nome: 'a.jpg', estado: 'falhou' as const, erro: 'x' }];
+    expect(form({ envios, fase: 'publicando' })).toMatch(/disabled="" aria-label="Tentar enviar a.jpg de novo"/);
+  });
+
+  it('2 e 8: publicada em outro lugar mantém os campos; recuperar diz o que se perde', () => {
+    const fora = form({ fase: 'publicadaFora', alterado: true });
+    expect(fora).toContain('Continuar como correção');
+    expect(fora).toContain('não entram fotos novas');
+    expect(fora).toContain('value="70,25"');
+    expect(form({ descartado: iniciarFormulario() })).toContain('o que você digitou depois se perde');
+  });
+
+  it('10: data pela metade bloqueia em vez de sumir', () => {
+    expect(lerData({ value: '', validity: { badInput: true } })).toEqual({ valor: '', incompleta: true });
+    const campos = { ...iniciarFormulario(rascunho), incompletas: { nascimento: true } };
+    expect(montarDados(campos)).toBeUndefined();
+    expect(errosDoFormulario(campos)).toMatchObject([{ campo: 'nascimento', mensagem: expect.stringContaining('Data incompleta') }]);
+  });
+
+  it('11: a avaliação aberta mostra a versão e que foi corrigida', () => {
+    expect(html(AvaliacaoAberta, { api, avaliacao, onSair: nada })).toContain('Versão atual: 2 · esta avaliação foi corrigida.');
+    expect(html(AvaliacaoAberta, { api, avaliacao: rascunho, onSair: nada })).not.toContain('Versão atual');
+  });
+
+  it('12: a gordura aparece na composição, antes das fotos', () => {
+    const saida = form();
+    expect(saida.indexOf('Gordura corporal')).toBeGreaterThan(saida.indexOf('Dobras cutâneas'));
+    expect(saida.indexOf('Gordura corporal')).toBeLessThan(saida.indexOf('<h3>Fotos</h3>'));
+  });
+
+  it('14: a tela de entrada avisa do que ficou por salvar', () => {
+    expect(html(SessaoInterrompida, { alunos: [] })).toBe('');
+    const aviso = html(SessaoInterrompida, { alunos: ['Ana'] });
+    expect(aviso).toContain('uma avaliação não salva');
+    // A tela de entrada pode ser vista por outra pessoa: o nome do aluno não aparece.
+    expect(aviso).not.toContain('Ana');
+    expect(html(SessaoInterrompida, { alunos: ['Ana', 'Bia'] })).toContain('2 avaliações não salvas');
   });
 });

@@ -1,16 +1,36 @@
-import type { SexoAvaliacao } from '@academia/contracts';
+import type { GorduraAvaliacao, SexoAvaliacao } from '@academia/contracts';
 
 import { gerarId } from '../fichas/id';
 
 import {
-  type CamposAvaliacao, camposMedida, camposTexto, dobras, type ErroDeCampo, limiteItens, ROTULOS, ROTULOS_DAS_DOBRAS,
+  type CamposAvaliacao, camposMedida, camposTexto, dobras, type ErroDeCampo, limiteItens, lerData, ROTULOS, ROTULOS_DAS_DOBRAS,
 } from './formulario';
 
 type Alterar = (mudanca: (atual: CamposAvaliacao) => CamposAvaliacao) => void;
 
-function Campo({ id, rotulo, valor, onMudar, erro, tipo = 'text', numerico, max, area }: {
+function CampoDeData({ id, rotulo, valor, incompleta, erro, onMudar }: {
+  id: 'data' | 'nascimento'; rotulo: string; valor: string; incompleta?: boolean; erro?: string;
+  onMudar: (valor: string, incompleta: boolean) => void;
+}) {
+  // Uma data pela metade não muda o valor do campo: por isso também se olha ao teclar e ao sair.
+  const conferir = (campo: HTMLInputElement) => {
+    const lido = lerData(campo);
+    if (lido.valor !== valor || lido.incompleta !== Boolean(incompleta)) onMudar(lido.valor, lido.incompleta);
+  };
+  return (
+    <div className="numero">
+      <label htmlFor={`av-${id}`}>{rotulo}</label>
+      <input id={`av-${id}`} type="date" value={valor} aria-invalid={Boolean(erro)} aria-describedby={`av-${id}-erro`}
+        onChange={(evento) => conferir(evento.target)} onKeyUp={(evento) => conferir(evento.currentTarget)}
+        onBlur={(evento) => conferir(evento.target)} />
+      <span id={`av-${id}-erro`} className="erro-campo">{erro}</span>
+    </div>
+  );
+}
+
+function Campo({ id, rotulo, valor, onMudar, erro, numerico, max, area }: {
   id: string; rotulo: string; valor: string; onMudar: (valor: string) => void; erro?: string;
-  tipo?: 'text' | 'date'; numerico?: boolean; max?: number; area?: boolean;
+  numerico?: boolean; max?: number; area?: boolean;
 }) {
   const props = {
     id: `av-${id}`, value: valor, maxLength: max, 'aria-invalid': Boolean(erro), 'aria-describedby': `av-${id}-erro`,
@@ -19,24 +39,28 @@ function Campo({ id, rotulo, valor, onMudar, erro, tipo = 'text', numerico, max,
     <div className="numero">
       <label htmlFor={props.id}>{rotulo}</label>
       {area ? <textarea {...props} rows={3} onChange={(evento) => onMudar(evento.target.value)} />
-        : <input {...props} type={tipo} inputMode={numerico ? 'decimal' : undefined} onChange={(evento) => onMudar(evento.target.value)} />}
+        : <input {...props} type="text" inputMode={numerico ? 'decimal' : undefined} onChange={(evento) => onMudar(evento.target.value)} />}
       <span id={`av-${id}-erro`} className="erro-campo">{erro}</span>
     </div>
   );
 }
 
-export function CamposDaAvaliacao({ campos, erros, corrigindo, bloqueado, onAlterar }: {
+export function CamposDaAvaliacao({ campos, erros, corrigindo, bloqueado, gordura, onAlterar }: {
   campos: CamposAvaliacao;
   /** Só os que já devem aparecer. */
   erros: ErroDeCampo[];
   /** Na correção a data da medição não muda. */
   corrigindo: boolean;
   bloqueado: boolean;
+  /** Calculada pela API no último salvamento. */
+  gordura?: GorduraAvaliacao;
   onAlterar: Alterar;
 }) {
   const erro = (campo: string) => erros.find((item) => item.campo === campo)?.mensagem;
   const trocar = <K extends keyof CamposAvaliacao>(campo: K, valor: CamposAvaliacao[K]) =>
     onAlterar((atual) => ({ ...atual, [campo]: valor }));
+  const trocarData = (campo: 'data' | 'nascimento') => (valor: string, incompleta: boolean) =>
+    onAlterar((atual) => ({ ...atual, [campo]: valor, incompletas: { ...atual.incompletas, [campo]: incompleta } }));
   const mudarCircunferencia = (chave: string, campo: 'nome' | 'valor', valor: string) => onAlterar((atual) => ({
     ...atual, circunferencias: atual.circunferencias.map((linha) => (linha.chave === chave ? { ...linha, [campo]: valor } : linha)),
   }));
@@ -46,8 +70,8 @@ export function CamposDaAvaliacao({ campos, erros, corrigindo, bloqueado, onAlte
 
   return (
     <fieldset className="exercicio" disabled={bloqueado}>
-      {!corrigindo && <Campo id="data" rotulo={ROTULOS.data} tipo="date" valor={campos.data} erro={erro('data')}
-        onMudar={(valor) => trocar('data', valor)} />}
+      {!corrigindo && <CampoDeData id="data" rotulo={ROTULOS.data} valor={campos.data} incompleta={campos.incompletas?.data}
+        erro={erro('data')} onMudar={trocarData('data')} />}
       {camposTexto.map((campo) => (
         <Campo key={campo} id={campo} rotulo={ROTULOS[campo]} area max={4000} valor={campos[campo]} onMudar={(valor) => trocar(campo, valor)} />
       ))}
@@ -95,9 +119,10 @@ export function CamposDaAvaliacao({ campos, erros, corrigindo, bloqueado, onAlte
             <option value="feminino">Feminino</option>
           </select>
         </div>
-        <Campo id="nascimento" rotulo={ROTULOS.nascimento} tipo="date" valor={campos.nascimento} erro={erro('nascimento')}
-          onMudar={(valor) => trocar('nascimento', valor)} />
+        <CampoDeData id="nascimento" rotulo={ROTULOS.nascimento} valor={campos.nascimento} incompleta={campos.incompletas?.nascimento}
+          erro={erro('nascimento')} onMudar={trocarData('nascimento')} />
       </div>
+      {gordura && <p className="apoio">Gordura corporal no último salvamento: {gordura.percentual.toLocaleString('pt-BR')} %.</p>}
 
       <h3>Testes livres</h3>
       {campos.testes.map((linha, i) => (

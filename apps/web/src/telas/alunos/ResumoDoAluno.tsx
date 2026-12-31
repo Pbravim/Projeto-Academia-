@@ -23,7 +23,11 @@ export function ResumoDoAluno({ api, vinculo, onVoltar, montagem, avaliacoes }: 
   api: ApiDeAlunos; vinculo: RegistroVinculoAcompanhamento; onVoltar: () => void; montagem?: Montagem;
   avaliacoes?: MontagemDeAvaliacao;
 }) {
-  const [avaliando, setAvaliando] = useState<TelaDeAvaliacao | null>(null);
+  // Uma edição interrompida (a sessão acabou) volta direto para a tela.
+  const [avaliando, setAvaliando] = useState<TelaDeAvaliacao | null>(() => {
+    const guardada = avaliacoes?.guardadas?.de(vinculo.id);
+    return guardada ? { tipo: guardada.modo } : null;
+  });
   const daAvaliacao = vinculo.estado === 'ativo' ? avaliacoes : undefined;
   const [editor, setEditor] = useState<{ ficha?: PrescricaoRecebida } | null>(null);
   const [editorDePlano, setEditorDePlano] = useState<{ plano?: PlanoPrescritoRecebido } | null>(null);

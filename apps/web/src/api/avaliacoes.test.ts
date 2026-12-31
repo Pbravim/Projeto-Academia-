@@ -23,6 +23,28 @@ describe('API de avaliações', () => {
     expect(buscar.mock.calls[3][1]?.body).toBeUndefined();
   });
 
+  it('publica só a versão informada e põe prazo nas leituras', async () => {
+    const buscar = vi.fn(async (_url: string, _init?: RequestInit) => ok());
+    const api = criarApiDeAvaliacoes('/api/v1', buscar);
+    await api.publicar('v', 'a', 3);
+    await api.listar('v');
+    await api.historico('v', 'a');
+    expect(buscar.mock.calls[0][0]).toBe('/api/v1/avaliacoes/vinculos/v/a/publicar?versaoDoRascunho=3');
+    expect(buscar.mock.calls[1][1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(buscar.mock.calls[2][1]?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('explica o limite de pedidos e o de transferências, com a espera', async () => {
+    const responder = (status: number, corpo: object, espera?: string) => criarApiDeAvaliacoes('/api/v1', async () =>
+      new Response(JSON.stringify(corpo), { status, headers: espera ? { 'Retry-After': espera } : {} }));
+    const foto = new Blob(['x']);
+    await expect(responder(429, { message: 'ThrottlerException: Too Many Requests' }, '42').anexarFoto('v', 'a', foto)).rejects
+      .toMatchObject({ status: 429, message: 'Muitos pedidos em pouco tempo (o limite é de 20 fotos enviadas por minuto). Aguarde 42 segundos e tente de novo.' });
+    await expect(responder(503, { code: 'ANEXOS_OCUPADOS', message: 'Muitos anexos em transferência.' }, '5').abrirFoto('v', 'a', 'f')).rejects
+      .toMatchObject({ status: 429, message: 'Muitos anexos em transferência. Aguarde 5 segundos e tente de novo.' });
+    await expect(responder(503, {}).listar('v')).rejects.toMatchObject({ status: 503 });
+  });
+
   it('envia a pose antes do arquivo e não fixa o Content-Type', async () => {
     const buscar = vi.fn(async (_url: string, _init?: RequestInit) => ok());
     await criarApiDeAvaliacoes('/api/v1', buscar).anexarFoto('v', 'a', new Blob(['x'], { type: 'image/jpeg' }), 'costas');

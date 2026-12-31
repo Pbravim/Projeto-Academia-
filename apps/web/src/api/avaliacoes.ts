@@ -8,7 +8,8 @@ export interface ApiDeAvaliacoes {
   listar(vinculoId: string): Promise<Avaliacao[]>;
   historico(vinculoId: string, id: string): Promise<RevisaoAvaliacao[]>;
   salvar(vinculoId: string, id: string, dados: SalvarAvaliacao): Promise<Avaliacao>;
-  publicar(vinculoId: string, id: string): Promise<Avaliacao>;
+  /** Com `versaoDoRascunho`, só publica se o rascunho ainda estiver nela. */
+  publicar(vinculoId: string, id: string, versaoDoRascunho?: number): Promise<Avaliacao>;
   corrigir(vinculoId: string, id: string, dados: CorrigirAvaliacao): Promise<Avaliacao>;
   anexarFoto(vinculoId: string, id: string, foto: Blob, pose?: PoseFotoAvaliacao): Promise<{ id: string }>;
   abrirFoto(vinculoId: string, id: string, fotoId: string): Promise<Blob>;
@@ -18,9 +19,33 @@ export interface ApiDeAvaliacoes {
 const PRAZO_MS = 30_000;
 const PRAZO_DA_FOTO_MS = 120_000;
 
+const CODIGOS_DE_TRANSFERENCIA = ['ANEXO_EM_CURSO_NA_CONTA', 'ANEXOS_OCUPADOS'];
+
+/**
+ * Limite de pedidos (429) e de transferências (429 ou 503 com código) viram um 429 com texto em
+ * português e a espera do `Retry-After`; assim não se confundem com "sem resposta".
+ */
+function comRecusasExplicadas(buscar: Buscar, limite = ''): Buscar {
+  return async (url, init) => {
+    const resposta = await buscar(url, init);
+    if (resposta.status !== 429 && resposta.status !== 503) return resposta;
+    const corpo = (await resposta.clone().json().catch(() => null)) as { code?: string; message?: string } | null;
+    const transferencia = CODIGOS_DE_TRANSFERENCIA.includes(corpo?.code ?? '');
+    if (resposta.status === 503 && !transferencia) return resposta;
+    const segundos = Number(resposta.headers.get('Retry-After'));
+    const espera = segundos > 0 ? `${segundos} segundos` : 'um minuto';
+    const motivo = transferencia && corpo?.message ? corpo.message : `Muitos pedidos em pouco tempo${limite}.`;
+    return new Response(JSON.stringify({ message: `${motivo} Aguarde ${espera} e tente de novo.` }), { status: 429 });
+  };
+}
+
 /** `buscar` já deve mandar o token: nada de token no endereço. */
 export function criarApiDeAvaliacoes(baseUrl: string, buscar: Buscar): ApiDeAvaliacoes {
-  const { chamar, json } = criarChamada(baseUrl.replace(/\/+$/, ''), buscar);
+  const raiz = baseUrl.replace(/\/+$/, '');
+  const { json } = criarChamada(raiz, comRecusasExplicadas(buscar));
+  const envio = criarChamada(raiz, comRecusasExplicadas(buscar, ' (o limite é de 20 fotos enviadas por minuto)'));
+  const baixa = criarChamada(raiz, comRecusasExplicadas(buscar, ' (o limite é de 60 fotos abertas por minuto)'));
+  const ler = <T>(caminho: string) => json<T>(caminho, { signal: AbortSignal.timeout(PRAZO_MS) });
   const id = encodeURIComponent;
   const base = (vinculoId: string) => `/avaliacoes/vinculos/${id(vinculoId)}`;
   const enviar = (method: 'POST' | 'PUT', corpo?: unknown): RequestInit => ({
@@ -38,22 +63,23 @@ export function criarApiDeAvaliacoes(baseUrl: string, buscar: Buscar): ApiDeAval
   }
 
   return {
-    listar: (vinculoId) => json(`${base(vinculoId)}/consulta/personal`),
-    historico: (vinculoId, avaliacaoId) => json(`${base(vinculoId)}/consulta/personal/${id(avaliacaoId)}/historico`),
+    listar: (vinculoId) => ler(`${base(vinculoId)}/consulta/personal`),
+    historico: (vinculoId, avaliacaoId) => ler(`${base(vinculoId)}/consulta/personal/${id(avaliacaoId)}/historico`),
     salvar: (vinculoId, avaliacaoId, dados) => json(`${base(vinculoId)}/${id(avaliacaoId)}`, enviar('PUT', dados)),
-    publicar: (vinculoId, avaliacaoId) => json(`${base(vinculoId)}/${id(avaliacaoId)}/publicar`, enviar('POST')),
+    publicar: (vinculoId, avaliacaoId, versao) => json(
+      `${base(vinculoId)}/${id(avaliacaoId)}/publicar${versao === undefined ? '' : `?versaoDoRascunho=${versao}`}`, enviar('POST')),
     corrigir: (vinculoId, avaliacaoId, dados) => json(`${base(vinculoId)}/${id(avaliacaoId)}/corrigir`, enviar('POST', dados)),
     anexarFoto: (vinculoId, avaliacaoId, foto, pose) => naFila(() => {
       const corpo = new FormData();
       // A pose vai antes do arquivo: o servidor lê os campos na ordem em que chegam.
       if (pose) corpo.append('pose', pose);
       corpo.append('foto', foto, 'foto-avaliacao.jpg');
-      return json(`${base(vinculoId)}/${id(avaliacaoId)}/fotos`, {
+      return envio.json(`${base(vinculoId)}/${id(avaliacaoId)}/fotos`, {
         method: 'POST', body: corpo, signal: AbortSignal.timeout(PRAZO_DA_FOTO_MS),
       });
     }),
     abrirFoto: (vinculoId, avaliacaoId, fotoId) => naFila(async () =>
-      (await chamar(`${base(vinculoId)}/consulta/personal/${id(avaliacaoId)}/fotos/${id(fotoId)}`,
+      (await baixa.chamar(`${base(vinculoId)}/consulta/personal/${id(avaliacaoId)}/fotos/${id(fotoId)}`,
         { signal: AbortSignal.timeout(PRAZO_DA_FOTO_MS) })).blob()),
   };
 }

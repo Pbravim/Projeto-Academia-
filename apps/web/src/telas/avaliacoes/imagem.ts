@@ -1,3 +1,5 @@
+import { ErroDaApi } from '../../api/cliente';
+
 /** Limite da API (`LIMITE_FOTO_AVALIACAO`). */
 export const LIMITE_FOTO = 20 * 1024 * 1024;
 /** Como o aplicativo prepara a foto (`useFotosAvaliacao.ts`): até 2400 px de largura, JPEG a 0,9. */
@@ -36,6 +38,8 @@ const noNavegador: Desenhista = {
  */
 export async function prepararFoto(arquivo: Blob, desenhista: Desenhista = noNavegador): Promise<Blob> {
   if (!TIPOS_ACEITOS.includes(arquivo.type)) throw new FotoRecusada('Use uma imagem JPEG ou PNG.');
+  // O arquivo escolhido tem o mesmo teto: decodificar um maior pode esgotar a memória da aba.
+  if (arquivo.size > LIMITE_FOTO) throw new FotoRecusada('A foto passa de 20 MiB. Escolha um arquivo menor.');
   let imagem: Imagem;
   try {
     imagem = await desenhista.decodificar(arquivo);
@@ -84,7 +88,9 @@ export class FotoAberta {
       if (atual === this.pedido) this.mudar({ tipo: 'aberta', url: this.enderecos.createObjectURL(conteudo) });
     } catch (erro) {
       if (atual === this.pedido) {
-        const mensagem = erro instanceof Error && erro.message ? erro.message : 'Não foi possível carregar esta foto.';
+        // Falta de resposta ou estouro de prazo chegam com texto técnico: usa o nosso.
+        const mensagem = erro instanceof ErroDaApi && erro.status !== 0 ? erro.message
+          : 'Não foi possível carregar esta foto. Confira a conexão e tente de novo.';
         this.mudar({ tipo: 'erro', mensagem });
       }
     }

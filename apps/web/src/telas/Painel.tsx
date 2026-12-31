@@ -8,6 +8,7 @@ import type { ApiDoPiloto } from '../api/piloto';
 import type { ApiDePrescricoes } from '../api/prescricoes';
 
 import { Alunos } from './alunos/Alunos';
+import type { EdicoesGuardadas } from './avaliacoes/guardadas';
 import { montagemDeAvaliacoes, podeSair } from './avaliacoes/montagem';
 import { Cadastros } from './cadastros/Cadastros';
 import { montagemDeFichas, sairDaConta } from './fichas/montagem';
@@ -47,14 +48,27 @@ function perfil(conta: ContaAtual): string {
   return conta.permissoes.revisarCadastros || conta.permissoes.administrarPiloto ? 'Equipe' : 'Personal';
 }
 
-export function Painel({ conta, onSair, cadastros, piloto, alunos, prescricoes, rascunhos, avaliacoes }: {
+export function Painel({ conta, onSair, cadastros, piloto, alunos, prescricoes, rascunhos, avaliacoes, guardadas }: {
   conta: ContaAtual; onSair: () => void; cadastros?: ApiDeCadastros; piloto?: ApiDoPiloto; alunos?: ApiDeAlunos;
   prescricoes?: ApiDePrescricoes; rascunhos?: Armazenamento; avaliacoes?: ApiDeAvaliacoes;
+  guardadas?: EdicoesGuardadas;
 }) {
   const [tela, setTela] = useState<Tela>('inicio');
   const [publicando, setPublicando] = useState(false);
   const [naoSalvo, setNaoSalvo] = useState(false);
-  const seNadaSePerde = (sair: () => void) => { if (podeSair(naoSalvo, (pergunta) => window.confirm(pergunta))) sair(); };
+  const perguntar = (pergunta: string) => window.confirm(pergunta);
+  const voltarAoInicio = () => {
+    if (!podeSair(naoSalvo, perguntar)) return;
+    if (naoSalvo) guardadas?.descartarAberta();
+    setTela('inicio');
+  };
+  const sair = () => {
+    if (!podeSair(naoSalvo || Boolean(guardadas?.pendentes().length), perguntar)) return;
+    guardadas?.limpar();
+    sairDaConta(conta, rascunhos, onSair);
+  };
+  // Na tela inicial nenhum editor está aberto: o que houver ficou de uma sessão que acabou.
+  const interrompidas = tela === 'inicio' && conta.permissoes.acompanharAlunos ? (guardadas?.pendentes() ?? []) : [];
   const areas = areasDoPainel(conta);
   const ligada = { cadastros: Boolean(cadastros), piloto: Boolean(piloto), alunos: Boolean(alunos) };
 
@@ -69,12 +83,18 @@ export function Painel({ conta, onSair, cadastros, piloto, alunos, prescricoes, 
           <span className="selo">{perfil(conta)}</span>
           <button type="button" className="secundario" disabled={publicando}
             title={publicando ? 'Enviando: aguarde a resposta antes de sair.' : undefined}
-            onClick={() => seNadaSePerde(() => sairDaConta(conta, rascunhos, onSair))}>Sair</button>
+            onClick={sair}>Sair</button>
         </div>
       </header>
 
       {tela === 'inicio' ? (
         <main className="areas">
+          {interrompidas.length > 0 && (
+            <p className="aviso" role="status">
+              Há uma avaliação não salva de {interrompidas.join(', ')}. O que você digitou continua nesta aba: abra o aluno para
+              continuar. Recarregar ou fechar a aba apaga.
+            </p>
+          )}
           {areas.map((area) => {
             const destino = area.liberada && ligada[area.tela] ? area.tela : null;
             return (
@@ -90,12 +110,12 @@ export function Painel({ conta, onSair, cadastros, piloto, alunos, prescricoes, 
         </main>
       ) : (
         <main className="tela">
-          <Voltar rotulo="← Início" bloqueado={publicando} onVoltar={() => seNadaSePerde(() => setTela('inicio'))} />
+          <Voltar rotulo="← Início" bloqueado={publicando} onVoltar={voltarAoInicio} />
           <h1>{areas.find((area) => area.tela === tela)?.titulo}</h1>
           {tela === 'cadastros' && cadastros && <Cadastros api={cadastros} />}
           {tela === 'piloto' && piloto && <Piloto api={piloto} />}
           {tela === 'alunos' && alunos && <Alunos api={alunos} montagem={montagemDeFichas(conta, prescricoes, rascunhos, setPublicando)}
-            avaliacoes={montagemDeAvaliacoes(conta, avaliacoes, { aoEnviar: setPublicando, aoMudarPendencia: setNaoSalvo })} />}
+            avaliacoes={montagemDeAvaliacoes(conta, avaliacoes, { aoEnviar: setPublicando, aoMudarPendencia: setNaoSalvo, guardadas })} />}
         </main>
       )}
     </div>

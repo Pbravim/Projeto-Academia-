@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { ErroDaApi } from '../../api/cliente';
+
 import { type Desenhista, FotoAberta, LIMITE_FOTO, prepararFoto } from './imagem';
 
 const jpeg = (tipo = 'image/jpeg') => new Blob(['original'], { type: tipo });
@@ -56,9 +58,22 @@ describe('foto privada na tela', () => {
     expect(urls.createObjectURL).not.toHaveBeenCalled();
   });
 
-  it('a falha vira mensagem', async () => {
-    const foto = new FotoAberta(async () => { throw new Error('Foto não encontrada.'); }, enderecos());
+  it('a recusa da API vira mensagem', async () => {
+    const foto = new FotoAberta(async () => { throw new ErroDaApi(404, 'Foto não encontrada.'); }, enderecos());
     await foto.abrir();
     expect(foto.estado).toEqual({ tipo: 'erro', mensagem: 'Foto não encontrada.' });
   });
+});
+
+it('7: prazo estourado mostra texto nosso, não o técnico', async () => {
+  const foto = new FotoAberta(async () => { throw new DOMException('signal timed out', 'TimeoutError'); });
+  await foto.abrir();
+  expect(foto.estado).toMatchObject({ tipo: 'erro', mensagem: expect.stringContaining('Não foi possível carregar esta foto.') });
+});
+
+it('13: recusa o arquivo grande antes de decodificar', async () => {
+  const decodificar = vi.fn();
+  const grande = { type: 'image/jpeg', size: LIMITE_FOTO + 1 } as Blob;
+  await expect(prepararFoto(grande, { ...desenhista(1, 1).d, decodificar })).rejects.toThrow('20 MiB');
+  expect(decodificar).not.toHaveBeenCalled();
 });

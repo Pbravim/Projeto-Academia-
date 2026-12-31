@@ -92,6 +92,9 @@ export function AvaliacaoAberta({ api, avaliacao, onCorrigir, onSair }: {
       <button type="button" className="discreto" onClick={onSair}>← Voltar ao aluno</button>
       <section className="lista bloco" aria-label="Avaliação">
         <h3>Avaliação de {formatarDia(avaliacao.data)}{avaliacao.publicadaEm ? '' : ' · Rascunho'}</h3>
+        {avaliacao.publicadaEm && (
+          <p className="apoio">Versão atual: {avaliacao.revisao}{avaliacao.revisao > 1 ? ' · esta avaliação foi corrigida.' : ' · sem correções.'}</p>
+        )}
         <DadosDaAvaliacao avaliacao={avaliacao} />
         <h4>Fotos</h4>
         <ListaDeFotos fotos={avaliacao.fotos ?? []} ler={(fotoId) => api.abrirFoto(avaliacao.vinculoId, avaliacao.id, fotoId)} />

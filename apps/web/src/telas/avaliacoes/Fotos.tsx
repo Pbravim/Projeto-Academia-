@@ -67,7 +67,7 @@ export function EnvioDeFotos({ envios, salva, bloqueado, onAnexar, onRepetir, on
         <option value="">Sem pose</option>
         {poses.map((opcao) => <option key={opcao} value={opcao}>{ROTULOS_DAS_POSES[opcao]}</option>)}
       </select>
-      <label htmlFor="av-fotos">Adicionar fotos (JPEG ou PNG, até 20 MiB)</label>
+      <label htmlFor="av-fotos">Adicionar fotos (JPEG ou PNG, até 20 MiB por arquivo escolhido)</label>
       <input id="av-fotos" type="file" accept={TIPOS_ACEITOS.join(',')} multiple disabled={!salva || bloqueado}
         onChange={(evento) => {
           onAnexar([...(evento.target.files ?? [])], pose || undefined);
@@ -82,7 +82,7 @@ export function EnvioDeFotos({ envios, salva, bloqueado, onAnexar, onRepetir, on
               <>
                 <span className="erro-campo">{envio.erro}</span>
                 <div className="confirmar">
-                  <button type="button" className="discreto" aria-label={`Tentar enviar ${envio.nome} de novo`}
+                  <button type="button" className="discreto" disabled={bloqueado} aria-label={`Tentar enviar ${envio.nome} de novo`}
                     onClick={() => onRepetir(envio.chave)}>Tentar de novo</button>
                   <button type="button" className="discreto" aria-label={`Desistir de ${envio.nome}`}
                     onClick={() => onDesistir(envio.chave)}>Desistir</button>
