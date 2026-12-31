@@ -27,12 +27,14 @@ interface Props {
   blocoAtualId: string | null;
   onSalvar: (rascunho: RascunhoPlano) => Promise<void>;
   onVoltar: () => void;
+  /** Ausente = sem o atalho para o relatório do ciclo. */
+  onAbrirRelatorio?: () => void;
 }
 
 const MODELOS = Object.keys(MODELOS_DE_PLANO) as ModeloDePlanoId[];
 
 /** Editor do plano em blocos. Nada é gravado até "Salvar plano". */
-export function PlanoEditorScreen({ plano, semanas, treinos, blocoAtualId, onSalvar, onVoltar }: Props) {
+export function PlanoEditorScreen({ plano, semanas, treinos, blocoAtualId, onSalvar, onVoltar, onAbrirRelatorio }: Props) {
   const c = useTheme();
   const t = useT();
   const locale = useLocale();
@@ -94,6 +96,14 @@ export function PlanoEditorScreen({ plano, semanas, treinos, blocoAtualId, onSal
           {total == null ? t('plano.editor.totalSemFim') : t('plano.editor.totalSemanas', { count: total })}
         </Text>
       </View>
+
+      {/* O relatório lê o plano salvo: sem data de início gravada não há ciclo para medir. */}
+      {onAbrirRelatorio && plano.dataInicio ? (
+        <Pressable accessibilityRole="button" testID="abrir-relatorio" onPress={onAbrirRelatorio} style={styles.relatorio}>
+          <Text style={styles.relatorioTexto}>{t('plano.relatorio.abrir')}</Text>
+          <Text style={styles.relatorioDica}>{t('plano.relatorio.abrirDica')}</Text>
+        </Pressable>
+      ) : null}
 
       <View style={styles.card}>
         <Text style={styles.rotulo}>{t('plano.editor.nomeLabel')}</Text>
@@ -193,6 +203,9 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     tela: { flex: 1, backgroundColor: c.background },
     conteudo: { padding: 20, gap: 14, paddingBottom: 48 },
     voltar: { alignSelf: 'flex-start', minHeight: 40, justifyContent: 'center' },
+    relatorio: { minHeight: 48, borderRadius: 18, borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.card, padding: 14, gap: 2 },
+    relatorioTexto: { color: c.accentInk, fontSize: 15, fontWeight: '800' },
+    relatorioDica: { color: c.textSecondary, fontSize: 12, lineHeight: 17 },
     voltarTexto: { color: c.accentInk, fontSize: 15, fontWeight: '700' },
     saida: { backgroundColor: c.card, borderRadius: 14, padding: 14, gap: 10, borderWidth: 1.5, borderColor: c.error },
     saidaTexto: { color: c.textPrimary, fontSize: 14, fontWeight: '700', lineHeight: 20 },
