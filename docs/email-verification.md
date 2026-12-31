@@ -17,3 +17,13 @@ Com configuração incompleta, rejeição do provedor ou falha de rede, o app ex
 - `POST /api/v1/account/email-verification/confirm` recebe `{ code }` no corpo e devolve `result` (`confirmed`, `invalid-code` ou `unavailable`) e o estado atualizado. As três rotas usam a sessão autenticada para determinar a conta.
 - O código aleatório tem 96 bits, expira em 15 minutos e permite até cinco tentativas de confirmação. Apenas o hash é persistido. Um reenvio substitui o desafio anterior. A confirmação consome o desafio e grava `User.emailVerifiedAt` na mesma transação.
 - `User.emailVerifiedAt` pode ser consultado no servidor com o endereço atual e o ID estável da conta. Um gatilho no PostgreSQL limpa a data e remove o desafio em toda alteração de `User.email`, inclusive quando o endereço volta a um valor anterior. O app atual usa o endereço cadastrado e não oferece edição de e-mail.
+
+## Recuperação e troca de senha
+
+Usa o mesmo remetente e as mesmas variáveis da confirmação de e-mail. As regras do código também são as mesmas: 96 bits, só o hash guardado, 15 minutos de validade, cinco tentativas, 60 segundos entre envios e uso único.
+
+- `POST /api/v1/auth/senha/esqueci` recebe `{ email }` e responde 204 com ou sem conta, sem esperar o banco nem o envio. A falha de envio aparece só no log da API, sem o endereço.
+- `POST /api/v1/auth/senha/redefinir` recebe `{ email, codigo, novaSenha }`. Responde 204, ou 400 `CODIGO_SENHA_INVALIDO` para código errado, vencido, usado, sem tentativas ou de conta inexistente.
+- `POST /api/v1/auth/senha/trocar` exige sessão e recebe `{ senhaAtual, novaSenha }`. Devolve tokens novos, ou 400 `SENHA_ATUAL_INCORRETA`.
+
+Redefinir e trocar apagam, na mesma transação, todos os tokens de renovação, o código pendente e os registros de push da conta. Um token de acesso já emitido continua aceito até vencer (`JWT_ACCESS_EXPIRES_IN`, 15 minutos por padrão).

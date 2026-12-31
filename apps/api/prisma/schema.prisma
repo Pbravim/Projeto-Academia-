@@ -29,6 +29,7 @@ model User {
   exerciseAlternatives ExerciseAlternative[]
   cadastroProfissional CadastroProfissional?
   emailVerification EmailVerificationChallenge?
+  redefinicaoSenha RedefinicaoSenha?
   liberacoesPilotoProfissional LiberacaoPilotoProfissional[]
   convitesEnviados ConviteAcompanhamento[]
   convitesAguardandoVaga ConviteAcompanhamento[] @relation("AlunoAguardandoVaga")
@@ -105,6 +106,19 @@ model EmailVerificationChallenge {
   delivery  EmailVerificationDelivery
 
   @@map("email_verification_challenges")
+}
+
+/// Código de uso único para redefinir a senha: um por conta, só o hash. O reenvio substitui o anterior.
+model RedefinicaoSenha {
+  userId     String   @id @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email      String
+  codigoHash String   @map("codigo_hash")
+  criadoEm   DateTime @map("criado_em") @db.Timestamptz
+  expiraEm   DateTime @map("expira_em") @db.Timestamptz
+  tentativas Int      @default(0)
+
+  @@map("redefinicoes_senha")
 }
 
 model CipCadastroProfissional {

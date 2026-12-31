@@ -15,8 +15,13 @@ export class UsersService {
     return this.prisma.user.findUnique({ where: { email } });
   }
 
+  /** O único lugar que decide como a senha é guardada: cadastro, redefinição e troca passam por aqui. */
+  gerarHashDaSenha(senha: string): Promise<string> {
+    return bcrypt.hash(senha, 12);
+  }
+
   async create(data: { email: string; password: string; name?: string }) {
-    const hashedPassword = await bcrypt.hash(data.password, 12);
+    const hashedPassword = await this.gerarHashDaSenha(data.password);
     return this.prisma.user.create({
       data: { ...data, password: hashedPassword },
     });

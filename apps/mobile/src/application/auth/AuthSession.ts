@@ -83,6 +83,27 @@ export class AuthSession {
     await this.persist(email, tokens);
   }
 
+  async pedirCodigoDeSenha(email: string): Promise<void> {
+    await this.client.esqueciSenha({ email: email.trim() });
+  }
+
+  /** Não entra na conta: quem redefiniu volta para a entrada e usa a senha nova. */
+  async redefinirSenha(email: string, codigo: string, novaSenha: string): Promise<void> {
+    await this.client.redefinirSenha({ email: email.trim(), codigo: codigo.trim(), novaSenha });
+  }
+
+  /**
+   * A API encerra todas as sessões da conta e devolve tokens novos: este aparelho continua conectado.
+   * Se a conta deste aparelho mudou durante a espera, a resposta é descartada.
+   */
+  async trocarSenha(senhaAtual: string, novaSenha: string): Promise<void> {
+    const accessToken = await this.getAccessToken();
+    const conta = this.accountId;
+    const tokens = await this.client.trocarSenha(accessToken, { senhaAtual, novaSenha });
+    if (!this.tokens || this.accountId !== conta) throw new NotAuthenticatedError();
+    await this.persist(this.tokens.email, tokens);
+  }
+
   async logout(notifyServer = true): Promise<void> {
     if (notifyServer) {
       try {

@@ -1,0 +1,122 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+
+import type { AuthTokensDto } from '@academia/contracts';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import type { Prisma, RedefinicaoSenha } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
+
+import { PrismaService } from '../../prisma/prisma.service';
+import { UsersService } from '../../users/users.service';
+import { AuthService } from '../auth.service';
+
+import { SenhaMailer, VALIDADE_CODIGO_SENHA_MINUTOS } from './senha.mailer';
+
+const ESPERA_REENVIO_MS = 60_000;
+const MAXIMO_TENTATIVAS = 5;
+
+const hashDoCodigo = (codigo: string) => createHash('sha256').update(codigo.toLowerCase()).digest('hex');
+
+interface ContaTravada { id: string; email: string; password: string }
+
+function codigoVale(pedido: RedefinicaoSenha, codigo: string): boolean {
+  return timingSafeEqual(Buffer.from(hashDoCodigo(codigo), 'hex'), Buffer.from(pedido.codigoHash, 'hex'));
+}
+
+const codigoInvalido = () => new BadRequestException({
+  statusCode: 400, code: 'CODIGO_SENHA_INVALIDO', message: 'Código inválido ou expirado. Peça um novo código.',
+});
+// 400, e não 401: para os clientes, 401 numa rota autenticada quer dizer sessão vencida.
+const senhaAtualIncorreta = () => new BadRequestException({
+  statusCode: 400, code: 'SENHA_ATUAL_INCORRETA', message: 'A senha atual está incorreta.',
+});
+
+/** Recuperação e troca de senha. O código segue as regras da confirmação de e-mail (`email-verification`). */
+@Injectable()
+export class SenhaService {
+  private readonly logger = new Logger(SenhaService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly users: UsersService,
+    private readonly auth: AuthService,
+    private readonly mailer: SenhaMailer,
+  ) {}
+
+  /**
+   * Não espera nada que dependa de a conta existir: quem pede recebe a mesma resposta no mesmo tempo.
+   * A falha fica só no log, sem o e-mail nem a mensagem do erro (que pode trazê-lo).
+   */
+  pedirCodigo(email: string): void {
+    void this.enviarCodigo(email).catch((erro: unknown) => {
+      this.logger.error(`Falha ao preparar o código de redefinição de senha (${erro instanceof Error ? erro.name : 'erro desconhecido'}).`);
+    });
+  }
+
+  async redefinir(email: string, codigo: string, novaSenha: string): Promise<void> {
+    // Antes de tudo e sempre: o custo do hash esconde se a conta e o código existem, e não segura a trava da conta.
+    const hash = await this.users.gerarHashDaSenha(novaSenha);
+    const trocou = await this.prisma.$transaction(async (tx) => {
+      const [conta] = await tx.$queryRaw<ContaTravada[]>`SELECT id, email, password FROM users WHERE email = ${email} FOR UPDATE`;
+      if (!conta) return false;
+      const pedido = await this.pedidoDaConta(tx, conta);
+      if (!pedido || pedido.expiraEm <= new Date() || pedido.tentativas >= MAXIMO_TENTATIVAS) return false;
+      // A tentativa errada precisa ficar gravada: o erro só é lançado depois de a transação terminar.
+      if (!codigoVale(pedido, codigo)) {
+        await tx.redefinicaoSenha.update({ where: { userId: conta.id }, data: { tentativas: { increment: 1 } } });
+        return false;
+      }
+      await this.gravarSenha(tx, conta.id, hash);
+      return true;
+    });
+    if (!trocou) throw codigoInvalido();
+  }
+
+  /** Encerra todas as sessões, inclusive a atual, e devolve tokens novos para quem pediu continuar conectado. */
+  async trocar(userId: string, senhaAtual: string, novaSenha: string): Promise<AuthTokensDto> {
+    const lida = await this.users.findById(userId);
+    if (!lida || !(await bcrypt.compare(senhaAtual, lida.password))) throw senhaAtualIncorreta();
+    const hash = await this.users.gerarHashDaSenha(novaSenha);
+    return this.prisma.$transaction(async (tx) => {
+      const [conta] = await tx.$queryRaw<ContaTravada[]>`SELECT id, email, password FROM users WHERE id = ${userId} FOR UPDATE`;
+      // A senha mudou entre a conferência e a trava: a que foi conferida já não é a atual.
+      if (!conta || conta.password !== lida.password) throw senhaAtualIncorreta();
+      await this.gravarSenha(tx, conta.id, hash);
+      return this.auth.emitirTokens(conta.id, conta.email, tx);
+    });
+  }
+
+  private async enviarCodigo(email: string): Promise<void> {
+    const envio = await this.prisma.$transaction(async (tx) => {
+      const [conta] = await tx.$queryRaw<ContaTravada[]>`SELECT id, email, password FROM users WHERE email = ${email} FOR UPDATE`;
+      if (!conta) return null;
+      const anterior = await this.pedidoDaConta(tx, conta);
+      const agora = new Date();
+      if (anterior && anterior.criadoEm.getTime() + ESPERA_REENVIO_MS > agora.getTime()) return null;
+
+      const codigo = randomBytes(12).toString('hex');
+      const dados = {
+        email: conta.email, codigoHash: hashDoCodigo(codigo), criadoEm: agora,
+        expiraEm: new Date(agora.getTime() + VALIDADE_CODIGO_SENHA_MINUTOS * 60_000), tentativas: 0,
+      };
+      await tx.redefinicaoSenha.upsert({ where: { userId: conta.id }, create: { userId: conta.id, ...dados }, update: dados });
+      return { para: conta.email, codigo };
+    });
+    if (envio && !(await this.mailer.enviar(envio.para, envio.codigo))) {
+      this.logger.warn('O provedor de e-mail não aceitou o código de redefinição de senha.');
+    }
+  }
+
+  /** O código foi para o endereço da época: se o e-mail da conta mudou, ele não vale. */
+  private async pedidoDaConta(tx: Prisma.TransactionClient, conta: ContaTravada): Promise<RedefinicaoSenha | null> {
+    const pedido = await tx.redefinicaoSenha.findUnique({ where: { userId: conta.id } });
+    return pedido?.email === conta.email ? pedido : null;
+  }
+
+  /** Senha nova, nenhuma sessão, nenhum código pendente e nenhum aparelho recebendo avisos: valem juntos. */
+  private async gravarSenha(tx: Prisma.TransactionClient, userId: string, hash: string): Promise<void> {
+    await tx.user.update({ where: { id: userId }, data: { password: hash } });
+    await tx.refreshToken.deleteMany({ where: { userId } });
+    await tx.redefinicaoSenha.deleteMany({ where: { userId } });
+    await tx.pushDispositivo.deleteMany({ where: { contaId: userId } });
+  }
+}

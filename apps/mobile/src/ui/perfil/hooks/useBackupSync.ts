@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 
 import type { AuthSession } from '../../../application/auth/AuthSession';
 import type { SyncResult } from '../../../application/sync/BackupSyncService';
+import { acoesDeSenha, type SessaoComSenha } from '../../senha/acoesDeSenha';
 import { type AppLocale,translate, useLocale } from '../../shared/i18n';
 
 export interface BackupSyncDependencies {
   session: Pick<AuthSession, 'isAuthenticated' | 'email' | 'login' | 'register' | 'logout' | 'restore'>
-    & Partial<Pick<AuthSession, 'subscribe'>>;
+    & Partial<Pick<AuthSession, 'subscribe'> & SessaoComSenha>;
   syncNow: () => Promise<SyncResult>;
   restore: () => Promise<void>;
 }
@@ -116,5 +117,7 @@ export function useBackupSync(deps: BackupSyncDependencies, syncOnForeground = t
     refresh();
   }, [deps.session, refresh]);
 
-  return { authenticated, email, busy, status, ready, login, register, logout, syncNow: sync };
+  const senha = useMemo(() => acoesDeSenha(deps.session), [deps.session]);
+
+  return { authenticated, email, busy, status, ready, login, register, logout, syncNow: sync, senha };
 }

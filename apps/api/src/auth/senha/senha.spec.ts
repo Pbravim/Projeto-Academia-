@@ -1,0 +1,399 @@
+import { createHash, randomUUID } from 'node:crypto';
+
+import { type INestApplication, Logger } from '@nestjs/common';
+import { JwtModule, JwtService } from '@nestjs/jwt';
+import { Test } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
+import type { RedefinicaoSenha } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
+import request = require('supertest');
+
+import { PrismaService } from '../../prisma/prisma.service';
+import { UsersService } from '../../users/users.service';
+import { buildValidationPipe } from '../../validation';
+import { AuthController } from '../auth.controller';
+import { AuthModule } from '../auth.module';
+import { AuthService } from '../auth.service';
+
+import { SenhaController } from './senha.controller';
+import { SenhaMailer } from './senha.mailer';
+import { SenhaService } from './senha.service';
+
+const email = 'conta@example.test';
+const outroEmail = 'outra@example.test';
+const senhaFake = (letra: string, tamanho = 12) => letra.repeat(tamanho);
+const senhaAntiga = senhaFake('a');
+const senhaNova = senhaFake('n');
+const INICIO = new Date('2026-12-31T12:00:00.000Z').getTime();
+const MINUTO = 60_000;
+const sha256 = (valor: string) => createHash('sha256').update(valor).digest('hex');
+
+interface Conta { id: string; email: string; password: string; name: string | null }
+interface Token { id: string; token: string; userId: string; expiresAt: Date }
+interface Estado { contas: Conta[]; tokens: Token[]; codigos: RedefinicaoSenha[]; push: { contaId: string }[] }
+
+/** Banco em memória: a transação trabalha numa cópia, que só vale se ela terminar; uma por vez, como com `FOR UPDATE`. */
+function bancoFalso(hashAntigo: string) {
+  let estado: Estado = {
+    contas: [
+      { id: 'u1', email, password: hashAntigo, name: 'Ana' },
+      { id: 'u2', email: outroEmail, password: hashAntigo, name: null },
+    ],
+    tokens: [], codigos: [], push: [{ contaId: 'u1' }, { contaId: 'u2' }],
+  };
+  const cliente = (ler: () => Estado) => ({
+    // As duas consultas com trava buscam a conta pelo único parâmetro: o e-mail ou o id.
+    $queryRaw: jest.fn(async (_sql: TemplateStringsArray, valor: string) =>
+      ler().contas.filter((conta) => conta.email === valor || conta.id === valor).map((conta) => ({ ...conta }))),
+    user: {
+      findUnique: async ({ where }: { where: { id?: string; email?: string } }) =>
+        ler().contas.find((conta) => (where.id ? conta.id === where.id : conta.email === where.email)) ?? null,
+      update: async ({ where, data }: { where: { id: string }; data: { password: string } }) => {
+        Object.assign(ler().contas.find((conta) => conta.id === where.id)!, data);
+      },
+    },
+    refreshToken: {
+      create: async ({ data }: { data: Omit<Token, 'id'> }) => { ler().tokens.push({ id: randomUUID(), ...data }); },
+      findUnique: async ({ where }: { where: { token: string } }) => {
+        const achado = ler().tokens.find((token) => token.token === where.token);
+        return achado ? { ...achado, user: ler().contas.find((conta) => conta.id === achado.userId) } : null;
+      },
+      delete: async ({ where }: { where: { id: string } }) => { ler().tokens = ler().tokens.filter((token) => token.id !== where.id); },
+      deleteMany: async ({ where }: { where: { userId: string } }) => {
+        ler().tokens = ler().tokens.filter((token) => token.userId !== where.userId);
+      },
+    },
+    pushDispositivo: {
+      deleteMany: async ({ where }: { where: { contaId: string } }) => {
+        ler().push = ler().push.filter((aparelho) => aparelho.contaId !== where.contaId);
+      },
+    },
+    redefinicaoSenha: {
+      findUnique: async ({ where }: { where: { userId: string } }) => ler().codigos.find((codigo) => codigo.userId === where.userId) ?? null,
+      upsert: async ({ where, create }: { where: { userId: string }; create: RedefinicaoSenha }) => {
+        ler().codigos = [...ler().codigos.filter((codigo) => codigo.userId !== where.userId), { ...create }];
+      },
+      update: async ({ where }: { where: { userId: string } }) => {
+        ler().codigos.find((codigo) => codigo.userId === where.userId)!.tentativas += 1;
+      },
+      deleteMany: async ({ where }: { where: { userId: string } }) => {
+        ler().codigos = ler().codigos.filter((codigo) => codigo.userId !== where.userId);
+      },
+    },
+  });
+  let fila: Promise<unknown> = Promise.resolve();
+  return {
+    ...cliente(() => estado),
+    $transaction: jest.fn((trabalho: (tx: unknown) => Promise<unknown>) => {
+      const vez = fila.then(async () => {
+        const rascunho = structuredClone(estado);
+        const resultado = await trabalho(cliente(() => rascunho));
+        estado = rascunho;
+        return resultado;
+      });
+      fila = vez.catch(() => undefined);
+      return vez;
+    }),
+    ler: () => estado,
+  };
+}
+
+describe('Senha: esqueci, redefinir e trocar', () => {
+  let app: INestApplication;
+  let banco: ReturnType<typeof bancoFalso>;
+  let agora: number;
+  let hashAntigo: string;
+  const enviar = jest.fn<Promise<boolean>, [string, string]>();
+  const segredoAnterior = process.env.JWT_ACCESS_SECRET;
+
+  beforeAll(async () => {
+    process.env.JWT_ACCESS_SECRET = 'x'.repeat(40);
+    hashAntigo = await bcrypt.hash(senhaAntiga, 4);
+  });
+  afterAll(() => {
+    if (segredoAnterior === undefined) delete process.env.JWT_ACCESS_SECRET;
+    else process.env.JWT_ACCESS_SECRET = segredoAnterior;
+  });
+
+  beforeEach(async () => {
+    agora = INICIO;
+    // Só o relógio: temporizadores falsos parariam o HTTP e o bcrypt.
+    jest.useFakeTimers({ now: INICIO, doNotFake: [
+      'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'nextTick', 'queueMicrotask', 'hrtime', 'performance',
+    ] });
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    enviar.mockReset().mockResolvedValue(true);
+    banco = bancoFalso(hashAntigo);
+    const modulo = await Test.createTestingModule({
+      imports: [JwtModule.register({}), ThrottlerModule.forRoot([{ ttl: MINUTO, limit: 30 }])],
+      controllers: [AuthController, SenhaController],
+      providers: [
+        AuthService, SenhaService, UsersService,
+        { provide: PrismaService, useValue: banco },
+        { provide: SenhaMailer, useValue: { enviar } },
+      ],
+    }).compile();
+    app = modulo.createNestApplication();
+    // Cada teste escolhe de onde o pedido vem; o limite por endereço tem o próprio teste.
+    (app as unknown as { set: (nome: string, valor: unknown) => void }).set('trust proxy', true);
+    app.useGlobalPipes(buildValidationPipe());
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  let ip = 0;
+  const post = (rota: string, corpo: object, origem?: string) => {
+    ip += 1;
+    return request(app.getHttpServer()).post(rota).set('X-Forwarded-For', origem ?? `10.0.${ip >> 8}.${ip & 255}`).send(corpo);
+  };
+  const esqueci = (de: string, origem?: string) => post('/auth/senha/esqueci', { email: de }, origem);
+  const redefinir = (codigo: string, de = email, novaSenha = senhaNova) => post('/auth/senha/redefinir', { email: de, codigo, novaSenha });
+  const entrar = (senha: string) => post('/auth/login', { email, password: senha });
+  const avancar = (ms: number) => { agora += ms; jest.setSystemTime(agora); };
+  /** O envio acontece depois da resposta: espera ele chegar ao remetente. */
+  async function codigoEnviado(vez = 1): Promise<string> {
+    for (let i = 0; i < 200 && enviar.mock.calls.length < vez; i++) await new Promise((resolve) => { setTimeout(resolve, 5); });
+    expect(enviar).toHaveBeenCalledTimes(vez);
+    return enviar.mock.calls[vez - 1][1];
+  }
+  const respirar = () => new Promise((resolve) => { setTimeout(resolve, 50); });
+  const errado = (codigo: string) => codigo.replace(/^./, codigo[0] === '0' ? '1' : '0');
+
+  describe('esqueci', () => {
+    it('responde igual para e-mail com e sem conta e só escreve para quem tem', async () => {
+      const existe = await esqueci(email).expect(204);
+      const naoExiste = await esqueci('ninguem@example.test').expect(204);
+      const semVariaveis = ({ headers }: request.Response) => Object.fromEntries(
+        Object.entries(headers as Record<string, string>).filter(([nome]) => nome !== 'date'),
+      );
+      expect(naoExiste.text).toBe(existe.text);
+      expect(semVariaveis(naoExiste)).toEqual(semVariaveis(existe));
+      const codigo = await codigoEnviado();
+      await respirar();
+      expect(enviar.mock.calls).toEqual([[email, codigo]]);
+    });
+
+    it('não espera o banco nem o envio para responder', async () => {
+      banco.$transaction.mockImplementation(() => new Promise(() => undefined));
+      await esqueci(email).expect(204);
+      await esqueci('ninguem@example.test').expect(204);
+    });
+
+    it('falha do banco ou do envio não muda a resposta nem registra o e-mail', async () => {
+      enviar.mockResolvedValueOnce(false);
+      await esqueci(email).expect(204);
+      await codigoEnviado();
+      banco.$transaction.mockRejectedValueOnce(new Error(`falhou para ${email}`));
+      await esqueci(outroEmail).expect(204);
+      await respirar();
+      const registros = [...jest.mocked(Logger.prototype.warn).mock.calls, ...jest.mocked(Logger.prototype.error).mock.calls];
+      expect(registros).toHaveLength(2);
+      expect(JSON.stringify(registros)).not.toContain('example.test');
+    });
+
+    it('guarda só o hash, com 15 minutos de validade', async () => {
+      await esqueci(email).expect(204);
+      const codigo = await codigoEnviado();
+      expect(codigo).toMatch(/^[a-f0-9]{24}$/);
+      expect(banco.ler().codigos).toEqual([{
+        userId: 'u1', email, codigoHash: sha256(codigo), tentativas: 0,
+        criadoEm: new Date(INICIO), expiraEm: new Date(INICIO + 15 * MINUTO),
+      }]);
+    });
+
+    it('só reenvia depois de um minuto, e o novo código substitui o anterior', async () => {
+      await esqueci(email).expect(204);
+      const primeiro = await codigoEnviado();
+      avancar(MINUTO - 1);
+      await esqueci(email).expect(204);
+      await respirar();
+      expect(enviar).toHaveBeenCalledTimes(1);
+      avancar(1);
+      await esqueci(email).expect(204);
+      const segundo = await codigoEnviado(2);
+      await redefinir(primeiro).expect(400);
+      await redefinir(segundo).expect(204);
+    });
+
+    it('recusa e-mail malformado e campo desconhecido', async () => {
+      await esqueci('sem-arroba').expect(400);
+      await post('/auth/senha/esqueci', { email, extra: 1 }).expect(400);
+    });
+  });
+
+  describe('redefinir', () => {
+    it('troca a senha com o hash do cadastro e encerra todas as sessões só desta conta', async () => {
+      const { body: aparelhoA } = await entrar(senhaAntiga).expect(200);
+      await entrar(senhaAntiga).expect(200);
+      const { body: outraConta } = await post('/auth/login', { email: outroEmail, password: senhaAntiga }).expect(200);
+      await esqueci(email).expect(204);
+      const codigo = await codigoEnviado();
+
+      const resposta = await redefinir(codigo.toUpperCase()).expect(204);
+      expect(resposta.text).toBe('');
+      expect(banco.ler().contas[0].password).toMatch(/^\$2[aby]\$12\$/);
+      expect(banco.ler().tokens.map((token) => token.userId)).toEqual(['u2']);
+      expect(banco.ler().push).toEqual([{ contaId: 'u2' }]);
+
+      await post('/auth/refresh', { refreshToken: aparelhoA.refreshToken }).expect(401);
+      await post('/auth/refresh', { refreshToken: outraConta.refreshToken }).expect(200);
+      await entrar(senhaAntiga).expect(401);
+      await entrar(senhaNova).expect(200);
+    });
+
+    it('código errado, vencido, reutilizado, de outra conta ou sem pedido recebem o mesmo erro', async () => {
+      await esqueci(email).expect(204);
+      const codigo = await codigoEnviado();
+      await esqueci(outroEmail).expect(204);
+      await codigoEnviado(2);
+      const respostas = [
+        await redefinir(errado(codigo)),
+        await redefinir(codigo, outroEmail),
+        await redefinir(codigo, 'ninguem@example.test'),
+      ];
+      await redefinir(codigo).expect(204);
+      respostas.push(await redefinir(codigo, email, senhaFake('z')));
+      avancar(MINUTO);
+      await esqueci(email).expect(204);
+      const vencido = await codigoEnviado(3);
+      avancar(15 * MINUTO);
+      respostas.push(await redefinir(vencido));
+
+      for (const { status, body } of respostas) {
+        expect(status).toBe(400);
+        expect(body).toEqual({ statusCode: 400, code: 'CODIGO_SENHA_INVALIDO', message: 'Código inválido ou expirado. Peça um novo código.' });
+      }
+      await entrar(senhaNova).expect(200);
+    });
+
+    it('cinco tentativas erradas inutilizam até o código certo', async () => {
+      await esqueci(email).expect(204);
+      const codigo = await codigoEnviado();
+      for (let i = 0; i < 5; i++) await redefinir(errado(codigo)).expect(400);
+      expect(banco.ler().codigos[0].tentativas).toBe(5);
+      await redefinir(codigo).expect(400);
+      await entrar(senhaAntiga).expect(200);
+    });
+
+    it('na quinta tentativa o código certo ainda vale', async () => {
+      await esqueci(email).expect(204);
+      const codigo = await codigoEnviado();
+      for (let i = 0; i < 4; i++) await redefinir(errado(codigo)).expect(400);
+      await redefinir(codigo).expect(204);
+    });
+
+    it('dois pedidos simultâneos com o mesmo código: só um vale', async () => {
+      await esqueci(email).expect(204);
+      const codigo = await codigoEnviado();
+      const respostas = await Promise.all([redefinir(codigo), redefinir(codigo, email, senhaFake('z'))]);
+      expect(respostas.map(({ status }) => status).sort()).toEqual([204, 400]);
+    });
+
+    it('o código enviado ao endereço antigo não vale depois de o e-mail da conta mudar', async () => {
+      await esqueci(email).expect(204);
+      const codigo = await codigoEnviado();
+      banco.ler().contas[0].email = 'novo@example.test';
+      await redefinir(codigo, 'novo@example.test').expect(400);
+    });
+
+    it('calcula o hash da senha nova mesmo sem conta, para o tempo não denunciar', async () => {
+      const hash = jest.spyOn(app.get(UsersService), 'gerarHashDaSenha');
+      await redefinir('0'.repeat(24), 'ninguem@example.test').expect(400);
+      expect(hash).toHaveBeenCalledTimes(1);
+    });
+
+    it('exige da senha nova as mesmas regras do cadastro, sem gastar tentativa', async () => {
+      await esqueci(email).expect(204);
+      const codigo = await codigoEnviado();
+      await redefinir(codigo, email, senhaFake('n', 7)).expect(400);
+      await redefinir(codigo, email, senhaFake('n', 73)).expect(400);
+      await redefinir('curto').expect(400);
+      expect(banco.ler().codigos[0].tentativas).toBe(0);
+    });
+  });
+
+  describe('trocar', () => {
+    const trocar = (acesso: string | null, senhaAtual: string, novaSenha = senhaNova) => {
+      const pedido = post('/auth/senha/trocar', { senhaAtual, novaSenha });
+      return acesso ? pedido.auth(acesso, { type: 'bearer' }) : pedido;
+    };
+
+    it('exige sessão', async () => {
+      await trocar(null, senhaAntiga).expect(401);
+    });
+
+    it('recusa a senha atual errada com 400, sem mexer na conta nem nas sessões', async () => {
+      const { body: sessao } = await entrar(senhaAntiga).expect(200);
+      const antes = structuredClone(banco.ler());
+      const { body } = await trocar(sessao.accessToken, senhaFake('e')).expect(400);
+      expect(body).toEqual({ statusCode: 400, code: 'SENHA_ATUAL_INCORRETA', message: 'A senha atual está incorreta.' });
+      expect(banco.ler()).toEqual(antes);
+    });
+
+    it('troca, derruba as sessões anteriores, anula o código pendente e devolve tokens que valem', async () => {
+      const { body: sessao } = await entrar(senhaAntiga).expect(200);
+      const { body: outroAparelho } = await entrar(senhaAntiga).expect(200);
+      await esqueci(email).expect(204);
+      const codigo = await codigoEnviado();
+
+      const { body: tokens, headers } = await trocar(sessao.accessToken, senhaAntiga).expect(200);
+      expect(headers['cache-control']).toBe('no-store');
+      expect(tokens).toEqual({ accessToken: expect.any(String), refreshToken: expect.any(String) });
+      expect(app.get(JwtService).decode<{ sub: string }>(tokens.accessToken).sub).toBe('u1');
+      expect(banco.ler().tokens.map((token) => token.token)).toEqual([sha256(tokens.refreshToken)]);
+
+      await post('/auth/refresh', { refreshToken: sessao.refreshToken }).expect(401);
+      await post('/auth/refresh', { refreshToken: outroAparelho.refreshToken }).expect(401);
+      await post('/auth/refresh', { refreshToken: tokens.refreshToken }).expect(200);
+      await redefinir(codigo).expect(400);
+      await entrar(senhaNova).expect(200);
+    });
+
+    it('duas trocas simultâneas com a mesma senha atual: só uma vale', async () => {
+      const { body: sessao } = await entrar(senhaAntiga).expect(200);
+      const respostas = await Promise.all([trocar(sessao.accessToken, senhaAntiga), trocar(sessao.accessToken, senhaAntiga, senhaFake('z'))]);
+      expect(respostas.map(({ status }) => status).sort()).toEqual([200, 400]);
+      expect(banco.ler().tokens).toHaveLength(1);
+    });
+
+    it('se os tokens novos falharem, a senha e as sessões ficam como estavam', async () => {
+      const { body: sessao } = await entrar(senhaAntiga).expect(200);
+      const antes = structuredClone(banco.ler());
+      jest.spyOn(app.get(AuthService), 'emitirTokens').mockRejectedValueOnce(new Error('sem conexão'));
+      await trocar(sessao.accessToken, senhaAntiga).expect(500);
+      expect(banco.ler()).toEqual(antes);
+    });
+
+    it('exige da senha nova as mesmas regras do cadastro', async () => {
+      const { body: sessao } = await entrar(senhaAntiga).expect(200);
+      await trocar(sessao.accessToken, senhaAntiga, senhaFake('n', 7)).expect(400);
+      await trocar(sessao.accessToken, senhaAntiga, senhaFake('n', 73)).expect(400);
+    });
+
+    it('limita por conta as tentativas vindas de endereços diferentes', async () => {
+      const { body: sessao } = await entrar(senhaAntiga).expect(200);
+      for (let i = 0; i < 5; i++) await trocar(sessao.accessToken, senhaFake('e')).expect(400);
+      await trocar(sessao.accessToken, senhaAntiga).expect(429);
+    });
+  });
+
+  it('limita esqueci e redefinir a cinco por minuto por endereço', async () => {
+    const origem = '192.0.2.1';
+    for (let i = 0; i < 5; i++) await esqueci(`p${i}@example.test`, origem).expect(204);
+    await esqueci(email, origem).expect(429);
+    const tentar = () => post('/auth/senha/redefinir', { email, codigo: '0'.repeat(24), novaSenha: senhaNova }, origem);
+    for (let i = 0; i < 5; i++) await tentar().expect(400);
+    await tentar().expect(429);
+  });
+
+  it('o módulo de produção liga o controller, o serviço e o remetente', () => {
+    expect(Reflect.getMetadata('controllers', AuthModule)).toContain(SenhaController);
+    expect(Reflect.getMetadata('providers', AuthModule)).toEqual(expect.arrayContaining([SenhaService, SenhaMailer]));
+  });
+});

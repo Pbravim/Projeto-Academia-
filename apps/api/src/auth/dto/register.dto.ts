@@ -1,12 +1,12 @@
-import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, MaxLength } from 'class-validator';
+
+import { SenhaDaConta } from './senha-da-conta';
 
 export class RegisterDto {
   @IsEmail()
   email: string;
 
-  @IsString()
-  @MinLength(8)
-  @MaxLength(72)
+  @SenhaDaConta()
   password: string;
 
   @IsOptional()

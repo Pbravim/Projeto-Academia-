@@ -29,11 +29,11 @@ export class AuthService {
     // limit do register, o custo de enumerar fica alto.
     if (existing) throw new BadRequestException('Nao foi possivel criar a conta com os dados informados.');
     const user = await this.usersService.create({ email, password, name });
-    return this.generateTokens(user.id, user.email);
+    return this.emitirTokens(user.id, user.email);
   }
 
   async login(userId: string, email: string) {
-    return this.generateTokens(userId, email);
+    return this.emitirTokens(userId, email);
   }
 
   async refresh(refreshToken: string) {
@@ -55,7 +55,7 @@ export class AuthService {
         if ((erro as { code?: string }).code === 'P2025') throw new UnauthorizedException('Invalid or expired refresh token');
         throw erro;
       }
-      return this.generateTokens(stored.userId, stored.user.email, cliente);
+      return this.emitirTokens(stored.userId, stored.user.email, cliente);
     });
   }
 
@@ -67,7 +67,7 @@ export class AuthService {
     return this.prisma.$transaction ? this.prisma.$transaction(trabalho) : trabalho(this.prisma);
   }
 
-  private async generateTokens(
+  async emitirTokens(
     userId: string, email: string, cliente: Pick<PrismaService, 'refreshToken'> = this.prisma,
   ) {
     const secret = process.env.JWT_ACCESS_SECRET;
