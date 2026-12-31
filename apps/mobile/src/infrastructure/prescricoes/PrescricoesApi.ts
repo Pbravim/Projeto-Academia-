@@ -1,7 +1,7 @@
 import type {
-  AprovarCanaisPecaDivulgacao, AtualizarPrescricao, CodigoVinculoEmConsulta, CriarPecaDivulgacao, DetalhesExercicioPrescrito, DiaDaSemana,
+  AprovarCanaisPecaDivulgacao, AtualizarPlanoPrescrito, AtualizarPrescricao, CodigoVinculoEmConsulta, CriarPecaDivulgacao, DetalhesExercicioPrescrito, DiaDaSemana,
   DiaPlanoAplicado, EnviarPropostaPlanoSemanal, ExercicioDePrescricao, IniciarSessaoPrescrita, PecaDivulgacao,
-  PrescricaoRecebida, PropostaPlanoSemanalRecebida, PublicarPrescricao, RegistroExercicioPrescrito,
+  PlanoPrescritoRecebido, PrescricaoRecebida, PropostaPlanoSemanalRecebida, PublicarPlanoPrescrito, PublicarPrescricao, RegistroExercicioPrescrito,
   ResumoDoAcompanhamento, SessaoPrescritaRecebida, SincronizarSessaoPrescrita, VinculoPublicavel,
 } from '@academia/contracts';
 
@@ -47,6 +47,15 @@ export class PrescricoesApi {
   aplicarDiaProposto(id: string, dia: DiaDaSemana) {
     return this.request<DiaPlanoAplicado>(`/propostas-plano/${encodeURIComponent(id)}/aplicar`, { dia });
   }
+  /** Plano em blocos do personal para o aluno do vínculo (P3). */
+  publicarPlano(dados: PublicarPlanoPrescrito) { return this.request<PlanoPrescritoRecebido>('/planos', dados); }
+  atualizarPlano(id: string, dados: AtualizarPlanoPrescrito) {
+    return this.request<PlanoPrescritoRecebido>(`/planos/${encodeURIComponent(id)}/versoes`, dados);
+  }
+  planosPublicados(vinculoId: string) {
+    return this.request<PlanoPrescritoRecebido[]>(`/planos/publicados?vinculoId=${encodeURIComponent(vinculoId)}`);
+  }
+  planosRecebidos() { return this.request<PlanoPrescritoRecebido[]>('/planos/recebidos'); }
   catalogo(busca: string) {
     return this.request<ExercicioDePrescricao[]>(`/catalogo?busca=${encodeURIComponent(busca)}`);
   }

@@ -15,12 +15,14 @@ import {
   CampoPrescricao, CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, ResumoFicha, usePrescricaoUi,
 } from './PrescricaoUi';
 import { ProporPlanoSemanal } from './ProporPlanoSemanal';
+import { PublicarPlanoPrescrito } from './PublicarPlanoPrescrito';
 import {
   EditarRecomendacoes, lerRecomendacoes, podeAgruparComAnterior, preencherRecomendacoes, removerDoRascunho,
 } from './RecomendacoesPrescricao';
 import { useConsultaPrescricao } from './useConsultaPrescricao';
 
-type Api = Pick<PrescricoesApi, 'vinculosPublicaveis' | 'doVinculo' | 'catalogo' | 'publicar' | 'atualizar' | 'retirar' | 'enviarProposta'>;
+type Api = Pick<PrescricoesApi, 'vinculosPublicaveis' | 'doVinculo' | 'catalogo' | 'publicar' | 'atualizar' | 'retirar' | 'enviarProposta'
+  | 'publicarPlano' | 'atualizarPlano' | 'planosPublicados'>;
 
 interface Dependencias { api: Api; modelos?: Modelos; ia?: GeracaoIaClient; avaliacaoIa?: AvaliacaoIaClient }
 
@@ -276,6 +278,7 @@ function FichasPublicadas({ api, vinculoId, editar }: { api: Api; vinculoId: str
       {resultado.estado === 'erro' ? <FalhaPrescricao repetir={recarregar} /> : null}
       {resultado.estado === 'pronto' ? <ProporPlanoSemanal vinculoId={vinculoId} fichas={resultado.dados}
         enviar={(dados) => api.enviarProposta(dados)} /> : null}
+      {resultado.estado === 'pronto' ? <PublicarPlanoPrescrito api={api} vinculoId={vinculoId} fichas={resultado.dados} /> : null}
       {resultado.estado === 'pronto' && !resultado.dados.length ? <Text style={estilos.texto}>{texto.nenhumaPublicada}</Text> : null}
       {resultado.estado === 'pronto' ? resultado.dados.map((ficha) => (
         <FichaPublicada key={ficha.id} api={api} ficha={ficha} fichas={resultado.dados}
