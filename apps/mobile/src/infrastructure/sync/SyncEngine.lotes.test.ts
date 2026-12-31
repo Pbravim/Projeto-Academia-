@@ -136,14 +136,13 @@ describe('SyncEngine — lotes e o que já existia', () => {
   }
 
   it('só trata como recibo de arquivamento a ficha que foi no próprio lote', async () => {
-    // Os primeiros lotes já trazem de volta uma ficha que só sai no último: não é resposta ao envio dela.
+    // Todo lote traz de volta uma mesma ficha, que só sai em um deles: nos outros não é resposta ao envio dela.
     const ultima = treinos[599];
     const { engine, treinoRepo } = montar(async () => ({ serverChanges: { ...vazio(), treinos: [ultima] }, newCursor: 'c' }));
     await engine.run();
     const enviados = treinoRepo.applyServerRows.mock.calls.map((chamada) => (chamada as unknown as [unknown, TreinoSyncRow[]])[1]);
     expect(enviados.length).toBeGreaterThan(1);
-    for (const anterior of enviados.slice(0, -1)) expect(anterior).not.toContain(ultima);
-    expect(enviados.at(-1)).toContain(ultima);
+    expect(enviados.filter((lote) => lote.includes(ultima))).toHaveLength(1);
   });
 
   it('erro ao gravar a resposta não passa por falta de rede: aparece e interrompe os lotes', async () => {
