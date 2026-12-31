@@ -25,6 +25,7 @@ import { DeleteRegistroPesoUseCase } from '../application/peso/use-cases/DeleteR
 import { ListRegistrosPesoUseCase } from '../application/peso/use-cases/ListRegistrosPesoUseCase';
 import { RegistrarPesoUseCase } from '../application/peso/use-cases/RegistrarPesoUseCase';
 import { UpdateRegistroPesoUseCase } from '../application/peso/use-cases/UpdateRegistroPesoUseCase';
+import { PlanosPrescritos } from '../application/plano/PlanosPrescritos';
 import { PropostasPlano } from '../application/plano/PropostasPlano';
 import { AplicarBlocoDoDiaUseCase } from '../application/plano/use-cases/AplicarBlocoDoDiaUseCase';
 import { GerarRelatorioDoCicloUseCase } from '../application/plano/use-cases/GerarRelatorioDoCicloUseCase';
@@ -129,6 +130,7 @@ import { SQLiteMedidaCorporalRepository } from '../infrastructure/medidas/SQLite
 import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegistroPesoRepository';
 import { SQLitePlanoRepository } from '../infrastructure/plano/SQLitePlanoRepository';
 import { SQLitePlanoSemanalRepository } from '../infrastructure/plano/SQLitePlanoSemanalRepository';
+import { SQLitePlanosPrescritosLocais } from '../infrastructure/plano/SQLitePlanosPrescritosLocais';
 import { SQLitePlanoSyncRepository } from '../infrastructure/plano/SQLitePlanoSyncRepository';
 import { SQLiteTreinosDoCicloRepository } from '../infrastructure/plano/SQLiteTreinosDoCicloRepository';
 import { localizarMidiaPropria } from '../infrastructure/prescricoes/midiaPrescritaLocal';
@@ -401,6 +403,11 @@ const planoRepository = new SQLitePlanoRepository(databaseClient);
 const fotosDeProgresso = new ExpoFotosDeProgresso(undefined, undefined, contaAtual);
 const perfilCorporal = criarPerfilCorporalStore(syncStorage);
 const propostasPlano = new PropostasPlano(contaAtual, prescricoesDaConta, planoSemanalRepository);
+// Plano em blocos do personal (P3): vira o "Meu plano" só quando o aluno pede; o plano anterior fica guardado.
+const planosPrescritos = new PlanosPrescritos(
+  contaAtual, prescricoesDaConta, new SQLitePlanosPrescritosLocais(databaseClient), new AplicarBlocoDoDiaUseCase(planoRepository),
+  (contaId) => planoSemanalRepository.avisarMudanca(contaId),
+);
 
 function acompanharDiasConectados(ouvinte: (contaMudou?: boolean) => void) {
   const cancelarAplicacoes = planoSemanalRepository.acompanharAplicacoes(ouvinte);
@@ -443,6 +450,7 @@ export const mobileDependencies = {
       ativaId: async () => (await sessaoTreinoRepository.findAtiva())?.toPrimitives().id ?? null,
     },
     propostasPlano,
+    planosPrescritos,
     iniciarSyncPrescricoes,
     syncNow: () => backupSync.syncNow(),
     getLastResult: () => backupSync.getLastResult(),

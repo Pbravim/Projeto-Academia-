@@ -778,6 +778,24 @@ export const migrations: string[] = [
    CREATE INDEX IF NOT EXISTS idx_medidas_corporais_data ON medidas_corporais (data_registro);
    -- A versão anterior do app pode ter avançado o cursor sem ler as medidas que outro aparelho enviou.
    DELETE FROM settings WHERE key = '@sync/cursor';`,
+
+  // P3: plano em blocos do personal em uso pelo aluno. O plano guarda de qual plano publicado veio
+  // (e em que versão, para avisar de atualização) e a conta que o adotou. As fichas do personal de
+  // cada dia ficam em `plano_bloco_dias_conectados` enquanto o bloco não é o que está em uso; no
+  // bloco em uso elas moram em `dias_plano_conectado`, como qualquer dia ligado a uma ficha.
+  `ALTER TABLE planos ADD COLUMN prescrito_id TEXT;
+   ALTER TABLE planos ADD COLUMN prescrito_versao INTEGER;
+   ALTER TABLE planos ADD COLUMN prescrito_por TEXT;
+   ALTER TABLE planos ADD COLUMN prescrito_conta_id TEXT;
+   CREATE TABLE plano_bloco_dias_conectados (
+     bloco_id TEXT NOT NULL REFERENCES plano_blocos(id) ON DELETE CASCADE,
+     dia_semana TEXT NOT NULL CHECK (dia_semana IN ('seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom')),
+     conta_id TEXT NOT NULL,
+     prescricao_id TEXT NOT NULL,
+     nome TEXT NOT NULL,
+     estado_rev INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (bloco_id, dia_semana)
+   );`,
 ];
 
 /**

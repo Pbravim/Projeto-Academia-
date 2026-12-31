@@ -1,0 +1,124 @@
+import { useCallback, useRef, useState } from 'react';
+import { Text, View } from 'react-native';
+
+import type { PlanoPrescritoDoAluno, PlanosPrescritos } from '../../application/plano/PlanosPrescritos';
+import { dataLocalIso } from '../../domain/plano/entities/EstruturaPlano';
+import { ContentCard } from '../shared/components/ContentCard';
+import { PrimaryButton } from '../shared/components/PrimaryButton';
+import { SecondaryButton } from '../shared/components/SecondaryButton';
+
+import { CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, usePrescricaoUi } from './PrescricaoUi';
+import { ResumoDoPlanoPrescrito } from './PublicarPlanoPrescrito';
+import { useConsultaPrescricao } from './useConsultaPrescricao';
+
+export type AcoesPlanosPrescritos = Pick<PlanosPrescritos, 'recebidos' | 'usar' | 'voltarPara'>;
+
+/** Hoje e a próxima segunda-feira (se hoje já não for segunda), como `AAAA-MM-DD` e `DD/MM`. */
+export function iniciosPossiveis(hoje: Date): { data: string; rotulo: string; segunda: boolean }[] {
+  const opcao = (dia: Date, segunda: boolean) => ({
+    data: dataLocalIso(dia), segunda,
+    rotulo: `${String(dia.getDate()).padStart(2, '0')}/${String(dia.getMonth() + 1).padStart(2, '0')}`,
+  });
+  const ateSegunda = (8 - hoje.getDay()) % 7;
+  if (ateSegunda === 0) return [opcao(hoje, true)];
+  return [opcao(hoje, false), opcao(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + ateSegunda), true)];
+}
+
+export function PlanosPrescritosRecebidos({ api, hoje = () => new Date() }: { api: AcoesPlanosPrescritos; hoje?: () => Date }) {
+  const { texto } = usePrescricaoUi();
+  const [aberto, setAberto] = useState(false);
+  return <>
+    <SecondaryButton label={texto.planosDoPersonal} onPress={() => setAberto(true)} />
+    {aberto ? <PrescricaoModal titulo={texto.planosDoPersonal} onClose={() => setAberto(false)}>
+      <ListaDePlanos api={api} hoje={hoje} />
+    </PrescricaoModal> : null}
+  </>;
+}
+
+function ListaDePlanos({ api, hoje }: { api: AcoesPlanosPrescritos; hoje: () => Date }) {
+  const { texto, estilos } = usePrescricaoUi();
+  const consultar = useCallback(() => api.recebidos(), [api]);
+  const { resultado, recarregar } = useConsultaPrescricao(consultar);
+  const emEnvio = useRef(false);
+  const [confirmando, setConfirmando] = useState<string>();
+  const [estado, setEstado] = useState<'enviando' | 'feito' | 'erro'>();
+
+  const executar = async (acao: () => Promise<void>) => {
+    if (emEnvio.current) return;
+    emEnvio.current = true;
+    setEstado('enviando');
+    try {
+      await acao();
+      setConfirmando(undefined);
+      setEstado('feito');
+      recarregar();
+    } catch {
+      setEstado('erro');
+    } finally {
+      emEnvio.current = false;
+    }
+  };
+
+  if (resultado.estado === 'carregando') return <CarregandoPrescricao />;
+  if (resultado.estado === 'erro') return <FalhaPrescricao repetir={recarregar} />;
+  const { planos, guardados } = resultado.dados;
+  const enviando = estado === 'enviando';
+  const abrir = (chave: string) => { setEstado(undefined); setConfirmando(chave); };
+
+  const acoes = (plano: PlanoPrescritoDoAluno) => {
+    if (plano.situacao === 'em-uso') return <Text style={estilos.texto}>{texto.planoEmUso}</Text>;
+    if (confirmando !== plano.id) {
+      return <SecondaryButton disabled={enviando} onPress={() => abrir(plano.id)}
+        label={`${plano.situacao === 'atualizacao' ? texto.aplicarAtualizacaoDoPlano : texto.usarEstePlano} · ${plano.nome}`} />;
+    }
+    if (plano.situacao === 'atualizacao') {
+      return <>
+        <Text style={estilos.texto}>{texto.avisoAtualizacaoDoPlano}</Text>
+        <PrimaryButton label={texto.confirmarAtualizacaoDoPlano} disabled={enviando}
+          onPress={() => { void executar(() => api.usar(plano, dataLocalIso(hoje()))); }} />
+        <SecondaryButton label={texto.cancelarEdicao} disabled={enviando} onPress={() => setConfirmando(undefined)} />
+      </>;
+    }
+    return <>
+      <Text style={estilos.texto}>{texto.avisoUsarPlano}</Text>
+      {iniciosPossiveis(hoje()).map(({ data, rotulo, segunda }) => (
+        <PrimaryButton key={data} disabled={enviando} label={`${segunda ? texto.comecarNaSegunda : texto.comecarHoje} · ${rotulo}`}
+          onPress={() => { void executar(() => api.usar(plano, data)); }} />
+      ))}
+      <SecondaryButton label={texto.cancelarEdicao} disabled={enviando} onPress={() => setConfirmando(undefined)} />
+    </>;
+  };
+
+  return <>
+    {enviando ? <CarregandoPrescricao /> : null}
+    {estado === 'feito' ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.planoTrocado}</Text> : null}
+    {estado === 'erro' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroTrocarPlano}</Text> : null}
+    {!planos.length ? <Text style={estilos.texto}>{texto.nenhumPlanoRecebido}</Text> : null}
+    {planos.map((plano) => (
+      <ContentCard key={plano.id}>
+        <Text style={estilos.texto}>{`${texto.autor} · ${plano.nomePersonal}`}</Text>
+        <ResumoDoPlanoPrescrito plano={plano} />
+        {plano.situacao === 'atualizacao' ? <Text style={estilos.texto}>{texto.planoComAtualizacao}</Text> : null}
+        {acoes(plano)}
+      </ContentCard>
+    ))}
+    {guardados.length ? (
+      <ContentCard>
+        <Text accessibilityRole="header" style={estilos.titulo}>{texto.planosGuardados}</Text>
+        <Text style={estilos.texto}>{texto.planosGuardadosDica}</Text>
+        {guardados.map((plano) => {
+          const chave = `guardado:${plano.id}`;
+          const nome = plano.doPersonal ? `${plano.nome} · ${plano.doPersonal}` : plano.nome;
+          return confirmando === chave ? (
+            <View key={plano.id} style={estilos.grupo}>
+              <Text style={estilos.texto}>{`${texto.avisoVoltarPlano} ${nome}`}</Text>
+              <PrimaryButton label={texto.confirmarVoltarPlano} disabled={enviando}
+                onPress={() => { void executar(() => api.voltarPara(plano.id)); }} />
+              <SecondaryButton label={texto.cancelarEdicao} disabled={enviando} onPress={() => setConfirmando(undefined)} />
+            </View>
+          ) : <SecondaryButton key={plano.id} disabled={enviando} label={`${texto.voltarAUsarPlano} · ${nome}`} onPress={() => abrir(chave)} />;
+        })}
+      </ContentCard>
+    ) : null}
+  </>;
+}
