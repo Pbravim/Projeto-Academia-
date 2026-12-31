@@ -45,7 +45,14 @@ export class AuthService {
     if (!stored || stored.expiresAt < new Date()) {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
-    await this.prisma.refreshToken.delete({ where: { id: stored.id } });
+    // O token é de uso único: de dois pedidos simultâneos com o mesmo token, só um o apaga.
+    // O outro recebe 401, não 500.
+    try {
+      await this.prisma.refreshToken.delete({ where: { id: stored.id } });
+    } catch (erro) {
+      if ((erro as { code?: string }).code === 'P2025') throw new UnauthorizedException('Invalid or expired refresh token');
+      throw erro;
+    }
     return this.generateTokens(stored.userId, stored.user.email);
   }
 

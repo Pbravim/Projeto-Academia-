@@ -91,7 +91,7 @@ export function FormularioDaAvaliacao({ estado, modo, acoes }: {
           </p>
           {envios.length > 0 && !enviandoFotos && <p className="erro">{envios.length === 1 ? '1 foto não foi enviada' : `${envios.length} fotos não foram enviadas`} e ficará de fora.</p>}
           <div className="confirmar">
-            <button type="button" className="discreto" disabled={ocupada} onClick={acoes.cancelar}>Cancelar</button>
+            <button type="button" className="discreto" autoFocus disabled={ocupada} onClick={acoes.cancelar}>Cancelar</button>
             <button type="button" className="acao" disabled={ocupada || enviandoFotos} onClick={acoes.confirmar}>
               {ocupada ? 'Enviando…' : corrigindo ? 'Confirmar correção' : 'Confirmar publicação'}
             </button>
@@ -148,7 +148,7 @@ export function EditorDeAvaliacao({ montagem, vinculoId, aluno, modo, avaliacao,
         <div className="aviso" role="alertdialog" aria-label="Sair sem salvar">
           <p>Há textos, mudanças ou fotos que não foram salvos. Se sair agora, eles se perdem.</p>
           <div className="confirmar">
-            <button type="button" className="discreto" onClick={() => setSaindo(false)}>Continuar editando</button>
+            <button type="button" className="discreto" autoFocus onClick={() => setSaindo(false)}>Continuar editando</button>
             <button type="button" className="acao perigo" disabled={ocupada} onClick={sair}>Sair sem salvar</button>
           </div>
         </div>
