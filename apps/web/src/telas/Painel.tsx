@@ -31,7 +31,9 @@ export function areasDoPainel(conta: ContaAtual): Area[] {
   if (conta.permissoes.acompanharAlunos) {
     areas.push({ tela: 'alunos', titulo: 'Alunos', descricao: 'Seus alunos e o que cada um compartilha com você.', liberada: true });
   }
-  return areas;
+  // Quem é só personal vê só o que é dele: as áreas da equipe não são uma permissão que falta.
+  const daEquipe = conta.papel === 'administrador' || conta.permissoes.revisarCadastros || conta.permissoes.administrarPiloto;
+  return conta.permissoes.acompanharAlunos && !daEquipe ? areas.filter((area) => area.tela === 'alunos') : areas;
 }
 
 function perfil(conta: ContaAtual): string {

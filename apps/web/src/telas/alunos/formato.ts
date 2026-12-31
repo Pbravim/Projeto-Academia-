@@ -13,7 +13,11 @@ export const formatarData = (instante: string): string => new Date(instante).toL
 export const formatarDataHora = (instante: string): string =>
   new Date(instante).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
-export const numero = (valor: number): string => valor.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+/** Cargas e medidas aparecem como foram registradas (22,25 kg não vira 22,3). */
+export const numero = (valor: number): string => valor.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+
+/** O relatório do ciclo arredonda a uma casa, como no aplicativo. */
+export const numeroDoRelatorio = (valor: number): string => valor.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
 export const nomeDoAluno = (vinculo: Pick<RegistroVinculoAcompanhamento, 'nome'>): string => vinculo.nome?.trim() || 'Nome indisponível';
 
@@ -99,7 +103,10 @@ export function medidasDaAvaliacao(
   for (const [local, valor] of Object.entries(composicao?.dobrasMm ?? {})) {
     linhas.push({ nome: dobras[local] ?? local, valor: `${numero(valor)} mm` });
   }
-  for (const { nome, resultado, unidade } of avaliacao.testes ?? []) linhas.push({ nome, valor: `${resultado} ${unidade}`.trim() });
+  // O resultado de um teste é texto digitado: só entra quando é um número.
+  for (const { nome, resultado, unidade } of avaliacao.testes ?? []) {
+    if (/^-?\d+([.,]\d+)?$/.test(resultado.trim())) linhas.push({ nome, valor: `${resultado.trim()} ${unidade}`.trim() });
+  }
   return linhas;
 }
 

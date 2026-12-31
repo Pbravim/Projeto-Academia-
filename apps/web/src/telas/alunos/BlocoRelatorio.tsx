@@ -4,7 +4,7 @@ import { useCallback } from 'react';
 import type { ApiDeAlunos } from '../../api/alunos';
 
 import { type EstadoDaConsulta, useConsulta } from './consulta';
-import { formatarDataHora, formatarDia, grupoMuscular, linhaDeAderencia, medidaDoRelatorio, numero } from './formato';
+import { formatarDataHora, formatarDia, grupoMuscular, linhaDeAderencia, medidaDoRelatorio, numeroDoRelatorio } from './formato';
 import { Bloco, Situacao } from './Situacao';
 
 const ESTADOS = { 'nao-iniciado': 'Ainda não começou', 'em-andamento': 'Em andamento', encerrado: 'Encerrado' } as const;
@@ -24,7 +24,7 @@ export function ConteudoDosRelatorios({ estado, onTentar }: { estado: EstadoDaCo
 }
 
 function ponto(p: PontoMedidaRelatorioCiclo | null, unidade: string) {
-  return p ? `${numero(p.valor)} ${unidade} (${formatarDia(p.data)})` : 'sem medição';
+  return p ? `${numeroDoRelatorio(p.valor)} ${unidade} (${formatarDia(p.data)})` : 'sem medição';
 }
 
 /** Os mesmos números que o aluno vê no aparelho dele. */
@@ -45,7 +45,7 @@ function Relatorio({ relatorio: r }: { relatorio: RelatorioCicloRecebido }) {
           `Semana ${s.numero}: ${linhaDeAderencia(s)}${s.parcial ? ' · em andamento' : ''}`)} />
         <Grupo titulo="Volume por grupo" linhas={r.volume.map((v) => `${grupoMuscular(v.grupo)}: ${v.series} séries`)} />
         <Grupo titulo="Evolução de carga" linhas={r.cargas.map((c) =>
-          `${c.nome}: ${numero(c.primeiraKg)} kg → ${numero(c.melhorKg)} kg · ${c.sessoes} sessões`)} />
+          `${c.nome}: ${numeroDoRelatorio(c.primeiraKg)} kg → ${numeroDoRelatorio(c.melhorKg)} kg · ${c.sessoes} sessões`)} />
         <Grupo titulo="Peso e medidas" linhas={r.medidas.map((m) => {
           const { nome, unidade } = medidaDoRelatorio(m.chave);
           return `${nome}: ${ponto(m.inicial, unidade)} → ${ponto(m.final, unidade)}`;

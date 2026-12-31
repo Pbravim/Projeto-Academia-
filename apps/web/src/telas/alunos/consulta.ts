@@ -50,7 +50,9 @@ export class Consulta<T> {
       const dados = await ler();
       if (atual === this.pedido) this.mudar({ dados, carregando: false, falha: null });
     } catch (erro) {
-      if (atual === this.pedido) this.mudar({ dados: mantidos, carregando: false, falha: mensagemDaFalha(erro) });
+      // Acesso recusado (vínculo encerrado, compartilhamento desligado): o que já estava na tela sai.
+      const recusado = erro instanceof ErroDaApi && (erro.status === 403 || erro.status === 404);
+      if (atual === this.pedido) this.mudar({ dados: recusado ? null : mantidos, carregando: false, falha: mensagemDaFalha(erro) });
     }
   }
 
