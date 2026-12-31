@@ -196,6 +196,7 @@ model VinculoAcompanhamento {
   prescricoes Prescricao[]
   propostasPlano PropostaPlanoSemanal[]
   planosPrescritos PlanoPrescrito[]
+  compartilhamentoRelatorioCiclo CompartilhamentoRelatorioCiclo?
   avaliacoes  Avaliacao[]
   conversa    ConversaAcompanhamento?
   compartilhamentoSessoes CompartilhamentoSessoes?
@@ -307,6 +308,31 @@ model PlanoPrescrito {
   @@id([id, versao])
   @@index([vinculoId, publicadoEm])
   @@map("planos_prescritos")
+}
+
+/// P5: o aluno liga, por vínculo, o compartilhamento do relatório de ciclo com o personal.
+/// Começa sem linha (desligado); desligar apaga a linha e, por cascata, as cópias enviadas.
+model CompartilhamentoRelatorioCiclo {
+  vinculoId   String @id @map("vinculo_id")
+  vinculo     VinculoAcompanhamento @relation(fields: [vinculoId], references: [id], onDelete: Cascade)
+  concedidoEm DateTime @default(now()) @map("concedido_em") @db.Timestamptz
+  relatorios  RelatorioCiclo[]
+
+  @@map("compartilhamentos_relatorio_ciclo")
+}
+
+/// Cópia do relatório de ciclo calculado no aparelho do aluno, uma por plano prescrito do vínculo.
+/// Só existe enquanto o compartilhamento está ligado: a chave estrangeira garante.
+model RelatorioCiclo {
+  vinculoId        String @map("vinculo_id")
+  compartilhamento CompartilhamentoRelatorioCiclo @relation(fields: [vinculoId], references: [vinculoId], onDelete: Cascade)
+  planoId          String @map("plano_id")
+  versao           Int
+  conteudo         Json
+  atualizadoEm     DateTime @map("atualizado_em") @db.Timestamptz
+
+  @@id([vinculoId, planoId])
+  @@map("relatorios_ciclo")
 }
 
 model Avaliacao {
