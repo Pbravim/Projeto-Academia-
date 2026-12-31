@@ -2,16 +2,24 @@ import type { PlanoPrescritoRecebido } from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../auth/AuthSession';
 
-/** `novo`: ainda não usado. `em-uso`: é o plano ativo, na versão vigente. `atualizacao`: é o plano ativo, numa versão anterior. */
-export type SituacaoDoPlanoPrescrito = 'novo' | 'em-uso' | 'atualizacao';
-export interface PlanoPrescritoDoAluno extends PlanoPrescritoRecebido { situacao: SituacaoDoPlanoPrescrito }
+/**
+ * `novo`: ainda não usado. `em-uso`: é o plano ativo, na versão vigente. `atualizacao`: é o plano
+ * ativo, numa versão anterior. `sem-fichas`: é o plano ativo, mas chegou pela conta (outro aparelho)
+ * sem as fichas de cada dia. `guardado`: já foi usado e está guardado no aparelho.
+ */
+export type SituacaoDoPlanoPrescrito = 'novo' | 'em-uso' | 'atualizacao' | 'sem-fichas' | 'guardado';
+export interface PlanoPrescritoDoAluno extends PlanoPrescritoRecebido {
+  situacao: SituacaoDoPlanoPrescrito;
+  /** O plano local correspondente, quando `guardado`. */
+  planoLocalId?: string;
+}
 export interface PlanoGuardadoDoAluno { id: string; nome: string; doPersonal: string | null }
 export interface PlanosDoPersonal { planos: PlanoPrescritoDoAluno[]; guardados: PlanoGuardadoDoAluno[] }
 
 interface Api { planosRecebidos(): Promise<PlanoPrescritoRecebido[]> }
 interface Locais {
-  emUso(contaId: string): Promise<{ prescritoId: string; versao: number } | null>;
-  guardados(): Promise<PlanoGuardadoDoAluno[]>;
+  doPersonal(contaId: string): Promise<{ planoId: string; prescritoId: string; versao: number | null; ativo: boolean }[]>;
+  guardados(contaId: string): Promise<PlanoGuardadoDoAluno[]>;
   adotar(contaId: string, plano: PlanoPrescritoRecebido, dataInicio: string): Promise<void>;
   voltarPara(contaId: string, planoId: string): Promise<boolean>;
 }
@@ -36,13 +44,20 @@ export class PlanosPrescritos {
 
   async recebidos(): Promise<PlanosDoPersonal> {
     const contaId = this.conta();
-    const [recebidos, emUso, guardados] = await Promise.all([
-      this.apiDaConta(contaId).planosRecebidos(), this.locais.emUso(contaId), this.locais.guardados(),
+    const [recebidos, locais, guardados] = await Promise.all([
+      this.apiDaConta(contaId).planosRecebidos(), this.locais.doPersonal(contaId), this.locais.guardados(contaId),
     ]);
     if (contaId !== this.contaAtual()) throw new NotAuthenticatedError();
-    const situacao = (plano: PlanoPrescritoRecebido): SituacaoDoPlanoPrescrito =>
-      emUso?.prescritoId !== plano.id ? 'novo' : emUso.versao < plano.versao ? 'atualizacao' : 'em-uso';
-    return { planos: recebidos.map((plano) => ({ ...plano, situacao: situacao(plano) })), guardados };
+    const planos = recebidos.map((plano): PlanoPrescritoDoAluno => {
+      const local = locais.find((l) => l.prescritoId === plano.id);
+      if (!local) return { ...plano, situacao: 'novo' };
+      if (!local.ativo) return { ...plano, situacao: 'guardado', planoLocalId: local.planoId };
+      if (local.versao == null) return { ...plano, situacao: 'sem-fichas' };
+      return { ...plano, situacao: local.versao < plano.versao ? 'atualizacao' : 'em-uso' };
+    });
+    // O plano guardado que aparece na lista do personal não se repete na dos guardados.
+    const naLista = new Set(planos.map((plano) => plano.planoLocalId));
+    return { planos, guardados: guardados.filter((plano) => !naLista.has(plano.id)) };
   }
 
   /** Passa a usar o plano (ou aplica a versão nova dele); `dataInicio` só vale quando o plano entra em uso agora. */
@@ -58,9 +73,15 @@ export class PlanosPrescritos {
     await this.concluir(contaId);
   }
 
+  /** A troca já está gravada: carregar o bloco de hoje pode falhar sem desfazê-la (a aba do plano tenta de novo ao abrir). */
   private async concluir(contaId: string) {
-    await this.aplicarBlocoDoDia.execute(this.now());
-    this.aoMudar(contaId);
+    try {
+      await this.aplicarBlocoDoDia.execute(this.now());
+    } catch {
+      // Segue: quem mostra o plano é avisado de qualquer forma e recarrega o bloco do dia.
+    } finally {
+      this.aoMudar(contaId);
+    }
   }
 
   private conta() {

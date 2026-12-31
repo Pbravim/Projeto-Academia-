@@ -54,6 +54,8 @@ function ListaDePlanos({ api, hoje }: { api: AcoesPlanosPrescritos; hoje: () => 
       recarregar();
     } catch {
       setEstado('erro');
+      // A situação pode ter mudado mesmo com a falha: a lista é lida de novo.
+      recarregar();
     } finally {
       emEnvio.current = false;
     }
@@ -67,11 +69,23 @@ function ListaDePlanos({ api, hoje }: { api: AcoesPlanosPrescritos; hoje: () => 
 
   const acoes = (plano: PlanoPrescritoDoAluno) => {
     if (plano.situacao === 'em-uso') return <Text style={estilos.texto}>{texto.planoEmUso}</Text>;
+    const { situacao, planoLocalId } = plano;
+    const substitui = situacao === 'atualizacao' || situacao === 'sem-fichas';
     if (confirmando !== plano.id) {
-      return <SecondaryButton disabled={enviando} onPress={() => abrir(plano.id)}
-        label={`${plano.situacao === 'atualizacao' ? texto.aplicarAtualizacaoDoPlano : texto.usarEstePlano} · ${plano.nome}`} />;
+      const rotulo = situacao === 'guardado' ? texto.voltarAUsarPlano
+        : situacao === 'atualizacao' ? texto.aplicarAtualizacaoDoPlano
+          : situacao === 'sem-fichas' ? texto.carregarFichasDoPlano : texto.usarEstePlano;
+      return <SecondaryButton disabled={enviando} onPress={() => abrir(plano.id)} label={`${rotulo} · ${plano.nome}`} />;
     }
-    if (plano.situacao === 'atualizacao') {
+    if (situacao === 'guardado' && planoLocalId) {
+      return <>
+        <Text style={estilos.texto}>{`${texto.avisoVoltarPlano} ${plano.nome}`}</Text>
+        <PrimaryButton label={texto.confirmarVoltarPlano} disabled={enviando}
+          onPress={() => { void executar(() => api.voltarPara(planoLocalId)); }} />
+        <SecondaryButton label={texto.cancelarEdicao} disabled={enviando} onPress={() => setConfirmando(undefined)} />
+      </>;
+    }
+    if (substitui) {
       return <>
         <Text style={estilos.texto}>{texto.avisoAtualizacaoDoPlano}</Text>
         <PrimaryButton label={texto.confirmarAtualizacaoDoPlano} disabled={enviando}
@@ -99,6 +113,8 @@ function ListaDePlanos({ api, hoje }: { api: AcoesPlanosPrescritos; hoje: () => 
         <Text style={estilos.texto}>{`${texto.autor} · ${plano.nomePersonal}`}</Text>
         <ResumoDoPlanoPrescrito plano={plano} />
         {plano.situacao === 'atualizacao' ? <Text style={estilos.texto}>{texto.planoComAtualizacao}</Text> : null}
+        {plano.situacao === 'sem-fichas' ? <Text style={estilos.texto}>{texto.planoSemFichas}</Text> : null}
+        {plano.situacao === 'guardado' ? <Text style={estilos.texto}>{texto.planoGuardado}</Text> : null}
         {acoes(plano)}
       </ContentCard>
     ))}

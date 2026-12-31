@@ -2,7 +2,7 @@ import type { FotosDeProgresso } from '../../../domain/fotos/fotosDeProgresso';
 import type { PerfilCorporal } from '../../../domain/medidas/gorduraCorporal';
 import type { MedidaCorporalRepository } from '../../../domain/medidas/medidas';
 import type { RegistroPesoRepository } from '../../../domain/peso/repositories/RegistroPesoRepository';
-import { DIAS_SEMANA } from '../../../domain/plano/entities/DiaSemana';
+import { DIAS_SEMANA, type DiaSemana } from '../../../domain/plano/entities/DiaSemana';
 import { type RelatorioDoCiclo, relatorioDoCiclo } from '../../../domain/plano/relatorioDoCiclo';
 import type { PlanoRepository } from '../../../domain/plano/repositories/PlanoRepository';
 import type { DiasConectados, PlanoSemanal } from '../../../domain/plano/repositories/PlanoSemanalRepository';
@@ -19,6 +19,8 @@ export interface GerarRelatorioDoCicloDependencies {
   treinosDoCiclo: TreinosDoCicloRepository;
   /** Dias em que a semana em uso tem ficha do personal; contam como treino previsto. */
   diasConectados?: () => Promise<DiasConectados>;
+  /** Dias em que um bloco fora de uso guarda ficha do personal (plano do personal). */
+  diasComFichaDoBloco?: (blocoId: string) => Promise<DiaSemana[]>;
   registroPesoRepository: Pick<RegistroPesoRepository, 'list'>;
   medidaRepository: Pick<MedidaCorporalRepository, 'list'>;
   perfil: { ler(): Promise<PerfilCorporal | null> };
@@ -51,8 +53,12 @@ export class GerarRelatorioDoCicloUseCase {
       opcional(this.deps.fotos.listar(), []),
     ]);
 
-    // Ficha do personal num dia vale como treino previsto, mas só existe na semana em uso:
-    // os blocos passados ficam com o que a semana modelo deles guarda.
+    // Ficha do personal num dia vale como treino previsto. Fora de plano do personal ela só existe
+    // na semana em uso; em plano do personal, cada bloco fora de uso guarda as suas.
+    for (const bloco of plano.blocos) {
+      if (bloco.id === plano.blocoAplicadoId || !this.deps.diasComFichaDoBloco) continue;
+      for (const dia of await opcional(this.deps.diasComFichaDoBloco(bloco.id), [])) semanas[bloco.id][dia] ??= `conectado:${dia}`;
+    }
     const emUso = plano.blocoAplicadoId ? semanas[plano.blocoAplicadoId] : undefined;
     if (emUso) {
       for (const dia of DIAS_SEMANA) {

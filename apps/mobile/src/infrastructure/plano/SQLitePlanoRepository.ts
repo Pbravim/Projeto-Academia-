@@ -5,6 +5,8 @@ import type { PlanoRepository } from '../../domain/plano/repositories/PlanoRepos
 import type { PlanoSemanal } from '../../domain/plano/repositories/PlanoSemanalRepository';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
+import { trocarDiasConectados } from './semanaEmUso';
+
 interface PlanoRow { id: string; nome: string; data_inicio: string | null; bloco_aplicado_id: string | null }
 interface BlocoRow { id: string; nome: string; ordem: number; objetivo: string; semanas: number | null; regra: string }
 interface DiaRow { dia_semana: string; treino_id: string | null }
@@ -19,39 +21,6 @@ function paraSemana(rows: DiaRow[]): PlanoSemanal {
     if (DIAS_SEMANA.includes(row.dia_semana as DiaSemana)) semana[row.dia_semana as DiaSemana] = row.treino_id ?? null;
   }
   return semana;
-}
-
-/** Guarda no bloco as fichas do personal que estão na semana em uso desta conta (dias ligados a uma ficha). */
-export async function guardarDiasConectados(db: SQLiteDatabaseClient, blocoId: string, contaId: string): Promise<void> {
-  await db.run('DELETE FROM plano_bloco_dias_conectados WHERE bloco_id = ?', [blocoId]);
-  await db.run(
-    `INSERT INTO plano_bloco_dias_conectados (bloco_id, dia_semana, conta_id, prescricao_id, nome, estado_rev)
-     SELECT ?, dia_semana, conta_id, prescricao_id, COALESCE(nome, ''), estado_rev_aplicado
-     FROM dias_plano_conectado WHERE conta_id = ? AND prescricao_id IS NOT NULL`,
-    [blocoId, contaId],
-  );
-}
-
-/**
- * Fichas do personal na troca de bloco. Em plano do personal (`contaDoPlano`), cada bloco tem as
- * suas: as do bloco que sai são guardadas nele e a semana em uso fica só com as do bloco que entra.
- * Em plano do próprio aluno nada disso acontece — os dias ligados a fichas continuam onde estão —,
- * a não ser que o bloco que entra tenha fichas guardadas (plano que voltou a ser usado).
- */
-async function trocarDiasConectados(db: SQLiteDatabaseClient, saiId: string | null, entraId: string, contaDoPlano: string | null): Promise<void> {
-  if (contaDoPlano && saiId) await guardarDiasConectados(db, saiId, contaDoPlano);
-  const contas = new Set((await db.getAll<{ conta_id: string }>(
-    'SELECT DISTINCT conta_id FROM plano_bloco_dias_conectados WHERE bloco_id = ?', [entraId],
-  )).map((linha) => linha.conta_id));
-  if (contaDoPlano) contas.add(contaDoPlano);
-  for (const contaId of contas) await db.run('DELETE FROM dias_plano_conectado WHERE conta_id = ?', [contaId]);
-  await db.run(
-    `INSERT INTO dias_plano_conectado (conta_id, dia_semana, prescricao_id, nome, estado_rev_aplicado)
-     SELECT conta_id, dia_semana, prescricao_id, nome, estado_rev FROM plano_bloco_dias_conectados WHERE bloco_id = ?`,
-    [entraId],
-  );
-  // As fichas agora moram na semana em uso; voltam para o bloco quando ele sair.
-  await db.run('DELETE FROM plano_bloco_dias_conectados WHERE bloco_id = ?', [entraId]);
 }
 
 /**
@@ -70,7 +39,7 @@ export class SQLitePlanoRepository implements PlanoRepository {
   async getAtivo(): Promise<Plano | null> {
     const plano = await this.db.getFirst<PlanoRow>(
       `SELECT id, nome, data_inicio, bloco_aplicado_id FROM planos
-       WHERE ativo = 1 AND deleted_at IS NULL ORDER BY created_at LIMIT 1`,
+       WHERE ativo = 1 AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1`,
     );
     if (!plano) return null;
     const blocos = await this.db.getAll<BlocoRow>(
@@ -109,7 +78,7 @@ export class SQLitePlanoRepository implements PlanoRepository {
         [blocoId],
       );
       if (!plano || plano.bloco_aplicado_id === blocoId) return false;
-      await trocarDiasConectados(this.db, plano.bloco_aplicado_id, blocoId, plano.prescrito_conta_id);
+      await trocarDiasConectados(this.db, plano, blocoId);
 
       if (plano.bloco_aplicado_id) {
         await this.db.run(
@@ -202,8 +171,8 @@ export class SQLitePlanoRepository implements PlanoRepository {
          ON CONFLICT (bloco_id, dia_semana) DO UPDATE SET treino_id = excluded.treino_id`,
         [blocoId, dia, treinoId],
       );
-      // O dia passa a ser o que o aluno escolheu: a ficha do personal guardada para ele sai.
-      await this.db.run('DELETE FROM plano_bloco_dias_conectados WHERE bloco_id = ? AND dia_semana = ?', [blocoId, dia]);
+      // Treino próprio escolhido para o dia toma o lugar da ficha do personal guardada para ele.
+      if (treinoId) await this.db.run('DELETE FROM plano_bloco_dias_conectados WHERE bloco_id = ? AND dia_semana = ?', [blocoId, dia]);
       await this.db.run('UPDATE plano_blocos SET updated_at = ?, dirty = 1 WHERE id = ?', [this.agora(), blocoId]);
       return true;
     });

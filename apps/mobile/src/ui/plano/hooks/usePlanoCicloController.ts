@@ -14,6 +14,8 @@ export interface PlanoCicloDependencies {
   aplicarBlocoDoDia: Pick<AplicarBlocoDoDiaUseCase, 'execute'>;
   salvarPlano: Pick<SalvarPlanoUseCase, 'execute'>;
   setDiaDoBloco: Pick<SetDiaDoBlocoUseCase, 'execute'>;
+  /** Avisa quando o plano em uso muda por fora desta tela (plano do personal adotado, plano anterior de volta). */
+  acompanharPlano?: (ouvinte: () => void) => () => void;
   /** Ausente = editor sem o relatório do ciclo. */
   relatorioDoCiclo?: Pick<GerarRelatorioDoCicloUseCase, 'execute'>;
 }
@@ -58,6 +60,9 @@ export function usePlanoCicloController(deps: PlanoCicloDependencies, onSemanaMu
     void reload();
     return () => { carga.current += 1; };
   }, [reload]);
+
+  const acompanharPlano = (deps as PlanoCicloDependencies | undefined)?.acompanharPlano;
+  useEffect(() => acompanharPlano?.(() => { void reload(); }), [acompanharPlano, reload]);
 
   const carregarParaEdicao = useCallback(async () => {
     const atual = await deps.planoRepository.getAtivo();

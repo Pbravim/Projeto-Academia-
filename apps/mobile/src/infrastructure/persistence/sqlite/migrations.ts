@@ -783,6 +783,7 @@ export const migrations: string[] = [
   // (e em que versão, para avisar de atualização) e a conta que o adotou. As fichas do personal de
   // cada dia ficam em `plano_bloco_dias_conectados` enquanto o bloco não é o que está em uso; no
   // bloco em uso elas moram em `dias_plano_conectado`, como qualquer dia ligado a uma ficha.
+  // A mesma tabela guarda os dias ligados a fichas de um plano que saiu de uso, de qualquer conta.
   `ALTER TABLE planos ADD COLUMN prescrito_id TEXT;
    ALTER TABLE planos ADD COLUMN prescrito_versao INTEGER;
    ALTER TABLE planos ADD COLUMN prescrito_por TEXT;
@@ -794,7 +795,7 @@ export const migrations: string[] = [
      prescricao_id TEXT NOT NULL,
      nome TEXT NOT NULL,
      estado_rev INTEGER NOT NULL DEFAULT 0,
-     PRIMARY KEY (bloco_id, dia_semana)
+     PRIMARY KEY (bloco_id, conta_id, dia_semana)
    );`,
 ];
 

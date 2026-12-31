@@ -53,7 +53,7 @@ beforeEach(async () => {
   const agora = () => new Date(relogio += 1000).toISOString();
   plano = new SQLitePlanoRepository(db, agora);
   semanal = new SQLitePlanoSemanalRepository(db, () => conta, agora);
-  locais = new SQLitePlanosPrescritosLocais(db, agora, (prefixo) => `${prefixo}-${++seq}`);
+  locais = new SQLitePlanosPrescritosLocais(db, agora, () => `bloco-${++seq}`);
   planos = new PlanosPrescritos(() => conta, () => ({ planosRecebidos: async () => recebidos }), locais,
     { execute: () => new AplicarBlocoDoDiaUseCase(plano).execute(hoje) }, (contaId) => { avisos.push(contaId); }, () => hoje);
   await db.run('INSERT INTO treinos (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)', ['tr-a', 'Treino A', T, T]);
@@ -71,14 +71,14 @@ describe('usar o plano do personal', () => {
     expect(await conectados()).toEqual({ seg: 'f-a', qui: 'f-b' });
     expect(await treinosDaSemana()).toEqual({});
     expect(avisos).toEqual([CONTA]);
-    await expect(locais.emUso(CONTA)).resolves.toMatchObject({ prescritoId: 'prescrito-1', versao: 1 });
+    await expect(locais.doPersonal(CONTA)).resolves.toEqual([{ planoId: 'prescrito:aluno:prescrito-1', prescritoId: 'prescrito-1', versao: 1, ativo: true }]);
   });
 
   it('o plano que estava em uso fica guardado com a semana dele, e pode voltar', async () => {
     await semanal.setDia('ter', 'tr-a');
     await semanal.aplicarDia(CONTA, { dia: 'sex', prescricaoId: 'f-solta', nome: 'Ficha solta' });
     await planos.usar(publicado(), '2027-01-04');
-    await expect(locais.guardados()).resolves.toEqual([{ id: 'plano-padrao', nome: 'Meu plano', doPersonal: null }]);
+    await expect(locais.guardados(CONTA)).resolves.toEqual([{ id: 'plano-padrao', nome: 'Meu plano', doPersonal: null }]);
     expect(await treinosDaSemana()).toEqual({});
     expect(await conectados()).toEqual({ seg: 'f-a', qui: 'f-b' });
 
@@ -87,15 +87,15 @@ describe('usar o plano do personal', () => {
     expect(await treinosDaSemana()).toEqual({ ter: 'tr-a' });
     // A ficha que o aluno tinha ligado ao dia, fora de qualquer plano do personal, volta junto.
     expect(await conectados()).toEqual({ sex: 'f-solta' });
-    await expect(locais.guardados()).resolves.toEqual([expect.objectContaining({ nome: 'Ciclo de verão', doPersonal: 'Marina' })]);
-    await expect(locais.emUso(CONTA)).resolves.toBeNull();
+    await expect(locais.guardados(CONTA)).resolves.toEqual([expect.objectContaining({ nome: 'Ciclo de verão', doPersonal: 'Marina' })]);
+    await expect(planos.recebidos()).resolves.toMatchObject({ planos: [{ situacao: 'guardado', planoLocalId: 'prescrito:aluno:prescrito-1' }], guardados: [] });
 
     // E o plano do personal, guardado, volta com as fichas dele.
-    const guardado = (await locais.guardados())[0].id;
+    const guardado = (await locais.guardados(CONTA))[0].id;
     await planos.voltarPara(guardado);
     expect(await conectados()).toEqual({ seg: 'f-a', qui: 'f-b' });
     expect(await treinosDaSemana()).toEqual({});
-    await expect(locais.emUso(CONTA)).resolves.toMatchObject({ prescritoId: 'prescrito-1' });
+    await expect(planos.recebidos()).resolves.toMatchObject({ planos: [{ situacao: 'em-uso' }] });
   });
 
   it('cada bloco tem as suas fichas: virar de bloco troca os dias, voltar restaura', async () => {
@@ -164,7 +164,7 @@ describe('versão nova do plano do personal', () => {
     expect(await blocoEmUso()).toBe('Força');
     expect(await conectados()).toEqual({ ter: 'f-d' });
     // Atualizar não cria plano guardado novo.
-    await expect(locais.guardados()).resolves.toHaveLength(1);
+    await expect(locais.guardados(CONTA)).resolves.toHaveLength(1);
     await expect(planos.recebidos()).resolves.toMatchObject({ planos: [{ situacao: 'em-uso' }, { situacao: 'novo' }] });
   });
 
@@ -173,7 +173,7 @@ describe('versão nova do plano do personal', () => {
     await planos.usar(publicado({ id: 'prescrito-2', nome: 'Outro', blocos: [publicado().blocos[1]] }), '2027-01-04');
     expect((await plano.getAtivo())?.nome).toBe('Outro');
     expect(await conectados()).toEqual({ seg: 'f-c' });
-    expect((await locais.guardados()).map((p) => p.nome)).toEqual(['Ciclo de verão', 'Meu plano']);
+    expect((await locais.guardados(CONTA)).map((p) => p.nome)).toEqual(['Ciclo de verão', 'Meu plano']);
   });
 });
 
@@ -190,7 +190,7 @@ describe('o que não muda', () => {
 
   it('o plano do personal é de quem o adotou: outra conta não o vê como "em uso"', async () => {
     await planos.usar(publicado(), '2027-01-04');
-    await expect(locais.emUso('outra-conta')).resolves.toBeNull();
+    await expect(locais.doPersonal('outra-conta')).resolves.toEqual([]);
     conta = 'outra-conta';
     await expect(planos.recebidos()).resolves.toMatchObject({ planos: [{ situacao: 'novo' }] });
   });

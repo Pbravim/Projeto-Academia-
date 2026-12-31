@@ -403,9 +403,10 @@ const planoRepository = new SQLitePlanoRepository(databaseClient);
 const fotosDeProgresso = new ExpoFotosDeProgresso(undefined, undefined, contaAtual);
 const perfilCorporal = criarPerfilCorporalStore(syncStorage);
 const propostasPlano = new PropostasPlano(contaAtual, prescricoesDaConta, planoSemanalRepository);
+const planosPrescritosLocais = new SQLitePlanosPrescritosLocais(databaseClient);
 // Plano em blocos do personal (P3): vira o "Meu plano" só quando o aluno pede; o plano anterior fica guardado.
 const planosPrescritos = new PlanosPrescritos(
-  contaAtual, prescricoesDaConta, new SQLitePlanosPrescritosLocais(databaseClient), new AplicarBlocoDoDiaUseCase(planoRepository),
+  contaAtual, prescricoesDaConta, planosPrescritosLocais, new AplicarBlocoDoDiaUseCase(planoRepository),
   (contaId) => planoSemanalRepository.avisarMudanca(contaId),
 );
 
@@ -489,11 +490,16 @@ export const mobileDependencies = {
   treinos: {
     ciclo: {
       planoRepository,
+      acompanharPlano: (ouvinte: () => void) => planoSemanalRepository.acompanharAplicacoes(ouvinte),
       aplicarBlocoDoDia: new AplicarBlocoDoDiaUseCase(planoRepository),
       salvarPlano: new SalvarPlanoUseCase(planoRepository),
       relatorioDoCiclo: new GerarRelatorioDoCicloUseCase({
         planoRepository, treinosDoCiclo: new SQLiteTreinosDoCicloRepository(databaseClient),
         diasConectados: () => planoSemanalRepository.getDiasConectados(),
+        diasComFichaDoBloco: async (blocoId) => {
+          const contaId = contaAtual();
+          return contaId ? planosPrescritosLocais.diasComFicha(contaId, blocoId) : [];
+        },
         registroPesoRepository, medidaRepository: medidaCorporalRepository,
         perfil: perfilCorporal, fotos: fotosDeProgresso, now: () => new Date(),
       }),

@@ -3,6 +3,8 @@ import type { PlanoBlocoSyncRow, PlanoSemanaSync, PlanoSyncRow } from '@academia
 import { DIAS_SEMANA } from '../../domain/plano/entities/DiaSemana';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
+import { esvaziarSemanaEmUso, guardarSemanaEmUso, PLANO_ATIVO, type PlanoEmUso } from './semanaEmUso';
+
 interface PlanoRow {
   id: string; nome: string; data_inicio: string | null; ativo: number;
   created_at: string; updated_at: string; deleted_at: string | null;
@@ -26,7 +28,7 @@ function semanaVazia(): PlanoSemanaSync {
  * está em uso é assunto de cada aparelho e não é sincronizado.
  */
 export class SQLitePlanoSyncRepository {
-  constructor(private readonly db: SQLiteDatabaseClient) {}
+  constructor(private readonly db: SQLiteDatabaseClient, private readonly agora: () => string = () => new Date().toISOString()) {}
 
   async getDirty(): Promise<{ planos: PlanoSyncRow[]; planoBlocos: PlanoBlocoSyncRow[] }> {
     const blocos = await this.db.getAll<BlocoRow>(
@@ -59,6 +61,7 @@ export class SQLitePlanoSyncRepository {
 
   /** Plano antes dos blocos. Chamar dentro da transação do sync, depois dos treinos. */
   async applyServerRows(planos: PlanoSyncRow[], planoBlocos: PlanoBlocoSyncRow[]): Promise<void> {
+    const emUso = await this.db.getFirst<PlanoEmUso>(PLANO_ATIVO);
     for (const p of planos) {
       await this.db.run(
         // Linha local com mudança ainda não enviada e mais nova que a do servidor fica como está.
@@ -71,6 +74,8 @@ export class SQLitePlanoSyncRepository {
         [p.id, p.nome, p.dataInicio, p.ativo ? 1 : 0, p.createdAt, p.updatedAt, p.deletedAt],
       );
     }
+    // Antes dos blocos: a semana de cada um vai para o lugar certo conforme o plano que ficou em uso.
+    if (planos.length) await this.manterUmPlanoEmUso(emUso);
 
     for (const b of planoBlocos) {
       const temPlano = await this.db.getFirst<{ id: string }>('SELECT id FROM planos WHERE id = ?', [b.planoId]);
@@ -88,6 +93,31 @@ export class SQLitePlanoSyncRepository {
       // A semana só entra junto com o bloco: se a edição local venceu, a semana local também fica.
       if (mudou > 0 && !b.deletedAt) await this.gravarSemana(b);
     }
+  }
+
+  /**
+   * O aparelho usa um plano só, e a conta pode trazer outro como ativo (plano trocado noutro
+   * aparelho). O plano em uso aqui continua, a não ser que a conta o tenha desativado: aí entra o
+   * ativo mais recente, e a semana em uso é guardada no plano que sai em vez de ser sobrescrita.
+   * Os demais ficam guardados; se nenhum sobrar ativo, o que estava em uso continua.
+   */
+  private async manterUmPlanoEmUso(emUso: PlanoEmUso | null): Promise<void> {
+    const ativos = await this.db.getAll<{ id: string }>(
+      'SELECT id FROM planos WHERE ativo = 1 AND deleted_at IS NULL ORDER BY updated_at DESC, created_at DESC, id');
+    const agora = this.agora();
+    if (!ativos.length) {
+      if (emUso) await this.db.run('UPDATE planos SET ativo = 1, updated_at = ?, dirty = 1 WHERE id = ? AND deleted_at IS NULL', [agora, emUso.id]);
+      return;
+    }
+    const fica = ativos.find((plano) => plano.id === emUso?.id) ?? ativos[0];
+    for (const plano of ativos) {
+      if (plano.id === fica.id) continue;
+      await this.db.run('UPDATE planos SET ativo = 0, bloco_aplicado_id = NULL, updated_at = ?, dirty = 1 WHERE id = ?', [agora, plano.id]);
+    }
+    if (!emUso || fica.id === emUso.id) return;
+    await guardarSemanaEmUso(this.db, emUso, agora);
+    await this.db.run('UPDATE planos SET bloco_aplicado_id = NULL WHERE id IN (?, ?)', [emUso.id, fica.id]);
+    await esvaziarSemanaEmUso(this.db);
   }
 
   /** Troca de conta: o que estava por subir era da conta anterior e não vai para a nova. */

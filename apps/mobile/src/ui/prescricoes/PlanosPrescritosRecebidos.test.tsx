@@ -125,6 +125,29 @@ describe('PlanosPrescritosRecebidos', () => {
     expect(tela.textos()).toContain('Pronto. Seu plano foi atualizado.');
   });
 
+  it('plano do personal já usado e guardado: oferece voltar a usar, não usar de novo', async () => {
+    const api = acoes({ planos: [{ ...recebido('guardado'), planoLocalId: 'prescrito:aluno:prescrito-1' }], guardados: [] });
+    const tela = await montar(api);
+    await tela.tocar('Planos do personal');
+    expect(tela.rotulos().some((r) => r.startsWith('Usar este plano'))).toBe(false);
+    await tela.tocar('Voltar a usar · Ciclo de verão');
+    await tela.tocar('Voltar a usar este plano');
+    expect(api.voltarPara).toHaveBeenCalledWith('prescrito:aluno:prescrito-1');
+    expect(api.usar).not.toHaveBeenCalled();
+  });
+
+  it('plano atual que chegou sem as fichas: explica e carrega depois da confirmação', async () => {
+    const plano = recebido('sem-fichas');
+    const api = acoes({ planos: [plano], guardados: [] });
+    const tela = await montar(api);
+    await tela.tocar('Planos do personal');
+    expect(tela.textos().some((t) => t.includes('ainda não estão neste aparelho'))).toBe(true);
+    await tela.tocar('Carregar as fichas · Ciclo de verão');
+    expect(api.usar).not.toHaveBeenCalled();
+    await tela.tocar('Aplicar a versão nova');
+    expect(api.usar).toHaveBeenCalledWith(plano, '2026-12-31');
+  });
+
   it('falha ao trocar mostra o erro e mantém a escolha aberta para tentar de novo', async () => {
     const api = acoes({ planos: [recebido('novo')], guardados: [] }, { usar: vi.fn().mockRejectedValueOnce(new Error('disco')).mockResolvedValue(undefined) });
     const tela = await montar(api);
