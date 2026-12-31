@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import type { AuthSession } from '../../../application/auth/AuthSession';
+import type { ContaNaNuvem } from '../../../application/auth/contaNaNuvem';
 import type { SyncResult } from '../../../application/sync/BackupSyncService';
+import { contaText } from '../../conta/translations';
 import { acoesDeSenha, type SessaoComSenha } from '../../senha/acoesDeSenha';
 import { type AppLocale,translate, useLocale } from '../../shared/i18n';
 
@@ -11,6 +13,8 @@ export interface BackupSyncDependencies {
     & Partial<Pick<AuthSession, 'subscribe'> & SessaoComSenha>;
   syncNow: () => Promise<SyncResult>;
   restore: () => Promise<void>;
+  /** Excluir a conta e exportar os dados do servidor; sem isto, as telas não oferecem. */
+  conta?: ContaNaNuvem;
 }
 
 function messageFor(result: SyncResult, locale: AppLocale): string | null {
@@ -63,9 +67,10 @@ export function useBackupSync(deps: BackupSyncDependencies, syncOnForeground = t
   // A sessão que acaba sozinha (a senha mudou em outro lugar, por exemplo) leva ao formulário de entrada com o
   // motivo; quem sai por vontade própria tem o aviso apagado pelo `logout` abaixo.
   const estavaConectado = useRef(authenticated);
+  const excluindo = useRef(false);
   const aoMudarSessao = useCallback(() => {
     const conectado = deps.session.isAuthenticated();
-    if (estavaConectado.current && !conectado) setStatus(translate(locale, 'perfil.backup.sessaoExpirada'));
+    if (estavaConectado.current && !conectado && !excluindo.current) setStatus(translate(locale, 'perfil.backup.sessaoExpirada'));
     estavaConectado.current = conectado;
     refresh();
   }, [deps.session, refresh, locale]);
@@ -127,7 +132,23 @@ export function useBackupSync(deps: BackupSyncDependencies, syncOnForeground = t
     refresh();
   }, [deps.session, refresh]);
 
+  const excluirConta = useCallback(async (senhaAtual: string) => {
+    if (!deps.conta) return;
+    excluindo.current = true;
+    try {
+      const { limpezaPendente } = await deps.conta.excluir(senhaAtual);
+      setStatus(contaText[locale][limpezaPendente ? 'excluidaComPendencia' : 'excluida']);
+      refresh();
+    } catch (err) {
+      // A sessão caiu durante o pedido: o formulário de entrada precisa dizer por quê.
+      if (!deps.session.isAuthenticated()) setStatus(translate(locale, 'perfil.backup.sessaoExpirada'));
+      throw err;
+    } finally {
+      excluindo.current = false;
+    }
+  }, [deps, refresh, locale]);
+
   const senha = useMemo(() => acoesDeSenha(deps.session), [deps.session]);
 
-  return { authenticated, email, busy, status, ready, login, register, logout, syncNow: sync, senha };
+  return { authenticated, email, busy, status, ready, login, register, logout, syncNow: sync, senha, excluirConta };
 }

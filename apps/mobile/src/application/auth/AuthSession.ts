@@ -106,16 +106,36 @@ export class AuthSession {
    * Se a conta deste aparelho mudou durante a espera, a resposta é descartada.
    */
   async trocarSenha(senhaAtual: string, novaSenha: string): Promise<void> {
+    const { conta, resposta: tokens } = await this.comToken((token) => this.client.trocarSenha(token, { senhaAtual, novaSenha }));
+    if (!this.tokens || this.accountId !== conta) throw new NotAuthenticatedError();
+    await this.persist(this.tokens.email, tokens);
+  }
+
+  /**
+   * Apaga a conta no servidor. Não encerra a sessão deste aparelho: quem chama ainda precisa saber de quem são os
+   * dados locais a apagar (ver `criarContaNaNuvem`).
+   */
+  async excluirConta(senhaAtual: string): Promise<void> {
+    await this.comToken((token) => this.client.excluirConta(token, { senhaAtual }));
+  }
+
+  /** @throws {NotAuthenticatedError} a conta do aparelho mudou durante a espera: o arquivo seria de outra pessoa. */
+  async exportarDados(): Promise<string> {
+    const { conta, resposta } = await this.comToken((token) => this.client.exportarDados(token));
+    if (!this.tokens || this.accountId !== conta) throw new NotAuthenticatedError();
+    return resposta;
+  }
+
+  /** Envia com o token da sessão; se a API o recusar (401), renova e repete uma vez. Diz de que conta era o token. */
+  private async comToken<T>(enviar: (token: string) => Promise<T>): Promise<{ conta: string | null; resposta: T }> {
     const accessToken = await this.getAccessToken();
     const conta = this.accountId;
-    const enviar = (token: string) => this.client.trocarSenha(token, { senhaAtual, novaSenha });
-    const tokens = await enviar(accessToken).catch(async (erro: unknown) => {
+    const resposta = await enviar(accessToken).catch(async (erro: unknown) => {
       const novo = erro instanceof AuthApiError && erro.status === 401 ? await this.renovarRecusado(accessToken) : null;
       if (!novo) throw erro;
       return enviar(novo);
     });
-    if (!this.tokens || this.accountId !== conta) throw new NotAuthenticatedError();
-    await this.persist(this.tokens.email, tokens);
+    return { conta, resposta };
   }
 
   async logout(notifyServer = true): Promise<void> {

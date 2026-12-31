@@ -2,6 +2,7 @@ import { AppState } from 'react-native';
 
 import { AuthSession, NotAuthenticatedError } from '../application/auth/AuthSession';
 import { criarBuscaAutenticada } from '../application/auth/buscaAutenticada';
+import { criarContaNaNuvem } from '../application/auth/contaNaNuvem';
 import { criarDadosDaConta, DadosDeOutraContaError } from '../application/auth/dadosDaConta';
 import { criarAvaliacoesDoPersonal } from '../application/avaliacoes/AvaliacoesDoPersonal';
 import { ArquivarSessaoUseCase } from '../application/dashboard/use-cases/ArquivarSessaoUseCase';
@@ -90,6 +91,7 @@ import { CadastroProfissionalApi } from '../infrastructure/cadastro-profissional
 import { ChatAcompanhamentoApi } from '../infrastructure/chat-acompanhamento/ChatAcompanhamentoApi';
 import { ChatPushNotifications } from '../infrastructure/chat-acompanhamento/ChatPushNotifications';
 import { ExpoAnexosChatLocais, iniciarLimpezaAnexosChat } from '../infrastructure/chat-acompanhamento/ExpoAnexosChatLocais';
+import { criarArquivosDaConta } from '../infrastructure/conta/arquivosDaConta';
 import { ConviteAcompanhamentoApi } from '../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
 import { CotaProfissionalIaApi } from '../infrastructure/cota-profissional-ia/CotaProfissionalIaApi';
 import { SqliteDashboardRepository } from '../infrastructure/dashboard/SqliteDashboardRepository';
@@ -429,7 +431,7 @@ function iniciarSyncPrescricoes() {
 }
 // Rehydrate any saved session at startup (fire-and-forget; UI also awaits via restore()).
 // Só uma leitura que deu certo diz se há conta: falha ao ler o cofre não é "saiu da conta".
-void authSession.restore().then(
+const sessaoInicial = authSession.restore().then(
   () => dadosDaConta.sessaoLida(),
   (e) => logger.error('AuthSession.restore failed', e instanceof Error ? e : new Error(String(e))),
 );
@@ -465,6 +467,12 @@ const planoSemanalRepository = new SQLitePlanoSemanalRepository(databaseClient, 
 const planoRepository = new SQLitePlanoRepository(databaseClient);
 // Fotos de progresso: só no aparelho, uma pasta por conta, fora do banco e do sync.
 const fotosDeProgresso = new ExpoFotosDeProgresso(undefined, undefined, contaAtual);
+const contaNaNuvem = criarContaNaNuvem({
+  sessao: authSession, donoDaSessao, ajustes: syncStorage, dados: dadosPorConta, arquivos: criarArquivosDaConta(fotosDeProgresso),
+  compartilhar: compartilharArquivoTexto,
+  registrarErro: (erro) => logger.error('conta.limpeza_failed', erro instanceof Error ? erro : new Error(String(erro))),
+});
+void sessaoInicial.then(() => contaNaNuvem.retomarLimpeza());
 const perfilCorporal = criarPerfilCorporalStore(syncStorage);
 const propostasPlano = new PropostasPlano(contaAtual, prescricoesDaConta, planoSemanalRepository);
 const planosPrescritosLocais = new SQLitePlanosPrescritosLocais(databaseClient);
@@ -567,6 +575,7 @@ export const mobileDependencies = {
     geracaoTreinoIa: new GeracaoTreinoIaApi(API_BASE_URL, () => authSession.getAccessToken(), buscar),
     avaliacaoTreinoIa: new AvaliacaoTreinoIaApi(API_BASE_URL, () => authSession.getAccessToken(), buscar),
     reducaoCapacidade: new ReducaoCapacidadeApi(API_BASE_URL, () => authSession.getAccessToken(), buscar),
+    conta: contaNaNuvem,
     vinculos: vinculosApi,
     avaliacoes: avaliacoesApi,
     relatoriosCiclo: { api: relatoriosCicloApi, aoLigar: enviarRelatorioDoCicloSemEsperar },

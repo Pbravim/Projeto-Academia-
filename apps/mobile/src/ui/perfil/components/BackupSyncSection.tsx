@@ -9,6 +9,7 @@ import { AtendimentoProfissional } from '../../assinatura-profissional/Atendimen
 import { type ReducaoCapacidadeClient, ReducaoCapacidadeSection } from '../../assinatura-profissional/ReducaoCapacidadeSection';
 import { type CadastroProfissionalClient, CadastroProfissionalSection } from '../../cadastro-profissional/CadastroProfissionalSection';
 import type { ChatClient } from '../../chat-acompanhamento/useConversaAcompanhamento';
+import { MinhaContaNaNuvem } from '../../conta/MinhaContaNaNuvem';
 import { EnviarConviteNoPiloto } from '../../convites-acompanhamento/EnviarConviteForm';
 import { type CotaProfissionalIaClient, CotaProfissionalIaSection } from '../../cota-profissional-ia/CotaProfissionalIaSection';
 import { type EmailVerificationActions, EmailVerificationSection } from '../../email-verification/EmailVerificationSection';
@@ -45,7 +46,7 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
   const c = useTheme();
   const t = useT();
   const styles = makeStyles(c);
-  const { authenticated, email: accountEmail, busy, status, login, register, logout, syncNow, senha } =
+  const { authenticated, email: accountEmail, busy, status, login, register, logout, syncNow, senha, excluirConta } =
     useBackupSync(backup);
 
   return (
@@ -68,6 +69,12 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
           <Pressable onPress={() => { void logout(); }} style={styles.linkBtn}>
             <Text style={styles.linkText}>{t('perfil.backup.sair')}</Text>
           </Pressable>
+          {backup.conta ? (
+            <MinhaContaNaNuvem
+              key={`conta:${accountEmail}`} excluir={excluirConta}
+              baixarDados={backup.conta.baixarDados} compartilharDados={backup.conta.compartilharDados}
+            />
+          ) : null}
         </View>
       ) : (
         <View style={styles.card}>

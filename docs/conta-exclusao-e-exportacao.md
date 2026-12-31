@@ -1,0 +1,77 @@
+# Exclusão da conta e exportação dos dados
+
+Direitos de eliminação e de portabilidade da LGPD. Código: `apps/api/src/conta/` e, no app, `apps/mobile/src/application/auth/contaNaNuvem.ts` (Perfil → Backup e sincronização).
+
+| Rota | Corpo | Resposta | Limite |
+| --- | --- | --- | --- |
+| `POST /api/v1/conta/excluir` | `{ senhaAtual }` | 204; senha errada: 400 `SENHA_ATUAL_INCORRETA` | 5 por minuto, por conta e por IP |
+| `GET /api/v1/conta/exportacao` | — | JSON, `no-store` | 5 a cada 10 minutos, por conta e por IP |
+
+As duas exigem o token de acesso e ficam fora do documento OpenAPI, como as rotas de senha.
+
+## Exclusão
+
+É imediata e não tem volta. Tudo acontece numa transação: ou a conta sai inteira, ou nada muda. Depois dela, os tokens antigos respondem 401 (o guard procura a conta a cada pedido) e o e-mail pode ser usado em outro cadastro.
+
+**A regra é apagar tudo.** A linha de `users` é apagada e a cascata do banco leva o resto. O que fica é escolhido um a um.
+
+| Dado | Quando a conta sai |
+| --- | --- |
+| Perfil, senha, sessões, códigos pendentes, aparelhos de notificação, avisos | apagado |
+| Treinos, sessões, peso, medidas, planos, exercícios próprios, ajustes, códigos de treino | apagado |
+| Cadastro profissional, imagem da CIP, revisões, liberações do piloto | apagado |
+| Assinatura, blocos, eventos de cobrança, usos e resultados de IA | apagado |
+| Convites enviados, em espera e, se o e-mail da conta é confirmado, os endereçados a ele | apagado |
+| Peças de divulgação | apagado, seja quem for que saia |
+| **Conta de aluno:** vínculos, fichas, avaliações, fotos, conversas e consentimentos | apagado também para o personal: são dados do aluno |
+| **Conta de personal:** fichas, planos, propostas e avaliações publicadas, com fotos e mídias usadas nelas | **preservado** para o aluno que recebeu |
+| **Conta de personal:** rascunhos de avaliação, mídias que nenhuma ficha usa, concessões feitas a ele | apagado |
+| **Conta de personal:** conversa com o aluno | **preservado** para o aluno, só leitura |
+
+### Como o material publicado fica sem identificar o personal
+
+Fichas e avaliações dependem do vínculo, e o vínculo exige uma conta de personal. O vínculo é encerrado e passa para uma linha nova de `users`, sem nome, com e-mail `conta-excluida-<uuid>@conta-excluida.invalid` e uma senha que não é um hash (ninguém entra com ela). Nada nessa linha leva à conta apagada. Resta o nome que já estava no documento, no vínculo encerrado e na conversa.
+
+- Há uma linha anônima por personal excluído. Ela some quando o último aluno dela também exclui a conta.
+- Um vínculo em que nada foi publicado é apagado. A conversa continua em "históricos" do aluno.
+- O aluno deixa de ver no app o que já deixava de ver num vínculo encerrado: planos recebidos e propostas de semana. Os dados continuam no banco e na exportação dele, e a cópia do plano em uso fica no aparelho.
+- Uma tabela nova presa ao vínculo derruba `apps/api/test/conta.e2e-spec.ts` até alguém decidir se ela fica ou sai.
+
+### O que não impede a exclusão
+
+Assinatura vigente e papel de administrador não bloqueiam. A assinatura **não é cancelada** no provedor nem na loja; o app avisa antes. Um evento de cobrança que chegue depois é ignorado com um aviso no log.
+
+Depois da exclusão de um aluno, a fila de espera do personal anda na hora; se falhar, a varredura periódica retoma.
+
+### No aparelho
+
+Depois da resposta da API, o app encerra a sessão e apaga o que era da conta: histórico, peso, medidas, sexo e nascimento, fichas e sessões do personal, plano do personal adotado, fotos de progresso, anexos temporários do chat e a cópia do banco deixada por uma importação. O que é de outra conta do aparelho não é tocado. Se algo falhar ou o app fechar no meio, a limpeza é retomada na próxima abertura.
+
+Continuam no aparelho, porque o app não os separa por conta: treinos, planos e exercícios criados pela pessoa, nome e foto do perfil. A tela diz isso.
+
+Se a resposta da API se perder, o app não sabe se a conta foi excluída e não apaga nada por conta própria.
+
+### Banco
+
+A migração `20261231110000_indices_exclusao_conta` cria os índices que faltavam em 15 chaves estrangeiras. Sem eles, a cascata lê a tabela inteira para cada linha apagada. Com eles, uma conta com 2.000 sessões e 56.000 séries saiu em cerca de 0,5 s (PostgreSQL local, 2026-12-31).
+
+## Exportação
+
+Um JSON (`formato: academia-dados-da-conta`, `versao: 1`) com as seções:
+
+| Seção | Conteúdo |
+| --- | --- |
+| `perfil`, `acesso` | cadastro; datas de sessões, aparelhos e códigos pendentes; avisos |
+| `cadastroProfissional`, `assinaturaProfissional` | pedido, revisões e CIP; assinatura, blocos, eventos, piloto e usos de IA |
+| `treino` | treinos, sessões até a série, peso, medidas, planos, exercícios próprios, ajustes; inclui o que foi apagado no app e ainda tem registro (`deletedAt`) |
+| `vinculos`, `convites`, `consentimentos` | com o nome da outra pessoa e as datas |
+| `recebidoDoPersonal` | fichas com as sessões feitas, planos, propostas, avaliações publicadas com revisões, peças |
+| `enviadoAosAlunos` | o que a conta escreveu como personal |
+| `conversas` | mensagens enviadas e recebidas |
+
+- **Nunca saem:** hash de senha, tokens, códigos, e-mail de outra pessoa, quem revisou o cadastro ou liberou o piloto.
+- **Dados de saúde do aluno** não vão na exportação do personal: avaliações aparecem só como referência (id e datas), e resultados de IA também.
+- **Rascunho de avaliação** não vai na exportação do aluno, porque o personal ainda não o publicou.
+- **Vínculo encerrado:** o personal já não lê a conversa, então leva só as mensagens que ele escreveu.
+- **Fotos, anexos e documentos** vêm com id, tipo, tamanho e a rota que os baixa com o mesmo token. A rota vem nula quando a conta já não pode abrir o arquivo: CIP de cadastro encerrado, mídia e anexo de vínculo encerrado (personal), peça revogada. As mídias próprias do personal têm tamanho em `midiasDeExercicio`, e a rota está em cada ficha que as usa.
+- Uma tabela nova que não entre em nenhuma seção derruba `apps/api/src/conta/exportacao/exportacao.spec.ts`.

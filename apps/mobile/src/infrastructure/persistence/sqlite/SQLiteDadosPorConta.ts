@@ -1,3 +1,4 @@
+import { passosParaEsquecer } from './passosParaEsquecer';
 import type { SQLiteDatabaseClient } from './SQLiteDatabaseClient';
 
 /**
@@ -92,6 +93,26 @@ export class SQLiteDadosPorConta {
    */
   assumir(conta: string | null): Promise<void> {
     const rodada = this.fila.then(() => this.ajustes.setItem(CHAVE_DO_DONO, conta ?? SEM_CONTA));
+    this.fila = rodada.catch(() => undefined);
+    return rodada;
+  }
+
+  /**
+   * A conta foi excluída: apaga do aparelho tudo o que era dela, em uso ou guardado, sem tocar no que é de outra. Se os
+   * dados em uso eram dela, o aparelho fica sem conta. Repetir não faz mal.
+   * @throws {BancoOcupadoError} outra gravação não terminou a tempo; nada mudou.
+   */
+  esquecer(conta: string, email: string): Promise<void> {
+    const rodada = this.fila.then(async () => {
+      const passos = await passosParaEsquecer(this.db, conta, email, AJUSTES_POR_CONTA);
+      if (await this.dono() === conta) {
+        // Filho antes do pai, por causa das chaves estrangeiras.
+        for (const tabela of [...TABELAS_POR_CONTA].reverse()) passos.push(`DELETE FROM ${tabela}`);
+        for (const chave of AJUSTES_POR_CONTA) passos.push(`DELETE FROM settings WHERE key = ${texto(chave)}`);
+        passos.push(this.gravarAjuste(CHAVE_DO_DONO, texto(SEM_CONTA)));
+      }
+      await this.executar(passos);
+    });
     this.fila = rodada.catch(() => undefined);
     return rodada;
   }

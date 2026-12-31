@@ -80,11 +80,25 @@ export class ExpoFotosDeProgresso implements FotosDeProgresso {
     }
   }
 
+  /** A conta foi excluída: apaga a pasta dela. A falha sobe, para quem chamou tentar de novo depois. */
+  esquecer(conta: string): void {
+    const daConta = this.pastaDa(conta);
+    if (daConta.exists) daConta.delete();
+  }
+
+  private base() {
+    return this.raizFixa ?? new Directory(Paths.document, 'fotos-progresso');
+  }
+
+  private pastaDa(conta: string) {
+    return new Directory(this.base(), `conta-${conta.replace(/[^\w-]/g, '_')}`);
+  }
+
   private pasta() {
-    const base = this.raizFixa ?? new Directory(Paths.document, 'fotos-progresso');
+    const base = this.base();
     const conta = this.contaAtual();
     if (!conta) return base;
-    const daConta = new Directory(base, `conta-${conta.replace(/[^\w-]/g, '_')}`);
+    const daConta = this.pastaDa(conta);
     if (!daConta.exists && base.exists) {
       const semConta = this.lerPasta(base);
       if (semConta.length > 0) {
