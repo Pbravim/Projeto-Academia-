@@ -3,24 +3,40 @@ import type { SQLiteDatabaseClient } from './SQLiteDatabaseClient';
 /**
  * Tabelas com dados pessoais do aluno, do pai para o filho (as chaves estrangeiras seguem esta
  * ordem): peso, medidas e as sessões de treino com seus exercícios, séries e degraus.
+ *
+ * ATENÇÃO, migrações: os registros de quem não está usando o app ficam nas tabelas `guardado_*`.
+ * Uma migração que corrige dados ou recria uma destas tabelas não alcança o que está guardado;
+ * se o conteúdo mudar de significado, trate também o espelho.
  */
 export const TABELAS_POR_CONTA = [
   'registros_peso', 'medidas_corporais', 'sessao_treinos', 'sessao_exercicios', 'series_registradas', 'serie_segmentos',
 ] as const;
 
-/** Ajustes do aparelho que também são do aluno: sexo e nascimento, usados no percentual de gordura. */
-export const AJUSTES_POR_CONTA = ['perfil.sexo', 'perfil.nascimento'] as const;
+/** Ajustes do aparelho que também são da pessoa: sexo e nascimento (percentual de gordura), nome e foto do perfil. */
+export const AJUSTES_POR_CONTA = ['perfil.sexo', 'perfil.nascimento', 'perfil_nome', 'perfil_foto'] as const;
 
-/** De quem são os dados nas tabelas em uso; `''` = de ninguém (registrados sem conta). */
+/** De quem são os dados nas tabelas em uso; `'-'` = de ninguém (registrados sem conta). */
 export const CHAVE_DO_DONO = 'dados.dono';
+const SEM_CONTA = '-';
+
+/** A troca não conseguiu começar porque outra gravação estava em curso; vale tentar de novo depois. */
+export class BancoOcupadoError extends Error {
+  constructor() {
+    super('dados_por_conta.banco_ocupado');
+  }
+}
 
 interface Armazenamento {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
 }
 
+interface Coluna { name: string; notnull: number; dflt_value: string | null }
+
 const espelho = (tabela: string) => `guardado_${tabela}`;
-const citar = (colunas: string[]) => colunas.map((coluna) => `"${coluna}"`).join(', ');
+const nome = (coluna: string) => `"${coluna.replace(/"/g, '""')}"`;
+const texto = (valor: string) => `'${valor.replace(/'/g, "''")}'`;
+const transacaoAberta = (erro: unknown) => /within a transaction/i.test(String((erro as { message?: unknown })?.message ?? erro));
 
 /**
  * Separa os dados pessoais por conta num aparelho que mais de uma pessoa usa.
@@ -34,87 +50,134 @@ const citar = (colunas: string[]) => colunas.map((coluna) => `"${coluna}"`).join
  * - sem conta, valem os registros feitos sem conta;
  * - quem entra adota os registros feitos sem conta e recebe de volta os seus;
  * - quem sai (ou troca de conta) tem os registros guardados, com as pendências de envio intactas.
+ *
+ * A troca inteira vai ao banco como um único comando, de `BEGIN IMMEDIATE` a `COMMIT`: nenhuma
+ * outra gravação do app entra no meio, e ou tudo muda de lugar ou nada muda.
  */
 export class SQLiteDadosPorConta {
   private fila: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly db: SQLiteDatabaseClient, private readonly ajustes: Armazenamento) {}
+  constructor(
+    private readonly db: SQLiteDatabaseClient,
+    /** Os ajustes do aparelho (tabela `settings` do mesmo banco), para ler e marcar o dono. */
+    private readonly ajustes: Armazenamento,
+    private readonly agora: () => string = () => new Date().toISOString(),
+    private readonly espera: { tentativas: number; intervaloMs: number } = { tentativas: 30, intervaloMs: 100 },
+  ) {}
+
+  /** De quem são os dados em uso: uma conta, `null` (sem conta) ou `undefined` (ainda não definido). */
+  async dono(): Promise<string | null | undefined> {
+    const valor = await this.ajustes.getItem(CHAVE_DO_DONO);
+    if (!valor) return undefined;
+    return valor === SEM_CONTA ? null : valor;
+  }
 
   /**
    * Deixa as tabelas em uso com os dados de `conta` (`null` = sem conta). Devolve `true` quando
    * algo mudou de lugar. Chamadas simultâneas rodam uma depois da outra.
+   * @throws {BancoOcupadoError} outra gravação não terminou a tempo; nada mudou.
    */
   acertar(conta: string | null): Promise<boolean> {
-    const rodada = this.fila.then(() => this.trocar(conta ?? ''));
+    const rodada = this.fila.then(() => this.trocar(conta));
     this.fila = rodada.catch(() => undefined);
     return rodada;
   }
 
-  private async trocar(conta: string): Promise<boolean> {
-    const dono = await this.ajustes.getItem(CHAVE_DO_DONO);
+  private async trocar(conta: string | null): Promise<boolean> {
+    const atual = await this.dono();
     // Primeira vez depois da atualização: o que já está no aparelho fica com quem está usando agora.
-    // `'-'` marca "aparelho sem conta": o ajuste vazio é lido como ausente.
-    if (dono === null || dono === '') {
-      await this.ajustes.setItem(CHAVE_DO_DONO, conta || '-');
+    if (atual === undefined) {
+      await this.ajustes.setItem(CHAVE_DO_DONO, conta ?? SEM_CONTA);
       return false;
     }
-    const atual = dono === '-' ? '' : dono;
     if (atual === conta) return false;
-    // Tudo ou nada: uma falha no meio não pode deixar registros em dois lugares nem em nenhum.
-    await this.db.withTransaction(async () => {
-      // Registros feitos sem conta ficam onde estão e passam a ser de quem entrou; os de outra conta saem.
-      if (atual) await this.guardar(atual);
-      if (conta) await this.devolver(conta);
-      await this.ajustes.setItem(CHAVE_DO_DONO, conta || '-');
-    });
+    const passos: string[] = [];
+    // Registros feitos sem conta ficam onde estão e passam a ser de quem entrou; os de outra conta saem.
+    if (atual) passos.push(...await this.guardar(atual));
+    if (conta) passos.push(...await this.devolver(conta, atual ? new Set(TABELAS_POR_CONTA) : new Set()));
+    passos.push(this.gravarAjuste(CHAVE_DO_DONO, texto(conta ?? SEM_CONTA)));
+    await this.executar(passos);
     return true;
   }
 
-  private async colunas(tabela: string): Promise<string[]> {
-    return (await this.db.getAll<{ name: string }>(`PRAGMA table_info(${tabela})`)).map((coluna) => coluna.name);
-  }
-
-  /** O espelho acompanha a tabela: coluna criada por uma migração posterior é acrescentada aqui. */
-  private async prepararEspelho(tabela: string): Promise<string[]> {
-    await this.db.exec(`CREATE TABLE IF NOT EXISTS ${espelho(tabela)} (conta_id TEXT NOT NULL)`);
-    const colunas = await this.colunas(tabela);
-    const existentes = new Set(await this.colunas(espelho(tabela)));
-    for (const coluna of colunas) {
-      if (!existentes.has(coluna)) await this.db.exec(`ALTER TABLE ${espelho(tabela)} ADD COLUMN "${coluna}"`);
+  /** Um único comando para o banco. Se outra transação estiver aberta, espera e tenta de novo, sem tocar nela. */
+  private async executar(passos: string[]): Promise<void> {
+    const comando = ['BEGIN IMMEDIATE', ...passos, 'COMMIT'].join(';\n');
+    for (let tentativa = 1; ; tentativa += 1) {
+      try {
+        await this.db.exec(comando);
+        return;
+      } catch (erro) {
+        if (!transacaoAberta(erro)) {
+          // Falhou depois do BEGIN: a transação é nossa e fica aberta até ser desfeita.
+          await this.db.exec('ROLLBACK').catch(() => undefined);
+          throw erro;
+        }
+        if (tentativa >= this.espera.tentativas) throw new BancoOcupadoError();
+        await new Promise((resolve) => setTimeout(resolve, this.espera.intervaloMs));
+      }
     }
-    return colunas;
   }
 
-  private async guardar(conta: string): Promise<void> {
+  private gravarAjuste(chave: string, valorSql: string): string {
+    return `INSERT INTO settings (key, value, updated_at, dirty) VALUES (${texto(chave)}, ${valorSql}, ${texto(this.agora())}, 1)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, dirty = 1`;
+  }
+
+  private colunas(tabela: string): Promise<Coluna[]> {
+    return this.db.getAll<Coluna>(`PRAGMA table_info(${tabela})`);
+  }
+
+  private async guardar(conta: string): Promise<string[]> {
+    const passos: string[] = [];
     for (const tabela of TABELAS_POR_CONTA) {
-      const colunas = citar(await this.prepararEspelho(tabela));
-      await this.db.run(`INSERT INTO ${espelho(tabela)} (conta_id, ${colunas}) SELECT ?, ${colunas} FROM ${tabela}`, [conta]);
+      const colunas = (await this.colunas(tabela)).map((coluna) => coluna.name);
+      const existentes = new Set((await this.colunas(espelho(tabela))).map((coluna) => coluna.name));
+      // O espelho acompanha a tabela: coluna criada por uma migração posterior é acrescentada aqui.
+      if (!existentes.size) passos.push(`CREATE TABLE ${espelho(tabela)} (conta_id TEXT NOT NULL)`);
+      for (const coluna of colunas) {
+        if (!existentes.has(coluna)) passos.push(`ALTER TABLE ${espelho(tabela)} ADD COLUMN ${nome(coluna)}`);
+      }
+      const lista = colunas.map(nome).join(', ');
+      passos.push(`INSERT INTO ${espelho(tabela)} (conta_id, ${lista}) SELECT ${texto(conta)}, ${lista} FROM ${tabela}`);
     }
     // Filho antes do pai, por causa das chaves estrangeiras.
-    for (const tabela of [...TABELAS_POR_CONTA].reverse()) await this.db.exec(`DELETE FROM ${tabela}`);
+    for (const tabela of [...TABELAS_POR_CONTA].reverse()) passos.push(`DELETE FROM ${tabela}`);
     for (const chave of AJUSTES_POR_CONTA) {
-      await this.ajustes.setItem(`${chave}@${conta}`, (await this.ajustes.getItem(chave)) ?? '');
-      await this.ajustes.setItem(chave, '');
+      passos.push(this.gravarAjuste(`${chave}@${conta}`, `COALESCE((SELECT value FROM settings WHERE key = ${texto(chave)}), '')`));
+      passos.push(`UPDATE settings SET value = '', updated_at = ${texto(this.agora())} WHERE key = ${texto(chave)}`);
     }
+    return passos;
   }
 
-  private async devolver(conta: string): Promise<void> {
+  /** `criadas`: espelhos que o mesmo comando cria antes, e que por isso ainda não existem para a consulta. */
+  private async devolver(conta: string, criadas: ReadonlySet<string>): Promise<string[]> {
+    const passos: string[] = [];
+    const comEspelho: string[] = [];
     for (const tabela of TABELAS_POR_CONTA) {
-      const guardadas = new Set(await this.colunas(espelho(tabela)));
-      if (!guardadas.size) continue;
-      // Só as colunas que existem dos dois lados; o que a tabela ganhou depois fica com o valor padrão.
-      const colunas = citar((await this.colunas(tabela)).filter((coluna) => guardadas.has(coluna)));
-      // Um registro que já está em uso (adotado ou vindo do backup) prevalece sobre o guardado.
-      await this.db.run(`INSERT OR IGNORE INTO ${tabela} (${colunas}) SELECT ${colunas} FROM ${espelho(tabela)} WHERE conta_id = ?`, [conta]);
+      const colunas = await this.colunas(tabela);
+      const guardadas = new Set((await this.colunas(espelho(tabela))).map((coluna) => coluna.name));
+      if (!guardadas.size && !criadas.has(tabela)) continue;
+      comEspelho.push(tabela);
+      // Coluna que a tabela ganhou depois de o registro ser guardado volta com o valor padrão dela.
+      const destino = colunas.map((coluna) => nome(coluna.name)).join(', ');
+      const origem = colunas.map((coluna) => {
+        if (!guardadas.has(coluna.name) && !criadas.has(tabela)) return coluna.dflt_value ?? 'NULL';
+        return coluna.notnull && coluna.dflt_value !== null ? `COALESCE(${nome(coluna.name)}, ${coluna.dflt_value})` : nome(coluna.name);
+      }).join(', ');
+      // Um registro que já está em uso (adotado ou vindo do backup) prevalece sobre o guardado; qualquer
+      // outra recusa do banco derruba a troca inteira, em vez de sumir com o registro.
+      passos.push(`INSERT INTO ${tabela} (${destino}) SELECT ${origem} FROM ${espelho(tabela)} WHERE conta_id = ${texto(conta)} ON CONFLICT(id) DO NOTHING`);
     }
-    for (const tabela of TABELAS_POR_CONTA) {
-      if ((await this.colunas(espelho(tabela))).length) await this.db.run(`DELETE FROM ${espelho(tabela)} WHERE conta_id = ?`, [conta]);
-    }
+    for (const tabela of comEspelho) passos.push(`DELETE FROM ${espelho(tabela)} WHERE conta_id = ${texto(conta)}`);
     for (const chave of AJUSTES_POR_CONTA) {
-      const guardado = await this.ajustes.getItem(`${chave}@${conta}`);
+      const guardado = `${chave}@${conta}`;
       // O perfil guardado da conta vale mais que o preenchido sem conta.
-      if (guardado) await this.ajustes.setItem(chave, guardado);
-      await this.ajustes.setItem(`${chave}@${conta}`, '');
+      passos.push(`INSERT INTO settings (key, value, updated_at, dirty)
+        SELECT ${texto(chave)}, value, ${texto(this.agora())}, 1 FROM settings WHERE key = ${texto(guardado)} AND value <> ''
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, dirty = 1`);
+      passos.push(`DELETE FROM settings WHERE key = ${texto(guardado)}`);
     }
+    return passos;
   }
 }

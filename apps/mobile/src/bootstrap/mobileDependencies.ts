@@ -1,7 +1,7 @@
 import { AppState } from 'react-native';
 
 import { AuthSession, NotAuthenticatedError } from '../application/auth/AuthSession';
-import { criarDadosDaConta } from '../application/auth/dadosDaConta';
+import { criarDadosDaConta, DadosDeOutraContaError } from '../application/auth/dadosDaConta';
 import { criarAvaliacoesDoPersonal } from '../application/avaliacoes/AvaliacoesDoPersonal';
 import { ArquivarSessaoUseCase } from '../application/dashboard/use-cases/ArquivarSessaoUseCase';
 import { DeletarSessaoUseCase } from '../application/dashboard/use-cases/DeletarSessaoUseCase';
@@ -265,8 +265,23 @@ const authSession = new AuthSession(
   () => chatPushRef.current?.revogarAntesDoLogout() ?? Promise.resolve(),
 );
 const planoSyncRepository = new SQLitePlanoSyncRepository(databaseClient, undefined, () => authSession.accountId);
+/**
+ * De quem são os dados pessoais no aparelho: a conta do token; num token que não traz a conta,
+ * o e-mail da sessão faz esse papel.
+ */
+const donoDaSessao = () => authSession.accountId ?? (authSession.email ? `email:${authSession.email.toLowerCase()}` : null);
+/** A conta para a qual o backup em curso foi montado; `null` fora de um backup. */
+let contaDoBackup: string | null = null;
 const syncEngine = new SyncEngine(
-  new SyncApiClient(API_BASE_URL, () => authSession.getAccessToken()),
+  // O que foi lido para a conta do backup só sai com o token dela: se a conta mudou no meio
+  // (inclusive durante uma nova tentativa), o envio é abandonado.
+  new SyncApiClient(API_BASE_URL, async () => {
+    const conta = contaDoBackup;
+    if (!conta || donoDaSessao() !== conta) throw new NotAuthenticatedError();
+    const token = await authSession.getAccessToken();
+    if (donoDaSessao() !== conta) throw new NotAuthenticatedError();
+    return token;
+  }),
   syncStorage,
   exerciseRepository,
   treinoRepository,
@@ -277,7 +292,14 @@ const syncEngine = new SyncEngine(
   serieSegmentoRepository,
   registroPesoRepository,
   new SQLiteExerciseAlternativeSyncRepository(databaseClient),
-  databaseClient,
+  {
+    // A resposta do servidor só é gravada se a conta do backup continua conectada e os dados em
+    // uso ainda são dela; senão, registros de quem saiu cairiam nas tabelas de outra pessoa.
+    withTransaction: (aplicar) => databaseClient.withTransaction(async () => {
+      if (!contaDoBackup || !await dadosDaConta.saoDe(contaDoBackup)) throw new DadosDeOutraContaError();
+      return aplicar();
+    }),
+  },
   undefined,
   {
     current: () => authSession.email,
@@ -303,18 +325,24 @@ const syncEngine = new SyncEngine(
  * os de outra conta ficam guardados à parte e voltam quando ela entra de novo.
  */
 const dadosDaConta = criarDadosDaConta({
-  sessao: authSession,
-  acertar: (() => {
-    const porConta = new SQLiteDadosPorConta(databaseClient, syncStorage);
-    return (conta: string | null) => porConta.acertar(conta);
-  })(),
+  sessao: {
+    isAuthenticated: () => authSession.isAuthenticated(),
+    get accountId() { return donoDaSessao(); },
+    subscribe: (ouvinte) => authSession.subscribe(ouvinte),
+  },
+  dados: new SQLiteDadosPorConta(databaseClient, syncStorage),
   registrarErro: (erro) => logger.error('dados_da_conta.acertar_failed', erro instanceof Error ? erro : new Error(String(erro))),
 });
 // O backup só lê e grava depois de os dados em uso serem os da conta conectada.
 const backupSync = new BackupSyncService(authSession, {
   run: async () => {
-    await dadosDaConta.acertar();
-    await syncEngine.run();
+    // Sem a garantia de que os dados em uso são da conta conectada, nada é lido nem enviado.
+    contaDoBackup = await dadosDaConta.garantir();
+    try {
+      await syncEngine.run();
+    } finally {
+      contaDoBackup = null;
+    }
   },
 });
 const onTreinosSincronizados = (listener: () => void) => syncEngine.subscribeTreinos(listener);
@@ -391,9 +419,11 @@ function iniciarSyncPrescricoes() {
   };
 }
 // Rehydrate any saved session at startup (fire-and-forget; UI also awaits via restore()).
-void authSession.restore().catch((e) =>
-  logger.error('AuthSession.restore failed', e instanceof Error ? e : new Error(String(e))),
-).then(() => dadosDaConta.sessaoLida());
+// Só uma leitura que deu certo diz se há conta: falha ao ler o cofre não é "saiu da conta".
+void authSession.restore().then(
+  () => dadosDaConta.sessaoLida(),
+  (e) => logger.error('AuthSession.restore failed', e instanceof Error ? e : new Error(String(e))),
+);
 
 // Auto-sync de foreground no nível do APP (P3 rodada 3): quando o listener
 // vivia só no hook do Perfil, uma semana de treino sem abrir o Perfil = nada
