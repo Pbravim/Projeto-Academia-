@@ -85,3 +85,11 @@ textarea:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; 
 button.acao { height: 40px; margin: 0; padding: 0 16px; font-size: 14px; }
 button.perigo { background: var(--erro); color: #fff; }
 .confirmar { display: flex; gap: 8px; flex-wrap: wrap; }
+.resumo { display: grid; gap: 16px; }
+.bloco h3 { margin: 0; font-size: 17px; }
+.bloco h4 { margin: 8px 0 0; font-size: 14px; }
+.bloco p { margin: 0; }
+.bloco summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--acento-tinta); padding: 6px 0; }
+.bloco summary:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+.lista .compacta { gap: 2px; padding-left: 0; font-size: 14px; }
+.falha { display: grid; gap: 8px; justify-items: start; }

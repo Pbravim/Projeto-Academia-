@@ -26,7 +26,7 @@ export function Entrar({ erro, onEntrar }: { erro: ErroDeEntrada | null; onEntra
       <form className="cartao" onSubmit={(evento) => { void enviar(evento); }}>
         <p className="sobretitulo">Academia</p>
         <h1>Painel</h1>
-        <p className="apoio">Entre com a conta do aplicativo. Só administradores têm acesso.</p>
+        <p className="apoio">Entre com a conta do aplicativo. O acesso é de administradores, da equipe e de personal com cadastro aprovado.</p>
 
         <label htmlFor="email">E-mail</label>
         <input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
