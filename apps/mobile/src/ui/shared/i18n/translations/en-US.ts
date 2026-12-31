@@ -949,6 +949,7 @@ export const enUS = {
     },
   },
   medidas: {
+    doPersonal: 'Trainer assessment',
     titulo: 'Girths and skinfolds',
     vazio: 'Log girths and skinfolds to track how your body changes, beyond weight.',
     registrar: 'Log measurements',
@@ -1004,6 +1005,7 @@ export const enUS = {
     },
   },
   peso: {
+    doPersonal: 'Trainer assessment',
     eyebrow: 'Tracking',
     title: 'Body weight',
     pesoAtualAgora: '%{peso} now',

@@ -1,4 +1,4 @@
-import type { SalvarAvaliacao } from '@academia/contracts';
+import type { GorduraAvaliacao, SalvarAvaliacao } from '@academia/contracts';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -6,11 +6,13 @@ import { useLocale } from '../shared/i18n';
 import { formatNumber } from '../shared/i18n/formatters';
 import { useTheme } from '../shared/theme';
 
-import { camposMedida, camposTexto } from './avaliacaoFormulario';
+import { camposMedida, camposTexto, dobras } from './avaliacaoFormulario';
 import { avaliacaoText } from './translations';
 
 /** Dados de uma revisão de avaliação, sem buscar nada; mídia opcional entra como filhos. */
-export function DadosAvaliacao({ avaliacao, children }: { avaliacao: Omit<SalvarAvaliacao, 'data'>; children?: ReactNode }) {
+export function DadosAvaliacao({ avaliacao, children }: {
+  avaliacao: Omit<SalvarAvaliacao, 'data'> & { gordura?: GorduraAvaliacao }; children?: ReactNode;
+}) {
   const locale = useLocale();
   const text = avaliacaoText[locale];
   const styles = estilos(useTheme());
@@ -29,6 +31,14 @@ export function DadosAvaliacao({ avaliacao, children }: { avaliacao: Omit<Salvar
   avaliacao.circunferencias?.forEach(({ nome, valorCm }, i) => {
     itens.push(<Dado key={`circunferencia-${i}`} label={nome} valor={`${formatNumber(valorCm, locale)} cm`} />);
   });
+  if (avaliacao.gordura) {
+    itens.push(<Dado key="gordura" label={text.gordura}
+      valor={`${formatNumber(avaliacao.gordura.percentual, locale)} % · ${text.protocolo[avaliacao.gordura.protocolo]}`} />);
+  }
+  for (const dobra of dobras) {
+    const valor = avaliacao.composicao?.dobrasMm?.[dobra];
+    if (valor !== undefined) itens.push(<Dado key={`dobra-${dobra}`} label={`${text.dobraDe} ${text.dobra[dobra].toLowerCase()}`} valor={`${formatNumber(valor, locale)} mm`} />);
+  }
   avaliacao.testes?.forEach(({ nome, resultado, unidade }, i) => {
     itens.push(<Dado key={`teste-${i}`} label={nome} valor={`${resultado} ${unidade}`} />);
   });

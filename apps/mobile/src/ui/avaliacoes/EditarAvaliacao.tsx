@@ -1,4 +1,4 @@
-import type { Avaliacao } from '@academia/contracts';
+import type { Avaliacao, PoseFotoAvaliacao } from '@academia/contracts';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -28,10 +28,12 @@ function tituloDe(text: (typeof avaliacaoText)[keyof typeof avaliacaoText], modo
   return avaliacao ? text.rascunho : text.nova;
 }
 
-export function EditarAvaliacao({ api, vinculoId, avaliacao, modoCorrecao = false, onSalvar, onPublicar, onVoltar }: {
+export function EditarAvaliacao({ api, vinculoId, avaliacao, anterior, modoCorrecao = false, onSalvar, onPublicar, onVoltar }: {
   api: AvaliacoesClient;
   vinculoId: string;
   avaliacao?: Avaliacao;
+  /** Avaliação mais recente do aluno: numa avaliação nova, sexo e nascimento já vêm dela. */
+  anterior?: Avaliacao;
   modoCorrecao?: boolean;
   onSalvar: (atualizada: Avaliacao) => void;
   onPublicar: (atualizada: Avaliacao) => void;
@@ -40,7 +42,8 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, modoCorrecao = fals
   const text = avaliacaoText[useLocale()];
   const styles = estilos(useTheme());
   const [id] = useState(() => avaliacao?.id ?? generateId());
-  const [campos, setCampos] = useState(() => iniciarFormulario(avaliacao));
+  const [campos, setCampos] = useState(() => iniciarFormulario(avaliacao, anterior));
+  const [pose, setPose] = useState<PoseFotoAvaliacao>();
   const [persistido, setPersistido] = useState(Boolean(avaliacao));
   const [validar, setValidar] = useState(false);
   const [confirmar, setConfirmar] = useState(false);
@@ -120,7 +123,8 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, modoCorrecao = fals
         ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text.suspensaVinculo}</Text> : null}
       {estado === 'salvo' ? <Text accessibilityLiveRegion="polite" style={styles.texto}>{text.salvo}</Text> : null}
       {persistido && !avaliacao?.publicadaEm ? (
-        <SecaoFotos {...{ text, styles, estado, ocupado }} quantidade={fotos.fotos.length} onAnexar={() => { void fotos.anexarFoto(); }} />
+        <SecaoFotos {...{ text, styles, estado, ocupado, pose }} quantidade={fotos.fotos.length} onPose={setPose}
+          onAnexar={() => { void fotos.anexarFoto(pose); }} />
       ) : null}
       <AcoesAvaliacao {...{ text, styles, modoCorrecao, confirmar, ocupado, persistido }}
         onSalvar={() => { void salvar(); }} onPublicar={() => { void publicar(); }}

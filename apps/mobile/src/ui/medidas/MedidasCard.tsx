@@ -15,6 +15,7 @@ import { LineChart } from '../shared/LineChart';
 import { useTabActive } from '../shared/tabActivity';
 import { useTheme } from '../shared/theme';
 
+import type { MedidaDoPersonal } from './medidasDoPersonal';
 import {
   buildMedidasViewModel, camposDaMedida, type CamposDeMedida, lerFormulario, mascararNascimento, nascimentoDoTexto,
   type SerieDeMedida, textoDoNascimento,
@@ -26,6 +27,8 @@ export interface MedidasDependencies {
   idGenerator: () => string;
   now: () => Date;
   registrarErro: (onde: string, erro: unknown) => void;
+  /** Medidas das avaliações publicadas pelo personal, só para leitura. Ausente = o cartão mostra só o registro do aluno. */
+  doPersonal?: () => Promise<MedidaDoPersonal[]>;
   /** Ausente = perfil sem o cartão de fotos de progresso. */
   fotos?: FotosDependencies;
 }
@@ -50,6 +53,7 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
 
   const [medidas, setMedidas] = useState<MedidaCorporalPrimitives[]>([]);
   const [perfil, setPerfil] = useState<PerfilCorporal | null>(null);
+  const [doPersonal, setDoPersonal] = useState<MedidaDoPersonal[]>([]);
   const [serie, setSerie] = useState<SerieDeMedida | null>(null);
   const [formulario, setFormulario] = useState<Formulario | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -66,13 +70,21 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
     } catch (e) {
       dependencies.registrarErro('medidas.carregar', e);
     }
+    // Depois do registro local, sem segurar a tela: as avaliações vêm do servidor.
+    if (dependencies.doPersonal) {
+      try {
+        setDoPersonal(await dependencies.doPersonal());
+      } catch (e) {
+        dependencies.registrarErro('medidas.doPersonal', e);
+      }
+    }
   }, [dependencies]);
 
   // Recarrega a cada volta à aba: o backup pode ter trazido medições de outro aparelho.
   const abaAtiva = useTabActive();
   useEffect(() => { if (abaAtiva) void carregar(); }, [abaAtiva, carregar]);
 
-  const vm = useMemo(() => buildMedidasViewModel(medidas, perfil, locale, serie), [medidas, perfil, locale, serie]);
+  const vm = useMemo(() => buildMedidasViewModel(medidas, perfil, locale, serie, doPersonal), [medidas, perfil, locale, serie, doPersonal]);
   const formatarEixo = useCallback(
     (v: number) => `${formatFixedDecimal(v, locale, 1)}${vm.unidade === '%' ? '%' : ` ${vm.unidade}`}`,
     [locale, vm.unidade],
@@ -186,7 +198,7 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
               </View>
             </View>
           ) : null}
-          {vm.ultima && !vm.ultima.gordura ? <Text style={styles.dica}>{t(perfil ? 'medidas.faltamDobras' : 'medidas.faltaPerfil')}</Text> : null}
+          {vm.ultima && !vm.ultima.gordura && !vm.historico[0]?.doPersonal ? <Text style={styles.dica}>{t(perfil ? 'medidas.faltamDobras' : 'medidas.faltaPerfil')}</Text> : null}
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.series}>
             {vm.series.map((opcao) => (
@@ -225,7 +237,9 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
                   {t(item.quantidade === 1 ? 'medidas.quantidadeUma' : 'medidas.quantidade', { n: item.quantidade })}
                   {item.gordura ? ` · ${item.gordura}` : ''}
                 </Text>
+                {item.doPersonal ? <Text style={styles.dica}>{t('medidas.doPersonal')}</Text> : null}
               </View>
+              {item.doPersonal ? null : <>
               <Pressable
                 testID={`medida-editar-${item.id}`} accessibilityRole="button" style={styles.acao}
                 onPress={() => abrir(medidas.find((m) => m.id === item.id))}
@@ -235,6 +249,7 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
               <Pressable testID={`medida-excluir-${item.id}`} accessibilityRole="button" style={styles.acao} onPress={() => setExcluir(item.id)}>
                 <Text style={styles.acaoExcluir}>{t('medidas.excluir')}</Text>
               </Pressable>
+              </>}
             </View>
           ))}
           {vm.historico.length > HISTORICO_VISIVEL && !historicoInteiro ? (

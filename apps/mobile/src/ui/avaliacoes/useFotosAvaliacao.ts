@@ -1,4 +1,4 @@
-import type { Avaliacao } from '@academia/contracts';
+import type { Avaliacao, PoseFotoAvaliacao } from '@academia/contracts';
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
@@ -27,8 +27,11 @@ function descartar(arquivo: File) {
   try { if (arquivo.exists) arquivo.delete(); } catch { /* Arquivos temporários são descartáveis. */ }
 }
 
-function incluirFoto(fotos: Foto[], id: string, tamanho: number | null | undefined): Foto[] {
-  return fotos.some((foto) => foto.id === id) ? fotos : [...fotos, { id, tipo: 'image/jpeg' as const, tamanho: tamanho ?? 0 }];
+/** Foto nova entra na lista; a mesma foto reenviada com outra pose só troca a marcação. */
+function incluirFoto(fotos: Foto[], id: string, tamanho: number | null | undefined, pose?: PoseFotoAvaliacao): Foto[] {
+  const marca = pose ? { pose } : {};
+  if (!fotos.some((foto) => foto.id === id)) return [...fotos, { id, tipo: 'image/jpeg' as const, tamanho: tamanho ?? 0, ...marca }];
+  return pose ? fotos.map((foto) => (foto.id === id ? { ...foto, pose } : foto)) : fotos;
 }
 
 /** Fotos do rascunho: lista exibida, último registro salvo e o envio de uma nova foto. */
@@ -45,8 +48,8 @@ export function useFotosAvaliacao(controle: ControleAvaliacao, { avaliacao, pers
     setFotos(registro.fotos ?? []);
   }
 
-  function registrar(id: string, tamanho: number | null | undefined) {
-    const atualizadas = incluirFoto(fotos, id, tamanho);
+  function registrar(id: string, tamanho: number | null | undefined, pose?: PoseFotoAvaliacao) {
+    const atualizadas = incluirFoto(fotos, id, tamanho, pose);
     setFotos(atualizadas);
     if (registroSalvo) {
       const salvo = { ...registroSalvo, fotos: atualizadas };
@@ -55,27 +58,26 @@ export function useFotosAvaliacao(controle: ControleAvaliacao, { avaliacao, pers
     }
   }
 
-  async function enviar(arquivo: File) {
+  async function enviar(arquivo: File, pose?: PoseFotoAvaliacao) {
     const { api, vinculoId, id } = controle;
     try {
-      const recebida = await api.anexarFoto(vinculoId, id, {
-        uri: arquivo.uri, name: 'foto-avaliacao.jpg', type: 'image/jpeg',
-      });
-      registrar(recebida.id, arquivo.size);
+      const foto = { uri: arquivo.uri, name: 'foto-avaliacao.jpg', type: 'image/jpeg' as const };
+      const recebida = pose ? await api.anexarFoto(vinculoId, id, foto, pose) : await api.anexarFoto(vinculoId, id, foto);
+      registrar(recebida.id, arquivo.size, pose);
       controle.setEstado('salvo');
     } finally {
       descartar(arquivo);
     }
   }
 
-  async function anexarFoto() {
+  async function anexarFoto(pose?: PoseFotoAvaliacao) {
     if (controle.emCurso.current || !persistido) return;
     try {
       const asset = await escolherFoto();
       if (!asset) return;
       controle.emCurso.current = true;
       controle.setEstado('anexando');
-      await enviar(await normalizarFoto(asset));
+      await enviar(await normalizarFoto(asset), pose);
     } catch (erro) {
       if (recusadaPeloVinculo(controle, erro)) return;
       if (ehConflito(erro) && await entregarSeJaPublicada(controle)) return;

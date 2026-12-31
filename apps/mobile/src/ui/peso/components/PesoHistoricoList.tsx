@@ -37,7 +37,7 @@ export function PesoHistoricoList({ cards, deletingId, editingId = null, disable
                   {card.delta}
                 </Text>
               ) : null}
-              <View style={styles.actions}>
+              {card.somenteLeitura ? null : <View style={styles.actions}>
                 {onEdit ? (
                   <Pressable
                     testID={`peso-editar-${card.id}`}
@@ -63,7 +63,7 @@ export function PesoHistoricoList({ cards, deletingId, editingId = null, disable
                     {deletingId === card.id ? t('peso.excluindo') : t('common.delete')}
                   </Text>
                 </Pressable>
-              </View>
+              </View>}
             </View>
           </View>
         </View>
