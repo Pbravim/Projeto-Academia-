@@ -69,24 +69,39 @@ export function ResumoFicha({ ficha, abrirMidia }: { ficha: PrescricaoRecebida; 
       <Text style={estilos.texto}>{texto.autor} · {ficha.autor.nome}</Text>
       <Text style={estilos.texto}>{texto.aluno} · {ficha.aluno.nome}</Text>
       <Text style={estilos.texto}>{texto.versao} {ficha.versao}</Text>
-      {ficha.exercicios.map((item) => (
+      {ficha.exercicios.map((item, indice) => (
         <View key={item.id} style={estilos.grupo}>
           <Text style={estilos.texto}>{item.nome}{item.proprio ? ` · ${texto.exercicioProprio}` : ''}</Text>
           {item.instrucoes ? <Text style={estilos.texto}>{item.instrucoes}</Text> : null}
           {item.temMidia && abrirMidia ? <SecondaryButton label={`${texto.abrirMidia} · ${item.nome}`}
             onPress={() => abrirMidia(item)} /> : null}
-          <ResumoRecomendacao recomendacao={item.recomendacao} />
+          <ResumoRecomendacao recomendacao={item.recomendacao}
+            emSequencia={emSequencia(ficha.exercicios, indice)} />
         </View>
       ))}
     </View>
   );
 }
 
-function ResumoRecomendacao({ recomendacao }: { recomendacao?: ExercicioDePrescricao['recomendacao'] }) {
+/** O exercício faz parte de um bi-set, tri-set ou circuito: tem um vizinho na ficha com o mesmo grupo. */
+export function emSequencia(exercicios: readonly ExercicioDePrescricao[], indice: number): boolean {
+  const grupo = exercicios[indice]?.recomendacao?.grupo;
+  return grupo !== undefined && (exercicios[indice - 1]?.recomendacao?.grupo === grupo || exercicios[indice + 1]?.recomendacao?.grupo === grupo);
+}
+
+const ROTULO_DO_METODO = { drop_set: 'metodoDropSet', piramide: 'metodoPiramide', rest_pause: 'metodoRestPause' } as const;
+
+function ResumoRecomendacao({ recomendacao, emSequencia: junto = false }: {
+  recomendacao?: ExercicioDePrescricao['recomendacao']; emSequencia?: boolean;
+}) {
   const { texto, estilos } = usePrescricaoUi();
+  const repeticoes = recomendacao?.repeticoes === undefined ? ''
+    : recomendacao.repeticoesMax === undefined ? `${recomendacao.repeticoes}` : `${recomendacao.repeticoes}–${recomendacao.repeticoesMax}`;
   return recomendacao ? <Text style={estilos.texto}>{[
+    junto ? texto.emSequencia : '',
+    recomendacao.metodo ? texto[ROTULO_DO_METODO[recomendacao.metodo]] : '',
     recomendacao.series === undefined ? '' : `${texto.series} · ${recomendacao.series}`,
-    recomendacao.repeticoes === undefined ? '' : `${texto.repeticoes} · ${recomendacao.repeticoes}`,
+    repeticoes ? `${texto.repeticoes} · ${repeticoes}` : '',
     recomendacao.cargaKg === undefined ? '' : `${recomendacao.cargaKg} kg`,
     recomendacao.duracaoSegundos === undefined ? '' : `${texto.duracao} · ${recomendacao.duracaoSegundos}`,
     recomendacao.descansoSegundos === undefined ? '' : `${texto.descanso} · ${recomendacao.descansoSegundos}`,

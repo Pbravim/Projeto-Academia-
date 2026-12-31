@@ -173,9 +173,10 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, rascunho, aoPublicar 
       <CampoPrescricao label={texto.nomeFicha} value={nome} maxLength={120} editable={!enviando}
         onChangeText={(valor) => { editar(); setNome(valor); }} />
       <Text accessibilityRole="header" style={estilos.titulo}>{texto.selecionados}</Text>
-      {selecionados.map((exercicio) => (
+      {selecionados.map((exercicio, indice) => (
         <View key={exercicio.id} style={estilos.grupo}>
           <EditarRecomendacoes exercicio={exercicio} valores={parametros[exercicio.id]} bloqueado={enviando}
+            podeAgrupar={indice > 0}
             alterar={(campo, valor) => {
               editar();
               setParametros((atual) => ({ ...atual, [exercicio.id]: { ...atual[exercicio.id], [campo]: valor } }));

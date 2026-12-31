@@ -7,6 +7,7 @@ import { SessaoTreino, type SessaoTreinoPrimitives } from '../../domain/sessoes/
 import type { SessaoExercicioRepository } from '../../domain/sessoes/repositories/SessaoExercicioRepository';
 import type { SessaoTreinoRepository } from '../../domain/sessoes/repositories/SessaoTreinoRepository';
 import type { TransactionPort } from '../../domain/shared/ports/TransactionPort';
+import { METODOS_EXERCICIO } from '../../domain/treinos/entities/TreinoExercicio';
 import { normalizeText } from '../../shared/utils/normalizeText';
 import { SessaoJaAtivaError } from '../sessoes/errors/SessaoJaAtivaError';
 import { TreinoSemExerciciosError } from '../sessoes/errors/TreinoSemExerciciosError';
@@ -79,6 +80,11 @@ export class IniciarSessaoPrescritaUseCase {
           ?? (await this.criarExercicio(ficha, item, agora));
         const ex = exercicio.toPrimitives();
         const recomendacao = item.recomendacao ?? {};
+        // Bi-set, tri-set ou circuito: só vale com um vizinho no mesmo grupo; sozinho, é exercício solto.
+        const grupo = recomendacao.grupo;
+        const vizinhoNoGrupo = (indice: number) => grupo !== undefined && ficha.exercicios[indice]?.recomendacao?.grupo === grupo;
+        const agrupado = vizinhoNoGrupo(ordem - 1) || vizinhoNoGrupo(ordem + 1);
+        const metodo = METODOS_EXERCICIO.find((m) => m === recomendacao.metodo) ?? 'normal';
         await d.sessaoExercicioRepository.save(SessaoExercicio.create({
           id: idDoExercicioNaSessao(id, item.id),
           sessaoTreinoId: id,
@@ -96,8 +102,10 @@ export class IniciarSessaoPrescritaUseCase {
           execucoesRecomendadas: recomendacao.repeticoes ?? null,
           cargaPadrao: recomendacao.cargaKg ?? null,
           tempoDescansoSegundos: recomendacao.descansoSegundos ?? null,
-          metodo: 'normal',
-          grupoId: null,
+          metodo,
+          grupoId: agrupado ? `${id}:grupo-${grupo}` : null,
+          ...(recomendacao.repeticoesMax != null && recomendacao.repeticoes != null && recomendacao.repeticoesMax > recomendacao.repeticoes
+            ? { execucoesMaximas: recomendacao.repeticoesMax } : {}),
           trackingTypeSnapshot: item.tipo,
           duracaoRecomendadaSegundos: recomendacao.duracaoSegundos ?? null,
           distanciaRecomendadaMetros: null,
