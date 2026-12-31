@@ -210,7 +210,7 @@ describe('o que não muda', () => {
 
   it('a troca sobe para a conta: plano antigo inativo, plano novo ativo com os blocos', async () => {
     await planos.usar(publicado(), '2027-01-04');
-    const { planos: linhas, planoBlocos } = await new SQLitePlanoSyncRepository(db).getDirty();
+    const { planos: linhas, planoBlocos } = await new SQLitePlanoSyncRepository(db, undefined, () => conta).getDirty();
     expect(linhas.map(({ nome, ativo }) => [nome, ativo]).sort()).toEqual([['Ciclo de verão', true], ['Meu plano', false]]);
     expect(planoBlocos.filter((b) => !b.deletedAt).map((b) => b.nome).sort()).toEqual(['Acumulação', 'Bloco 1', 'Deload']);
   });

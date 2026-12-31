@@ -46,8 +46,11 @@ export class SQLitePlanoSyncRepository {
        WHERE p.dirty = 1 OR EXISTS (SELECT 1 FROM plano_blocos b WHERE b.plano_id = p.id AND b.dirty = 1) ORDER BY p.id`,
     );
 
+    // Plano do personal de outra conta deste aparelho não sobe para a conta atual.
+    const conta = this.contaAtual();
     const planoBlocos: PlanoBlocoSyncRow[] = [];
     for (const b of blocos) {
+      if (planoDeOutraConta(b.plano_id, conta)) continue;
       planoBlocos.push({
         id: b.id, planoId: b.plano_id, ordem: b.ordem, nome: b.nome, objetivo: b.objetivo, semanas: b.semanas,
         regra: b.regra, regraParams: b.regra_params, semana: await this.semanaDoBloco(b.id, b.aplicado === 1),
@@ -55,7 +58,7 @@ export class SQLitePlanoSyncRepository {
       });
     }
     return {
-      planos: planos.map((p) => ({
+      planos: planos.filter((p) => !planoDeOutraConta(p.id, conta)).map((p) => ({
         id: p.id, nome: p.nome, dataInicio: p.data_inicio, ativo: p.ativo === 1,
         createdAt: p.created_at, updatedAt: p.updated_at, deletedAt: p.deleted_at,
       })),
@@ -151,8 +154,15 @@ export class SQLitePlanoSyncRepository {
     const aplicado = await this.db.getFirst<{ id: string }>(
       'SELECT id FROM planos WHERE bloco_aplicado_id = ? AND ativo = 1 AND deleted_at IS NULL', [bloco.id],
     );
+    const dono = (await this.db.getFirst<{ prescrito_conta_id: string | null }>(
+      'SELECT prescrito_conta_id FROM planos WHERE id = ?', [bloco.planoId]))?.prescrito_conta_id;
     for (const dia of DIAS_SEMANA) {
       const treinoId = bloco.semana?.[dia] ?? null;
+      // Em plano do personal, o treino que o aluno pôs num dia (noutro aparelho) toma o lugar da ficha desse dia.
+      if (dono && treinoId) {
+        if (aplicado) await this.db.run('DELETE FROM dias_plano_conectado WHERE conta_id = ? AND dia_semana = ?', [dono, dia]);
+        else await this.db.run('DELETE FROM plano_bloco_dias_conectados WHERE bloco_id = ? AND conta_id = ? AND dia_semana = ?', [bloco.id, dono, dia]);
+      }
       if (aplicado) {
         await this.db.run(`INSERT OR REPLACE INTO plano_semanal (dia_semana, treino_id) VALUES (?, ${TREINO_VIVO})`, [dia, treinoId]);
       } else {

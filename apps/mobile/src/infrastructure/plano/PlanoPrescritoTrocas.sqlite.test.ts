@@ -211,6 +211,41 @@ describe('segundo aparelho da conta', () => {
   });
 });
 
+describe('o que sobe e o que chega', () => {
+  it('no app, virar de bloco não marca o plano como alterado', async () => {
+    const doApp = new SQLitePlanoRepository(db, () => DEPOIS, undefined, false);
+    await planos.usar(publicado(), '2027-01-04');
+    const p1 = idDoPlanoLocal('aluno', 'p1');
+    await db.run('UPDATE planos SET dirty = 0');
+    const antes = await db.getFirst<{ updated_at: string }>('SELECT updated_at FROM planos WHERE id = ?', [p1]);
+    await expect(doApp.aplicarBloco(`${p1}:v1:2`)).resolves.toBe(true);
+    expect(await sujo(p1)).toBe(0);
+    await expect(db.getFirst('SELECT updated_at FROM planos WHERE id = ?', [p1])).resolves.toEqual(antes);
+    expect(await conectados()).toEqual({ seg: 'f-c' });
+  });
+
+  it('plano do personal de outra conta não sobe para a conta atual, nem os blocos dele', async () => {
+    await planos.usar(publicado(), '2027-01-04');
+    conta = 'outra';
+    const { planos: linhas, planoBlocos } = await sync.getDirty();
+    expect(linhas.map((p) => p.id)).toEqual(['plano-padrao']);
+    expect(planoBlocos.every((b) => b.planoId === 'plano-padrao')).toBe(true);
+  });
+
+  it('treino próprio posto num dia noutro aparelho toma o lugar da ficha do personal aqui', async () => {
+    await planos.usar(publicado(), '2027-01-04');
+    const p1 = idDoPlanoLocal('aluno', 'p1');
+    await db.run('UPDATE plano_blocos SET dirty = 0');
+    await sync.applyServerRows([], [
+      bloco(`${p1}:v1:1`, p1, { nome: 'Acumulação', semanas: 2, semana: semanaDeTreinos({ seg: 'tr-a' }) }),
+      bloco(`${p1}:v1:2`, p1, { ordem: 2, nome: 'Deload', semanas: 1, semana: semanaDeTreinos({ seg: 'tr-a' }) }),
+    ]);
+    expect(await conectados()).toEqual({ qui: 'f-b' });
+    expect(await treinosDaSemana()).toEqual({ seg: 'tr-a' });
+    await expect(locais.diasComFicha('aluno', `${p1}:v1:2`)).resolves.toEqual([]);
+  });
+});
+
 describe('plano guardado', () => {
   it('usar de novo um plano do personal guardado não cria outro: reaproveita o mesmo, com a data nova', async () => {
     await planos.usar(publicado(), '2027-01-04');

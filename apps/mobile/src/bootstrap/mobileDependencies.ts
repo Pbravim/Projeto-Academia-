@@ -398,7 +398,7 @@ const baixarTodasMidias = new BaixarTodasMidiasUseCase({
 });
 const listTreinos = new ListTreinosUseCase(treinoRepository);
 const planoSemanalRepository = new SQLitePlanoSemanalRepository(databaseClient, contaAtual, () => new Date().toISOString());
-const planoRepository = new SQLitePlanoRepository(databaseClient);
+const planoRepository = new SQLitePlanoRepository(databaseClient, undefined, undefined, false);
 // Fotos de progresso: só no aparelho, uma pasta por conta, fora do banco e do sync.
 const fotosDeProgresso = new ExpoFotosDeProgresso(undefined, undefined, contaAtual);
 const perfilCorporal = criarPerfilCorporalStore(syncStorage);

@@ -34,6 +34,12 @@ export class SQLitePlanoRepository implements PlanoRepository {
     private readonly db: SQLiteDatabaseClient,
     private readonly agora: () => string = () => new Date().toISOString(),
     private readonly novoId: () => string = () => `bloco-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+    /**
+     * Trocar de bloco marca o plano como alterado. O app usa `false`: qual bloco está em uso é
+     * assunto de cada aparelho, e a virada automática de bloco não pode passar por cima de uma
+     * troca de plano feita noutro aparelho.
+     */
+    private readonly trocaDeBlocoAlteraPlano = true,
   ) {}
 
   async getAtivo(): Promise<Plano | null> {
@@ -96,10 +102,14 @@ export class SQLitePlanoRepository implements PlanoRepository {
            WHERE d.bloco_id = ? AND d.dia_semana = plano_semanal.dia_semana)`,
         [blocoId],
       );
-      await this.db.run(
-        'UPDATE planos SET bloco_aplicado_id = ?, updated_at = ?, dirty = 1 WHERE id = ?',
-        [blocoId, this.agora(), plano.id],
-      );
+      if (this.trocaDeBlocoAlteraPlano) {
+        await this.db.run(
+          'UPDATE planos SET bloco_aplicado_id = ?, updated_at = ?, dirty = 1 WHERE id = ?',
+          [blocoId, this.agora(), plano.id],
+        );
+      } else {
+        await this.db.run('UPDATE planos SET bloco_aplicado_id = ? WHERE id = ?', [blocoId, plano.id]);
+      }
       return true;
     });
   }
