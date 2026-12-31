@@ -1,4 +1,4 @@
-import type { SyncRequest } from '@academia/contracts';
+import type { ExerciseAlternativeSyncRow, SyncRequest } from '@academia/contracts';
 
 import { lwwUpdate } from '../lww';
 
@@ -18,7 +18,7 @@ export async function applyExerciseAlternatives(
     },
     select: { exercicioId: true, alternativaId: true, updatedAt: true, deletedAt: true },
   });
-  const existingMap = new Map<string, { updatedAt: string | null; deletedAt: string | null }>(
+  const existingMap = new Map<string, ExerciseAlternativeSyncRow>(
     existing.map((r: any) => [`${r.exercicioId}|${r.alternativaId}`, r]),
   );
 

@@ -1,6 +1,6 @@
 import type { SyncRequest } from '@academia/contracts';
 
-import { lwwUpdate, skip } from '../lww';
+import { guardadaVence, type Relogio, skip } from '../lww';
 
 import type { ApplyCtx } from './types';
 
@@ -14,7 +14,7 @@ export async function applySessaoTreinos(
     where: { id: { in: rows.map((r) => r.id) }, userId },
     select: { id: true, updatedAt: true, deletedAt: true },
   });
-  const existingMap = new Map<string, { updatedAt: string | null; deletedAt: string | null }>(
+  const existingMap = new Map<string, Relogio>(
     existing.map((r: any) => [r.id, r]),
   );
 
@@ -39,25 +39,30 @@ export async function applySessaoTreinos(
 
   for (const row of rows) {
     if (rejected.has(row.id)) continue;
-    const winner = lwwUpdate(row, existingMap.get(row.id));
+    if (guardadaVence(row, existingMap.get(row.id))) {
+      // Só o carimbo, nunca a cópia lida (ver guardadaVence).
+      await tx.sessaoTreino.updateMany({ where: { id: row.id, userId }, data: { serverUpdatedAt: now } });
+      continue;
+    }
     await tx.sessaoTreino.upsert({
       where: { id: row.id },
       create: {
-        id: winner.id, treinoId: winner.treinoId && conhecidas.has(winner.treinoId) ? winner.treinoId : null,
-        treinoNomeSnapshot: winner.treinoNomeSnapshot,
-        dataHoraInicio: winner.dataHoraInicio, dataHoraFim: winner.dataHoraFim,
-        status: winner.status, arquivado: winner.arquivado,
-        createdAt: winner.createdAt, updatedAt: winner.updatedAt,
-        deletedAt: winner.deletedAt, dirty: false, serverUpdatedAt: now,
+        id: row.id, treinoId: row.treinoId && conhecidas.has(row.treinoId) ? row.treinoId : null,
+        treinoNomeSnapshot: row.treinoNomeSnapshot,
+        dataHoraInicio: row.dataHoraInicio, dataHoraFim: row.dataHoraFim,
+        status: row.status, arquivado: row.arquivado,
+        createdAt: row.createdAt, updatedAt: row.updatedAt,
+        deletedAt: row.deletedAt, dirty: false, serverUpdatedAt: now,
         userId,
       },
       update: {
-        treinoNomeSnapshot: winner.treinoNomeSnapshot,
-        dataHoraFim: winner.dataHoraFim, status: winner.status,
-        arquivado: winner.arquivado, updatedAt: winner.updatedAt,
-        deletedAt: winner.deletedAt, dirty: false, serverUpdatedAt: now,
+        treinoNomeSnapshot: row.treinoNomeSnapshot,
+        dataHoraFim: row.dataHoraFim, status: row.status,
+        arquivado: row.arquivado, updatedAt: row.updatedAt,
+        deletedAt: row.deletedAt, dirty: false, serverUpdatedAt: now,
       },
     });
+    existingMap.set(row.id, row);
   }
 }
 

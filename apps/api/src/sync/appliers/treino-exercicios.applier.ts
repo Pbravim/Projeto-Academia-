@@ -1,6 +1,6 @@
 import type { SyncRequest } from '@academia/contracts';
 
-import { lwwUpdate, skip } from '../lww';
+import { guardadaVence, type Relogio, skip } from '../lww';
 
 import type { ApplyCtx } from './types';
 
@@ -35,42 +35,47 @@ export async function applyTreinoExercicios(
     where: { id: { in: rows.map((r) => r.id) } },
     select: { id: true, updatedAt: true, deletedAt: true },
   });
-  const existingMap = new Map<string, { updatedAt: string | null; deletedAt: string | null }>(
+  const existingMap = new Map<string, Relogio>(
     existing.map((r: any) => [r.id, r]),
   );
   for (const row of rows) {
     if (rejected.has(row.id)) continue;
-    const winner = lwwUpdate(row, existingMap.get(row.id));
+    if (guardadaVence(row, existingMap.get(row.id))) {
+      // Só o carimbo, nunca a cópia lida (ver guardadaVence).
+      await tx.treinoExercicio.updateMany({ where: { id: row.id }, data: { serverUpdatedAt: now } });
+      continue;
+    }
     await tx.treinoExercicio.upsert({
       where: { id: row.id },
       create: {
-        id: winner.id, treinoId: winner.treinoId, exercicioId: winner.exercicioId,
-        ordem: winner.ordem, seriesRecomendadas: winner.seriesRecomendadas,
-        execucoesRecomendadas: winner.execucoesRecomendadas,
-        execucoesMaximas: winner.execucoesMaximas, rirAlvo: winner.rirAlvo,
-        cargaPadrao: winner.cargaPadrao,
-        tempoDescansoSegundos: winner.tempoDescansoSegundos, metodo: winner.metodo,
-        grupoId: winner.grupoId,
-        duracaoRecomendadaSegundos: winner.duracaoRecomendadaSegundos,
-        distanciaRecomendadaMetros: winner.distanciaRecomendadaMetros,
-        intensidadeRecomendada: winner.intensidadeRecomendada,
-        updatedAt: winner.updatedAt,
-        deletedAt: winner.deletedAt, dirty: false, serverUpdatedAt: now,
+        id: row.id, treinoId: row.treinoId, exercicioId: row.exercicioId,
+        ordem: row.ordem, seriesRecomendadas: row.seriesRecomendadas,
+        execucoesRecomendadas: row.execucoesRecomendadas,
+        execucoesMaximas: row.execucoesMaximas, rirAlvo: row.rirAlvo,
+        cargaPadrao: row.cargaPadrao,
+        tempoDescansoSegundos: row.tempoDescansoSegundos, metodo: row.metodo,
+        grupoId: row.grupoId,
+        duracaoRecomendadaSegundos: row.duracaoRecomendadaSegundos,
+        distanciaRecomendadaMetros: row.distanciaRecomendadaMetros,
+        intensidadeRecomendada: row.intensidadeRecomendada,
+        updatedAt: row.updatedAt,
+        deletedAt: row.deletedAt, dirty: false, serverUpdatedAt: now,
       },
       update: {
-        ordem: winner.ordem, seriesRecomendadas: winner.seriesRecomendadas,
-        execucoesRecomendadas: winner.execucoesRecomendadas,
-        execucoesMaximas: winner.execucoesMaximas, rirAlvo: winner.rirAlvo,
-        cargaPadrao: winner.cargaPadrao,
-        tempoDescansoSegundos: winner.tempoDescansoSegundos, metodo: winner.metodo,
-        grupoId: winner.grupoId,
-        duracaoRecomendadaSegundos: winner.duracaoRecomendadaSegundos,
-        distanciaRecomendadaMetros: winner.distanciaRecomendadaMetros,
-        intensidadeRecomendada: winner.intensidadeRecomendada,
-        updatedAt: winner.updatedAt,
-        deletedAt: winner.deletedAt, dirty: false, serverUpdatedAt: now,
+        ordem: row.ordem, seriesRecomendadas: row.seriesRecomendadas,
+        execucoesRecomendadas: row.execucoesRecomendadas,
+        execucoesMaximas: row.execucoesMaximas, rirAlvo: row.rirAlvo,
+        cargaPadrao: row.cargaPadrao,
+        tempoDescansoSegundos: row.tempoDescansoSegundos, metodo: row.metodo,
+        grupoId: row.grupoId,
+        duracaoRecomendadaSegundos: row.duracaoRecomendadaSegundos,
+        distanciaRecomendadaMetros: row.distanciaRecomendadaMetros,
+        intensidadeRecomendada: row.intensidadeRecomendada,
+        updatedAt: row.updatedAt,
+        deletedAt: row.deletedAt, dirty: false, serverUpdatedAt: now,
       },
     });
+    existingMap.set(row.id, row);
   }
 }
 

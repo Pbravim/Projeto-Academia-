@@ -1,6 +1,6 @@
 import type { SyncRequest } from '@academia/contracts';
 
-import { lwwUpdate, skip } from '../lww';
+import { guardadaVence, type Relogio, skip } from '../lww';
 
 import type { ApplyCtx } from './types';
 
@@ -35,28 +35,33 @@ export async function applySerieSegmentos(
     where: { id: { in: rows.map((r) => r.id) } },
     select: { id: true, updatedAt: true, deletedAt: true },
   });
-  const existingMap = new Map<string, { updatedAt: string | null; deletedAt: string | null }>(
+  const existingMap = new Map<string, Relogio>(
     existing.map((r: any) => [r.id, r]),
   );
   for (const row of rows) {
     if (rejected.has(row.id)) continue;
-    const winner = lwwUpdate(row, existingMap.get(row.id));
+    if (guardadaVence(row, existingMap.get(row.id))) {
+      // Só o carimbo, nunca a cópia lida (ver guardadaVence).
+      await tx.serieSegmento.updateMany({ where: { id: row.id }, data: { serverUpdatedAt: now } });
+      continue;
+    }
     await tx.serieSegmento.upsert({
       where: { id: row.id },
       create: {
-        id: winner.id, serieId: winner.serieId, ordem: winner.ordem,
-        cargaKg: winner.cargaKg, repeticoes: winner.repeticoes,
-        descansoSegundos: winner.descansoSegundos,
-        createdAt: winner.createdAt, updatedAt: winner.updatedAt,
-        deletedAt: winner.deletedAt, dirty: false, serverUpdatedAt: now,
+        id: row.id, serieId: row.serieId, ordem: row.ordem,
+        cargaKg: row.cargaKg, repeticoes: row.repeticoes,
+        descansoSegundos: row.descansoSegundos,
+        createdAt: row.createdAt, updatedAt: row.updatedAt,
+        deletedAt: row.deletedAt, dirty: false, serverUpdatedAt: now,
       },
       update: {
-        ordem: winner.ordem, cargaKg: winner.cargaKg, repeticoes: winner.repeticoes,
-        descansoSegundos: winner.descansoSegundos,
-        updatedAt: winner.updatedAt, deletedAt: winner.deletedAt,
+        ordem: row.ordem, cargaKg: row.cargaKg, repeticoes: row.repeticoes,
+        descansoSegundos: row.descansoSegundos,
+        updatedAt: row.updatedAt, deletedAt: row.deletedAt,
         dirty: false, serverUpdatedAt: now,
       },
     });
+    existingMap.set(row.id, row);
   }
 }
 
