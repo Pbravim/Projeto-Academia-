@@ -7,6 +7,8 @@ import { useTheme } from '../../shared/theme';
 import type { CodigosTreinoDaTela } from './tipos';
 import { useBuscarPorCodigo } from './useBuscarPorCodigo';
 
+const SEM_CONTA = 'treinos.codigo.erros.sem_conta';
+
 interface Props {
   codigos: CodigosTreinoDaTela;
   onDocumento: (conteudo: string) => unknown;
@@ -44,12 +46,8 @@ export function CampoCodigoTreino({ codigos, onDocumento, codigoInicial }: Props
       >
         <Text style={styles.botaoTexto}>{t(buscando ? 'treinos.codigo.buscando' : 'treinos.codigo.buscar')}</Text>
       </Pressable>
-      {!conectado ? (
-        <>
-          <Text style={styles.ajuda}>{t('treinos.codigo.erros.sem_conta')}</Text>
-          {codigos.entrada}
-        </>
-      ) : null}
+      {!conectado && erro !== SEM_CONTA ? <Text style={styles.ajuda}>{t(SEM_CONTA)}</Text> : null}
+      {!conectado || erro === SEM_CONTA ? codigos.entrada?.(conectado) : null}
     </View>
   );
 }

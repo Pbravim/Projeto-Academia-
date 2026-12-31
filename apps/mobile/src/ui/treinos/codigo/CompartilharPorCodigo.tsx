@@ -9,6 +9,7 @@ import { useLocale, useT } from '../../shared/i18n';
 import { formatFullDate } from '../../shared/i18n/formatters';
 import { useTheme } from '../../shared/theme';
 
+import { AvisoNaoSalvo } from './avisos';
 import type { CodigosTreinoDaTela } from './tipos';
 import { useCompartilharPorCodigo } from './useCompartilharPorCodigo';
 import { useContaConectada } from './useContaConectada';
@@ -16,16 +17,18 @@ import { useContaConectada } from './useContaConectada';
 interface Props {
   treinoId: string;
   codigos: CodigosTreinoDaTela;
+  /** Há algo digitado no treino que ainda não foi salvo. */
+  temPendencias?: () => boolean;
 }
 
 /** Só aparece com conta conectada. Trocar de conta recria tudo: nada de uma conta fica para outra. */
-export function CompartilharPorCodigo({ treinoId, codigos }: Props) {
+export function CompartilharPorCodigo({ treinoId, codigos, temPendencias }: Props) {
   const contaId = useContaConectada(codigos);
   if (!contaId) return null;
-  return <Entrada key={contaId} treinoId={treinoId} codigos={codigos.codigos} />;
+  return <Entrada key={contaId} treinoId={treinoId} codigos={codigos} temPendencias={temPendencias} />;
 }
 
-function Entrada({ treinoId, codigos }: { treinoId: string; codigos: CodigosTreinoDaTela['codigos'] }) {
+function Entrada({ treinoId, codigos, temPendencias }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -36,21 +39,30 @@ function Entrada({ treinoId, codigos }: { treinoId: string; codigos: CodigosTrei
       <Pressable accessibilityRole="button" onPress={() => setAberto(true)} style={styles.entrada}>
         <Text style={styles.secundarioTexto}>{t('treinos.codigo.compartilhar')}</Text>
       </Pressable>
-      {aberto ? <Painel treinoId={treinoId} codigos={codigos} onFechar={() => setAberto(false)} /> : null}
+      {aberto ? (
+        <Painel treinoId={treinoId} codigos={codigos} temPendencias={temPendencias} onFechar={() => setAberto(false)} />
+      ) : null}
     </>
   );
 }
 
-function Painel({ treinoId, codigos, onFechar }: {
-  treinoId: string;
-  codigos: CodigosTreinoDaTela['codigos'];
-  onFechar: () => void;
-}) {
+function Painel({ treinoId, codigos, temPendencias, onFechar }: Props & { onFechar: () => void }) {
   const c = useTheme();
   const t = useT();
   const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
-  const { gerado, ativos, erro, ocupado, gerar, cancelar, recarregar } = useCompartilharPorCodigo(treinoId, codigos);
+  const { gerado, ativos, erro, problema, ocupado, gerar, cancelar, recarregar } =
+    useCompartilharPorCodigo(treinoId, codigos.codigos);
+  const [avisarPendencias, setAvisarPendencias] = useState(false);
+  const pedirCodigo = () => {
+    if (temPendencias?.()) setAvisarPendencias(true);
+    else void gerar();
+  };
+  const mensagemDeErro = () => {
+    if (!problema) return t(erro!);
+    const onde = problema.posicao ? 'exercicio' : 'treino';
+    return t(`treinos.codigo.erros.${problema.tipo}_${onde}`, { ...problema, campo: t(`treinos.codigo.campos.${problema.campo}`) });
+  };
   const [aCancelar, setACancelar] = useState<CodigoTreino | null>(null);
 
   const validade = (item: CodigoTreino) =>
@@ -77,7 +89,8 @@ function Painel({ treinoId, codigos, onFechar }: {
           <Text accessibilityRole="header" style={styles.titulo}>{t('treinos.codigo.compartilhar')}</Text>
           <Text style={styles.ajuda}>{t('treinos.codigo.copia')}</Text>
 
-          {erro ? <Text accessibilityLiveRegion="polite" style={styles.erro}>{t(erro)}</Text> : null}
+          {erro ? <Text accessibilityLiveRegion="polite" style={styles.erro}>{mensagemDeErro()}</Text> : null}
+          {erro === 'treinos.codigo.erros.sem_conta' ? codigos.entrada?.(true) : null}
 
           {gerado ? (
             <View style={styles.cartao}>
@@ -91,7 +104,7 @@ function Painel({ treinoId, codigos, onFechar }: {
           ) : (
             <Pressable
               accessibilityRole="button"
-              onPress={() => { void gerar(); }}
+              onPress={pedirCodigo}
               disabled={ocupado}
               style={[styles.primario, ocupado ? styles.inativo : null]}
             >
@@ -113,11 +126,17 @@ function Painel({ treinoId, codigos, onFechar }: {
               <Text selectable style={styles.ajuda}>{formatarCodigo(item.codigo)}</Text>
               <Text style={styles.ajuda}>{validade(item)}</Text>
               <View style={styles.acoes}>
-                <Pressable accessibilityRole="button" onPress={() => enviar(item)} style={styles.secundario}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('treinos.codigo.enviarDe', { nome: item.nome })}
+                  onPress={() => enviar(item)}
+                  style={styles.secundario}
+                >
                   <Text style={styles.secundarioTexto}>{t('treinos.codigo.enviar')}</Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityLabel={t('treinos.codigo.cancelarDe', { nome: item.nome })}
                   onPress={() => setACancelar(item)}
                   disabled={ocupado}
                   style={styles.secundario}
@@ -142,6 +161,13 @@ function Painel({ treinoId, codigos, onFechar }: {
           }}
           onCancel={() => setACancelar(null)}
         />
+        {avisarPendencias ? (
+          <AvisoNaoSalvo
+            mensagem="treinos.naoSalvo.gerar"
+            onContinuar={() => { setAvisarPendencias(false); void gerar(); }}
+            onVoltar={() => setAvisarPendencias(false)}
+          />
+        ) : null}
       </SafeAreaView>
     </Modal>
   );

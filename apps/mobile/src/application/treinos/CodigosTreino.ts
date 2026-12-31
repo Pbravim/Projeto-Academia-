@@ -2,6 +2,7 @@ import type { CodigoTreino } from '@academia/contracts';
 
 import { normalizarCodigo } from '../../domain/treinos/codigo/codigoTreino';
 import { CodigoTreinoError, type MotivoCodigoTreino } from '../../domain/treinos/codigo/CodigoTreinoError';
+import { problemaDoTreino } from '../../domain/treinos/codigo/limitesDoCodigo';
 import type { TreinoJsonV1 } from '../../domain/treinos/treino-json/TreinoJsonSchema';
 import { CodigosTreinoApiError,type CodigosTreinoClient } from '../../infrastructure/treinos/CodigosTreinoApi';
 import { NotAuthenticatedError } from '../auth/AuthSession';
@@ -36,23 +37,60 @@ function traduzir(erro: unknown, recusas: Recusas): CodigoTreinoError {
   return new CodigoTreinoError(erro instanceof TypeError ? 'sem_internet' : 'falha');
 }
 
+/** O pedido pode ter chegado ao servidor: sem resposta, não se sabe se o código foi criado. */
+function semResposta(erro: unknown): boolean {
+  if (erro instanceof CodigosTreinoApiError) return erro.status === 0 || erro.status === 408 || erro.status >= 500;
+  return erro instanceof TypeError;
+}
+
+function codigoNovo(ativos: CodigoTreino[], antes: Set<string>, nome: string) {
+  return ativos.find((item) => !antes.has(item.codigo) && item.nome === nome);
+}
+
 /**
  * Treino compartilhado por código curto. Nada do que é recebido é guardado, e toda falha sai como
  * `CodigoTreinoError`, sem o código nem o conteúdo.
  */
 export class CodigosTreino {
+  /** Gerações que ficaram sem resposta, para não criar um segundo código na próxima tentativa. */
+  private readonly pendentes = new Map<string, { documento: string; antes: Set<string> }>();
+
   constructor(private readonly deps: CodigosTreinoDependencies) {}
 
   /** Gera um código para uma cópia do treino como está agora: o mesmo conteúdo do arquivo de exportação. */
   async gerar(treinoId: string): Promise<CodigoTreino> {
-    return this.comConta(async (api) => {
+    return this.comConta(async (api, contaId) => {
       const { conteudo } = await this.deps.exportarTreino.execute(treinoId);
-      const { nome, exercicios } = JSON.parse(conteudo) as TreinoJsonV1;
-      if (nome.trim().length < 2 || exercicios.length < 1 || exercicios.length > 100) {
-        throw new CodigoTreinoError('treino_invalido');
-      }
-      return api.gerar(conteudo);
+      const documento = JSON.parse(conteudo) as TreinoJsonV1;
+      const problema = problemaDoTreino(documento);
+      if (problema) throw new CodigoTreinoError('treino_invalido', problema);
+      return this.enviar(api, `${contaId}:${treinoId}`, conteudo, documento.nome.trim().replace(/\s+/g, ' '));
     }, { 400: 'treino_invalido', 409: 'limite' });
+  }
+
+  /** Cria o código uma vez só: se a resposta se perder, procura o que foi criado na lista. */
+  private async enviar(api: CodigosTreinoClient, chave: string, documento: string, nome: string): Promise<CodigoTreino> {
+    const ativos = await api.listar();
+    const pendente = this.pendentes.get(chave);
+    const mesmaCopia = pendente?.documento === documento ? pendente : undefined;
+    const jaCriado = mesmaCopia && codigoNovo(ativos, mesmaCopia.antes, nome);
+    if (jaCriado) {
+      this.pendentes.delete(chave);
+      return jaCriado;
+    }
+    const antes = mesmaCopia?.antes ?? new Set(ativos.map((item) => item.codigo));
+    try {
+      const gerado = await api.gerar(documento);
+      this.pendentes.delete(chave);
+      return gerado;
+    } catch (erro) {
+      if (!semResposta(erro)) throw erro;
+      this.pendentes.set(chave, { documento, antes });
+      const criado = codigoNovo(await api.listar().catch(() => []), antes, nome);
+      if (!criado) throw erro;
+      this.pendentes.delete(chave);
+      return criado;
+    }
   }
 
   async listar(): Promise<CodigoTreino[]> {
@@ -70,7 +108,7 @@ export class CodigosTreino {
     return this.comConta(async (api) => JSON.stringify(await api.abrir(codigo)), { 404: 'nao_encontrado' });
   }
 
-  private async comConta<T>(operacao: (api: CodigosTreinoClient) => Promise<T>, recusas: Recusas = {}): Promise<T> {
+  private async comConta<T>(operacao: (api: CodigosTreinoClient, contaId: string) => Promise<T>, recusas: Recusas = {}): Promise<T> {
     const contaId = this.deps.contaAtual();
     if (!contaId) throw new CodigoTreinoError('sem_conta');
     const conferirConta = () => {
@@ -79,7 +117,7 @@ export class CodigosTreino {
     try {
       await this.deps.garantirConta();
       conferirConta();
-      const resultado = await operacao(this.deps.api(contaId));
+      const resultado = await operacao(this.deps.api(contaId), contaId);
       conferirConta();
       return resultado;
     } catch (erro) {

@@ -26,3 +26,22 @@ describe('codigoTreino', () => {
     expect(codigoDoLink(`academia://treino#codigo=${'x'.repeat(50)}`)).toHaveLength(20);
   });
 });
+
+describe('codigoDoLink — variações aceitas', () => {
+  it.each([
+    'academia://treino/#codigo=ABCDEF23',
+    'ACADEMIA://treino#codigo=ABCDEF23',
+    'Academia://treino#codigo=abcd-ef23&x=1',
+  ])('%s', (url) => {
+    expect(codigoDoLink(url)).toBe('ABCDEF23');
+  });
+
+  it.each([
+    'academia://treino/outro#codigo=ABCDEF23',
+    'academia://treinos#codigo=ABCDEF23',
+    'academia://convite/treino#codigo=ABCDEF23',
+    'outro://treino#codigo=ABCDEF23',
+  ])('recusa %s', (url) => {
+    expect(codigoDoLink(url)).toBeNull();
+  });
+});

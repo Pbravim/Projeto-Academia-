@@ -1,3 +1,4 @@
+import { PerguntaDoLink } from './avisos';
 import { CampoCodigoTreino } from './CampoCodigoTreino';
 import { CompartilharPorCodigo } from './CompartilharPorCodigo';
 import type { CodigosTreinoDaAba, CodigosTreinoDaTela } from './tipos';
@@ -8,6 +9,9 @@ export function codigosDaAba(deps: CodigosTreinoDaTela): CodigosTreinoDaAba {
     campo: (onDocumento, codigoInicial) => (
       <CampoCodigoTreino codigos={deps} onDocumento={onDocumento} codigoInicial={codigoInicial} />
     ),
-    compartilhar: (treinoId) => <CompartilharPorCodigo treinoId={treinoId} codigos={deps} />,
+    compartilhar: (treinoId, temPendencias) => (
+      <CompartilharPorCodigo treinoId={treinoId} codigos={deps} temPendencias={temPendencias} />
+    ),
+    pergunta: (abrir, ficar) => <PerguntaDoLink onAbrir={abrir} onFicar={ficar} />,
   };
 }

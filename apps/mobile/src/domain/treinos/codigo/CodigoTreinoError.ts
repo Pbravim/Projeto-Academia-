@@ -1,3 +1,5 @@
+import type { ProblemaDoTreino } from './limitesDoCodigo';
+
 export type MotivoCodigoTreino =
   | 'formato'
   | 'sem_conta'
@@ -10,7 +12,7 @@ export type MotivoCodigoTreino =
 
 /** Falha ao gerar, listar, abrir ou cancelar um código. Não carrega o código nem o treino. */
 export class CodigoTreinoError extends Error {
-  constructor(readonly motivo: MotivoCodigoTreino) {
+  constructor(readonly motivo: MotivoCodigoTreino, readonly problema?: ProblemaDoTreino) {
     super(`codigo_treino.${motivo}`);
   }
 }

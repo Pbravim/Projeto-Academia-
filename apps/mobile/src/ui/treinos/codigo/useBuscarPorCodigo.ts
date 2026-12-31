@@ -48,8 +48,9 @@ export function useBuscarPorCodigo(
   useEffect(() => {
     if (!codigoInicial || !contaId || buscouDoLink.current) return;
     buscouDoLink.current = true;
-    void buscarTexto(codigoInicial);
-  }, [codigoInicial, contaId, buscarTexto]);
+    // O que está no campo, que pode ter sido corrigido enquanto se entrava na conta.
+    if (codigo.trim()) void buscarTexto(codigo);
+  }, [codigoInicial, contaId, codigo, buscarTexto]);
 
   return { codigo, erro, buscando, conectado: contaId !== null, onChangeCodigo, buscar: () => buscarTexto(codigo) };
 }

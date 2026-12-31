@@ -7,12 +7,14 @@ export interface CodigosTreinoDaTela {
   codigos: Pick<CodigosTreino, 'gerar' | 'listar' | 'cancelar' | 'buscar'>;
   contaAtual: () => string | null;
   aoMudarConta: (ouvinte: () => void) => () => void;
-  /** O acesso à conta que o app já tem, para quem está sem conta. */
-  entrada?: ReactNode;
+  /** O acesso à conta que o app já tem; `sessaoRecusada` quando o servidor não aceitou a sessão atual. */
+  entrada?: (sessaoRecusada: boolean) => ReactNode;
 }
 
 /** O que a aba Treinos desenha; ela não conhece conta nem servidor. */
 export interface CodigosTreinoDaAba {
   campo: (onDocumento: (conteudo: string) => unknown, codigoInicial?: string) => ReactNode;
-  compartilhar: (treinoId: string) => ReactNode;
+  compartilhar: (treinoId: string, temPendencias?: () => boolean) => ReactNode;
+  /** Pergunta antes de um link descartar o que não foi salvo. */
+  pergunta: (abrir: () => void, ficar: () => void) => ReactNode;
 }

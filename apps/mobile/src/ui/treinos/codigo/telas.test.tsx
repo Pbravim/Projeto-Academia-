@@ -2,6 +2,8 @@ import { createElement, type ReactNode } from 'react';
 import TestRenderer, { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CodigoTreinoError } from '../../../domain/treinos/codigo/CodigoTreinoError';
+
 import { codigosDaAba } from './codigosDaAba';
 import { EntrarNaContaParaCodigo } from './EntrarNaContaParaCodigo';
 import type { CodigosTreinoDaTela } from './tipos';
@@ -40,7 +42,7 @@ function montar(contaId: string | null) {
     buscar: vi.fn().mockResolvedValue('{}'),
   };
   const deps: CodigosTreinoDaTela = {
-    codigos, contaAtual: () => contaId, aoMudarConta: () => () => {}, entrada: createElement('Entrada'),
+    codigos, contaAtual: () => contaId, aoMudarConta: () => () => {}, entrada: (recusada) => createElement('Entrada', { recusada }),
   };
   return { codigos, aba: codigosDaAba(deps) };
 }
@@ -121,5 +123,75 @@ describe('campo "Tenho um código"', () => {
     expect((await render(<EntrarNaContaParaCodigo backup={backup} />)).root.findAll((n) => n.type === 'ContaAccessForm')).toHaveLength(1);
     nativo.conta.authenticated = true;
     expect((await render(<EntrarNaContaParaCodigo backup={backup} />)).root.findAll((n) => n.type === 'ContaAccessForm')).toHaveLength(0);
+  });
+});
+
+describe('revisão — telas', () => {
+  it('com algo não salvo no treino, pergunta antes de gerar', async () => {
+    const { aba, codigos } = montar('c1');
+    const r = await render(aba.compartilhar('t1', () => true));
+    await tocar(r, 'treinos.codigo.compartilhar');
+    await tocar(r, 'treinos.codigo.gerar');
+    const aviso = () => r.root.findAll((n) => n.type === 'ConfirmDialog' && n.props.visible);
+
+    expect(codigos.gerar).not.toHaveBeenCalled();
+    await act(async () => { aviso()[0]!.props.onCancel(); });
+    expect(aviso()).toHaveLength(0);
+    await tocar(r, 'treinos.codigo.gerar');
+    await act(async () => { aviso()[0]!.props.onConfirm(); });
+    expect(codigos.gerar).toHaveBeenCalledWith('t1');
+  });
+
+  it('os botões da lista dizem de qual treino são', async () => {
+    const { aba, codigos } = montar('c1');
+    codigos.listar.mockResolvedValue([item]);
+    const r = await render(aba.compartilhar('t1'));
+    await tocar(r, 'treinos.codigo.compartilhar');
+
+    const rotulos = r.root.findAll((n) => n.type === 'Pressable').map((n) => n.props.accessibilityLabel);
+    expect(rotulos).toContain('treinos.codigo.cancelarDe {"nome":"Peito"}');
+    expect(rotulos).toContain('treinos.codigo.enviarDe {"nome":"Peito"}');
+  });
+
+  it('diz o exercício e o campo acima do teto', async () => {
+    const { aba, codigos } = montar('c1');
+    codigos.gerar.mockRejectedValue(new CodigoTreinoError('treino_invalido',
+      { tipo: 'limite', campo: 'repsAlvo', min: 1, max: 999, posicao: 2, exercicio: 'Supino' }));
+    const r = await render(aba.compartilhar('t1'));
+    await tocar(r, 'treinos.codigo.compartilhar');
+    await tocar(r, 'treinos.codigo.gerar');
+
+    expect(textos(r).find((texto) => texto.startsWith('treinos.codigo.erros.limite_exercicio'))).toContain('Supino');
+  });
+
+  it.each(['campo', 'painel'])('sessão recusada pelo servidor oferece o acesso (%s)', async (onde) => {
+    const { aba, codigos } = montar('c1');
+    const recusa = new CodigoTreinoError('sem_conta');
+    codigos.buscar.mockRejectedValue(recusa);
+    codigos.gerar.mockRejectedValue(recusa);
+    const r = await render(onde === 'campo' ? aba.campo(vi.fn(), 'ABCDEF23') : aba.compartilhar('t1'));
+    if (onde === 'painel') {
+      await tocar(r, 'treinos.codigo.compartilhar');
+      await tocar(r, 'treinos.codigo.gerar');
+    }
+
+    expect(r.root.find((n) => n.type === 'Entrada').props.recusada).toBe(true);
+    expect(textos(r).filter((texto) => texto === 'treinos.codigo.erros.sem_conta')).toHaveLength(1);
+  });
+
+  it('com a sessão recusada o formulário aparece mesmo "conectado"', async () => {
+    nativo.conta.authenticated = true;
+    const r = await render(<EntrarNaContaParaCodigo backup={{} as never} sessaoRecusada />);
+    expect(r.root.findAll((n) => n.type === 'ContaAccessForm')).toHaveLength(1);
+  });
+
+  it('a pergunta do link abre ou fica', async () => {
+    const abrir = vi.fn();
+    const ficar = vi.fn();
+    const r = await render(montar('c1').aba.pergunta(abrir, ficar));
+    const dialogo = r.root.find((n) => n.type === 'ConfirmDialog');
+    await act(async () => { dialogo.props.onConfirm(); dialogo.props.onCancel(); });
+    expect(abrir).toHaveBeenCalled();
+    expect(ficar).toHaveBeenCalled();
   });
 });

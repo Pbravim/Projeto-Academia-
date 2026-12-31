@@ -127,3 +127,43 @@ describe('CodigosTreino', () => {
     await expect(codigos.listar()).rejects.toEqual(motivo('falha'));
   });
 });
+
+describe('CodigosTreino — geração sem resposta', () => {
+  const novo = { ...CRIADO, codigo: 'NNNNNNNN' };
+
+  it('não cria um segundo código na tentativa seguinte', async () => {
+    const { codigos, client } = await montar();
+    client.listar.mockReset().mockResolvedValueOnce([]).mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue([novo]);
+    client.gerar.mockRejectedValue(new CodigosTreinoApiError(408));
+
+    await expect(codigos.gerar('t1')).rejects.toEqual(motivo('sem_internet'));
+    await expect(codigos.gerar('t1')).resolves.toEqual(novo);
+
+    expect(client.gerar).toHaveBeenCalledTimes(1);
+  });
+
+  it('se nada foi criado, a tentativa seguinte gera', async () => {
+    const { codigos, client } = await montar();
+    client.listar.mockResolvedValue([]);
+    client.gerar.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue(novo);
+
+    await expect(codigos.gerar('t1')).rejects.toEqual(motivo('sem_internet'));
+    await expect(codigos.gerar('t1')).resolves.toEqual(novo);
+
+    expect(client.gerar).toHaveBeenCalledTimes(2);
+  });
+
+  it('um valor acima do teto não é enviado e diz qual exercício', async () => {
+    const { codigos, client, exportarTreino } = await montar();
+    const { conteudo } = await exportarTreino.execute('t1');
+    const documento = JSON.parse(conteudo);
+    documento.exercicios[0].repsAlvo = 1000;
+    vi.spyOn(exportarTreino, 'execute').mockResolvedValue({ nomeArquivo: 'a.json', conteudo: JSON.stringify(documento) });
+
+    await expect(codigos.gerar('t1')).rejects.toMatchObject({
+      motivo: 'treino_invalido',
+      problema: { campo: 'repsAlvo', posicao: 1, exercicio: 'Supino reto', min: 1, max: 999 },
+    });
+    expect(client.listar).not.toHaveBeenCalled();
+  });
+});

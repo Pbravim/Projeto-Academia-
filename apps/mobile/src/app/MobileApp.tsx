@@ -36,7 +36,12 @@ function useCicloDaAbaTreinos(onSemanaMudou: () => void, abaAtiva: boolean) {
 
 function codigosDaAbaTreinos() {
   const codigos = mobileDependencies.treinos.codigos;
-  return codigos && codigosDaAba({ ...codigos, entrada: <EntrarNaContaParaCodigo backup={mobileDependencies.backup} /> });
+  return codigos && codigosDaAba({
+    ...codigos,
+    entrada: (sessaoRecusada) => (
+      <EntrarNaContaParaCodigo backup={mobileDependencies.backup} sessaoRecusada={sessaoRecusada} />
+    ),
+  });
 }
 
 const PERFIL_DEPS = {

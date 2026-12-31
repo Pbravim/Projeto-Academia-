@@ -22,7 +22,7 @@ function montar() {
   };
   const deps: CodigosTreinoDaTela = {
     codigos: new CodigosTreino({
-      exportarTreino: { execute: async () => ({ nomeArquivo: 'a.json', conteudo: '{"nome":"Peito","exercicios":[{}]}' }) },
+      exportarTreino: { execute: async () => ({ nomeArquivo: 'a.json', conteudo: '{"nome":"Peito","exercicios":[{"nome":"Supino"}]}' }) },
       contaAtual: () => conta.id,
       garantirConta: async () => conta.id,
       api: () => client,
@@ -136,5 +136,56 @@ describe('useBuscarPorCodigo', () => {
     await flush();
     expect(result.current.codigo).toBe('ABC');
     expect(result.current.erro).toBe('treinos.codigo.erros.formato');
+  });
+});
+
+describe('revisão — geração e busca', () => {
+  it('toque duplo gera um código só', async () => {
+    const { deps, client } = montar();
+    const { result } = await renderHook(() => useCompartilharPorCodigo('t1', deps.codigos));
+    await flush();
+
+    await act(async () => { await Promise.all([result.current.gerar(), result.current.gerar()]); });
+
+    expect(client.gerar).toHaveBeenCalledTimes(1);
+  });
+
+  it('sem resposta na geração, recarrega a lista e mostra o código que foi criado', async () => {
+    const { deps, client } = montar();
+    const criado = { ...ativo('CCCCCCCC'), nome: 'Peito' };
+    client.gerar.mockRejectedValue(new TypeError('Network request failed'));
+    client.listar.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValue([criado]);
+    const { result } = await renderHook(() => useCompartilharPorCodigo('t1', deps.codigos));
+    await flush();
+
+    await act(async () => { await result.current.gerar(); });
+
+    expect(result.current.gerado?.codigo).toBe('CCCCCCCC');
+    expect(result.current.erro).toBeNull();
+    expect(result.current.ativos).toEqual([criado]);
+  });
+
+  it('sem resposta e sem código na lista, mostra o erro com a lista atualizada', async () => {
+    const { deps, client } = montar();
+    client.gerar.mockRejectedValue(new CodigosTreinoApiError(408));
+    const { result } = await renderHook(() => useCompartilharPorCodigo('t1', deps.codigos));
+    await flush();
+
+    await act(async () => { await result.current.gerar(); });
+
+    expect(result.current.erro).toBe('treinos.codigo.erros.sem_internet');
+    expect(result.current.ativos).toHaveLength(2);
+  });
+
+  it('o código corrigido antes de entrar na conta é o que se busca', async () => {
+    const { deps, client, conta, entrar } = montar();
+    conta.id = null;
+    const { result } = await renderHook(() => useBuscarPorCodigo(deps, vi.fn(), 'ABCDEF23'));
+    await act(async () => { result.current.onChangeCodigo('WXYZ-WXYZ'); });
+
+    await entrar('c1');
+    await flush();
+
+    expect(client.abrir.mock.calls).toEqual([['WXYZWXYZ']]);
   });
 });

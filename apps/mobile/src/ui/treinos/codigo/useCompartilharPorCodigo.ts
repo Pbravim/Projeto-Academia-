@@ -2,6 +2,7 @@ import type { CodigoTreino } from '@academia/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { CodigoTreinoError } from '../../../domain/treinos/codigo/CodigoTreinoError';
+import type { ProblemaDoTreino } from '../../../domain/treinos/codigo/limitesDoCodigo';
 
 import { chaveDoErroDeCodigo } from './mensagemDoErro';
 import type { CodigosTreinoDaTela } from './tipos';
@@ -12,6 +13,7 @@ export function useCompartilharPorCodigo(treinoId: string, codigos: CodigosTrein
   const [ativos, setAtivos] = useState<CodigoTreino[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [problema, setProblema] = useState<ProblemaDoTreino | null>(null);
   const emCurso = useRef(false);
 
   const executar = useCallback(async (operacao: () => Promise<void>) => {
@@ -19,9 +21,11 @@ export function useCompartilharPorCodigo(treinoId: string, codigos: CodigosTrein
     emCurso.current = true;
     setOcupado(true);
     setErro(null);
+    setProblema(null);
     try {
       await operacao();
     } catch (falha) {
+      setProblema(falha instanceof CodigoTreinoError ? falha.problema ?? null : null);
       setErro(chaveDoErroDeCodigo(falha));
     } finally {
       emCurso.current = false;
@@ -37,9 +41,18 @@ export function useCompartilharPorCodigo(treinoId: string, codigos: CodigosTrein
   useEffect(() => { void recarregar(); }, [recarregar]);
 
   const gerar = () => executar(async () => {
-    const novo = await codigos.gerar(treinoId);
+    let novo: CodigoTreino;
+    try {
+      novo = await codigos.gerar(treinoId);
+    } catch (falha) {
+      // Sem resposta, a lista mostra o que de fato existe no servidor.
+      if (falha instanceof CodigoTreinoError && falha.motivo === 'sem_internet') {
+        await codigos.listar().then(setAtivos, () => undefined);
+      }
+      throw falha;
+    }
     setGerado(novo);
-    setAtivos((atuais) => atuais && [novo, ...atuais]);
+    setAtivos((atuais) => atuais && [novo, ...atuais.filter((item) => item.codigo !== novo.codigo)]);
   });
 
   const retirar = (codigo: string) => {
@@ -58,5 +71,5 @@ export function useCompartilharPorCodigo(treinoId: string, codigos: CodigosTrein
     retirar(codigo);
   });
 
-  return { gerado, ativos, erro, ocupado, gerar, cancelar, recarregar };
+  return { gerado, ativos, erro, problema, ocupado, gerar, cancelar, recarregar };
 }
