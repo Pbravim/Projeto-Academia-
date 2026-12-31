@@ -19,3 +19,4 @@ export type * from './sync.dto';
 export type * from './vinculo-acompanhamento.dto';
 export type * from './peca-divulgacao.dto';
 export type * from './reducao-capacidade.dto';
+export type * from './codigo-treino.dto';

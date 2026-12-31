@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module';
 import { AvaliacoesModule } from './avaliacoes/avaliacoes.module';
 import { CadastroProfissionalModule } from './cadastro-profissional/cadastro-profissional.module';
 import { ChatAcompanhamentoModule } from './chat-acompanhamento/chat-acompanhamento.module';
+import { CodigosTreinoModule } from './codigos-treino/codigos-treino.module';
 import { ConviteAcompanhamentoModule } from './convites-acompanhamento/convite-acompanhamento.module';
 import { CotaProfissionalIaModule } from './cota-profissional-ia/cota-profissional-ia.module';
 import { EmailVerificationModule } from './email-verification/email-verification.module';
@@ -26,6 +27,7 @@ import { VinculoAcompanhamentoModule } from './vinculos-acompanhamento/vinculo-a
     AuthModule,
     AssinaturaProfissionalModule,
     AvaliacoesModule,
+    CodigosTreinoModule,
     CadastroProfissionalModule,
     ChatAcompanhamentoModule,
     ConviteAcompanhamentoModule,
