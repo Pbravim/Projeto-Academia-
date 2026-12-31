@@ -39,6 +39,13 @@ describe('formulário da avaliação: dobras, sexo e nascimento', () => {
       expect(montarDados({ ...campos, dobras: { ...campos.dobras, ...dobra } })).toBeUndefined();
     });
 
+  it('nascimento depois da avaliação, ou a mais de 120 anos dela, impede o envio; no mesmo dia passa', () => {
+    expect(montarDados({ ...iniciarFormulario(base), nascimento: '2026-11-02' })).toBeUndefined();
+    expect(montarDados({ ...iniciarFormulario(base), nascimento: '1905-10-31' })).toBeUndefined();
+    expect(montarDados({ ...iniciarFormulario(base), nascimento: '1905-11-02' })?.composicao).toEqual({ nascimento: '1905-11-02' });
+    expect(montarDados({ ...iniciarFormulario(base), nascimento: '2026-11-01' })?.composicao).toEqual({ nascimento: '2026-11-01' });
+  });
+
   it('nascimento que não é uma data impede o envio', () => {
     expect(montarDados({ ...iniciarFormulario(base), nascimento: '17/05/1990' })).toBeUndefined();
     expect(montarDados({ ...iniciarFormulario(base), nascimento: '1990-02-31' })).toBeUndefined();

@@ -73,8 +73,25 @@ export function numeroDobra(valor: string) {
   return numero !== undefined && numero <= limiteDobraMm ? numero : undefined;
 }
 
-/** Nascimento vazio é aceito (o campo é opcional); preenchido, precisa ser uma data real. */
-export const nascimentoValido = (valor: string) => !valor.trim() || dataValida(valor.trim());
+/** Idade em anos completos no dia da avaliação; `null` fora de 0 a 120. A mesma regra do servidor. */
+function idadeNaData(nascimento: string, data: string): number | null {
+  const [anoN, mesN, diaN] = nascimento.split('-').map(Number);
+  const [anoD, mesD, diaD] = data.split('-').map(Number);
+  const idade = anoD - anoN - (mesD < mesN || (mesD === mesN && diaD < diaN) ? 1 : 0);
+  return idade >= 0 && idade <= 120 ? idade : null;
+}
+
+/**
+ * Nascimento vazio é aceito (o campo é opcional); preenchido, precisa ser uma data real, não
+ * posterior à data da avaliação e a no máximo 120 anos dela, senão o servidor recusa o pedido.
+ */
+export function nascimentoValido(valor: string, dataDaAvaliacao: string) {
+  const nascimento = valor.trim();
+  if (!nascimento) return true;
+  if (!dataValida(nascimento)) return false;
+  const data = dataDaAvaliacao.trim();
+  return !dataValida(data) || idadeNaData(nascimento, data) !== null;
+}
 
 /**
  * Dobras, sexo e nascimento para enviar. `undefined` = não mandar o campo (nada foi informado e a
@@ -90,7 +107,7 @@ function composicaoDosCampos(campos: CamposAvaliacao): ComposicaoAvaliacao | und
     dobrasMm[dobra] = valor;
   }
   const nascimento = campos.nascimento?.trim();
-  if (nascimento && !dataValida(nascimento)) return 'invalida';
+  if (!nascimentoValido(nascimento ?? '', campos.data)) return 'invalida';
   const composicao: ComposicaoAvaliacao = {
     ...(Object.keys(dobrasMm).length ? { dobrasMm } : {}),
     ...(campos.sexo ? { sexo: campos.sexo } : {}),

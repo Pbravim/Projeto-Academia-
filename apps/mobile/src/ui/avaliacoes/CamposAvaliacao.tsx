@@ -94,7 +94,7 @@ function Composicao({ campos, trocar, validar, bloqueado }: Props) {
           onPress={() => trocar('sexo', campos.sexo === sexo ? '' : sexo)} />
       ))}
       <Campo label={text.nascimento} valor={campos.nascimento} mudar={(valor) => trocar('nascimento', valor)} max={10}
-        erro={nascimentoValido(campos.nascimento) ? undefined : text.dataInvalida} {...{ validar, bloqueado }} />
+        erro={nascimentoValido(campos.nascimento, campos.data) ? undefined : text.nascimentoInvalido} {...{ validar, bloqueado }} />
     </View>
   );
 }

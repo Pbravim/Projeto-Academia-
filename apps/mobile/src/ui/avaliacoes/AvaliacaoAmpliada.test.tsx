@@ -87,6 +87,36 @@ describe('avaliação com dobras e % de gordura', () => {
     expect(api.salvar).toHaveBeenCalledWith('vinculo-1', 'av-r', { data: '2026-12-20', composicao });
   });
 
+  it('apagar a composição depois de salvar manda vazio, para o servidor apagar também', async () => {
+    const api = cliente({ salvar: vi.fn().mockResolvedValue(rascunho) });
+    await editar({ api, avaliacao: rascunho });
+    await digitar('Coxa (mm)', '18');
+    await tocar('Salvar rascunho');
+    expect(api.salvar).toHaveBeenLastCalledWith('vinculo-1', 'av-r', { data: '2026-12-20', composicao: { dobrasMm: { coxa: 18 } } });
+    await digitar('Coxa (mm)', '');
+    await tocar('Salvar rascunho');
+    expect(api.salvar).toHaveBeenLastCalledWith('vinculo-1', 'av-r', { data: '2026-12-20', composicao: {} });
+  });
+
+  it('mesmo que o primeiro envio falhe, esvaziar depois manda vazio (o servidor pode ter gravado)', async () => {
+    const api = cliente({ salvar: vi.fn().mockRejectedValueOnce(new Error('sem resposta')).mockResolvedValue(rascunho) });
+    await editar({ api, avaliacao: rascunho });
+    await digitar('Coxa (mm)', '18');
+    await tocar('Salvar rascunho');
+    await digitar('Coxa (mm)', '');
+    await tocar('Salvar rascunho');
+    expect(api.salvar).toHaveBeenLastCalledWith('vinculo-1', 'av-r', { data: '2026-12-20', composicao: {} });
+  });
+
+  it('nascimento depois da data da avaliação mostra o erro no campo e não envia', async () => {
+    const api = cliente({});
+    await editar({ api, avaliacao: rascunho });
+    await digitar('Data de nascimento (AAAA-MM-DD)', '2090-05-17');
+    await tocar('Salvar rascunho');
+    expect(api.salvar).not.toHaveBeenCalled();
+    expect(textos()).toContain('Informe uma data de nascimento válida no formato AAAA-MM-DD, anterior à data da avaliação.');
+  });
+
   it('dobra fora do limite mostra o erro e não envia', async () => {
     const api = cliente({});
     await editar({ api, avaliacao: rascunho });
@@ -169,5 +199,20 @@ describe('avaliações publicadas: gordura, pose e comparação', () => {
     expect(textos()).toContain('68 kg → 72 kg (+4 kg)');
     await tocar('Antes: 01/10/2026 · trocar');
     expect(botoes()).toContain('Antes: 01/11/2026 · trocar');
+    // Com "Antes" em novembro, só dezembro é mais nova: "Depois" não tem o que trocar.
+    expect(botoes()).toContain('Depois: 01/12/2026');
+  });
+
+  it('"Depois" só percorre avaliações mais novas que "Antes": a comparação nunca fica invertida no tempo', async () => {
+    const outubro = { ...novembro, id: 'av-out', data: '2026-10-01', pesoKg: 68, fotos: [] };
+    await abrir(cliente({ listar: vi.fn().mockResolvedValue([dezembro, novembro, outubro]) }));
+    await tocar('Comparar avaliações');
+    await tocar('Antes: 01/11/2026 · trocar');
+    // "Antes" em outubro: "Depois" alterna entre dezembro e novembro, nunca outubro.
+    await tocar('Depois: 01/12/2026 · trocar');
+    expect(botoes()).toEqual(expect.arrayContaining(['Antes: 01/10/2026', 'Depois: 01/11/2026 · trocar']));
+    expect(textos()).toContain('68 kg → 70 kg (+2 kg)');
+    await tocar('Depois: 01/11/2026 · trocar');
+    expect(botoes()).toContain('Depois: 01/12/2026 · trocar');
   });
 });

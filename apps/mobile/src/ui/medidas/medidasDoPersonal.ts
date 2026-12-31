@@ -26,14 +26,20 @@ export function instanteDoDia(data: string): string {
   return new Date(ano, mes - 1, dia, 12).toISOString();
 }
 
+/** Avaliação datada no futuro (erro de digitação do personal) não entra: viraria o valor "atual" do aluno. */
+function ateHoje(avaliacoes: readonly Avaliacao[], hoje: Date): readonly Avaliacao[] {
+  const dia = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+  return avaliacoes.filter((avaliacao) => avaliacao.data.slice(0, 10) <= dia);
+}
+
 /**
  * Dobras e circunferências das avaliações, com as mesmas chaves do registro do aluno. O personal
  * dá nome livre às circunferências: só entram as que têm o nome de uma região do app ("Cintura",
  * "Braço direito"); as outras continuam visíveis na própria avaliação. Avaliação sem nenhuma
  * dessas medidas nem percentual de gordura fica de fora.
  */
-export function medidasDoPersonal(avaliacoes: readonly Avaliacao[]): MedidaDoPersonal[] {
-  return avaliacoes.flatMap((avaliacao) => {
+export function medidasDoPersonal(avaliacoes: readonly Avaliacao[], hoje: Date = new Date()): MedidaDoPersonal[] {
+  return ateHoje(avaliacoes, hoje).flatMap((avaliacao) => {
     const valores: ValoresDeMedida = {};
     for (const { nome, valorCm } of avaliacao.circunferencias ?? []) {
       const local = circunferenciaPeloNome.get(normalizar(nome));
@@ -50,7 +56,7 @@ export function medidasDoPersonal(avaliacoes: readonly Avaliacao[]): MedidaDoPer
 }
 
 /** Pesos das avaliações, para o gráfico de peso do aluno. */
-export function pesosDoPersonal(avaliacoes: readonly Avaliacao[]): { id: string; dataRegistro: string; pesoKg: number }[] {
-  return avaliacoes.flatMap((avaliacao) => (avaliacao.pesoKg === undefined
+export function pesosDoPersonal(avaliacoes: readonly Avaliacao[], hoje: Date = new Date()): { id: string; dataRegistro: string; pesoKg: number }[] {
+  return ateHoje(avaliacoes, hoje).flatMap((avaliacao) => (avaliacao.pesoKg === undefined
     ? [] : [{ id: `avaliacao:${avaliacao.id}`, dataRegistro: instanteDoDia(avaliacao.data), pesoKg: avaliacao.pesoKg }]));
 }

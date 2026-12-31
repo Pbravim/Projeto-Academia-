@@ -1,5 +1,5 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { PerfilCorporal, Sexo } from '../../domain/medidas/gorduraCorporal';
@@ -29,6 +29,8 @@ export interface MedidasDependencies {
   registrarErro: (onde: string, erro: unknown) => void;
   /** Medidas das avaliações publicadas pelo personal, só para leitura. Ausente = o cartão mostra só o registro do aluno. */
   doPersonal?: () => Promise<MedidaDoPersonal[]>;
+  /** As avaliações são por conta: avisa quando a sessão muda, para a tela reler. */
+  aoMudarConta?: (ouvinte: () => void) => () => void;
   /** Ausente = perfil sem o cartão de fotos de progresso. */
   fotos?: FotosDependencies;
 }
@@ -70,19 +72,28 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
     } catch (e) {
       dependencies.registrarErro('medidas.carregar', e);
     }
-    // Depois do registro local, sem segurar a tela: as avaliações vêm do servidor.
-    if (dependencies.doPersonal) {
-      try {
-        setDoPersonal(await dependencies.doPersonal());
-      } catch (e) {
-        dependencies.registrarErro('medidas.doPersonal', e);
-      }
+  }, [dependencies]);
+
+  // As avaliações vêm do servidor, à parte do registro local: salvar e excluir não esperam por elas.
+  const pedidoDoPersonal = useRef(0);
+  const carregarDoPersonal = useCallback(async (limpar = false) => {
+    const pedido = ++pedidoDoPersonal.current;
+    if (limpar) setDoPersonal([]);
+    if (!dependencies.doPersonal) return;
+    try {
+      const recebidas = await dependencies.doPersonal();
+      // Resposta de um pedido antigo (outra conta, por exemplo) não entra.
+      if (pedido === pedidoDoPersonal.current) setDoPersonal(recebidas);
+    } catch (e) {
+      dependencies.registrarErro('medidas.doPersonal', e);
     }
   }, [dependencies]);
 
   // Recarrega a cada volta à aba: o backup pode ter trazido medições de outro aparelho.
   const abaAtiva = useTabActive();
-  useEffect(() => { if (abaAtiva) void carregar(); }, [abaAtiva, carregar]);
+  useEffect(() => { if (abaAtiva) { void carregar(); void carregarDoPersonal(); } }, [abaAtiva, carregar, carregarDoPersonal]);
+  // Troca de conta: o que estava na tela era de outra pessoa.
+  useEffect(() => dependencies.aoMudarConta?.(() => { void carregarDoPersonal(true); }), [dependencies, carregarDoPersonal]);
 
   const vm = useMemo(() => buildMedidasViewModel(medidas, perfil, locale, serie, doPersonal), [medidas, perfil, locale, serie, doPersonal]);
   const formatarEixo = useCallback(

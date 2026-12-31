@@ -432,6 +432,7 @@ const avaliacoesDoPersonal = criarAvaliacoesDoPersonal({
   contaAtual: () => authSession.accountId,
   vinculos: () => vinculosApi.consultar('aluno'),
   avaliacoes: (vinculoId) => avaliacoesApi.listar(vinculoId, 'aluno'),
+  registrarErro: (onde, erro) => logger.error(onde, erro instanceof Error ? erro : new Error(String(erro))),
 });
 
 export const mobileDependencies = {
@@ -770,6 +771,7 @@ export const mobileDependencies = {
     now: () => new Date(),
     registrarErro: (onde: string, erro: unknown) => logger.error(onde, erro instanceof Error ? erro : new Error(String(erro))),
     doPersonal: async () => medidasDoPersonal(await avaliacoesDoPersonal.publicadas()),
+    aoMudarConta: (ouvinte: () => void) => authSession.subscribe(ouvinte),
     fotos: {
       fotos: fotosDeProgresso,
       aoMudarConta: (ouvinte: () => void) => authSession.subscribe(ouvinte),
@@ -786,6 +788,7 @@ export const mobileDependencies = {
     }),
     listRegistrosPeso: new ListRegistrosPesoUseCase(registroPesoRepository),
     pesosDoPersonal: async () => pesosDoPersonal(await avaliacoesDoPersonal.publicadas()),
+    aoMudarConta: (ouvinte: () => void) => authSession.subscribe(ouvinte),
     deleteRegistroPeso: new DeleteRegistroPesoUseCase(registroPesoRepository),
     updateRegistroPeso: new UpdateRegistroPesoUseCase({ registroPesoRepository, now: () => new Date() }),
     logger,

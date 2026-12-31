@@ -16,7 +16,10 @@ vi.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'pt-BR' 
 
 const dia = (atras: number) => new Date(Date.now() - atras * 24 * 60 * 60 * 1000);
 
-async function cenario(pesosDoPersonal: () => Promise<{ id: string; dataRegistro: string; pesoKg: number }[]>) {
+async function cenario(
+  pesosDoPersonal: () => Promise<{ id: string; dataRegistro: string; pesoKg: number }[]>,
+  aoMudarConta?: (ouvinte: () => void) => () => void,
+) {
   const repository = new InMemoryRegistroPesoRepository();
   await repository.save(RegistroPeso.create({ id: 'a', pesoKg: 80, dataRegistro: dia(4) }));
   await repository.save(RegistroPeso.create({ id: 'b', pesoKg: 81, dataRegistro: dia(1) }));
@@ -27,6 +30,7 @@ async function cenario(pesosDoPersonal: () => Promise<{ id: string; dataRegistro
     deleteRegistroPeso: new DeleteRegistroPesoUseCase(repository),
     updateRegistroPeso: new UpdateRegistroPesoUseCase({ registroPesoRepository: repository, now: () => new Date() }),
     pesosDoPersonal,
+    aoMudarConta,
     logger,
   }));
   await act(async () => { await Promise.resolve(); });
@@ -48,6 +52,18 @@ describe('usePesoController — pesos das avaliações do personal', () => {
     await act(async () => { hook.result.current.onStartEdit?.('avaliacao:x'); });
     expect(hook.result.current.editingId).toBeNull();
     expect(await repository.list()).toHaveLength(2);
+  });
+
+  it('troca de conta tira da tela os pesos da conta anterior e relê os da nova', async () => {
+    let avisar = () => undefined as void;
+    const consulta = vi.fn()
+      .mockResolvedValueOnce([{ id: 'avaliacao:x', dataRegistro: dia(2).toISOString(), pesoKg: 79 }])
+      .mockResolvedValueOnce([]);
+    const { hook } = await cenario(consulta, (ouvinte) => { avisar = ouvinte; return () => undefined; });
+    expect(hook.result.current.viewModel.cards.map((c) => c.id)).toEqual(['b', 'avaliacao:x', 'a']);
+    await act(async () => { avisar(); await Promise.resolve(); });
+    expect(hook.result.current.viewModel.cards.map((c) => c.id)).toEqual(['b', 'a']);
+    expect(consulta).toHaveBeenCalledTimes(2);
   });
 
   it('se a consulta falha, a tela mostra só o registro do aluno, sem mensagem de erro', async () => {

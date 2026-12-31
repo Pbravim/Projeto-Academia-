@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useMemo, useState } from 'react';
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { DeleteRegistroPesoUseCase } from '../../../application/peso/use-cases/DeleteRegistroPesoUseCase';
 import type { ListRegistrosPesoUseCase } from '../../../application/peso/use-cases/ListRegistrosPesoUseCase';
@@ -23,6 +23,8 @@ export interface PesoControllerDependencies {
   updateRegistroPeso?: UpdateRegistroPesoUseCase;
   /** Pesos das avaliações publicadas pelo personal, só para leitura. Ausente = só o registro do aluno. */
   pesosDoPersonal?: () => Promise<{ id: string; dataRegistro: string; pesoKg: number }[]>;
+  /** As avaliações são por conta: avisa quando a sessão muda, para a tela reler. */
+  aoMudarConta?: (ouvinte: () => void) => () => void;
   logger: AppLogger;
 }
 
@@ -69,6 +71,7 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
   // Enquanto a pessoa não escolhe, o período é o primeiro que tem pesagem.
   const [periodoEscolhido, setPeriodo] = useState<PeriodoPeso | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const pedidoDoPersonal = useRef(0);
 
   const loadRegistros = async () => {
     try {
@@ -85,10 +88,17 @@ export function usePesoController(dependencies: PesoControllerDependencies): Pes
   useEffect(() => {
     void loadRegistros();
     // As avaliações vêm do servidor: chegam depois, sem segurar o registro local, e a falha não vira erro na tela.
-    dependencies.pesosDoPersonal?.().then(
-      (pesos) => startTransition(() => setDoPersonal(pesos)),
-      (error: unknown) => dependencies.logger.error('peso.do_personal_failed', error),
-    );
+    const carregarDoPersonal = () => {
+      const pedido = ++pedidoDoPersonal.current;
+      dependencies.pesosDoPersonal?.().then(
+        // Resposta de um pedido antigo (outra conta, por exemplo) não entra.
+        (pesos) => { if (pedido === pedidoDoPersonal.current) startTransition(() => setDoPersonal(pesos)); },
+        (error: unknown) => dependencies.logger.error('peso.do_personal_failed', error),
+      );
+    };
+    carregarDoPersonal();
+    // Troca de conta: o que estava na tela era de outra pessoa.
+    return dependencies.aoMudarConta?.(() => { setDoPersonal([]); carregarDoPersonal(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadRegistros é recriada a cada render; este efeito é só de montagem (roda 1x)
   }, []);
 

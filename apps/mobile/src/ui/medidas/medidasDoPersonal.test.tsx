@@ -54,6 +54,13 @@ describe('medidasDoPersonal', () => {
     expect([instante.getFullYear(), instante.getMonth(), instante.getDate(), instante.getHours()]).toEqual([2026, 11, 10, 12]);
   });
 
+  it('avaliação datada depois de hoje não entra em medidas nem em pesos', () => {
+    const hoje = new Date(2026, 11, 9, 23);
+    expect(medidasDoPersonal([completa], hoje)).toEqual([]);
+    expect(pesosDoPersonal([completa], hoje)).toEqual([]);
+    expect(pesosDoPersonal([completa], new Date(2026, 11, 10, 0))).toHaveLength(1);
+  });
+
   it('pesos: só das avaliações que têm peso', () => {
     expect(pesosDoPersonal([completa, base])).toEqual([{ id: 'avaliacao:a1', dataRegistro: instanteDoDia('2026-12-10'), pesoKg: 80.5 }]);
   });
@@ -101,6 +108,31 @@ describe('medidas do aluno com as avaliações do personal', () => {
     expect(por(r, 'medida-excluir-avaliacao:a1')).toHaveLength(0);
     expect(por(r, 'medida-editar-m1')).toHaveLength(1);
     expect(por(r, 'medidas-gordura')[0].props.children).toBe('17,4%');
+  });
+
+  it('troca de conta limpa as linhas do personal e relê; resposta atrasada da conta anterior não entra', async () => {
+    let avisar = () => undefined as void;
+    const entregas: ((medidas: ReturnType<typeof medidasDoPersonal>) => void)[] = [];
+    const r = await montar({
+      aoMudarConta: (ouvinte) => { avisar = ouvinte; return () => undefined; },
+      doPersonal: () => new Promise((resolve) => { entregas.push(resolve); }),
+    });
+    await act(async () => { avisar(); });
+    // A primeira consulta (conta anterior) responde só agora: é descartada.
+    await act(async () => { entregas[0](medidasDoPersonal([completa])); });
+    expect(por(r, 'medida-item-avaliacao:a1')).toHaveLength(0);
+    await act(async () => { entregas[1](medidasDoPersonal([{ ...completa, id: 'outra' }])); });
+    expect(por(r, 'medida-item-avaliacao:outra')).toHaveLength(1);
+  });
+
+  it('salvar uma medição não espera a consulta das avaliações', async () => {
+    const r = await montar({ doPersonal: () => new Promise(() => undefined) });
+    await act(async () => { por(r, 'medidas-registrar')[0].props.onPress(); });
+    await act(async () => { por(r, 'medida-circ.cintura')[0].props.onChangeText('80'); });
+    await act(async () => { await por(r, 'medidas-salvar')[0].props.onPress(); });
+    expect(por(r, 'medidas-salvar')).toHaveLength(0);
+    await act(async () => { por(r, 'medidas-registrar')[0].props.onPress(); });
+    expect(por(r, 'medida-circ.cintura')[0].props.editable).toBe(true);
   });
 
   it('se as avaliações não carregam, o registro do aluno aparece igual e o erro é registrado', async () => {

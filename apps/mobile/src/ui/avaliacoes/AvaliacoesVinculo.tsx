@@ -125,7 +125,7 @@ function AvaliacoesConteudo({ api, vinculoId, papel, suspenso: motivoSuspensao =
       </> : null}
       {consulta.estado === 'erro' ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text.erroConsulta}</Text> : null}
       <EditarAvaliacao api={api} vinculoId={vinculoId} avaliacao={selecao.avaliacao} modoCorrecao={selecao.corrigir} onSalvar={guardar}
-        anterior={consulta.estado === 'pronto' ? consulta.avaliacoes.find((item) => item.composicao) : undefined}
+        anterior={consulta.estado === 'pronto' ? consulta.avaliacoes.find((item) => item.composicao?.sexo || item.composicao?.nascimento) : undefined}
         onVoltar={() => setSelecao(null)}
         onPublicar={(avaliacao) => { guardar(avaliacao); setSelecao(null); setPublicada(selecao.corrigir ? 'corrigida' : 'publicada'); }} />
     </>;

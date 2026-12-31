@@ -79,6 +79,9 @@ export function EditarAvaliacao({ api, vinculoId, avaliacao, anterior, modoCorre
     if (modoCorrecao && !confirmar) { setConfirmar(true); return; }
     emCurso.current = true;
     setEstado('salvando');
+    // O servidor pode gravar a composição mesmo que a resposta se perca: daqui em diante,
+    // esvaziar os campos tem de apagar o que foi enviado, e não "não mexer".
+    if (dados.composicao) setCampos((atual) => (atual.tinhaComposicao ? atual : { ...atual, tinhaComposicao: true }));
     try {
       if (modoCorrecao && avaliacao) {
         await correcao.corrigir(dados);

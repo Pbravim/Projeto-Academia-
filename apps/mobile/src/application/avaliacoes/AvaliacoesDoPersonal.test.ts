@@ -47,6 +47,8 @@ describe('avaliações do personal para o aluno', () => {
     const { servico, avaliacoes } = cenario();
     avaliacoes.mockImplementationOnce(async () => { throw new Error('403'); });
     expect((await servico.publicadas()).map((a) => a.id)).toEqual(['a2']);
+    // Resultado pela metade não fica guardado: a consulta seguinte volta ao servidor e vem inteira.
+    expect((await servico.publicadas()).map((a) => a.id)).toEqual(['a2', 'a1']);
   });
 
   it('falha na lista de vínculos sobe e não fica guardada', async () => {
