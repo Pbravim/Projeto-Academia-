@@ -1,20 +1,15 @@
 import type { ConsultaEquipePilotoProfissional, ConsultaPilotoProfissional, ListaEquipePilotoProfissional } from '@academia/contracts';
 import { ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { type CadastroProfissional, type LiberacaoPilotoProfissional, Prisma } from '@prisma/client';
+import { type LiberacaoPilotoProfissional, Prisma } from '@prisma/client';
 
 import { acessoDaAssinaturaDaConta, atendimentoSuspenso, exigirAssinaturaParaAtender } from '../assinatura-profissional/acesso-assinatura';
 import { CadastroProfissionalService } from '../cadastro-profissional/cadastro-profissional.service';
-import { temAprovacao } from '../cadastro-profissional/revalidacao-cref';
 import { estaNaLista, PapeisService } from '../papeis/papeis.service';
 import { PrismaService } from '../prisma/prisma.service';
 
-type Aprovacao = Pick<CadastroProfissional, 'estado' | 'aprovadoEm'>;
-const selecionarAprovacao = { estado: true, aprovadoEm: true } as const;
-const tamanhoDaLista = 50;
+import { type Aprovacao, podeConsultarPiloto, selecionarAprovacao } from './acesso-ao-piloto';
 
-function podeConsultarPiloto(cadastro: Aprovacao | null | undefined): boolean {
-  return Boolean(cadastro && cadastro.estado !== 'RECUSADO' && temAprovacao(cadastro));
-}
+const tamanhoDaLista = 50;
 
 function consultaEquipeDto(
   userId: string,

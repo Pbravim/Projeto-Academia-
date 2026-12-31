@@ -17,7 +17,8 @@ export type EstadoDaSessao =
 export type ErroDeEntrada = 'credenciais' | 'sem-acesso' | 'rede' | 'servidor';
 
 export function temAcessoAoPainel(conta: ContaAtual): boolean {
-  return conta.papel === 'administrador' || conta.permissoes.revisarCadastros || conta.permissoes.administrarPiloto;
+  const { revisarCadastros, administrarPiloto, acompanharAlunos } = conta.permissoes;
+  return conta.papel === 'administrador' || revisarCadastros || administrarPiloto || Boolean(acompanharAlunos);
 }
 
 export function erroDeEntrada(erro: unknown): ErroDeEntrada {

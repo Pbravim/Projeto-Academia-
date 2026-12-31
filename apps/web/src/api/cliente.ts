@@ -8,7 +8,12 @@ export interface ContaAtual {
   email: string;
   name: string | null;
   papel: 'usuario' | 'administrador';
-  permissoes: { revisarCadastros: boolean; administrarPiloto: boolean };
+  permissoes: {
+    revisarCadastros: boolean;
+    administrarPiloto: boolean;
+    /** Personal com acesso ao piloto profissional; a API só manda quando é verdadeiro. */
+    acompanharAlunos?: boolean;
+  };
 }
 
 /** Falha de uma chamada à API, com o status HTTP (0 = sem resposta). */

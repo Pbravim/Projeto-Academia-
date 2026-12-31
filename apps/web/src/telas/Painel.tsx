@@ -1,40 +1,52 @@
 import { useState } from 'react';
 
+import type { ApiDeAlunos } from '../api/alunos';
 import type { ApiDeCadastros } from '../api/cadastros';
 import type { ContaAtual } from '../api/cliente';
 import type { ApiDoPiloto } from '../api/piloto';
 
+import { Alunos } from './alunos/Alunos';
 import { Cadastros } from './cadastros/Cadastros';
 import { Piloto } from './piloto/Piloto';
 
-interface Area { titulo: string; descricao: string; liberada: boolean }
+type Tela = 'inicio' | 'cadastros' | 'piloto' | 'alunos';
+interface Area { tela: Exclude<Tela, 'inicio'>; titulo: string; descricao: string; liberada: boolean }
 
 export function areasDoPainel(conta: ContaAtual): Area[] {
-  return [
+  const areas: Area[] = [
     {
+      tela: 'cadastros',
       titulo: 'Cadastros de personal',
       descricao: 'Fila de pedidos, conferência da CIP e revalidação de CREF.',
       liberada: conta.permissoes.revisarCadastros,
     },
     {
+      tela: 'piloto',
       titulo: 'Piloto profissional',
       descricao: 'Liberar e revogar o acesso de contas ao piloto.',
       liberada: conta.permissoes.administrarPiloto,
     },
   ];
+  // A área do personal só aparece para quem atende: para a equipe ela não é uma permissão que falta.
+  if (conta.permissoes.acompanharAlunos) {
+    areas.push({ tela: 'alunos', titulo: 'Alunos', descricao: 'Seus alunos e o que cada um compartilha com você.', liberada: true });
+  }
+  // Quem é só personal vê só o que é dele: as áreas da equipe não são uma permissão que falta.
+  const daEquipe = conta.papel === 'administrador' || conta.permissoes.revisarCadastros || conta.permissoes.administrarPiloto;
+  return conta.permissoes.acompanharAlunos && !daEquipe ? areas.filter((area) => area.tela === 'alunos') : areas;
 }
 
-type Tela = 'inicio' | 'cadastros' | 'piloto';
+function perfil(conta: ContaAtual): string {
+  if (conta.papel === 'administrador') return 'Administrador';
+  return conta.permissoes.revisarCadastros || conta.permissoes.administrarPiloto ? 'Equipe' : 'Personal';
+}
 
-export function Painel({ conta, onSair, cadastros, piloto }: {
-  conta: ContaAtual; onSair: () => void; cadastros?: ApiDeCadastros; piloto?: ApiDoPiloto;
+export function Painel({ conta, onSair, cadastros, piloto, alunos }: {
+  conta: ContaAtual; onSair: () => void; cadastros?: ApiDeCadastros; piloto?: ApiDoPiloto; alunos?: ApiDeAlunos;
 }) {
   const [tela, setTela] = useState<Tela>('inicio');
-  // Na ordem de `areasDoPainel`: a tela que cada área abre, quando a conta pode e a API foi ligada.
-  const destinos: (Tela | null)[] = [
-    cadastros && conta.permissoes.revisarCadastros ? 'cadastros' : null,
-    piloto && conta.permissoes.administrarPiloto ? 'piloto' : null,
-  ];
+  const areas = areasDoPainel(conta);
+  const ligada = { cadastros: Boolean(cadastros), piloto: Boolean(piloto), alunos: Boolean(alunos) };
 
   return (
     <div className="painel">
@@ -44,15 +56,15 @@ export function Painel({ conta, onSair, cadastros, piloto }: {
           <p className="quem">{conta.name?.trim() || conta.email}</p>
         </div>
         <div className="topo-acoes">
-          <span className="selo">{conta.papel === 'administrador' ? 'Administrador' : 'Equipe'}</span>
+          <span className="selo">{perfil(conta)}</span>
           <button type="button" className="secundario" onClick={onSair}>Sair</button>
         </div>
       </header>
 
       {tela === 'inicio' ? (
         <main className="areas">
-          {areasDoPainel(conta).map((area, indice) => {
-            const destino = destinos[indice];
+          {areas.map((area) => {
+            const destino = area.liberada && ligada[area.tela] ? area.tela : null;
             return (
               <section key={area.titulo} className={area.liberada ? 'area' : 'area area-fechada'}>
                 <h2>{area.titulo}</h2>
@@ -67,9 +79,10 @@ export function Painel({ conta, onSair, cadastros, piloto }: {
       ) : (
         <main className="tela">
           <button type="button" className="discreto" onClick={() => setTela('inicio')}>← Início</button>
-          <h1>{tela === 'cadastros' ? 'Cadastros de personal' : 'Piloto profissional'}</h1>
+          <h1>{areas.find((area) => area.tela === tela)?.titulo}</h1>
           {tela === 'cadastros' && cadastros && <Cadastros api={cadastros} />}
           {tela === 'piloto' && piloto && <Piloto api={piloto} />}
+          {tela === 'alunos' && alunos && <Alunos api={alunos} />}
         </main>
       )}
     </div>

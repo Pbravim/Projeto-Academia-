@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
+import { podeConsultarPiloto, selecionarAprovacao } from '../piloto-profissional/acesso-ao-piloto';
 import { PrismaService } from '../prisma/prisma.service';
 
 export const PAPEIS = ['usuario', 'administrador'] as const;
@@ -30,10 +31,17 @@ export class PapeisService {
   /** A conta de quem está autenticado, com o que ela pode fazer no painel. */
   async contaAtual(userId: string) {
     const conta = await this.prisma.user.findUnique({
-      where: { id: userId }, select: { id: true, email: true, name: true, papel: true },
+      where: { id: userId },
+      select: {
+        id: true, email: true, name: true, papel: true,
+        cadastroProfissional: { select: selecionarAprovacao },
+        liberacoesPilotoProfissional: { where: { revogadoEm: null }, select: { id: true }, take: 1 },
+      },
     });
     if (!conta) return null;
     const administrador = conta.papel === 'administrador';
+    // Mesma resposta de `acessoLiberado` do piloto profissional: liberação ativa e cadastro aprovado.
+    const acompanharAlunos = Boolean(conta.liberacoesPilotoProfissional?.length) && podeConsultarPiloto(conta.cadastroProfissional);
     return {
       id: conta.id,
       email: conta.email,
@@ -42,6 +50,8 @@ export class PapeisService {
       permissoes: {
         revisarCadastros: administrador || estaNaLista(process.env.CADASTRO_PROFISSIONAL_REVISORES, conta.id),
         administrarPiloto: administrador || estaNaLista(process.env.PILOTO_PROFISSIONAL_EQUIPE, conta.id),
+        // Só aparece para quem pode: as demais contas recebem a resposta de sempre.
+        ...(acompanharAlunos && { acompanharAlunos: true as const }),
       },
     };
   }

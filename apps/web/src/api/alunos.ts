@@ -1,0 +1,37 @@
+import type {
+  AvaliacaoCompartilhada, Avaliacao, PaginaItensCompartilhados, PaginaSessoesCompartilhadas, PlanoPrescritoRecebido,
+  PrescricaoRecebida, RegistroVinculoAcompanhamento, RelatoriosCicloDoVinculo,
+} from '@academia/contracts';
+
+import type { Buscar } from './autorizado';
+import { criarChamada } from './chamada';
+
+/** Só leitura: o que o personal vê dos seus alunos. */
+export interface ApiDeAlunos {
+  vinculos(): Promise<RegistroVinculoAcompanhamento[]>;
+  sessoes(vinculoId: string, cursor?: string): Promise<PaginaSessoesCompartilhadas>;
+  itensCompartilhados(vinculoId: string, cursor?: string): Promise<PaginaItensCompartilhados>;
+  avaliacaoCompartilhada(vinculoId: string, avaliacaoId: string): Promise<AvaliacaoCompartilhada>;
+  avaliacoes(vinculoId: string): Promise<Avaliacao[]>;
+  relatorios(vinculoId: string): Promise<RelatoriosCicloDoVinculo>;
+  planos(vinculoId: string): Promise<PlanoPrescritoRecebido[]>;
+  fichas(vinculoId: string): Promise<PrescricaoRecebida[]>;
+}
+
+/** `buscar` já deve mandar o token. */
+export function criarApiDeAlunos(baseUrl: string, buscar: Buscar): ApiDeAlunos {
+  const { json } = criarChamada(baseUrl.replace(/\/+$/, ''), buscar);
+  const id = encodeURIComponent;
+  const compartilhados = (vinculoId: string) => `/vinculos-acompanhamento/personal/${id(vinculoId)}/compartilhamentos`;
+  const pagina = (cursor?: string) => (cursor ? `?cursor=${id(cursor)}` : '');
+  return {
+    vinculos: () => json('/vinculos-acompanhamento/personal'),
+    sessoes: (vinculoId, cursor) => json(`${compartilhados(vinculoId)}/sessoes${pagina(cursor)}`),
+    itensCompartilhados: (vinculoId, cursor) => json(`${compartilhados(vinculoId)}/itens${pagina(cursor)}`),
+    avaliacaoCompartilhada: (vinculoId, avaliacaoId) => json(`${compartilhados(vinculoId)}/itens/avaliacoes/${id(avaliacaoId)}`),
+    avaliacoes: (vinculoId) => json(`/avaliacoes/vinculos/${id(vinculoId)}/consulta/personal`),
+    relatorios: (vinculoId) => json(`/relatorios-ciclo/vinculos/${id(vinculoId)}`),
+    planos: (vinculoId) => json(`/prescricoes/planos/publicados?vinculoId=${id(vinculoId)}`),
+    fichas: (vinculoId) => json(`/prescricoes/vinculos/${id(vinculoId)}`),
+  };
+}
