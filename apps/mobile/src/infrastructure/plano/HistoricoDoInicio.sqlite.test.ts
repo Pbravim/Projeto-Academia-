@@ -262,6 +262,55 @@ describe('a cópia que vai ao personal', () => {
   });
 });
 
+describe('bloco cortado cuja duração o aluno mudou no aparelho', () => {
+  /** Na 2ª semana, o personal põe o aluno na 4ª do bloco A: duas semanas do A ficam antes do começo dele. */
+  async function adiantadoNoBloco() {
+    await aDesde('2027-01-11');
+    const publicada = versao(2, ['A', 'B', 'C'], { bloco: 0, semana: 4 });
+    await usar(publicada);
+    return publicada;
+  }
+  const lidoPeloPersonal = async () => {
+    const copia = copiaDoRelatorioDoCiclo(await gerar(), 'prescrito-1', 2)!;
+    const recebido = { ...copia, id: 'r', atualizadoEm: '2027-01-11T10:00:00.000Z' } as unknown as RelatorioCicloRecebido;
+    return { copia, situacao: situacaoDoAluno({ compartilhando: true, relatorios: [recebido] }, 'prescrito-1', hoje) };
+  };
+
+  it('com a duração publicada, a semana e a sugestão são as certas', async () => {
+    const publicada = await adiantadoNoBloco();
+    const { copia, situacao } = await lidoPeloPersonal();
+    expect(copia.blocos[0].nome).toBe('A ⇤2');
+    expect(situacao).toMatchObject({ semana: 4, blocos: [{ nome: 'A', semanas: 4 }, { semanas: 4 }, { semanas: 4 }] });
+    const rascunho = rascunhoDoPlano(publicada);
+    expect(posicaoSugerida(situacao, publicada, rascunho)).toEqual({ chave: rascunho.blocos[0].chave, semana: '4' });
+  });
+
+  it('com outra duração, a semana continua certa e nada é sugerido', async () => {
+    const publicada = await adiantadoNoBloco();
+    const atual = (await aparelho.plano.getAtivo())!;
+    await aparelho.plano.salvarEstrutura({
+      nome: 'Ciclo', dataInicio: atual.dataInicio, blocos: atual.blocos.map((b, i) => (i === 0 ? { ...b, semanas: 8 } : b)),
+    });
+    const { situacao } = await lidoPeloPersonal();
+    expect(situacao).toMatchObject({ indice: 0, semana: 4, blocos: [{ nome: 'A', semanas: 8 }, { semanas: 4 }, { semanas: 4 }] });
+    expect(posicaoSugerida(situacao, publicada, rascunhoDoPlano(publicada))).toBeNull();
+  });
+});
+
+describe('histórico estragado no aparelho', () => {
+  const bom = (de: string, ate: string) => ({ de, ate, inicio: de, blocos: [{ nome: 'A', objetivo: 'livre', semanas: 1, dias: ['seg'] }] });
+
+  it.each([
+    ['bloco nulo', null], ['bloco sem nome', { objetivo: 'livre', semanas: 1, dias: null }],
+    ['semanas que não é número', { nome: 'A', semanas: '2', dias: null }], ['dias que não é lista', { nome: 'A', semanas: 1, dias: 3 }],
+  ])('%s: o trecho fica de fora e os outros sobem', (_caso, estragado) => {
+    const ruim = { ...bom('2027-01-11', '2027-01-17'), blocos: [estragado] } as unknown as TrechoDoHistorico;
+    const primeiro = bom('2027-01-04', '2027-01-10');
+    const ultimo = bom('2027-01-18', '2027-01-24');
+    expect(historicoEnviavel([primeiro, ruim, ultimo])).toEqual([primeiro, ultimo]);
+  });
+});
+
 describe('tamanho do histórico', () => {
   it('no limite de 60 trechos, o primeiro (o começo do aluno) fica', () => {
     let trechos: TrechoDoHistorico[] = [];

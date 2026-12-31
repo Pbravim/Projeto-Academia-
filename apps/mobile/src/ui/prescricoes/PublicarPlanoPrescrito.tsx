@@ -115,7 +115,7 @@ export function ResumoDoPlanoPrescrito({ plano }: { plano: PlanoPrescritoRecebid
 /** A posição atual do aluno no plano em edição; só consulta quando há plano publicado. */
 function useSituacaoDoAluno(relatorios: Props['relatorios'], vinculoId: string, plano: PlanoPrescritoRecebido | undefined): SituacaoDoAluno {
   const consultar = useCallback(
-    async () => relatorios && plano ? situacaoDoAluno(await relatorios.recebidos(vinculoId), plano.id, new Date(), plano) : null,
+    async () => relatorios && plano ? situacaoDoAluno(await relatorios.recebidos(vinculoId), plano.id, new Date()) : null,
     [relatorios, vinculoId, plano],
   );
   const { resultado } = useConsultaPrescricao(consultar);

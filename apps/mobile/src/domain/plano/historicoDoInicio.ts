@@ -50,6 +50,10 @@ function blocosDoTrecho(blocos: readonly BlocoDoTrecho[], inicio: string, ate: s
   return [...vividos.slice(0, MAXIMO_BLOCOS - 1), { nome: '…', objetivo: 'livre', semanas: null, dias: null }];
 }
 
+/** O guardado no aparelho não tem formato garantido: um bloco estragado invalida o trecho dele. */
+const blocoValido = (bloco: Partial<BlocoDoTrecho> | null) => typeof bloco?.nome === 'string'
+  && (bloco.semanas == null || Number.isFinite(bloco.semanas)) && (bloco.dias == null || Array.isArray(bloco.dias));
+
 /** No limite, o primeiro fica: é ele que diz quando o aluno começou. */
 const limitar = (trechos: TrechoDoHistorico[]) => (
   trechos.length > MAXIMO_TRECHOS ? [trechos[0], ...trechos.slice(1 - MAXIMO_TRECHOS)] : trechos);
@@ -62,7 +66,7 @@ export function historicoEnviavel(historico: readonly TrechoDoHistorico[]): Trec
   const aceitos: TrechoDoHistorico[] = [];
   for (const trecho of historico) {
     const { de, ate, inicio, blocos } = trecho ?? {};
-    if (!dataValida(de) || !dataValida(ate) || !dataValida(inicio) || !Array.isArray(blocos)) continue;
+    if (!dataValida(de) || !dataValida(ate) || !dataValida(inicio) || !Array.isArray(blocos) || !blocos.every(blocoValido)) continue;
     const anterior = aceitos[aceitos.length - 1];
     if (ate < diaSeguinte(de, -1) || (anterior && de <= anterior.ate)) continue;
     aceitos.push({ de, ate, inicio, blocos: blocosDoTrecho(blocos, inicio, ate) });

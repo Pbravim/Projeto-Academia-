@@ -1,6 +1,6 @@
 import type { AderenciaRelatorioCiclo, EnviarRelatorioCiclo } from '@academia/contracts';
 
-import { MARCAS_DO_BLOCO } from '../../domain/plano/marcasDoRelatorio';
+import { MARCAS_DO_BLOCO, semMarcas } from '../../domain/plano/marcasDoRelatorio';
 import type { Aderencia, BlocoDoRelatorio, RelatorioDoCiclo } from '../../domain/plano/relatorioDoCiclo';
 
 /** Os tetos que a API aplica à cópia do relatório. O app não limita o que o aluno digita; a cópia se ajusta a eles. */
@@ -27,14 +27,15 @@ function nome(valor: string, reserva: string): string {
 function marcaDoBloco(bloco: BlocoDoRelatorio): string {
   if (bloco.anterior) return bloco.indisponivel ? MARCAS_DO_BLOCO.anteriorSemPrevistos : MARCAS_DO_BLOCO.anterior;
   if (bloco.antesDaPosicao) return MARCAS_DO_BLOCO.antesDaPosicao;
-  return bloco.comecouAntes ? MARCAS_DO_BLOCO.comecouAntes : '';
+  return bloco.comecouAntes ? `${MARCAS_DO_BLOCO.comecouAntes}${bloco.semanasAntes ?? ''}` : '';
 }
 
 /** O nome com a marca cabendo no teto da API. */
 function nomeDoBloco(bloco: BlocoDoRelatorio, reserva: string): string {
   const marca = marcaDoBloco(bloco);
-  const limpo = nome(bloco.nome, reserva);
-  return marca ? `${[...limpo].slice(0, NOME_MAXIMO - [...marca].length).join('')}${marca}` : limpo;
+  // Cortado antes de tirar as marcas do nome: o corte pode deixar um símbolo desses no fim.
+  const cortado = [...nome(bloco.nome, reserva)].slice(0, NOME_MAXIMO - [...marca].length).join('').trim();
+  return `${semMarcas(cortado) || reserva}${marca}`;
 }
 
 const contagem = (valor: number) => Math.min(CONTAGEM_MAXIMA, Math.max(0, Math.round(valor)));

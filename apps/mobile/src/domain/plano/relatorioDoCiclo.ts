@@ -69,6 +69,8 @@ export interface BlocoDoRelatorio extends Aderencia {
   antesDaPosicao?: true;
   /** Bloco do plano atual que, pela data que conta as semanas, começou antes de o aluno começar. */
   comecouAntes?: true;
+  /** Com `comecouAntes`: semanas do bloco anteriores a `inicio`; ausente se não der um número inteiro. */
+  semanasAntes?: number;
 }
 
 export interface CargaDoRelatorio {
@@ -347,13 +349,15 @@ export function relatorioDoCiclo(entrada: EntradaDoRelatorio): RelatorioDoCiclo 
   const blocosDoRelatorio = [...atuais, ...anteriores.filter((linha) => iniciado && linha.de <= ate)].map((linha): BlocoDoRelatorio => {
     const soma = porLinha.get(linha) ?? { feitos: 0, previstos: 0, cumpridos: 0, series: 0, indisponivel: false };
     const antesDaPosicao = temHistorico && !linha.anterior && linha.ate != null && linha.ate < desdeAtual;
+    const comecouAntes = !antesDaPosicao && !linha.anterior && linha.de < inicio;
+    const semanasAntes = (inicio - linha.de) / 7;
     return {
       id: linha.id, nome: linha.nome, objetivo: linha.objetivo,
       semanaInicial: semanaDoDia(linha.de), semanaFinal: linha.ate == null ? null : semanaDoDia(linha.ate),
       series: soma.series, futuro: semanaDoDia(linha.de) > semanasDecorridas,
       ...(linha.anterior ? { anterior: true as const } : {}),
       ...(antesDaPosicao ? { antesDaPosicao: true as const } : {}),
-      ...(!antesDaPosicao && !linha.anterior && linha.de < inicio ? { comecouAntes: true as const } : {}),
+      ...(comecouAntes ? { comecouAntes: true as const, ...(Number.isInteger(semanasAntes) ? { semanasAntes } : {}) } : {}),
       ...aderencia(soma.feitos, soma.previstos, soma.cumpridos, soma.indisponivel),
     };
   });

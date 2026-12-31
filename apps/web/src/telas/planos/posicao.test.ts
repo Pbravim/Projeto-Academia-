@@ -213,30 +213,43 @@ describe('semana atual de quem foi adiantado dentro do bloco', () => {
   const versaoSeis = { ...publicado, versao: 3, blocos: [bloco('A', 6), bloco('B')] } as unknown as PlanoPrescritoRecebido;
   const lido = (blocos: unknown[], versao = 3) => consulta(relatorios({ versao, inicio: '2027-02-01', blocos }));
   const hoje = new Date(2027, 1, 10, 12);
-  const cortado = { ...faixa('A ⇤', 1, 4) };
+  const cortado = { ...faixa('A ⇤2', 1, 4) };
   const depois = faixa('B', 5);
 
-  it('usa a duração publicada quando o relatório é da mesma versão', () => {
-    const situacao = situacaoDoAluno(lido([cortado, depois]), 'p', hoje, versaoSeis);
+  it('soma as semanas que a marca diz que ficaram antes', () => {
+    const situacao = situacaoDoAluno(lido([cortado, depois]), 'p', hoje);
     expect(situacao).toMatchObject({ tipo: 'posicao', indice: 0, nome: 'A', semana: 4, blocos: [{ nome: 'A', semanas: 6 }, { nome: 'B', semanas: 4 }] });
     const rascunho = rascunhoDoPlano(versaoSeis);
     expect(posicaoSugerida(situacao, versaoSeis, rascunho)).toEqual({ chave: rascunho.blocos[0].chave, semana: '4' });
   });
 
-  it('noutra versão, ou num bloco sem fim, a semana é desconhecida e nada é sugerido', () => {
-    const outra = situacaoDoAluno(lido([cortado, depois], 2), 'p', hoje, versaoSeis);
-    expect(outra).toMatchObject({ tipo: 'posicao', nome: 'A', semana: null });
-    expect(posicaoSugerida(outra, versaoSeis, rascunhoDoPlano(versaoSeis))).toBeNull();
-    expect(situacaoDoAluno(lido([{ ...cortado, semanaFinal: null }]), 'p', hoje, versaoSeis)).toMatchObject({ semana: null });
+  it('a duração que o aluno mudou no aparelho não desloca a semana nem deixa sugerir', () => {
+    // Bloco publicado com 6 semanas; no aparelho do aluno passou a 10 (8 à frente do começo dele).
+    const situacao = situacaoDoAluno(lido([faixa('A ⇤2', 1, 8), faixa('B', 9)]), 'p', hoje);
+    expect(situacao).toMatchObject({ tipo: 'posicao', nome: 'A', semana: 4, blocos: [{ nome: 'A', semanas: 10 }, { nome: 'B', semanas: 4 }] });
+    expect(posicaoSugerida(situacao, versaoSeis, rascunhoDoPlano(versaoSeis))).toBeNull();
   });
 
-  it('a tela diz que a semana é desconhecida', () => {
-    const situacao = situacaoDoAluno(lido([cortado, depois], 2), 'p', hoje, versaoSeis);
+  it('num bloco sem fim a semana é conhecida e a duração não', () => {
+    const situacao = situacaoDoAluno(lido([{ ...cortado, semanaFinal: null }]), 'p', hoje);
+    expect(situacao).toMatchObject({ semana: 4, blocos: [{ nome: 'A', semanas: null }] });
+  });
+
+  it('marca sem número: semana desconhecida, nada sugerido e a tela diz isso', () => {
+    const situacao = situacaoDoAluno(lido([faixa('A ⇤', 1, 4), depois]), 'p', hoje);
+    expect(situacao).toMatchObject({ tipo: 'posicao', nome: 'A', semana: null, blocos: [{ semanas: null }, { semanas: 4 }] });
+    expect(posicaoSugerida(situacao, versaoSeis, rascunhoDoPlano(versaoSeis))).toBeNull();
     const saida = renderToStaticMarkup(createElement(FormularioDoPlano, {
       estado: { rascunho: igual, fase: 'confirmando', falha: null, guardado: 'guardado' }, consulta: consulta([]), publicado,
       situacao, exigida: true, onTentar: vi.fn(), onAlterar: vi.fn(), onPublicar: vi.fn(), onConfirmar: vi.fn(), onCancelar: vi.fn(),
     }));
     expect(saida).toContain('semana desconhecida');
+  });
+
+  it('nome publicado terminado como marca é reconhecido sem ela', () => {
+    const comSimbolo = { ...publicado, versao: 3, blocos: [bloco('A ↩'), bloco('B')] } as unknown as PlanoPrescritoRecebido;
+    const situacao = situacaoDoAluno(lido([faixa('A', 1), depois]), 'p', hoje);
+    expect(posicaoSugerida(situacao, comSimbolo, rascunhoDoPlano(comSimbolo))).toMatchObject({ semana: '2' });
   });
 });
 
