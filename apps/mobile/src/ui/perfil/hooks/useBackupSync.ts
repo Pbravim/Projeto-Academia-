@@ -44,16 +44,25 @@ export function useBackupSync(deps: BackupSyncDependencies, syncOnForeground = t
   const [status, setStatus] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
 
+  const ultimoEmail = useRef(deps.session.email);
   const refresh = useCallback(() => {
     setAuthenticated(deps.session.isAuthenticated());
     setEmail(deps.session.email);
+    ultimoEmail.current = deps.session.email ?? ultimoEmail.current;
   }, [deps.session]);
+
+  /** A sessão acabou sozinha: se havia uma exclusão sem resposta, "sessão expirada" esconderia o motivo mais provável. */
+  const motivoDaSaida = useCallback(async () => {
+    const guardadas = await deps.conta?.guardadas().catch(() => []) ?? [];
+    return guardadas.some(({ email: dela, exclusaoPedida }) => exclusaoPedida && dela === ultimoEmail.current)
+      ? contaText[locale].saidaComExclusaoPedida : translate(locale, 'perfil.backup.sessaoExpirada');
+  }, [deps, locale]);
 
   const sync = useCallback(async () => {
     setBusy(true);
     try {
       const result = await deps.syncNow();
-      setStatus(messageFor(result, locale));
+      setStatus(result.status === 'auth-expired' ? await motivoDaSaida() : messageFor(result, locale));
       refresh(); // a rejected refresh token may have logged us out
     } catch (err) {
       // Sem este catch, o auto-sync de foreground (`void sync()`) virava
@@ -62,7 +71,7 @@ export function useBackupSync(deps: BackupSyncDependencies, syncOnForeground = t
     } finally {
       setBusy(false);
     }
-  }, [deps, refresh, locale]);
+  }, [deps, refresh, locale, motivoDaSaida]);
 
   // A sessão que acaba sozinha (a senha mudou em outro lugar, por exemplo) leva ao formulário de entrada com o
   // motivo; quem sai por vontade própria tem o aviso apagado pelo `logout` abaixo.
@@ -70,10 +79,15 @@ export function useBackupSync(deps: BackupSyncDependencies, syncOnForeground = t
   const excluindo = useRef(false);
   const aoMudarSessao = useCallback(() => {
     const conectado = deps.session.isAuthenticated();
-    if (estavaConectado.current && !conectado && !excluindo.current) setStatus(translate(locale, 'perfil.backup.sessaoExpirada'));
+    if (estavaConectado.current && !conectado && !excluindo.current) {
+      const expirada = translate(locale, 'perfil.backup.sessaoExpirada');
+      setStatus(expirada);
+      // Só troca o aviso que ainda está na tela: quem saiu por vontade própria já o teve apagado.
+      void motivoDaSaida().then((motivo) => setStatus((atual) => (atual === expirada ? motivo : atual)));
+    }
     estavaConectado.current = conectado;
     refresh();
-  }, [deps.session, refresh, locale]);
+  }, [deps.session, refresh, locale, motivoDaSaida]);
   useEffect(() => deps.session.subscribe?.(aoMudarSessao), [deps.session, aoMudarSessao]);
 
   // Rehydrate a saved session at mount.
@@ -141,12 +155,12 @@ export function useBackupSync(deps: BackupSyncDependencies, syncOnForeground = t
       refresh();
     } catch (err) {
       // A sessão caiu durante o pedido: o formulário de entrada precisa dizer por quê.
-      if (!deps.session.isAuthenticated()) setStatus(translate(locale, 'perfil.backup.sessaoExpirada'));
+      if (!deps.session.isAuthenticated()) setStatus(await motivoDaSaida());
       throw err;
     } finally {
       excluindo.current = false;
     }
-  }, [deps, refresh, locale]);
+  }, [deps, refresh, locale, motivoDaSaida]);
 
   const senha = useMemo(() => acoesDeSenha(deps.session), [deps.session]);
 

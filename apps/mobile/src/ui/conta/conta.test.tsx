@@ -151,6 +151,176 @@ describe('conta na nuvem, no Perfil', () => {
     expect(await pesos()).toEqual(['de-u1']);
   });
 
+  const anotacoes = async () => JSON.parse(await ajustes.getItem(CHAVE_LIMPEZA_PENDENTE) || '[]') as unknown[];
+  const guardadosDe = async (id: string) => {
+    if (!await db.getFirst("SELECT 1 FROM sqlite_master WHERE name = 'guardado_registros_peso'")) return [];
+    return db.getAll('SELECT id FROM guardado_registros_peso WHERE conta_id = ?', [id]);
+  };
+  const semRede = () => new TypeError('Network request failed');
+  /** Outra abertura do app: a memória se perde, o banco e o cofre não. */
+  const reabrir = async () => {
+    session = new AuthSession(new AuthApiClient('https://api.test', buscar), {
+      load: async () => guardados, save: async (tokens) => { guardados = tokens; }, clear: async () => { guardados = null; },
+    });
+    criarDadosDaConta({ sessao: session, dados, registrarErro });
+    conta = criarContaNaNuvem({
+      sessao: session, donoDaSessao: () => session.accountId, ajustes, dados, arquivos: { esquecer: esquecerArquivos },
+      compartilhar, registrarErro, agora: () => new Date(T),
+    });
+    await session.restore();
+    await conta.retomarLimpeza();
+  };
+
+  const DUVIDA = 'Você saiu da conta. A exclusão que você pediu pode ter sido concluída: veja abaixo o que ficou neste aparelho.';
+  /** Nada foi apagado: está tudo guardado para quando a conta entrar de novo. */
+  const nadaApagado = async () => {
+    expect(session.isAuthenticated()).toBe(false);
+    expect(esquecerArquivos).not.toHaveBeenCalled();
+    await vi.waitFor(async () => expect(await guardadosDe('u1')).toEqual([{ id: 'de-u1' }]));
+    expect(await conta.guardadas()).toEqual([{ conta: 'u1', email, exclusaoPedida: true }]);
+    await conta.retomarLimpeza();
+    expect(await guardadosDe('u1')).toEqual([{ id: 'de-u1' }]);
+  };
+
+  it('resposta perdida e, na nova tentativa, sessão recusada: nada é apagado sozinho, e o Perfil explica e oferece', async () => {
+    buscar.mockRejectedValueOnce(semRede()).mockResolvedValueOnce(recusa(401)).mockResolvedValueOnce(recusa(401));
+    await tocar('Excluir conta');
+    await digitar(senha);
+    await tocar('Excluir minha conta');
+    expect(await anotacoes()).toEqual([{ conta: 'u1', email, situacao: 'pedida' }]);
+    await tocar('Excluir minha conta');
+    await nadaApagado();
+    expect(textos()).toContain(DUVIDA);
+    expect(textos()).not.toContain('perfil.backup.sessaoExpirada');
+    expect(textos().join(' ')).toMatch(/exclusão de conta@example\.test pode ter sido concluída.*Se a conta ainda existir, entrar de novo traz os dados de volta/);
+
+    await tocar('Apagar deste aparelho os dados dessa conta');
+    await tocar('Apagar agora');
+    expect(await guardadosDe('u1')).toEqual([]);
+    expect(await guardadosDe('u2')).toEqual([{ id: 'de-u2' }]);
+    expect(esquecerArquivos.mock.calls).toEqual([['u1']]);
+    expect(await anotacoes()).toEqual([]);
+  });
+
+  it('resposta perdida e sessão recusada em outra chamada, depois de reabrir o app: guarda, e entrar de novo traz de volta', async () => {
+    buscar.mockRejectedValueOnce(semRede()).mockResolvedValueOnce(recusa(401));
+    await conta.excluir(senha).catch(() => undefined);
+    await act(async () => { await reabrir(); });
+    expect(session.isAuthenticated()).toBe(true);
+    await session.renovarRecusado(jwt('u1'));
+    await nadaApagado();
+    buscar.mockResolvedValueOnce(new Response(JSON.stringify({ accessToken: jwt('u1'), refreshToken: 'r2' })));
+    await session.login(email, senha);
+    await vi.waitFor(async () => expect(await pesos()).toEqual(['de-u1']));
+  });
+
+  it('sessão que cai durante um backup, com a exclusão sem resposta: o aviso também fala da exclusão', async () => {
+    buscar.mockRejectedValueOnce(semRede()).mockResolvedValue(recusa(401));
+    await conta.excluir(senha).catch(() => undefined);
+    const syncNow = async () => { await session.renovarRecusado(jwt('u1')); return { status: 'auth-expired' }; };
+    await act(async () => { renderer.update(<BackupSyncSection backup={{ ...backup, syncNow } as never} />); });
+    await tocar('perfil.backup.sincronizarAgora');
+    expect(textos()).toContain(DUVIDA);
+    expect(textos()).not.toContain('perfil.backup.sessaoExpirada');
+  });
+
+  it('sessão recusada durante o próprio pedido: sem resposta, guarda; com o 204, limpa', async () => {
+    let falhar!: (erro: unknown) => void;
+    buscar.mockReturnValueOnce(new Promise((_, reject) => { falhar = reject; })).mockResolvedValueOnce(recusa(401));
+    const pedido = conta.excluir(senha);
+    await vi.waitFor(() => expect(buscar).toHaveBeenCalledTimes(1));
+    await act(async () => { await session.renovarRecusado(jwt('u1')); });
+    falhar(semRede());
+    await expect(pedido).rejects.toThrow('Network');
+    await nadaApagado();
+
+    guardados = { email, accessToken: jwt('u1'), refreshToken: 'r3' };
+    await act(async () => { await reabrir(); });
+    let responder!: (resposta: Response) => void;
+    buscar.mockReturnValueOnce(new Promise((resolve) => { responder = resolve; })).mockResolvedValueOnce(recusa(401));
+    const outro = conta.excluir(senha);
+    await vi.waitFor(() => expect(buscar).toHaveBeenCalledTimes(3));
+    await act(async () => { await session.renovarRecusado(jwt('u1')); });
+    responder(vazio());
+    await expect(outro).resolves.toEqual({ limpezaPendente: false });
+    expect(await guardadosDe('u1')).toEqual([]);
+  });
+
+  it('a intenção sai quando o servidor diz que a conta existe: senha errada ou backup que começou depois', async () => {
+    buscar.mockRejectedValueOnce(semRede()).mockResolvedValueOnce(recusa(400, 'SENHA_ATUAL_INCORRETA')).mockRejectedValueOnce(semRede());
+    await conta.excluir(senha).catch(() => undefined);
+    await conta.excluir(senha).catch(() => undefined);
+    expect(await anotacoes()).toEqual([]);
+
+    // Um backup que já estava em curso quando a exclusão foi pedida não prova nada; o seguinte, sim.
+    let responder!: () => void;
+    const antigo = conta.provandoQueExiste('u1', () => new Promise<void>((resolve) => { responder = resolve; }));
+    await conta.excluir(senha).catch(() => undefined);
+    responder();
+    await antigo;
+    expect(await anotacoes()).toHaveLength(1);
+    await expect(conta.provandoQueExiste('u1', async () => { throw semRede(); })).rejects.toThrow('Network');
+    expect(await anotacoes()).toHaveLength(1);
+    expect(await conta.provandoQueExiste('u1', async () => 'resposta')).toBe('resposta');
+    expect(await anotacoes()).toEqual([]);
+  });
+
+  it('limite de tentativas não desfaz uma intenção anterior nem cria uma nova', async () => {
+    buscar.mockResolvedValueOnce(recusa(429)).mockRejectedValueOnce(semRede()).mockResolvedValueOnce(recusa(429));
+    await conta.excluir(senha).catch(() => undefined);
+    expect(await anotacoes()).toEqual([]);
+    await conta.excluir(senha).catch(() => undefined);
+    await conta.excluir(senha).catch(() => undefined);
+    expect(await anotacoes()).toEqual([{ conta: 'u1', email, situacao: 'pedida' }]);
+  });
+
+  it('app fechado entre a exclusão e a saída: ao abrir, encerra a sessão da conta excluída antes de limpar', async () => {
+    await ajustes.setItem(CHAVE_LIMPEZA_PENDENTE, JSON.stringify([{ conta: 'u1', email }]));
+    await act(async () => { await reabrir(); });
+    expect(session.isAuthenticated()).toBe(false);
+    expect(guardados).toBeNull();
+    expect(await pesos()).toEqual([]);
+    // O que for registrado agora é de ninguém, e continua no aparelho.
+    await peso('sem-conta');
+    await dados.acertar(null);
+    expect(await pesos()).toEqual(['sem-conta']);
+    expect(buscar).not.toHaveBeenCalled();
+  });
+
+  it('limpeza pendente de uma conta não encerra a sessão de outra', async () => {
+    await ajustes.setItem(CHAVE_LIMPEZA_PENDENTE, JSON.stringify([{ conta: 'u0', email }]));
+    await act(async () => { await reabrir(); });
+    expect(session.isAuthenticated()).toBe(true);
+    expect(await pesos()).toEqual(['de-u1']);
+    expect(await anotacoes()).toEqual([]);
+  });
+
+  it('conta excluída em outro aparelho: o Perfil oferece apagar o guardado, e só apaga depois de confirmar', async () => {
+    buscar.mockResolvedValue(recusa(401));
+    await act(async () => { await session.renovarRecusado(jwt('u1')); await new Promise((resolve) => { setTimeout(resolve, 30); }); });
+    expect(textos().join(' ')).toContain(`Os dados de ${email} continuam guardados neste aparelho`);
+    expect(await guardadosDe('u1')).toEqual([{ id: 'de-u1' }]);
+    await tocar('Apagar deste aparelho os dados dessa conta');
+    await tocar('Cancelar');
+    expect(await guardadosDe('u1')).toEqual([{ id: 'de-u1' }]);
+    esquecerArquivos.mockImplementationOnce(() => { throw new Error('arquivo em uso'); });
+    await tocar('Apagar deste aparelho os dados dessa conta');
+    await tocar('Apagar agora');
+    expect(alertas()).toContainEqual(expect.stringMatching(/Não foi possível apagar tudo: feche e abra o app/));
+    await act(async () => { await conta.retomarLimpeza(); });
+    expect(await guardadosDe('u1')).toEqual([]);
+    expect(await guardadosDe('u2')).toEqual([{ id: 'de-u2' }]);
+    expect(await conta.guardadas()).toEqual([]);
+  });
+
+  it('quem volta a entrar e faz backup deixa de ver a oferta de apagar', async () => {
+    buscar.mockResolvedValue(recusa(401));
+    await act(async () => { await session.renovarRecusado(jwt('u1')); });
+    expect(await conta.guardadas()).toEqual([{ conta: 'u1', email, exclusaoPedida: false }]);
+    await conta.provandoQueExiste('u1', async () => undefined);
+    expect(await conta.guardadas()).toEqual([]);
+  });
+
   it('limpeza que falha no aparelho não esconde que a conta acabou, e termina na próxima abertura', async () => {
     buscar.mockResolvedValueOnce(vazio());
     esquecerArquivos.mockImplementationOnce(() => { throw new Error('arquivo em uso'); });

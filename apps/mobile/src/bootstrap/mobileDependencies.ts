@@ -135,6 +135,7 @@ import { GeracaoTreinoIaApi } from '../infrastructure/ia-treino/GeracaoTreinoIaA
 import { ConsoleAppLogger } from '../infrastructure/logging/AppLogger';
 import { criarPerfilCorporalStore } from '../infrastructure/medidas/perfilCorporalStore';
 import { SQLiteMedidaCorporalRepository } from '../infrastructure/medidas/SQLiteMedidaCorporalRepository';
+import { CHAVE_ID_DO_BACKUP } from '../infrastructure/persistence/sqlite/passosParaEsquecer';
 import { SQLiteDadosPorConta, TABELAS_POR_CONTA } from '../infrastructure/persistence/sqlite/SQLiteDadosPorConta';
 import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegistroPesoRepository';
 import { RelatoriosCicloApi, RelatoriosCicloApiError } from '../infrastructure/plano/RelatoriosCicloApi';
@@ -282,16 +283,25 @@ const planoSyncRepository = new SQLitePlanoSyncRepository(databaseClient, undefi
 const donoDaSessao = () => authSession.accountId ?? (authSession.email ? `email:${authSession.email.toLowerCase()}` : null);
 /** A conta para a qual o backup em curso foi montado; `null` fora de um backup. */
 let contaDoBackup: string | null = null;
+// O que foi lido para a conta do backup só sai com o token dela: se a conta mudou no meio
+// (inclusive durante uma nova tentativa), o envio é abandonado.
+const syncApi = new SyncApiClient(API_BASE_URL, async () => {
+  const conta = contaDoBackup;
+  if (!conta || donoDaSessao() !== conta) throw new NotAuthenticatedError();
+  const token = await authSession.getAccessToken();
+  if (donoDaSessao() !== conta) throw new NotAuthenticatedError();
+  return token;
+}, buscar);
 const syncEngine = new SyncEngine(
-  // O que foi lido para a conta do backup só sai com o token dela: se a conta mudou no meio
-  // (inclusive durante uma nova tentativa), o envio é abandonado.
-  new SyncApiClient(API_BASE_URL, async () => {
-    const conta = contaDoBackup;
-    if (!conta || donoDaSessao() !== conta) throw new NotAuthenticatedError();
-    const token = await authSession.getAccessToken();
-    if (donoDaSessao() !== conta) throw new NotAuthenticatedError();
-    return token;
-  }, buscar),
+  {
+    sync: async (pedido) => {
+      const conta = contaDoBackup;
+      if (!conta) throw new NotAuthenticatedError();
+      const resposta = await contaNaNuvem.provandoQueExiste(conta, () => syncApi.sync(pedido));
+      await syncStorage.setItem(CHAVE_ID_DO_BACKUP, conta);
+      return resposta;
+    },
+  },
   syncStorage,
   exerciseRepository,
   treinoRepository,
@@ -431,7 +441,7 @@ function iniciarSyncPrescricoes() {
 }
 // Rehydrate any saved session at startup (fire-and-forget; UI also awaits via restore()).
 // Só uma leitura que deu certo diz se há conta: falha ao ler o cofre não é "saiu da conta".
-const sessaoInicial = authSession.restore().then(
+void authSession.restore().then(
   () => dadosDaConta.sessaoLida(),
   (e) => logger.error('AuthSession.restore failed', e instanceof Error ? e : new Error(String(e))),
 );
@@ -472,7 +482,7 @@ const contaNaNuvem = criarContaNaNuvem({
   compartilhar: compartilharArquivoTexto,
   registrarErro: (erro) => logger.error('conta.limpeza_failed', erro instanceof Error ? erro : new Error(String(erro))),
 });
-void sessaoInicial.then(() => contaNaNuvem.retomarLimpeza());
+// A limpeza interrompida é retomada quando a sessão salva é lida: a sessão de uma conta excluída sai antes de tudo.
 const perfilCorporal = criarPerfilCorporalStore(syncStorage);
 const propostasPlano = new PropostasPlano(contaAtual, prescricoesDaConta, planoSemanalRepository);
 const planosPrescritosLocais = new SQLitePlanosPrescritosLocais(databaseClient);

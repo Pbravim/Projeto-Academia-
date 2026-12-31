@@ -176,4 +176,14 @@ describe('Seções da exportação', () => {
     ]);
     expect((await convites(tx, CONTA)).recebidos).toEqual([{ criadoEm: T, personal: 'Ana' }]);
   });
+
+  it('convite ainda não aceito entra pelo e-mail só quando ele é confirmado', async () => {
+    const procurar = async (emailVerifiedAt: Date | null) => {
+      const { tx, pedidos } = transacao({ 'user.findUnique': { email: 'a@example.test', emailVerifiedAt } });
+      await convites(tx, CONTA);
+      return JSON.stringify(pedidos.find(({ alvo }) => alvo === 'conviteAcompanhamento.findMany')?.args);
+    };
+    expect(await procurar(null)).not.toContain('a@example.test');
+    expect(await procurar(T)).toContain('{"email":{"equals":"a@example.test","mode":"insensitive"},"vinculoId":null,"alunoAguardandoVagaId":null}');
+  });
 });

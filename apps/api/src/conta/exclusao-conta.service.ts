@@ -74,16 +74,19 @@ export class ExclusaoContaService {
     });
     await this.preservarParaOsAlunos(tx, contaId);
     if (email) await tx.conviteAcompanhamento.deleteMany({ where: { email: { equals: email, mode: 'insensitive' } } });
+    // Travadas antes: se os dois últimos alunos saem juntos, o segundo espera e já não vê o vínculo do primeiro.
+    const anonimas = (await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM users WHERE id = ANY (${comoAluno.map(({ personalId }) => personalId)}) AND password = ${SENHA_DE_CONTA_EXCLUIDA}
+      ORDER BY id FOR UPDATE`).map(({ id }) => id);
     await tx.user.delete({ where: { id: contaId } });
-    // Linha anônima de um personal que já saiu e que só guardava o que este aluno recebeu.
-    await tx.user.deleteMany({
-      where: {
-        id: { in: comoAluno.map(({ personalId }) => personalId) },
-        password: SENHA_DE_CONTA_EXCLUIDA,
-        vinculosComoPersonal: { none: {} },
-      },
-    });
+    if (anonimas.length) await this.limparAnonimas(tx, anonimas);
     return [...new Set(comoAluno.filter(({ encerradoEm }) => !encerradoEm).map(({ personalId }) => personalId))];
+  }
+
+  /** Linhas anônimas de personais que já saíram: some o que só servia a este aluno, e a linha, se não resta nenhum. */
+  private async limparAnonimas(tx: Prisma.TransactionClient, ids: string[]): Promise<void> {
+    await tx.midiaExercicioPrescrito.deleteMany({ where: { personalId: { in: ids }, exercicios: { none: {} } } });
+    await tx.user.deleteMany({ where: { id: { in: ids }, vinculosComoPersonal: { none: {} } } });
   }
 
   /**
@@ -143,7 +146,12 @@ export class ExclusaoContaService {
   }
 }
 
-/** P2034 nas consultas do Prisma; nas escritas à mão, o código do PostgreSQL vem no `meta`. */
+/**
+ * O banco desfez a transação por impasse (40P01) ou conflito de serialização (40001). O Prisma 5 diz isso de três jeitos:
+ * P2034; nas escritas à mão, o código do PostgreSQL no `meta`; e, dentro de um `delete` com cascata, um erro
+ * "desconhecido" que só traz o código no texto.
+ */
 function foiImpasse(erro: unknown): boolean {
-  return erro instanceof Prisma.PrismaClientKnownRequestError && (erro.code === 'P2034' || erro.meta?.code === '40P01');
+  if (erro instanceof Prisma.PrismaClientUnknownRequestError) return /\b(40P01|40001)\b|deadlock detected/.test(erro.message);
+  return erro instanceof Prisma.PrismaClientKnownRequestError && (erro.code === 'P2034' || erro.meta?.code === '40P01' || erro.meta?.code === '40001');
 }

@@ -104,7 +104,7 @@ export class SQLiteDadosPorConta {
    */
   esquecer(conta: string, email: string): Promise<void> {
     const rodada = this.fila.then(async () => {
-      const passos = await passosParaEsquecer(this.db, conta, email, AJUSTES_POR_CONTA);
+      const passos = await passosParaEsquecer(this.db, conta, email, AJUSTES_POR_CONTA, CHAVE_DO_DONO);
       if (await this.dono() === conta) {
         // Filho antes do pai, por causa das chaves estrangeiras.
         for (const tabela of [...TABELAS_POR_CONTA].reverse()) passos.push(`DELETE FROM ${tabela}`);

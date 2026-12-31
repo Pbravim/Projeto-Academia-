@@ -165,11 +165,18 @@ export async function enviadoAosAlunos(tx: Tx, contaId: string, meusVinculos: Vi
   };
 }
 
-/** Convites: datas e nome do personal. O e-mail de quem foi convidado é dado de outra pessoa; o código é segredo. */
+/**
+ * Convites: datas e nome do personal. O e-mail de quem foi convidado é dado de outra pessoa; o código é segredo. Um
+ * convite ainda não aceito só se liga à conta pelo e-mail, e só vale como dela se o e-mail é confirmado, como na exclusão.
+ */
 export async function convites(tx: Tx, contaId: string) {
   const datas = { criadoEm: true, expiraEm: true, aceitoEm: true, aceiteAguardandoVagaEm: true } as const;
+  const conta = await tx.user.findUnique({ where: { id: contaId }, select: { email: true, emailVerifiedAt: true } });
+  const peloEmail = conta?.emailVerifiedAt
+    ? [{ email: { equals: conta.email, mode: 'insensitive' as const }, vinculoId: null, alunoAguardandoVagaId: null }]
+    : [];
   const recebidos = await tx.conviteAcompanhamento.findMany({
-    where: { OR: [{ alunoAguardandoVagaId: contaId }, { vinculo: { alunoId: contaId } }] },
+    where: { OR: [{ alunoAguardandoVagaId: contaId }, { vinculo: { alunoId: contaId } }, ...peloEmail] },
     orderBy: { criadoEm: 'asc' },
     select: { ...datas, retornoCompartilharSessoes: true, personal: NOME_DO_PERSONAL },
   });

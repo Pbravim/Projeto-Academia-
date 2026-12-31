@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Header, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Post, UseGuards, UseInterceptors } from '@nestjs/common';
 import {
-  ApiBadRequestResponse, ApiBearerAuth, ApiExcludeController, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiTags,
-  ApiTooManyRequestsResponse, ApiUnauthorizedResponse,
+  ApiBadRequestResponse, ApiBearerAuth, ApiExcludeController, ApiNoContentResponse, ApiOkResponse, ApiOperation,
+  ApiServiceUnavailableResponse, ApiTags, ApiTooManyRequestsResponse, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
@@ -13,6 +13,7 @@ import { ThrottlePorContaGuard } from '../transferencias-binarias/limites-transf
 import { ExcluirContaDto } from './conta.dto';
 import { ExclusaoContaService } from './exclusao-conta.service';
 import { ExportacaoContaService } from './exportacao-conta.service';
+import { SemaforoExportacaoInterceptor } from './limite-exportacao';
 
 const erro = { schema: erroSenhaSchema };
 
@@ -44,9 +45,11 @@ export class ContaController {
   // Lê a conta inteira: poucas vezes por janela bastam para quem quer uma cópia.
   @Get('exportacao')
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  @UseInterceptors(SemaforoExportacaoInterceptor)
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Todos os dados pessoais da conta no servidor, por seção.' })
   @ApiOkResponse({ schema: { type: 'object' } })
+  @ApiServiceUnavailableResponse(erro)
   exportar(@CurrentUser() conta: { id: string }) {
     return this.exportacao.gerar(conta.id);
   }

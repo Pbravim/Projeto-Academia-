@@ -9,6 +9,7 @@ import { AtendimentoProfissional } from '../../assinatura-profissional/Atendimen
 import { type ReducaoCapacidadeClient, ReducaoCapacidadeSection } from '../../assinatura-profissional/ReducaoCapacidadeSection';
 import { type CadastroProfissionalClient, CadastroProfissionalSection } from '../../cadastro-profissional/CadastroProfissionalSection';
 import type { ChatClient } from '../../chat-acompanhamento/useConversaAcompanhamento';
+import { DadosGuardadosDaConta } from '../../conta/DadosGuardadosDaConta';
 import { MinhaContaNaNuvem } from '../../conta/MinhaContaNaNuvem';
 import { EnviarConviteNoPiloto } from '../../convites-acompanhamento/EnviarConviteForm';
 import { type CotaProfissionalIaClient, CotaProfissionalIaSection } from '../../cota-profissional-ia/CotaProfissionalIaSection';
@@ -80,6 +81,7 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
         <View style={styles.card}>
           <Text style={styles.help}>{t('perfil.backup.help')}</Text>
           <ContaAccessForm {...{ busy, status, login, register, senha }} />
+          {backup.conta ? <DadosGuardadosDaConta acoes={backup.conta} /> : null}
         </View>
       )}
       {authenticated && backup.vinculos ? (

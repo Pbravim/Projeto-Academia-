@@ -209,6 +209,119 @@ describe('Exclusão da conta e exportação dos dados (E2E)', () => {
     expect(respostas.map(({ status }) => status).sort()).toEqual([204, 401]);
   });
 
+  /** Pesos no formato do sync. */
+  const pesosDoSync = (ids: string[]) => ({
+    since: null,
+    changes: {
+      exercises: [], treinos: [], treinoExercicios: [], sessaoTreinos: [], sessaoExercicios: [], seriesRegistradas: [], userSettings: [],
+      registrosPeso: ids.map((id) => ({
+        id, pesoKg: 80, dataRegistro: T, observacao: null, createdAt: T, updatedAt: new Date().toISOString(), deletedAt: null,
+      })),
+    },
+  });
+  const sincronizar = (conta: Conta, ids: string[]) =>
+    http().post('/api/v1/sync').auth(conta.accessToken, { type: 'bearer' }).send(pesosDoSync(ids));
+  const uuids = (quantos: number) => Array.from({ length: quantos }, () => randomUUID());
+
+  it('exclusão no meio de um sync grande: a conta sai sempre, e o sync conclui ou recebe 401', async () => {
+    const respostas: string[] = [];
+    for (let rodada = 0; rodada < 25; rodada++) {
+      const conta = await criar('Duda');
+      const ids = uuids(150);
+      await sincronizar(conta, ids).expect(201);
+      const exclusao = excluir(conta).then(({ status }) => status);
+      await new Promise((resolve) => { setTimeout(resolve, rodada * 6); });
+      const sync = await sincronizar(conta, [...ids, ...uuids(50)]);
+      respostas.push(`${await exclusao}/${sync.status}`);
+      expect(await prisma.registroPeso.count({ where: { userId: conta.id } })).toBe(0);
+    }
+    expect(respostas.filter((resposta) => !['204/201', '204/401'].includes(resposta))).toEqual([]);
+  }, 120_000);
+
+  it('sync que passou pelo guard e esperou a exclusão terminar: 401, e nada é gravado', async () => {
+    const conta = await criar('Dani');
+    let sync!: Promise<number>;
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${conta.id} FOR UPDATE`;
+      sync = sincronizar(conta, uuids(3)).then(({ status }) => status);
+      await new Promise((resolve) => { setTimeout(resolve, 500); });
+      await tx.user.delete({ where: { id: conta.id } });
+    }, { timeout: 20_000 });
+    expect(await sync).toBe(401);
+    expect(await restos(conta.id)).toEqual([]);
+  });
+
+  /** Só um superusuário muda o `deadlock_timeout`. */
+  async function podeEscolherAVitima() {
+    try {
+      await prisma.$transaction((tx) => tx.$executeRaw`SET LOCAL deadlock_timeout = '30s'`);
+      return true;
+    } catch (erro) {
+      if ((erro as { meta?: { code?: string } }).meta?.code === '42501') return false;
+      throw erro;
+    }
+  }
+
+  it('impasse de verdade no banco, com a exclusão como vítima: ela recomeça e conclui', async () => {
+    if (!await podeEscolherAVitima()) {
+      console.warn('PULADO: o usuário do banco não pode mudar o deadlock_timeout, e sem isso não dá para forçar o impasse.');
+      return;
+    }
+    const conta = await criar('Davi');
+    const id = randomUUID();
+    await sincronizar(conta, [id]).expect(201);
+    let exclusao!: Promise<number>;
+    // Uma gravação que não trava a conta antes, na ordem que o sync usava. O prazo maior faz o banco escolher a exclusão.
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL deadlock_timeout = '30s'`;
+      await tx.registroPeso.update({ where: { id }, data: { pesoKg: 81 } });
+      exclusao = excluir(conta).then(({ status }) => status);
+      await new Promise((resolve) => { setTimeout(resolve, 700); });
+      await tx.registroPeso.create({ data: { ...marcas, id: randomUUID(), pesoKg: 82, dataRegistro: T, userId: conta.id } });
+    }, { timeout: 20_000 });
+    expect(await exclusao).toBe(204);
+    expect(await restos(conta.id)).toEqual([]);
+  });
+
+  it('os dois últimos alunos de um personal excluído saem juntos: a linha anônima e as mídias somem', async () => {
+    let sobras = 0;
+    for (let rodada = 0; rodada < 15; rodada++) {
+      const [personal, ...alunos] = [await criar('Eva', true), await criar('Enzo'), await criar('Elis')];
+      const vinculos = [await vincular(personal, alunos[0]), await vincular(personal, alunos[1])];
+      const publicados = [await publicar(personal, vinculos[0]), await publicar(personal, vinculos[1])];
+      await excluir(personal).expect(204);
+      const { personalId } = await prisma.vinculoAcompanhamento.findUniqueOrThrow({ where: { id: vinculos[0] } });
+      const respostas = await Promise.all(alunos.map((aluno) => excluir(aluno)));
+      expect(respostas.map(({ status }) => status)).toEqual([204, 204]);
+      sobras += await prisma.user.count({ where: { id: personalId } });
+      sobras += await prisma.midiaExercicioPrescrito.count({ where: { id: { in: publicados.map(({ midiaId }) => midiaId) } } });
+      await prisma.user.deleteMany({ where: { id: personalId } });
+    }
+    expect(sobras).toBe(0);
+  }, 120_000);
+
+  it('um dos alunos de um personal excluído sai: a mídia que só ele usava some, a do outro fica', async () => {
+    const [personal, aluno, outro] = [await criar('Gael', true), await criar('Gina'), await criar('Guto')];
+    const doAluno = await publicar(personal, await vincular(personal, aluno));
+    const doOutro = await publicar(personal, await vincular(personal, outro));
+    await excluir(personal).expect(204);
+    await excluir(aluno).expect(204);
+    const midias = await prisma.midiaExercicioPrescrito.findMany({ where: { id: { in: [doAluno.midiaId, doOutro.midiaId] } }, select: { id: true } });
+    expect(midias).toEqual([{ id: doOutro.midiaId }]);
+    await ler(outro, `prescricoes/${doOutro.fichaId}/versoes/1/exercicios/supino/midia`).expect(200);
+  });
+
+  it('exportação: convite ainda não aceito aparece para o e-mail confirmado, e só para ele', async () => {
+    const [personal, aluno] = [await criar('Gabi', true), await criar('Igor')];
+    await prisma.conviteAcompanhamento.create({ data: {
+      personalId: personal.id, email: aluno.email.toUpperCase(), tokenHash: randomUUID(), criadoEm: new Date(T), expiraEm: new Date(T),
+    } });
+    const recebidos = async () => (await ler(aluno, 'conta/exportacao').expect(200)).body.secoes.convites.recebidos as unknown[];
+    expect(await recebidos()).toEqual([]);
+    await prisma.user.update({ where: { id: aluno.id }, data: { emailVerifiedAt: new Date() } });
+    expect(await recebidos()).toMatchObject([{ personal: 'Gabi CREF', criadoEm: T, aceitoEm: null }]);
+  });
+
   it('personal exclui: o aluno mantém o que recebeu, com o vínculo encerrado e sem nada além do nome do documento', async () => {
     const [personal, aluno, semNada, outroPersonal] = [await criar('Edu', true), await criar('Fabi'), await criar('Gil'), await criar('Hugo', true)];
     const [vinculo, vinculoVazio, vinculoOutro] = [await vincular(personal, aluno), await vincular(personal, semNada), await vincular(outroPersonal, aluno)];

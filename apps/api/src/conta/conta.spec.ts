@@ -10,6 +10,7 @@ import request = require('supertest');
 import { FilaConviteAcompanhamentoService } from '../convites-acompanhamento/fila-convite-acompanhamento.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
+import { SemaforoAnexos } from '../transferencias-binarias/limites-transferencia';
 import { buildValidationPipe } from '../validation';
 
 import { ContaModule } from './conta.module';
@@ -36,6 +37,7 @@ function bancoFalso(password: string) {
   });
   const sql = (alvo: string) => async (texto: TemplateStringsArray, ...valores: unknown[]) => {
     anotar(alvo, { texto: texto.join('?'), valores });
+    if (texto.join('').includes('AND password =')) return respostas.get('anonimas') ?? [];
     return texto.join('').includes('SELECT password FROM users') ? respostas.get('trava') : [];
   };
   respostas.set('trava', [{ password }]);
@@ -96,7 +98,7 @@ describe('Conta: excluir e exportar', () => {
     expect(banco.alvos()).not.toContain('user.delete');
   });
 
-  it('aluno: apaga a conta e as linhas anônimas que só existiam por ele, e libera a vaga dos vínculos ativos', async () => {
+  it('aluno: apaga a conta e libera a vaga dos vínculos ativos', async () => {
     jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     banco.respostas.set('vinculoAcompanhamento.findMany', []);
     const comoAluno = [
@@ -109,12 +111,25 @@ describe('Conta: excluir e exportar', () => {
     await excluir().expect(204);
 
     expect(args('user.delete')).toEqual([{ where: { id: 'u1' } }]);
-    expect(args('user.deleteMany')).toEqual([{
-      where: { id: { in: ['p1', 'p2', 'p3'] }, password: SENHA_DE_CONTA_EXCLUIDA, vinculosComoPersonal: { none: {} } },
-    }]);
+    // Nenhum dos três é linha anônima (o banco não devolveu nenhuma travada): não há o que limpar.
+    expect(args('user.deleteMany')).toEqual([]);
+    expect(args('midiaExercicioPrescrito.deleteMany')).toEqual([]);
     expect(banco.alvos()).not.toContain('user.create');
     // A falha ao preencher a vaga de um personal não desfaz a exclusão nem impede o outro.
     expect(reconciliar.mock.calls).toEqual([['p1'], ['p2']]);
+  });
+
+  it('aluno de personal excluído: trava as linhas anônimas antes de apagar a conta, e só depois decide o que sobra', async () => {
+    banco.prisma.vinculoAcompanhamento = { findMany: async () => [{ personalId: 'anonimo', encerradoEm: new Date() }] };
+    banco.respostas.set('anonimas', [{ id: 'anonimo' }]);
+    await excluir().expect(204);
+    const trava = banco.chamadas.findIndex(({ args: pedido }) => JSON.stringify(pedido)?.includes('ORDER BY id FOR UPDATE') && JSON.stringify(pedido).includes('password ='));
+    const ordem = banco.alvos();
+    expect(trava).toBeGreaterThan(-1);
+    expect(ordem.indexOf('user.delete')).toBeGreaterThan(trava);
+    expect(ordem.indexOf('user.deleteMany')).toBeGreaterThan(ordem.indexOf('user.delete'));
+    expect(args('user.deleteMany')).toEqual([{ where: { id: { in: ['anonimo'] }, vinculosComoPersonal: { none: {} } } }]);
+    expect(args('midiaExercicioPrescrito.deleteMany')).toEqual([{ where: { personalId: { in: ['anonimo'] }, exercicios: { none: {} } } }]);
   });
 
   it('só apaga convites de outros personais quando o e-mail da conta é confirmado', async () => {
@@ -145,6 +160,16 @@ describe('Conta: excluir e exportar', () => {
     await excluir().expect(204);
     expect(banco.transacao).toHaveBeenCalledTimes(3);
 
+    // O que o banco devolve de verdade quando o impasse acontece na cascata do `user.delete` (ver o e2e).
+    const desconhecido = (texto: string) => new Prisma.PrismaClientUnknownRequestError(texto, { clientVersion: 'x' });
+    banco.transacao.mockClear().mockRejectedValueOnce(desconhecido('PostgresError { code: "40P01", message: "deadlock detected" }'))
+      .mockRejectedValueOnce(desconhecido('PostgresError { code: "40001", message: "could not serialize access" }'));
+    await excluir().expect(204);
+    expect(banco.transacao).toHaveBeenCalledTimes(3);
+    banco.transacao.mockClear().mockRejectedValue(desconhecido('PostgresError { code: "23503" }'));
+    await excluir().expect(500);
+    expect(banco.transacao).toHaveBeenCalledTimes(1);
+
     banco.transacao.mockClear().mockRejectedValue(erro('P2034'));
     await excluir().expect(500);
     expect(banco.transacao).toHaveBeenCalledTimes(3);
@@ -160,6 +185,26 @@ describe('Conta: excluir e exportar', () => {
     expect(banco.transacao).not.toHaveBeenCalled();
     for (let i = 0; i < 5; i++) await exportar().expect(200);
     await exportar().expect(429);
+  });
+
+  it('exportação: uma por conta de cada vez, e poucas no processo; quem não entra recebe quando tentar de novo', async () => {
+    let concluir!: (resposta: unknown) => void;
+    banco.transacao.mockReturnValueOnce(new Promise((resolve) => { concluir = resolve; }));
+    const primeira = exportar().then((resposta) => resposta);
+    while (!banco.transacao.mock.calls.length) await new Promise((resolve) => { setTimeout(resolve, 5); });
+    await exportar().expect(429).expect('Retry-After', '5').expect(({ body }) => expect(body).toMatchObject({ code: 'EXPORTACAO_EM_CURSO' }));
+    expect(banco.transacao).toHaveBeenCalledTimes(1);
+    concluir({});
+    expect((await primeira).status).toBe(200);
+
+    // O orçamento é o mesmo dos anexos: com 4 das 6 vagas ocupadas, as 3 de uma exportação não cabem.
+    const semaforo = app.get(SemaforoAnexos, { strict: false });
+    const entradas = ['a', 'b', 'c', 'd'].map((outra) => semaforo.tentarEntrar(outra));
+    await exportar().expect(503).expect('Retry-After', '5').expect(({ body }) => expect(body).toMatchObject({ code: 'EXPORTACOES_OCUPADAS' }));
+    const [primeiraEntrada] = entradas;
+    if ('sair' in primeiraEntrada) primeiraEntrada.sair();
+    await exportar().expect(200);
+    expect(semaforo.ocupados).toBe(3);
   });
 
   it('exporta uma conta sem nada: todas as seções presentes', async () => {

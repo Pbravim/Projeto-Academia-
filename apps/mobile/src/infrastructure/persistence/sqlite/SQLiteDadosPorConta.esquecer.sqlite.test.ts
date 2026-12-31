@@ -5,6 +5,7 @@ import { createTestDatabase } from '../../../test/db-setup';
 import { SQLitePlanoRepository } from '../../plano/SQLitePlanoRepository';
 import { SQLitePlanosPrescritosLocais } from '../../plano/SQLitePlanosPrescritosLocais';
 
+import { CHAVE_ID_DO_BACKUP } from './passosParaEsquecer';
 import { CHAVE_DO_DONO, SQLiteDadosPorConta, TABELAS_POR_CONTA } from './SQLiteDadosPorConta';
 import type { SQLiteDatabaseClient } from './SQLiteDatabaseClient';
 
@@ -115,6 +116,28 @@ describe('SQLiteDadosPorConta.esquecer', () => {
     expect(await db.getAll('SELECT id, dirty, arquivado_dirty FROM treinos')).toEqual([{ id: 't', dirty: 0, arquivado_dirty: 0 }]);
     expect(await contar('planos', 'dirty = 1')).toBe(0);
     expect(await ajuste('@sync/account')).toBeUndefined();
+  });
+
+  it('limpeza atrasada não tira as pendências de uma conta nova com o mesmo e-mail', async () => {
+    const pendente = async () => (await db.getFirst<{ dirty: number }>("SELECT dirty FROM treinos WHERE id = 't'"))?.dirty;
+    await dados.acertar(B);
+    await db.run("INSERT INTO treinos (id, name, created_at, updated_at, dirty) VALUES ('t', 'Novo', ?, ?, 1)", [T, T]);
+    await definir('@sync/account', emailDe(A));
+    // Conectada, mesmo que a última cópia de segurança ainda seja da conta antiga.
+    await definir(CHAVE_ID_DO_BACKUP, A);
+    await dados.esquecer(A, emailDe(A));
+    expect(await pendente()).toBe(1);
+    // Fora do app, mas foi ela quem fez a última cópia de segurança.
+    await dados.acertar(null);
+    await definir(CHAVE_ID_DO_BACKUP, B);
+    await dados.esquecer(A, emailDe(A));
+    expect(await pendente()).toBe(1);
+    expect(await ajuste('@sync/account')).toBe(emailDe(A));
+    // Já a pendência que era mesmo da conta excluída sai.
+    await definir(CHAVE_ID_DO_BACKUP, A);
+    await dados.esquecer(A, emailDe(A));
+    expect(await pendente()).toBe(0);
+    expect(await ajuste(CHAVE_ID_DO_BACKUP)).toBeUndefined();
   });
 
   it('o plano do personal sai, e o plano próprio volta a ser o que está em uso', async () => {

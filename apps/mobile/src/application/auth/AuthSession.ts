@@ -39,6 +39,7 @@ export class AuthSession {
   private tokens: StoredTokens | null = null;
   private refreshing: { refreshToken: string; result: Promise<string> } | null = null;
   private readonly listeners = new Set<() => void>();
+  private antesDeEncerrarRecusada?: () => Promise<void>;
 
   constructor(
     private readonly client: AuthApiClient,
@@ -67,6 +68,14 @@ export class AuthSession {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
+  }
+
+  /**
+   * Avisa quando o servidor recusa a renovação (401): a senha mudou, a sessão venceu ou a conta não existe mais. A sessão
+   * só sai depois que o ouvinte termina, para ele ainda saber de quem ela era.
+   */
+  aoSerRecusada(ouvinte: () => Promise<void>): void {
+    this.antesDeEncerrarRecusada = ouvinte;
   }
 
   isAuthenticated(): boolean {
@@ -213,7 +222,8 @@ export class AuthSession {
     } catch (err) {
       if (err instanceof AuthApiError && (err.status === 401 || err.status === 403)
         && this.tokens?.refreshToken === current.refreshToken) {
-        await this.logout(false);
+        if (err.status === 401) await this.antesDeEncerrarRecusada?.().catch(() => undefined);
+        if (this.tokens?.refreshToken === current.refreshToken) await this.logout(false);
       }
       throw err;
     }

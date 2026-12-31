@@ -2,6 +2,9 @@ import { prefixoDaConta } from '../../plano/semanaEmUso';
 
 import type { SQLiteDatabaseClient } from './SQLiteDatabaseClient';
 
+/** O id da conta do último backup. `@sync/account` guarda o e-mail, que uma conta nova pode reaproveitar. */
+export const CHAVE_ID_DO_BACKUP = '@sync/conta-id';
+
 /** O que o aparelho não separa por conta e o backup envia: continua aqui, mas sem pendência de envio. */
 const BIBLIOTECA = ['exercises', 'treinos', 'treino_exercicios', 'exercise_alternatives', 'planos', 'plano_blocos'];
 
@@ -12,7 +15,7 @@ const comecaCom = (coluna: string, prefixo: string) => `substr(${coluna}, 1, ${p
  * Os comandos que apagam do aparelho o que é de uma conta excluída, fora os registros em uso (de quem cuida
  * `SQLiteDadosPorConta`). As tabelas são achadas pela coluna `conta_id`, então uma nova já entra na limpeza.
  */
-export async function passosParaEsquecer(db: SQLiteDatabaseClient, conta: string, email: string, ajustes: readonly string[]): Promise<string[]> {
+export async function passosParaEsquecer(db: SQLiteDatabaseClient, conta: string, email: string, ajustes: readonly string[], chaveDoDono: string): Promise<string[]> {
   const passos: string[] = [];
 
   // Plano do personal adotado por esta conta. Se era o que estava em uso, a semana esvazia e o plano próprio volta.
@@ -38,12 +41,16 @@ export async function passosParaEsquecer(db: SQLiteDatabaseClient, conta: string
   for (const chave of ajustes) passos.push(`DELETE FROM settings WHERE key = ${texto(`${chave}@${conta}`)}`);
 
   // A marca de "última conta que fez backup" é o e-mail dela. Sem a marca, a próxima conta não saberia que o que está
-  // pendente era de outra pessoa: as pendências saem junto.
-  const ultimaDoBackup = `(SELECT value FROM settings WHERE key = '@sync/account') = ${texto(email)}`;
+  // pendente era de outra pessoa: as pendências saem junto. Mas não quando outra conta está em uso, ou fez o último
+  // backup, com o mesmo e-mail (a pessoa excluiu e se cadastrou de novo): as pendências são dessa.
+  const valorDe = (chave: string) => `COALESCE((SELECT value FROM settings WHERE key = ${texto(chave)}), '')`;
+  const ultimaDoBackup = `${valorDe('@sync/account')} = ${texto(email)} AND ${valorDe(CHAVE_ID_DO_BACKUP)} IN (${texto(conta)}, '')
+    AND ${valorDe(chaveDoDono)} IN (${texto(conta)}, '-', '')`;
   for (const tabela of BIBLIOTECA) passos.push(`UPDATE ${tabela} SET dirty = 0 WHERE dirty = 1 AND ${ultimaDoBackup}`);
   passos.push(
     `UPDATE treinos SET arquivado_dirty = 0 WHERE arquivado_dirty = 1 AND ${ultimaDoBackup}`,
-    `DELETE FROM settings WHERE key = '@sync/account' AND value = ${texto(email)}`,
+    `DELETE FROM settings WHERE key = '@sync/account' AND ${ultimaDoBackup}`,
+    `DELETE FROM settings WHERE key = ${texto(CHAVE_ID_DO_BACKUP)} AND value = ${texto(conta)}`,
   );
   return passos;
 }
