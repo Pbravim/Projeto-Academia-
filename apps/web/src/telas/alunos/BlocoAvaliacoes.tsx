@@ -2,9 +2,12 @@ import type { Avaliacao, AvaliacaoCompartilhada, ItemCompartilhado, PaginaItensC
 import { type ReactNode, useCallback, useState } from 'react';
 
 import type { ApiDeAlunos } from '../../api/alunos';
+import type { LeitorDeFotos } from '../avaliacoes/Comparacao';
+import { lerConcedido, type Revogacao } from '../avaliacoes/compartilhado';
+import { LinhaDoTempo } from '../avaliacoes/LinhaDoTempo';
 
 import { type EstadoDaConsulta, useConsulta } from './consulta';
-import { formatarDia, juntarItens, medidasDaAvaliacao, soAvaliacoes } from './formato';
+import { formatarDia, medidasDaAvaliacao, soAvaliacoes } from './formato';
 import { Bloco, Situacao } from './Situacao';
 
 export function Medidas({ avaliacao }: { avaliacao: Avaliacao | AvaliacaoCompartilhada }) {
@@ -21,6 +24,9 @@ export function Medidas({ avaliacao }: { avaliacao: Avaliacao | AvaliacaoCompart
     </dl>
   );
 }
+
+const AVISO_DE_CONSULTA =
+  'Novas avaliações e correções suspensas: este vínculo está em modo de consulta porque o limite de alunos ativos foi reduzido.';
 
 /** Entradas do personal; ausente = bloco só de leitura. */
 export interface AcoesDeAvaliacao {
@@ -58,9 +64,7 @@ export function AvaliacoesRegistradas({ estado, onTentar, acoes }: {
     <>
       <h4>Registradas neste acompanhamento</h4>
       {acoes && !acoes.podeEscrever && (
-        <p className="aviso">
-          Novas avaliações e correções suspensas: este vínculo está em modo de consulta porque o limite de alunos ativos foi reduzido.
-        </p>
+        <p className="aviso">{AVISO_DE_CONSULTA}</p>
       )}
       <Situacao estado={estado} onTentar={onTentar}>
         {(avaliacoes) => (
@@ -119,23 +123,31 @@ export function AvaliacoesCompartilhadas({ estado, onTentar, onMais, detalhe }: 
   );
 }
 
-function ItemDeAvaliacao({ api, vinculoId, item }: { api: ApiDeAlunos; vinculoId: string; item: ItemCompartilhado }) {
+function ItemDeAvaliacao({ api, vinculoId, item, revogacao }: {
+  api: ApiDeAlunos; vinculoId: string; item: ItemCompartilhado; revogacao: Revogacao;
+}) {
   const [aberta, setAberta] = useState(false);
-  const titulo = `Avaliação de ${item.data ? formatarDia(item.data) : 'data indisponível'} · revisão ${item.revisao}`;
+  const titulo = `avaliação compartilhada de ${item.data ? formatarDia(item.data) : 'data indisponível'}`;
   return (
     <>
-      <span className="linha-nome">{titulo}</span>
       <button type="button" className="discreto" aria-expanded={aberta} aria-label={`${aberta ? 'Ocultar' : 'Ver'} ${titulo}`}
         onClick={() => setAberta(!aberta)}>
         {aberta ? 'Ocultar' : 'Ver'}
       </button>
-      {aberta && <DetalheCompartilhado api={api} vinculoId={vinculoId} avaliacaoId={item.id} />}
+      {aberta && <DetalheCompartilhado api={api} vinculoId={vinculoId} avaliacaoId={item.id} revogacao={revogacao} />}
     </>
   );
 }
 
-function DetalheCompartilhado({ api, vinculoId, avaliacaoId }: { api: ApiDeAlunos; vinculoId: string; avaliacaoId: string }) {
-  const ler = useCallback(() => api.avaliacaoCompartilhada(vinculoId, avaliacaoId), [api, vinculoId, avaliacaoId]);
+export function DetalheCompartilhado({ api, vinculoId, avaliacaoId, revogacao }: {
+  api: ApiDeAlunos; vinculoId: string; avaliacaoId: string;
+  /** Ausente na lista antiga, que não confere revogação. */
+  revogacao?: Revogacao;
+}) {
+  const ler = useCallback(() => {
+    const pedido = api.avaliacaoCompartilhada(vinculoId, avaliacaoId);
+    return revogacao ? lerConcedido(pedido, `avaliacao/${avaliacaoId}`, revogacao) : pedido;
+  }, [api, vinculoId, avaliacaoId, revogacao]);
   const { estado, carregar } = useConsulta(ler);
   return (
     <Situacao estado={estado} onTentar={() => void carregar()}>
@@ -144,17 +156,18 @@ function DetalheCompartilhado({ api, vinculoId, avaliacaoId }: { api: ApiDeAluno
   );
 }
 
-export function BlocoAvaliacoes({ api, vinculoId, acoes }: { api: ApiDeAlunos; vinculoId: string; acoes?: AcoesDeAvaliacao }) {
-  const lerProprias = useCallback(() => api.avaliacoes(vinculoId), [api, vinculoId]);
-  const lerItens = useCallback(() => api.itensCompartilhados(vinculoId), [api, vinculoId]);
-  const proprias = useConsulta(lerProprias);
-  const itens = useConsulta(lerItens);
+export function BlocoAvaliacoes({ api, vinculoId, acoes, fotos }: {
+  api: ApiDeAlunos; vinculoId: string; acoes?: AcoesDeAvaliacao; fotos?: LeitorDeFotos;
+}) {
   return (
     <Bloco titulo="Avaliações e medidas">
-      <AvaliacoesRegistradas estado={proprias.estado} onTentar={() => void proprias.carregar()} acoes={acoes} />
-      <AvaliacoesCompartilhadas estado={itens.estado} onTentar={() => void itens.carregar()}
-        onMais={() => void itens.mais((atuais) => juntarItens(atuais, (cursor) => api.itensCompartilhados(vinculoId, cursor)))}
-        detalhe={(item) => <ItemDeAvaliacao api={api} vinculoId={vinculoId} item={item} />} />
+      {acoes && !acoes.podeEscrever && <p className="aviso">{AVISO_DE_CONSULTA}</p>}
+      <LinhaDoTempo api={api} vinculoId={vinculoId} fotos={fotos}
+        topo={acoes?.podeEscrever ? (proprias) => (
+          <button type="button" className="acao" onClick={() => acoes.onNova(anteriorDe(proprias))}>Nova avaliação</button>
+        ) : undefined}
+        entradas={(avaliacao) => acoes && <EntradasDaAvaliacao avaliacao={avaliacao} acoes={acoes} />}
+        compartilhada={(item, revogacao) => <ItemDeAvaliacao api={api} vinculoId={vinculoId} item={item} revogacao={revogacao} />} />
     </Bloco>
   );
 }

@@ -7,7 +7,7 @@ import { formatarData, formatarDia, numero } from '../alunos/formato';
 import { Situacao } from '../alunos/Situacao';
 
 import { camposMedida, camposTexto, dobras, ROTULOS, ROTULOS_DAS_DOBRAS } from './formulario';
-import { ListaDeFotos } from './Fotos';
+import { type LerFoto, leitorDaAvaliacao, ListaDeFotos } from './Fotos';
 
 type Dados = Pick<Avaliacao, 'objetivos' | 'experiencia' | 'limitacoes' | 'observacoes' | 'pesoKg' | 'alturaCm' | 'circunferencias'
   | 'testes' | 'composicao' | 'gordura'>;
@@ -54,7 +54,7 @@ export function DadosDaAvaliacao({ avaliacao }: { avaliacao: Dados }) {
 }
 
 export function VersoesAnteriores({ estado, onTentar, lerFoto }: {
-  estado: EstadoDaConsulta<RevisaoAvaliacao[]>; onTentar: () => void; lerFoto: (fotoId: string) => Promise<Blob>;
+  estado: EstadoDaConsulta<RevisaoAvaliacao[]>; onTentar: () => void; lerFoto: LerFoto;
 }) {
   return (
     <Situacao estado={estado} onTentar={onTentar}>
@@ -77,7 +77,7 @@ function Historico({ api, avaliacao }: { api: ApiDeAvaliacoes; avaliacao: Avalia
   const ler = useCallback(() => api.historico(avaliacao.vinculoId, avaliacao.id), [api, avaliacao.vinculoId, avaliacao.id]);
   const { estado, carregar } = useConsulta(ler);
   return <VersoesAnteriores estado={estado} onTentar={() => void carregar()}
-    lerFoto={(fotoId) => api.abrirFoto(avaliacao.vinculoId, avaliacao.id, fotoId)} />;
+    lerFoto={leitorDaAvaliacao(api, avaliacao.vinculoId, avaliacao.id)} />;
 }
 
 export function AvaliacaoAberta({ api, avaliacao, onCorrigir, onSair }: {
@@ -97,7 +97,7 @@ export function AvaliacaoAberta({ api, avaliacao, onCorrigir, onSair }: {
         )}
         <DadosDaAvaliacao avaliacao={avaliacao} />
         <h4>Fotos</h4>
-        <ListaDeFotos fotos={avaliacao.fotos ?? []} ler={(fotoId) => api.abrirFoto(avaliacao.vinculoId, avaliacao.id, fotoId)} />
+        <ListaDeFotos fotos={avaliacao.fotos ?? []} ler={leitorDaAvaliacao(api, avaliacao.vinculoId, avaliacao.id)} />
         {avaliacao.publicadaEm && (
           <>
             {onCorrigir && <button type="button" className="acao" onClick={onCorrigir}>Corrigir avaliação</button>}

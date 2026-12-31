@@ -1,6 +1,8 @@
 import type { FotoAvaliacao, PoseFotoAvaliacao } from '@academia/contracts';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import type { ApiDeAvaliacoes } from '../../api/avaliacoes';
+
 import type { Envio } from './edicao';
 import { poses, ROTULOS_DAS_POSES } from './formulario';
 import { type EstadoDaFoto, FotoAberta, TIPOS_ACEITOS } from './imagem';
@@ -17,7 +19,7 @@ export function QuadroDaFoto({ estado, rotulo, onAbrir, onFechar }: {
         </>
       ) : (
         <button type="button" className="discreto" disabled={estado.tipo === 'carregando'} onClick={onAbrir}>
-          {estado.tipo === 'carregando' ? 'Carregando foto…' : `Ver ${rotulo}`}
+          {estado.tipo === 'carregando' ? 'Carregando foto…' : estado.tipo === 'erro' ? `Tentar de novo: ${rotulo}` : `Ver ${rotulo}`}
         </button>
       )}
       <span aria-live="polite" className="erro-campo">{estado.tipo === 'erro' && estado.mensagem}</span>
@@ -25,23 +27,36 @@ export function QuadroDaFoto({ estado, rotulo, onAbrir, onFechar }: {
   );
 }
 
-function FotoProtegida({ rotulo, ler }: { rotulo: string; ler: () => Promise<Blob> }) {
+export function FotoProtegida({ rotulo, ler, automatica }: {
+  rotulo: string; ler: (desnecessaria: AbortSignal) => Promise<Blob>;
+  /** Já baixa ao aparecer (a pessoa pediu as fotos). */
+  automatica?: boolean;
+}) {
   const [foto] = useState(() => new FotoAberta(ler));
   const estado = useSyncExternalStore(foto.acompanhar, () => foto.estado, () => foto.estado);
   // Fora da tela, o endereço local é revogado.
-  useEffect(() => foto.fechar, [foto]);
+  useEffect(() => {
+    if (automatica) void foto.abrir();
+    return foto.fechar;
+  }, [foto, automatica]);
   return <QuadroDaFoto estado={estado} rotulo={rotulo} onAbrir={() => void foto.abrir()} onFechar={foto.fechar} />;
 }
 
 /** Na ordem das poses; as sem pose ficam por último. Baixadas só quando a pessoa pede. */
-export function ListaDeFotos({ fotos, ler }: { fotos: FotoAvaliacao[]; ler: (fotoId: string) => Promise<Blob> }) {
+/** `desnecessaria` avisa que a foto foi fechada: o download é pulado ou interrompido. */
+export type LerFoto = (fotoId: string, desnecessaria?: AbortSignal) => Promise<Blob>;
+
+export const leitorDaAvaliacao = (api: Pick<ApiDeAvaliacoes, 'abrirFoto'>, vinculoId: string, avaliacaoId: string): LerFoto =>
+  (fotoId, desnecessaria) => api.abrirFoto(vinculoId, avaliacaoId, fotoId, desnecessaria);
+
+export function ListaDeFotos({ fotos, ler }: { fotos: FotoAvaliacao[]; ler: LerFoto }) {
   if (!fotos.length) return <p className="vazio">Nenhuma foto.</p>;
   const posicao = (foto: FotoAvaliacao) => (foto.pose ? poses.indexOf(foto.pose) : poses.length);
   const ordenadas = [...fotos].sort((a, b) => posicao(a) - posicao(b));
   return (
     <ul className="fotos">
       {ordenadas.map((foto, indice) => (
-        <FotoProtegida key={foto.id} ler={() => ler(foto.id)}
+        <FotoProtegida key={foto.id} ler={(desnecessaria) => ler(foto.id, desnecessaria)}
           rotulo={`foto ${indice + 1} · ${foto.pose ? ROTULOS_DAS_POSES[foto.pose] : 'sem pose'}`} />
       ))}
     </ul>
