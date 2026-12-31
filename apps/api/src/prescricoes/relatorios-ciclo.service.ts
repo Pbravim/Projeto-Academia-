@@ -24,7 +24,7 @@ export class RelatoriosCicloService {
   /** A escolha do aluno neste vínculo, ativo ou encerrado. */
   compartilhamento(alunoId: string, vinculoId: string): Promise<CompartilhamentoRelatorioCiclo> {
     return this.prisma.$transaction(async (tx) => {
-      await this.vinculoDoAluno(tx, alunoId, vinculoId, false);
+      await this.vinculoDoAluno(tx, alunoId, vinculoId, 'consulta');
       return this.escolha(tx, vinculoId);
     });
   }
@@ -35,7 +35,7 @@ export class RelatoriosCicloService {
    */
   alterar(alunoId: string, vinculoId: string, compartilhando: boolean): Promise<CompartilhamentoRelatorioCiclo> {
     return this.prisma.$transaction(async (tx) => {
-      await this.vinculoDoAluno(tx, alunoId, vinculoId, compartilhando);
+      await this.vinculoDoAluno(tx, alunoId, vinculoId, compartilhando ? 'ativo' : 'qualquer');
       if (compartilhando) await tx.compartilhamentoRelatorioCiclo.upsert({ where: { vinculoId }, create: { vinculoId }, update: {} });
       else await tx.compartilhamentoRelatorioCiclo.deleteMany({ where: { vinculoId } });
       return this.escolha(tx, vinculoId);
@@ -48,7 +48,7 @@ export class RelatoriosCicloService {
     const atualizadoEm = new Date();
     try {
       await this.prisma.$transaction(async (tx) => {
-        await this.vinculoDoAluno(tx, alunoId, vinculoId, true);
+        await this.vinculoDoAluno(tx, alunoId, vinculoId, 'ativo');
         if (!await tx.compartilhamentoRelatorioCiclo.findUnique({ where: { vinculoId } })) throw new ForbiddenException(DESLIGADO);
         // Só o ciclo de um plano que este personal publicou para este aluno.
         const plano = await tx.planoPrescrito.findUnique({ where: { id_versao: { id: dados.planoId, versao: dados.versao } }, select: { vinculoId: true } });
@@ -92,11 +92,19 @@ export class RelatoriosCicloService {
     return { compartilhando: Boolean(linha), desde: linha?.concedidoEm.toISOString() ?? null };
   }
 
-  /** Vínculo de outro aluno responde igual a vínculo que não existe. */
-  private async vinculoDoAluno(tx: Prisma.TransactionClient, alunoId: string, vinculoId: string, ativo: boolean) {
-    const vinculo = await tx.vinculoAcompanhamento.findFirst({
-      where: { id: vinculoId, alunoId, ...(ativo ? { encerradoEm: null } : {}) }, select: { id: true },
-    });
-    if (!vinculo) throw new NotFoundException(ativo ? 'Vínculo ativo não encontrado.' : 'Vínculo não encontrado.');
+  /**
+   * Vínculo de outro aluno responde igual a vínculo que não existe. Quem vai gravar (`ativo` ou
+   * `qualquer`) trava a linha do vínculo: ligar duas vezes ao mesmo tempo entra em fila, e ligar ou
+   * enviar espera um encerramento em curso terminar antes de decidir.
+   */
+  private async vinculoDoAluno(tx: Prisma.TransactionClient, alunoId: string, vinculoId: string, modo: 'consulta' | 'qualquer' | 'ativo') {
+    if (modo === 'consulta') {
+      if (!await tx.vinculoAcompanhamento.findFirst({ where: { id: vinculoId, alunoId }, select: { id: true } })) throw new NotFoundException('Vínculo não encontrado.');
+      return;
+    }
+    const soAtivo = modo === 'ativo' ? Prisma.sql`AND encerrado_em IS NULL` : Prisma.empty;
+    const [vinculo] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM vinculos_acompanhamento WHERE id = ${vinculoId} AND aluno_id = ${alunoId} ${soAtivo} FOR NO KEY UPDATE`;
+    if (!vinculo) throw new NotFoundException(modo === 'ativo' ? 'Vínculo ativo não encontrado.' : 'Vínculo não encontrado.');
   }
 }

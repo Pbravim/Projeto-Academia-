@@ -6,17 +6,24 @@ import { BadRequestException } from '@nestjs/common';
 import { objetivosDoBloco } from './plano-prescrito-conteudo';
 
 export const estadosDoRelatorio: readonly EstadoRelatorioCiclo[] = ['nao-iniciado', 'em-andamento', 'encerrado'];
+/** Maior número de semana aceito (20 anos). */
 export const MAXIMO_SEMANAS_DO_RELATORIO = 1040;
-export const MAXIMO_BLOCOS_DO_RELATORIO = 20;
+/** Quantas semanas cabem na lista (10 anos): com o resto do relatório, fica abaixo do limite do corpo da requisição. */
+export const MAXIMO_SEMANAS_LISTADAS = 520;
+export const MAXIMO_BLOCOS_DO_RELATORIO = 100;
 export const MAXIMO_GRUPOS_DO_RELATORIO = 60;
 export const MAXIMO_CARGAS_DO_RELATORIO = 300;
 export const MAXIMO_MEDIDAS_DO_RELATORIO = 40;
 export const MAXIMO_CONTAGEM = 1_000_000;
-export const MAXIMO_CARGA_KG = 2000;
-export const MAXIMO_MEDIDA = 1000;
+/** O app do aluno não limita o que ele digita; os tetos só barram o absurdo. */
+export const MAXIMO_CARGA_KG = 9999;
+export const MAXIMO_MEDIDA = 9999;
+export const MAXIMO_NOME = 255;
 /** `peso`, `gordura`, `circ.<região>` ou `dobra.<local>`: as chaves que o app do aluno usa. */
 export const chaveDeMedida = /^(?:peso|gordura|(?:circ|dobra)\.[a-z_]{1,30})$/;
 
+/** Caractere nulo ou metade solta de um par (emoji cortado): o `jsonb` do Postgres recusa. */
+const naoGuardavel = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 const dataCalendario = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 function recusar(campo: string): never {
@@ -45,7 +52,8 @@ function numero(valor: unknown, campo: string, maximo: number): number {
 
 function texto(valor: unknown, campo: string, maximo: number): string {
   const aparado = typeof valor === 'string' ? valor.trim() : '';
-  if (!aparado || aparado.length > maximo) recusar(campo);
+  // Conta caracteres como o DTO (um emoji vale um) e recusa o que o banco não guarda em JSON.
+  if (!aparado || [...aparado].length > maximo || naoGuardavel.test(aparado)) recusar(campo);
   return aparado;
 }
 
@@ -93,7 +101,7 @@ export function conteudoDoRelatorio(entrada: unknown): ConteudoRelatorioCiclo {
   const ate = data(r.ate, 'ate');
   if ((fim !== null && fim < inicio) || ate < inicio) recusar('datas');
 
-  const semanas = lista(r.semanas, 'semanas', MAXIMO_SEMANAS_DO_RELATORIO).map((item, i) => {
+  const semanas = lista(r.semanas, 'semanas', MAXIMO_SEMANAS_LISTADAS).map((item, i) => {
     const s = objeto(item, `semanas[${i}]`);
     return { numero: inteiro(s.numero, `semanas[${i}].numero`, 1, MAXIMO_SEMANAS_DO_RELATORIO), parcial: booleano(s.parcial, `semanas[${i}].parcial`), ...aderencia(s, `semanas[${i}]`) };
   });
@@ -103,7 +111,7 @@ export function conteudoDoRelatorio(entrada: unknown): ConteudoRelatorioCiclo {
     const b = objeto(item, `blocos[${i}]`);
     if (!objetivosDoBloco.includes(b.objetivo as never)) recusar(`blocos[${i}].objetivo`);
     return {
-      nome: texto(b.nome, `blocos[${i}].nome`, 120), objetivo: b.objetivo as (typeof objetivosDoBloco)[number],
+      nome: texto(b.nome, `blocos[${i}].nome`, MAXIMO_NOME), objetivo: b.objetivo as (typeof objetivosDoBloco)[number],
       semanaInicial: inteiro(b.semanaInicial, `blocos[${i}].semanaInicial`, 1, MAXIMO_SEMANAS_DO_RELATORIO),
       semanaFinal: nulo(b.semanaFinal, (v) => inteiro(v, `blocos[${i}].semanaFinal`, 1, MAXIMO_SEMANAS_DO_RELATORIO)),
       series: inteiro(b.series, `blocos[${i}].series`), futuro: booleano(b.futuro, `blocos[${i}].futuro`),
@@ -113,13 +121,13 @@ export function conteudoDoRelatorio(entrada: unknown): ConteudoRelatorioCiclo {
 
   const volume = lista(r.volume, 'volume', MAXIMO_GRUPOS_DO_RELATORIO).map((item, i) => {
     const v = objeto(item, `volume[${i}]`);
-    return { grupo: texto(v.grupo, `volume[${i}].grupo`, 60), series: inteiro(v.series, `volume[${i}].series`) };
+    return { grupo: texto(v.grupo, `volume[${i}].grupo`, MAXIMO_NOME), series: inteiro(v.series, `volume[${i}].series`) };
   });
 
   const cargas = lista(r.cargas, 'cargas', MAXIMO_CARGAS_DO_RELATORIO).map((item, i) => {
     const c = objeto(item, `cargas[${i}]`);
     return {
-      nome: texto(c.nome, `cargas[${i}].nome`, 200), primeiraKg: numero(c.primeiraKg, `cargas[${i}].primeiraKg`, MAXIMO_CARGA_KG),
+      nome: texto(c.nome, `cargas[${i}].nome`, MAXIMO_NOME), primeiraKg: numero(c.primeiraKg, `cargas[${i}].primeiraKg`, MAXIMO_CARGA_KG),
       melhorKg: numero(c.melhorKg, `cargas[${i}].melhorKg`, MAXIMO_CARGA_KG), sessoes: inteiro(c.sessoes, `cargas[${i}].sessoes`, 1),
     };
   });

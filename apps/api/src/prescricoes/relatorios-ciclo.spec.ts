@@ -56,7 +56,9 @@ describe('relatório de ciclo — entrada', () => {
     ['objetivo desconhecido', { blocos: [{ ...relatorio().blocos[0], objetivo: 'cutting' }] }],
     ['carga negativa', { cargas: [{ nome: 'Supino', primeiraKg: -1, melhorKg: 10, sessoes: 1 }] }],
     ['chave de medida desconhecida', { medidas: [{ chave: 'altura', inicial: null, final: null }] }],
-    ['blocos demais', { blocos: Array.from({ length: 21 }, () => relatorio().blocos[0]) }],
+    ['blocos demais', { blocos: Array.from({ length: 101 }, () => relatorio().blocos[0]) }],
+    ['versão que não cabe na coluna', { versao: 3_000_000_000 }],
+    ['semanas demais na lista', { semanas: Array.from({ length: 521 }, (_, i) => ({ ...relatorio().semanas[0], numero: i + 1 })) }],
     ['semanas que não são lista', { semanas: 'todas' }],
   ])('recusa %s', async (_nome, over) => {
     await expect(enviar(relatorio(over))).rejects.toBeInstanceOf(BadRequestException);
@@ -114,10 +116,18 @@ function montar({ encerrado = false } = {}) {
   ];
   let relogio = Date.parse('2026-12-31T10:00:00.000Z');
   const acontecimentos = { antesDeGravar: undefined as (() => void) | undefined };
+  const travas: string[] = [];
   const tx = {
     vinculoAcompanhamento: {
-      findFirst: async ({ where }: { where: { id: string; alunoId: string; encerradoEm?: null } }) =>
-        vinculos.find((v) => v.id === where.id && v.alunoId === where.alunoId && (!('encerradoEm' in where) || v.encerradoEm === null)) ?? null,
+      findFirst: async ({ where }: { where: { id: string; alunoId: string } }) =>
+        vinculos.find((v) => v.id === where.id && v.alunoId === where.alunoId) ?? null,
+    },
+    // A consulta que trava a linha do vínculo: (id, aluno) e, quando só vale ativo, o trecho extra.
+    $queryRaw: async (partes: TemplateStringsArray, id: string, alunoId: string, soAtivo: Prisma.Sql) => {
+      const sql = partes.join('?') + soAtivo.sql;
+      travas.push(sql);
+      const ativo = soAtivo.sql.includes('encerrado_em IS NULL');
+      return vinculos.filter((v) => v.id === id && v.alunoId === alunoId && (!ativo || v.encerradoEm === null)).map(({ id: achado }) => ({ id: achado }));
     },
     compartilhamentoRelatorioCiclo: {
       findUnique: async ({ where }: { where: { vinculoId: string } }) => compartilhamentos.get(where.vinculoId) ?? null,
@@ -155,7 +165,7 @@ function montar({ encerrado = false } = {}) {
     return { personalId, alunoId: ALUNO };
   });
   const servico = new RelatoriosCicloService(prisma, { exigirAcompanhamentoDoPersonal: exigir } as unknown as VinculoAcompanhamentoPolicy);
-  return { servico, copias, compartilhamentos, vinculos, exigir, acontecimentos };
+  return { servico, copias, compartilhamentos, vinculos, exigir, acontecimentos, travas };
 }
 
 describe('RelatoriosCicloService', () => {
@@ -239,5 +249,44 @@ describe('RelatoriosCicloService', () => {
     acontecimentos.antesDeGravar = () => compartilhamentos.delete(VINCULO);
     await expect(servico.enviar(ALUNO, VINCULO, relatorio())).rejects.toBeInstanceOf(ForbiddenException);
     expect(copias).toHaveLength(0);
+  });
+
+  it('ligar e enviar travam a linha do vínculo ativo; desligar trava o vínculo em qualquer estado; consultar não trava', async () => {
+    const { servico, travas } = montar();
+    await servico.compartilhamento(ALUNO, VINCULO);
+    expect(travas).toHaveLength(0);
+    await servico.alterar(ALUNO, VINCULO, true);
+    await servico.enviar(ALUNO, VINCULO, relatorio());
+    await servico.alterar(ALUNO, VINCULO, false);
+    expect(travas).toHaveLength(3);
+    expect(travas.every((sql) => sql.includes('FOR NO KEY UPDATE'))).toBe(true);
+    expect(travas.map((sql) => sql.includes('encerrado_em IS NULL'))).toEqual([true, true, false]);
+  });
+});
+
+describe('relatório de ciclo — o que o app do aluno consegue produzir', () => {
+  const pipe = buildValidationPipe();
+  const passar = async (over: Record<string, unknown>) =>
+    conteudoDoRelatorio(await pipe.transform(relatorio(over), { type: 'body', metatype: EnviarRelatorioCicloDto }));
+
+  it('aceita carga digitada alta, nomes longos, muitos blocos e nome com emoji no limite', async () => {
+    const nome = `${'a'.repeat(254)}💪`;
+    const lido = await passar({
+      cargas: [{ nome, primeiraKg: 2500, melhorKg: 9999, sessoes: 1 }],
+      volume: [{ grupo: 'g'.repeat(255), series: 1 }],
+      blocos: Array.from({ length: 100 }, () => ({ ...relatorio().blocos[0], nome })),
+      medidas: [{ chave: 'peso', inicial: { valor: 1500, data: '2026-12-06' }, final: null }],
+    });
+    expect(lido.cargas[0]).toMatchObject({ nome, melhorKg: 9999 });
+    expect(lido.blocos).toHaveLength(100);
+  });
+
+  it.each([
+    ['caractere nulo', 'Supi\u0000no'],
+    ['metade de um emoji', 'Supino \uD83D'],
+    ['segunda metade solta', '\uDCAA Supino'],
+    ['256 caracteres', 'a'.repeat(256)],
+  ])('recusa com 400 um nome que o banco não guardaria: %s', (_nome, nome) => {
+    expect(() => conteudoDoRelatorio(relatorio({ cargas: [{ nome, primeiraKg: 1, melhorKg: 1, sessoes: 1 }] }))).toThrow(BadRequestException);
   });
 });

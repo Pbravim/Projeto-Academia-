@@ -12,7 +12,7 @@ import {
 import { objetivosDoBloco } from './plano-prescrito-conteudo';
 import {
   chaveDeMedida, estadosDoRelatorio, MAXIMO_BLOCOS_DO_RELATORIO, MAXIMO_CARGA_KG, MAXIMO_CARGAS_DO_RELATORIO, MAXIMO_CONTAGEM,
-  MAXIMO_GRUPOS_DO_RELATORIO, MAXIMO_MEDIDA, MAXIMO_MEDIDAS_DO_RELATORIO, MAXIMO_SEMANAS_DO_RELATORIO,
+  MAXIMO_GRUPOS_DO_RELATORIO, MAXIMO_MEDIDA, MAXIMO_MEDIDAS_DO_RELATORIO, MAXIMO_NOME, MAXIMO_SEMANAS_DO_RELATORIO, MAXIMO_SEMANAS_LISTADAS,
 } from './relatorio-ciclo-conteudo';
 
 const dataIso = /^\d{4}-\d{2}-\d{2}$/;
@@ -48,8 +48,8 @@ export class SemanaRelatorioCicloDto extends AderenciaRelatorioCicloDto implemen
 }
 
 export class BlocoRelatorioCicloDto extends AderenciaRelatorioCicloDto implements BlocoRelatorioCiclo {
-  @ApiProperty({ minLength: 1, maxLength: 120 })
-  @IsString() @Length(1, 120)
+  @ApiProperty({ minLength: 1, maxLength: MAXIMO_NOME })
+  @IsString() @Length(1, MAXIMO_NOME)
   nome!: string;
 
   @ApiProperty({ enum: objetivosDoBloco })
@@ -74,8 +74,8 @@ export class BlocoRelatorioCicloDto extends AderenciaRelatorioCicloDto implement
 }
 
 export class VolumeRelatorioCicloDto {
-  @ApiProperty({ minLength: 1, maxLength: 60 })
-  @IsString() @Length(1, 60)
+  @ApiProperty({ minLength: 1, maxLength: MAXIMO_NOME })
+  @IsString() @Length(1, MAXIMO_NOME)
   grupo!: string;
 
   @ApiProperty(contagem)
@@ -84,8 +84,8 @@ export class VolumeRelatorioCicloDto {
 }
 
 export class CargaRelatorioCicloDto implements CargaRelatorioCiclo {
-  @ApiProperty({ minLength: 1, maxLength: 200 })
-  @IsString() @Length(1, 200)
+  @ApiProperty({ minLength: 1, maxLength: MAXIMO_NOME })
+  @IsString() @Length(1, MAXIMO_NOME)
   nome!: string;
 
   @ApiProperty({ minimum: 0, maximum: MAXIMO_CARGA_KG, description: 'Maior carga da primeira sessão do exercício no ciclo.' })
@@ -130,8 +130,8 @@ export class EnviarRelatorioCicloDto implements EnviarRelatorioCiclo {
   @IsUUID()
   planoId!: string;
 
-  @ApiProperty({ type: 'integer', minimum: 1, description: 'Versão do plano que o aluno está usando.' })
-  @IsInt() @Min(1)
+  @ApiProperty({ type: 'integer', minimum: 1, maximum: 2147483647, description: 'Versão do plano que o aluno está usando.' })
+  @IsInt() @Min(1) @Max(2147483647)
   versao!: number;
 
   @ApiProperty({ enum: estadosDoRelatorio })
@@ -162,8 +162,8 @@ export class EnviarRelatorioCicloDto implements EnviarRelatorioCiclo {
   @IsObject() @ValidateNested() @Type(() => AderenciaRelatorioCicloDto)
   aderencia!: AderenciaRelatorioCicloDto;
 
-  @ApiProperty({ type: [SemanaRelatorioCicloDto], maxItems: MAXIMO_SEMANAS_DO_RELATORIO })
-  @IsArray() @ArrayMaxSize(MAXIMO_SEMANAS_DO_RELATORIO) @ValidateNested({ each: true }) @Type(() => SemanaRelatorioCicloDto)
+  @ApiProperty({ type: [SemanaRelatorioCicloDto], maxItems: MAXIMO_SEMANAS_LISTADAS })
+  @IsArray() @ArrayMaxSize(MAXIMO_SEMANAS_LISTADAS) @ValidateNested({ each: true }) @Type(() => SemanaRelatorioCicloDto)
   semanas!: SemanaRelatorioCicloDto[];
 
   @ApiProperty({ type: [BlocoRelatorioCicloDto], maxItems: MAXIMO_BLOCOS_DO_RELATORIO })
