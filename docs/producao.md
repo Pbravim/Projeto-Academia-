@@ -6,7 +6,7 @@ Guia neutro de provedor: um contêiner para a API, um Postgres gerenciado, arqui
 
 Estes pontos impedem ou limitam o uso real e **não** estão resolvidos:
 
-- **O backup do app falha acima de 100 KB.** O app envia todas as alterações pendentes num único `POST /sync`, e a API aceita no máximo 100 KB de JSON (padrão do Express). Acima disso a resposta é 413, o app não tenta de outra forma e as alterações continuam só no aparelho. Atinge sobretudo o primeiro backup de quem já tem histórico. É preciso enviar em lotes ou aumentar o limite dessa rota.
+- **Backup grande exige API e app atualizados:** a API aceita até 5 MB de JSON em `POST /api/v1/sync` e 100 KB nas demais rotas (413 acima disso), e o app envia o backup em lotes de até 200 KB ou 200 alterações. Uma versão antiga do app ainda manda tudo num pedido só, e a gravação de cada pedido tem 5 segundos para terminar: um histórico muito grande pode falhar por tempo mesmo cabendo nos 5 MB. Medido num Postgres real: cada alteração custa cerca de uma ida ao banco, e uma ficha arquivada custa duas. Com lotes de 500, a gravação estourava os 5 segundos quando a ida e volta entre a API e o banco chegava a 9 ms; por isso o lote é de 200, que não foi medido com latência alta. Mantenha o banco na mesma região da API. Um pedido único de 5 MB (13 mil alterações) estoura o tempo mesmo com o banco ao lado.
 - **Provedor de IA:** não há um configurado. A geração e a avaliação de treino respondem 503 `IA_INDISPONIVEL`.
 - **Arquivos dentro do banco:** fotos, anexos do chat, CIP e mídias ficam em colunas `Bytes` do Postgres. O banco e os backups crescem com eles, e cada transferência passa pela memória da API.
 - **Limites por processo:** o limite de pedidos e o semáforo de transferências ficam em memória. Com N instâncias, o limite efetivo é N vezes maior, e reiniciar zera a contagem. Comece com uma instância; para mais, use um armazenamento compartilhado.
@@ -112,7 +112,7 @@ docker run -p 3000:3000 --env-file <arquivo-fora-do-repositorio> academia-api
 - **Sonda de vida:** `GET /api/v1/saude`. Não consulta o banco.
 - **Sonda de prontidão:** `GET /api/v1/saude/pronta`. Responde 503 se o banco não atender em 3 segundos.
 - **Encerramento:** com `SIGTERM` a API termina os pedidos em curso e fecha o banco. Dê ao menos 30 segundos.
-- **Tamanho do corpo no proxy:** permita pelo menos 25 MB, porque os anexos do chat chegam a 20 MB.
+- **Tamanho do corpo no proxy:** permita pelo menos 25 MB, porque os anexos do chat chegam a 20 MB. O limite do JSON é da própria API: 5 MB no sync e 100 KB no resto.
 
 Só na primeira publicação:
 
