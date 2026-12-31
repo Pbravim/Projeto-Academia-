@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
-import { type INestApplication, Logger } from '@nestjs/common';
+import { type HttpException, type INestApplication, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { of } from 'rxjs';
 import request = require('supertest');
 
 import { FilaConviteAcompanhamentoService } from '../convites-acompanhamento/fila-convite-acompanhamento.service';
@@ -15,6 +16,7 @@ import { buildValidationPipe } from '../validation';
 
 import { ContaModule } from './conta.module';
 import { SENHA_DE_CONTA_EXCLUIDA } from './exclusao-conta.service';
+import { SemaforoExportacaoInterceptor } from './limite-exportacao';
 
 const senha = randomUUID();
 const conta = { id: 'u1', email: 'conta@example.test', name: 'Ana', emailVerifiedAt: null as Date | null, senhaAlteradaEm: null, papel: 'usuario' };
@@ -197,14 +199,38 @@ describe('Conta: excluir e exportar', () => {
     concluir({});
     expect((await primeira).status).toBe(200);
 
-    // O orçamento é o mesmo dos anexos: com 4 das 6 vagas ocupadas, as 3 de uma exportação não cabem.
+    // O orçamento é o mesmo dos anexos: com 5 das 6 vagas ocupadas, as 2 de uma exportação não cabem.
     const semaforo = app.get(SemaforoAnexos, { strict: false });
-    const entradas = ['a', 'b', 'c', 'd'].map((outra) => semaforo.tentarEntrar(outra));
+    const entradas = ['a', 'b', 'c', 'd', 'e'].map((outra) => semaforo.tentarEntrar(outra));
     await exportar().expect(503).expect('Retry-After', '5').expect(({ body }) => expect(body).toMatchObject({ code: 'EXPORTACOES_OCUPADAS' }));
     const [primeiraEntrada] = entradas;
     if ('sair' in primeiraEntrada) primeiraEntrada.sair();
     await exportar().expect(200);
-    expect(semaforo.ocupados).toBe(3);
+    expect(semaforo.ocupados).toBe(4);
+  });
+
+  it('exportação: uma por vez no processo, e sempre sobram vagas para fotos e anexos', async () => {
+    const semaforo = new SemaforoAnexos(6);
+    const interceptor = new SemaforoExportacaoInterceptor(semaforo);
+    const pedir = (id: string) => {
+      const ouvintes: (() => void)[] = [];
+      const resposta = { setHeader: () => undefined, once: (_: string, ouvinte: () => void) => { ouvintes.push(ouvinte); } };
+      const contexto = { switchToHttp: () => ({ getRequest: () => ({ user: { id } }), getResponse: () => resposta }) } as never;
+      interceptor.intercept(contexto, { handle: () => of('dados') }).subscribe();
+      return () => ouvintes[0]();
+    };
+    const recusaDe = (id: string) => { try { pedir(id); return null; } catch (erro) { return (erro as HttpException).getResponse(); } };
+    // O serviço já terminou, mas o download é lento: a vaga continua ocupada.
+    const fechar = pedir('u1');
+    expect(semaforo.ocupados).toBe(2);
+    expect(recusaDe('u1')).toMatchObject({ code: 'EXPORTACAO_EM_CURSO' });
+    expect(recusaDe('u2')).toMatchObject({ code: 'EXPORTACOES_OCUPADAS' });
+    expect(semaforo.ocupados).toBe(2);
+    for (const outra of ['a', 'b', 'c', 'd']) expect(semaforo.tentarEntrar(outra)).toHaveProperty('sair');
+    fechar();
+    expect(semaforo.ocupados).toBe(4);
+    pedir('u2')();
+    expect(semaforo.ocupados).toBe(4);
   });
 
   it('exporta uma conta sem nada: todas as seções presentes', async () => {

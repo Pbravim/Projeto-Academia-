@@ -11,8 +11,11 @@ import { contaText } from './translations';
 
 type Acoes = Pick<ContaNaNuvem, 'guardadas' | 'apagarGuardados'>;
 
-/** Sem sessão: o que ficou no aparelho de uma conta que o servidor recusou, e que pode ter sido excluída em outro lugar. */
-export function DadosGuardadosDaConta({ acoes }: { acoes: Acoes }) {
+/**
+ * Sem sessão: o que ficou no aparelho de uma conta que o servidor recusou, e que pode ter sido excluída em outro lugar.
+ * Com uma entrada em curso não dá para apagar: pode ser essa a conta que está voltando.
+ */
+export function DadosGuardadosDaConta({ acoes, entrando }: { acoes: Acoes; entrando: boolean }) {
   const text = contaText[useLocale()];
   const styles = makeStyles(useTheme());
   const [contas, setContas] = useState<ContaGuardada[]>([]);
@@ -40,10 +43,10 @@ export function DadosGuardadosDaConta({ acoes }: { acoes: Acoes }) {
           {confirmando === conta ? (
             <>
               <Text style={styles.destaque}>{text.apagarGuardadosAviso}</Text>
-              <DangerButton label={text.apagarAgora} disabled={apagando} onPress={() => { void apagar(conta); }} />
+              <DangerButton label={text.apagarAgora} disabled={apagando || entrando} onPress={() => { void apagar(conta); }} />
               <SecondaryButton label={text.cancelar} disabled={apagando} onPress={() => setConfirmando(null)} />
             </>
-          ) : <DangerButton label={text.apagarGuardados} disabled={apagando} onPress={() => setConfirmando(conta)} />}
+          ) : <DangerButton label={text.apagarGuardados} disabled={apagando || entrando} onPress={() => setConfirmando(conta)} />}
         </View>
       ))}
     </>

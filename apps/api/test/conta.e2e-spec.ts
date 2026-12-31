@@ -6,6 +6,7 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import * as request from 'supertest';
 
 import { AppModule } from '../src/app.module';
+import { EmailVerificationService } from '../src/email-verification/email-verification.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { buildValidationPipe } from '../src/validation';
 
@@ -249,6 +250,16 @@ describe('Exclusão da conta e exportação dos dados (E2E)', () => {
     }, { timeout: 20_000 });
     expect(await sync).toBe(401);
     expect(await restos(conta.id)).toEqual([]);
+  });
+
+  it('pedido de código de e-mail não espera um sync em curso', async () => {
+    const conta = await criar('Duca');
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${conta.id} FOR KEY SHARE`;
+      const prazo = new Promise<string>((resolve) => { setTimeout(() => resolve('esperou a trava'), 3000); });
+      const situacao = app.get(EmailVerificationService, { strict: false }).getStatus(conta.id).then(({ state }) => state);
+      expect(await Promise.race([situacao, prazo])).not.toBe('esperou a trava');
+    }, { timeout: 20_000 });
   });
 
   /** Só um superusuário muda o `deadlock_timeout`. */

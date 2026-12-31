@@ -10,12 +10,16 @@ export interface ContaGuardada { conta: string; email: string; exclusaoPedida: b
 export interface ContaNaNuvem {
   /**
    * Exclui a conta no servidor e apaga deste aparelho o que era dela. Só a confirmação do servidor apaga algo aqui: sem
-   * ela, rejeita e os dados ficam. Depois da confirmação, uma falha no aparelho vira `limpezaPendente`, e a limpeza é retomada na próxima abertura.
+   * ela, rejeita e os dados ficam. Depois da confirmação, uma falha no aparelho vira `limpezaPendente`, e a limpeza é
+   * retomada na próxima abertura.
    */
   excluir(senhaAtual: string): Promise<{ limpezaPendente: boolean }>;
   /** Contas que podem não existir mais: a sessão foi recusada ou uma exclusão ficou sem resposta (`exclusaoPedida`). */
   guardadas(): Promise<ContaGuardada[]>;
-  /** A pessoa diz que a conta não existe mais: apaga o que é dela no aparelho. Devolve se terminou. */
+  /**
+   * A pessoa escolhe apagar o que ficou guardado de uma conta que não está em uso. Tenta uma vez e devolve se terminou;
+   * se não, a oferta continua e nada é retomado sozinho. Recusa enquanto alguém está entrando.
+   */
   apagarGuardados(conta: string): Promise<boolean>;
   /** O JSON com tudo o que o servidor guarda da conta. */
   baixarDados(): Promise<string>;
@@ -24,11 +28,11 @@ export interface ContaNaNuvem {
 }
 
 export interface ContaNaNuvemDependencies {
-  sessao: Pick<AuthSession, 'email' | 'excluirConta' | 'exportarDados' | 'logout' | 'getAccessToken' | 'subscribe' | 'aoSerRecusada'>;
+  sessao: Pick<AuthSession, 'email' | 'excluirConta' | 'exportarDados' | 'logout' | 'getAccessToken' | 'subscribe' | 'aoSerRecusada' | 'aoEntrar' | 'entrando'>;
   /** De quem são os dados pessoais no aparelho, pela sessão (ver `donoDaSessao`). */
   donoDaSessao: () => string | null;
   ajustes: Parameters<typeof criarContasNoAparelho>[0];
-  dados: { esquecer(conta: string, email: string): Promise<void> };
+  dados: { esquecer(conta: string, email: string, opcoes: { pendencias: boolean; soGuardados: boolean }): Promise<void> };
   arquivos: { esquecer(conta: string): void };
   compartilhar: (nomeArquivo: string, conteudo: string, titulo: string) => Promise<void>;
   registrarErro: (erro: unknown) => void;
@@ -47,6 +51,9 @@ interface PedidoEmCurso {
 /** O servidor respondeu que não excluiu. Um 5xx não garante isso: pode vir de um intermediário, depois da exclusão. */
 const recusou = (erro: unknown) => erro instanceof NotAuthenticatedError || (erro instanceof AuthApiError && erro.status < 500);
 
+/** Tira a anotação de uma conta que se provou existir; a confirmação do servidor não é uma dúvida. */
+const semDuvida = (atual: ContaAnotada | undefined) => (atual?.situacao ? undefined : atual);
+
 export function criarContaNaNuvem({
   sessao, donoDaSessao, ajustes, dados, arquivos, compartilhar, registrarErro, agora = () => new Date(),
 }: ContaNaNuvemDependencies): ContaNaNuvem & {
@@ -57,12 +64,14 @@ export function criarContaNaNuvem({
   let pedido: PedidoEmCurso | null = null;
   let pedidosFeitos = 0;
 
-  /** Tudo aqui pode ser repetido: o que já saiu não faz falta na segunda vez. */
+  /** O servidor confirmou a exclusão. Tudo aqui pode ser repetido: o que já saiu não faz falta na segunda vez. */
   async function limpar({ conta, email }: ContaAnotada): Promise<boolean> {
     try {
       // Sair antes de apagar: enquanto houver sessão, o aparelho adotaria para a conta o que fosse registrado.
-      if (donoDaSessao() === conta) await sessao.logout(false);
-      await dados.esquecer(conta, email);
+      const conectada = donoDaSessao() === conta;
+      if (conectada) await sessao.logout(false);
+      // Se ela já tinha saído, pode haver pendências de quem usou o app sem conta: essas não são dela.
+      await dados.esquecer(conta, email, { pendencias: conectada, soGuardados: false });
       arquivos.esquecer(conta);
       await contas.mudar(conta, () => undefined);
       return true;
@@ -89,6 +98,12 @@ export function criarContaNaNuvem({
     const emCurso = pedido?.conta === conta ? pedido : null;
     if (emCurso) emCurso.recusada = true;
     await contas.mudar(conta, (atual) => atual ?? { conta, email, situacao: 'recusada' }).catch(registrarErro);
+  });
+  // Quem entrou tem conta: acaba a dúvida, e a oferta de apagar. Um pedido de exclusão em curso ainda decide por si.
+  sessao.aoEntrar(async () => {
+    const conta = donoDaSessao();
+    if (!conta || pedido?.conta === conta) return;
+    await contas.mudar(conta, semDuvida).catch(registrarErro);
   });
   sessao.subscribe(() => { if (!pedido) void retomarLimpeza(); });
 
@@ -137,11 +152,20 @@ export function criarContaNaNuvem({
 
     async apagarGuardados(conta) {
       const anotada = (await contas.ler()).find((item) => item.conta === conta);
-      // Quem está conectado tem conta: para apagar, o caminho é excluir.
-      if (!anotada || donoDaSessao() === conta) return true;
-      const excluida = { conta, email: anotada.email };
-      await contas.mudar(conta, () => excluida);
-      return limpar(excluida);
+      if (!anotada) return true;
+      // Quem está conectado tem conta: para apagar, o caminho é excluir. Conferido de novo depois de cada espera.
+      const podeApagar = () => !sessao.entrando && donoDaSessao() !== conta;
+      if (!podeApagar()) return false;
+      try {
+        await dados.esquecer(conta, anotada.email, { pendencias: false, soGuardados: true });
+        if (!podeApagar()) return false;
+        arquivos.esquecer(conta);
+        await contas.mudar(conta, () => undefined);
+        return true;
+      } catch (erro) {
+        registrarErro(erro);
+        return false;
+      }
     },
 
     baixarDados: () => sessao.exportarDados(),
@@ -160,7 +184,7 @@ export function criarContaNaNuvem({
       const inicio = pedido ? null : pedidosFeitos;
       const resposta = await chamada();
       if (inicio === pedidosFeitos) {
-        await contas.mudar(conta, (atual) => (atual?.situacao ? undefined : atual)).catch(registrarErro);
+        await contas.mudar(conta, semDuvida).catch(registrarErro);
       }
       return resposta;
     },

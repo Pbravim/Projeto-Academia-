@@ -40,6 +40,8 @@ export class AuthSession {
   private refreshing: { refreshToken: string; result: Promise<string> } | null = null;
   private readonly listeners = new Set<() => void>();
   private antesDeEncerrarRecusada?: () => Promise<void>;
+  private depoisDeEntrar?: () => Promise<void>;
+  private entradasEmCurso = 0;
 
   constructor(
     private readonly client: AuthApiClient,
@@ -92,13 +94,33 @@ export class AuthSession {
   }
 
   async register(email: string, password: string, name?: string): Promise<void> {
-    const tokens = await this.client.register({ email, password, name });
-    await this.persist(email, tokens);
+    await this.entrar(() => this.client.register({ email, password, name }), () => email);
   }
 
   async login(email: string, password: string): Promise<void> {
-    const tokens = await this.client.login({ email, password });
-    await this.persist(emailCadastrado(email, tokens.accessToken), tokens);
+    await this.entrar(() => this.client.login({ email, password }), (accessToken) => emailCadastrado(email, accessToken));
+  }
+
+  /** Há um login ou cadastro à espera do servidor: a conta que vai ficar conectada ainda não é conhecida. */
+  get entrando(): boolean {
+    return this.entradasEmCurso > 0;
+  }
+
+  /** Avisa que alguém entrou, já com a sessão nova e antes de os outros ouvintes saberem. */
+  aoEntrar(ouvinte: () => Promise<void>): void {
+    this.depoisDeEntrar = ouvinte;
+  }
+
+  private async entrar(
+    pedir: () => Promise<{ accessToken: string; refreshToken: string }>, emailDaConta: (accessToken: string) => string,
+  ): Promise<void> {
+    this.entradasEmCurso += 1;
+    try {
+      const tokens = await pedir();
+      await this.persist(emailDaConta(tokens.accessToken), tokens, this.depoisDeEntrar);
+    } finally {
+      this.entradasEmCurso -= 1;
+    }
   }
 
   async pedirCodigoDeSenha(email: string): Promise<void> {
@@ -229,9 +251,10 @@ export class AuthSession {
     }
   }
 
-  private async persist(email: string, tokens: { accessToken: string; refreshToken: string }): Promise<void> {
+  private async persist(email: string, tokens: { accessToken: string; refreshToken: string }, antesDeAvisar?: () => Promise<void>): Promise<void> {
     this.tokens = { email, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken };
     await this.store.save(this.tokens);
+    await antesDeAvisar?.().catch(() => undefined);
     this.notify();
   }
 

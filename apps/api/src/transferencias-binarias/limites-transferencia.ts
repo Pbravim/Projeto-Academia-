@@ -9,6 +9,8 @@ import { finalize, type Observable } from 'rxjs';
 interface RespostaHttp {
   setHeader(nome: string, valor: string): void;
   once(evento: 'finish' | 'close', ouvinte: () => void): void;
+  readonly destroyed?: boolean;
+  readonly closed?: boolean;
 }
 
 export const ANEXOS_SIMULTANEOS = Symbol('ANEXOS_SIMULTANEOS');
@@ -91,10 +93,11 @@ export class SemaforoAnexos {
  */
 @Injectable()
 export class SemaforoAnexosInterceptor implements NestInterceptor {
-  /** Quantas vagas do processo cada pedido ocupa. */
-  protected readonly vagas: number = 1;
+  constructor(protected readonly semaforo: SemaforoAnexos) {}
 
-  constructor(private readonly semaforo: SemaforoAnexos) {}
+  protected entrar(conta: string): EntradaAnexo {
+    return this.semaforo.tentarEntrar(conta);
+  }
 
   protected recusar(recusa: 'conta' | 'processo'): HttpException {
     return recusaDeAnexo(recusa);
@@ -103,7 +106,7 @@ export class SemaforoAnexosInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const http = context.switchToHttp();
     const resposta = http.getResponse<RespostaHttp>();
-    const entrada = this.semaforo.tentarEntrar(contaDoPedido(http.getRequest()), this.vagas);
+    const entrada = this.entrar(contaDoPedido(http.getRequest()));
     if ('recusa' in entrada) {
       resposta.setHeader('Retry-After', String(ESPERA_ANEXOS_OCUPADOS_S));
       throw this.recusar(entrada.recusa);
@@ -112,6 +115,9 @@ export class SemaforoAnexosInterceptor implements NestInterceptor {
     const fimDaResposta = umaVez(fimDoHandler);
     resposta.once('finish', fimDaResposta);
     resposta.once('close', fimDaResposta);
+    // O cliente pode ter caído durante os guards, que consultam o banco: o `close` já passou e não vem de novo. Só a
+    // resposta diz isso; o pedido também fica `destroyed` quando o corpo termina de ser lido.
+    if (resposta.destroyed || resposta.closed) fimDaResposta();
     return next.handle().pipe(finalize(umaVez(fimDoHandler)));
   }
 }

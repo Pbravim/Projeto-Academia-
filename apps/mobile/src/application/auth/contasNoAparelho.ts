@@ -7,7 +7,8 @@ export interface ContaAnotada {
   /**
    * - `pedida`: a exclusão foi enviada e ainda não se sabe se o servidor a fez;
    * - `recusada`: o servidor encerrou a sessão, e pode ser que a conta tenha sido excluída em outro aparelho;
-   * - ausente: a conta não existe mais, e falta apagar daqui o que era dela.
+   * - ausente: o servidor confirmou a exclusão (204), e falta apagar daqui o que era dela. Só isto autoriza limpar sem
+   *   perguntar e encerrar a sessão; a escolha da pessoa de apagar não muda a situação.
    */
   situacao?: 'pedida' | 'recusada';
 }

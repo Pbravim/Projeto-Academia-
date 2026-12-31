@@ -306,11 +306,96 @@ describe('conta na nuvem, no Perfil', () => {
     esquecerArquivos.mockImplementationOnce(() => { throw new Error('arquivo em uso'); });
     await tocar('Apagar deste aparelho os dados dessa conta');
     await tocar('Apagar agora');
-    expect(alertas()).toContainEqual(expect.stringMatching(/Não foi possível apagar tudo: feche e abra o app/));
+    expect(alertas()).toContain('Não foi possível apagar tudo. Tente de novo.');
+    // A falha não vira limpeza automática: a oferta continua, e só outro toque tenta de novo.
     await act(async () => { await conta.retomarLimpeza(); });
+    expect(esquecerArquivos).toHaveBeenCalledTimes(1);
+    expect(await conta.guardadas()).toHaveLength(1);
+    await tocar('Apagar deste aparelho os dados dessa conta');
+    await tocar('Apagar agora');
+    expect(esquecerArquivos).toHaveBeenCalledTimes(2);
+    expect(alertas()).not.toContain('Não foi possível apagar tudo. Tente de novo.');
     expect(await guardadosDe('u1')).toEqual([]);
     expect(await guardadosDe('u2')).toEqual([{ id: 'de-u2' }]);
     expect(await conta.guardadas()).toEqual([]);
+  });
+
+  const entrou = () => new Response(JSON.stringify({ accessToken: jwt('u1'), refreshToken: 'r2' }));
+  const cair = async () => {
+    buscar.mockResolvedValueOnce(recusa(401));
+    await act(async () => { await session.renovarRecusado(jwt('u1')); await new Promise((resolve) => { setTimeout(resolve, 30); }); });
+  };
+
+  it('"Apagar" que sempre falha não impede entrar de novo nem apaga o que foi registrado sem conta', async () => {
+    await cair();
+    esquecerArquivos.mockImplementation(() => { throw new Error('arquivo em uso'); });
+    expect(await conta.apagarGuardados('u1')).toBe(false);
+    await peso('sem-conta');
+    buscar.mockResolvedValueOnce(entrou());
+    await act(async () => { await session.login(email, senha); });
+    await vi.waitFor(async () => expect(await dados.dono()).toBe('u1'));
+    expect(await conta.guardadas()).toEqual([]);
+    await act(async () => { await reabrir(); });
+    expect(session.isAuthenticated()).toBe(true);
+    expect(await pesos()).toEqual(['sem-conta']);
+  });
+
+  it('entrar de novo, sem precisar de backup, tira a oferta e a dúvida da exclusão', async () => {
+    buscar.mockRejectedValueOnce(semRede());
+    await conta.excluir(senha).catch(() => undefined);
+    await cair();
+    expect(await conta.guardadas()).toHaveLength(1);
+    buscar.mockResolvedValueOnce(entrou());
+    await act(async () => { await session.login(email, senha); });
+    expect(await conta.guardadas()).toEqual([]);
+  });
+
+  it('"Apagar" fica bloqueado enquanto há uma entrada em curso', async () => {
+    await cair();
+    let responder!: (resposta: Response) => void;
+    buscar.mockReturnValueOnce(new Promise((resolve) => { responder = resolve; }));
+    const [campoEmail, campoSenha] = renderer.root.findAllByType('TextInput');
+    await act(async () => { campoEmail.props.onChangeText(email); campoSenha.props.onChangeText(senha); });
+    await tocar('perfil.backup.entrar');
+    expect(botao('Apagar deste aparelho os dados dessa conta')!.props.disabled).toBe(true);
+    // A regra vale também para quem não passa por este botão.
+    expect(await conta.apagarGuardados('u1')).toBe(false);
+    expect(esquecerArquivos).not.toHaveBeenCalled();
+    await act(async () => { responder(entrou()); await new Promise((resolve) => { setTimeout(resolve, 30); }); });
+    expect(session.isAuthenticated()).toBe(true);
+    await vi.waitFor(async () => expect(await pesos()).toEqual(['de-u1']));
+  });
+
+  it('entrada que chega no meio do "Apagar": a sessão fica, e o que está em uso não é apagado', async () => {
+    await cair();
+    let soltar!: () => void;
+    const original = dados.esquecer.bind(dados);
+    vi.spyOn(dados, 'esquecer').mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => { soltar = resolve; });
+      return original(...args);
+    });
+    const apagar = conta.apagarGuardados('u1');
+    await vi.waitFor(() => expect(soltar).toBeDefined());
+    buscar.mockResolvedValueOnce(entrou());
+    await act(async () => { await session.login(email, senha); });
+    await vi.waitFor(async () => expect(await dados.dono()).toBe('u1'));
+    soltar();
+    expect(await apagar).toBe(false);
+    expect(session.isAuthenticated()).toBe(true);
+    expect(await pesos()).toEqual(['de-u1']);
+    expect(esquecerArquivos).not.toHaveBeenCalled();
+  });
+
+  it('resposta 2xx que não é o 204 da API não confirma a exclusão', async () => {
+    buscar.mockResolvedValueOnce(new Response('<html>entre na rede</html>', { status: 200 }));
+    await tocar('Excluir conta');
+    await digitar(senha);
+    await tocar('Excluir minha conta');
+    expect(alertas()).toEqual([expect.stringMatching(/pode já ter sido excluída/)]);
+    expect(session.isAuthenticated()).toBe(true);
+    expect(await pesos()).toEqual(['de-u1']);
+    expect(esquecerArquivos).not.toHaveBeenCalled();
+    expect(await anotacoes()).toEqual([{ conta: 'u1', email, situacao: 'pedida' }]);
   });
 
   it('quem volta a entrar e faz backup deixa de ver a oferta de apagar', async () => {

@@ -63,8 +63,13 @@ export class AuthApiClient {
     return this.post('/auth/senha/trocar', input, comToken(accessToken));
   }
 
+  /**
+   * Só o 204 da API confirma: é ele que autoriza apagar os dados do aparelho. Outro 2xx pode ser de um intermediário (a
+   * página de entrada de um Wi-Fi, por exemplo) e vale como falta de resposta.
+   */
   async excluirConta(accessToken: string, input: ExcluirContaDto): Promise<void> {
-    await this.send('/conta/excluir', input, comToken(accessToken));
+    const { status } = await this.send('/conta/excluir', input, comToken(accessToken));
+    if (status !== 204) throw new Error(`Exclusão sem confirmação da API: ${status}`);
   }
 
   /** O JSON como veio: é um arquivo para a pessoa guardar, o app não o interpreta. */

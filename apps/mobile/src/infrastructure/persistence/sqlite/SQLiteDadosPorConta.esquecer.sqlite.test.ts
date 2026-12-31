@@ -1,5 +1,10 @@
+import { readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { CHAVE_LIMPEZA_PENDENTE } from '../../../application/auth/contasNoAparelho';
 import { AplicarBlocoDoDiaUseCase } from '../../../application/plano/use-cases/AplicarBlocoDoDiaUseCase';
 import { createTestDatabase } from '../../../test/db-setup';
 import { SQLitePlanoRepository } from '../../plano/SQLitePlanoRepository';
@@ -138,6 +143,43 @@ describe('SQLiteDadosPorConta.esquecer', () => {
     await dados.esquecer(A, emailDe(A));
     expect(await pendente()).toBe(0);
     expect(await ajuste(CHAVE_ID_DO_BACKUP)).toBeUndefined();
+  });
+
+  it('sem tocar nas pendências: treinos criados sem conta depois da queda continuam por enviar, e outra conta ainda é reconhecida', async () => {
+    await dados.acertar(A);
+    await registrar('de-a');
+    await dados.acertar(null);
+    await db.run("INSERT INTO treinos (id, name, created_at, updated_at, dirty, arquivado_dirty) VALUES ('t', 'Sem conta', ?, ?, 1, 1)", [T, T]);
+    await definir('@sync/account', emailDe(A));
+    await definir(CHAVE_ID_DO_BACKUP, A);
+    await dados.esquecer(A, emailDe(A), { pendencias: false, soGuardados: true });
+    expect(await ondeAparece('de-a')).toEqual([]);
+    expect(await db.getAll('SELECT dirty, arquivado_dirty FROM treinos')).toEqual([{ dirty: 1, arquivado_dirty: 1 }]);
+    // A marca fica: é por ela que o backup de outra conta sabe que o pendente não é dela.
+    expect(await ajuste('@sync/account')).toBe(emailDe(A));
+  });
+
+  it('só guardados: recusa quando os dados em uso são da conta, sem apagar nada', async () => {
+    await dados.acertar(A);
+    await registrar('de-a');
+    await doPersonal(A);
+    await expect(dados.esquecer(A, emailDe(A), { pendencias: false, soGuardados: true })).rejects.toThrow('em_uso');
+    for (const tabela of TABELAS_POR_CONTA) expect(await contar(tabela)).toBe(1);
+    expect(await contar('fichas_recebidas_locais')).toBe(1);
+  });
+
+  it('a cópia exportada do banco não leva a lista de contas com pendência no aparelho', async () => {
+    await definir(CHAVE_LIMPEZA_PENDENTE, JSON.stringify([{ conta: A, email: emailDe(A), situacao: 'recusada' }]));
+    const arquivo = join(tmpdir(), `copia-${Date.now()}-${Math.random().toString(36).slice(2)}.db`);
+    await db.exec(`VACUUM INTO '${arquivo.replace(/'/g, "''")}'`);
+    try {
+      expect(readFileSync(arquivo).includes(Buffer.from(emailDe(A)))).toBe(true);
+      await dados.limparCopia(arquivo, B);
+      expect(readFileSync(arquivo).includes(Buffer.from(emailDe(A)))).toBe(false);
+    } finally {
+      rmSync(arquivo, { force: true });
+    }
+    expect(await ajuste(CHAVE_LIMPEZA_PENDENTE)).toContain(emailDe(A));
   });
 
   it('o plano do personal sai, e o plano próprio volta a ser o que está em uso', async () => {

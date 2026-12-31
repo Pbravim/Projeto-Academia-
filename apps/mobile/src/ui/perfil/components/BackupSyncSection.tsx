@@ -81,7 +81,7 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
         <View style={styles.card}>
           <Text style={styles.help}>{t('perfil.backup.help')}</Text>
           <ContaAccessForm {...{ busy, status, login, register, senha }} />
-          {backup.conta ? <DadosGuardadosDaConta acoes={backup.conta} /> : null}
+          {backup.conta ? <DadosGuardadosDaConta acoes={backup.conta} entrando={busy} /> : null}
         </View>
       )}
       {authenticated && backup.vinculos ? (

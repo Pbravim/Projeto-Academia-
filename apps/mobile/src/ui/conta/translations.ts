@@ -26,7 +26,7 @@ const ptBR = {
   falhas: {
     exclusaoSemResposta: 'Sem resposta do servidor. A conta pode já ter sido excluída: tente de novo. Se o app pedir para entrar e a sua senha não funcionar mais, ela foi excluída.',
     exportacaoRepetida: 'Você já exportou várias vezes ou há outra exportação em andamento. Aguarde dez minutos e tente de novo.',
-    apagarGuardados: 'Não foi possível apagar tudo: feche e abra o app para terminar.',
+    apagarGuardados: 'Não foi possível apagar tudo. Tente de novo.',
     compartilhar: 'Não foi possível abrir o compartilhamento neste aparelho.',
   },
 };
@@ -59,7 +59,7 @@ const enUS: typeof ptBR = {
   falhas: {
     exclusaoSemResposta: 'No response from the server. The account may already have been deleted: try again. If the app asks you to sign in and your password no longer works, it was deleted.',
     exportacaoRepetida: 'You have already exported several times, or another export is in progress. Wait ten minutes and try again.',
-    apagarGuardados: 'We could not erase everything: close and reopen the app to finish.',
+    apagarGuardados: 'We could not erase everything. Try again.',
     compartilhar: 'We could not open sharing on this device.',
   },
 };
