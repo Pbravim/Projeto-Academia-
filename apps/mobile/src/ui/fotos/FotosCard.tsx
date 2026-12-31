@@ -19,6 +19,8 @@ export interface FotosDependencies {
   fotos: FotosDeProgresso;
   now: () => Date;
   registrarErro: (onde: string, erro: unknown) => void;
+  /** As fotos são por conta: avisa quando a sessão muda, para a tela reler. */
+  aoMudarConta?: (ouvinte: () => void) => () => void;
 }
 
 interface Escolha { pose: Pose; antes: string | null; depois: string | null }
@@ -52,6 +54,7 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
 
   const abaAtiva = useTabActive();
   useEffect(() => { if (abaAtiva) void carregar(); }, [abaAtiva, carregar]);
+  useEffect(() => dependencies.aoMudarConta?.(() => { void carregar(); }), [dependencies, carregar]);
 
   const dias = useMemo(() => agruparPorDia(fotos), [fotos]);
   const comparaveis = useMemo(() => posesComparaveis(fotos), [fotos]);

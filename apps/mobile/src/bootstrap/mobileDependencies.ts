@@ -729,9 +729,10 @@ export const mobileDependencies = {
     idGenerator: () => generateId('medida'),
     now: () => new Date(),
     registrarErro: (onde: string, erro: unknown) => logger.error(onde, erro instanceof Error ? erro : new Error(String(erro))),
-    // Fotos de progresso: só no aparelho, fora do banco e do sync.
+    // Fotos de progresso: só no aparelho, uma pasta por conta, fora do banco e do sync.
     fotos: {
-      fotos: new ExpoFotosDeProgresso(),
+      fotos: new ExpoFotosDeProgresso(undefined, undefined, contaAtual),
+      aoMudarConta: (ouvinte: () => void) => authSession.subscribe(ouvinte),
       now: () => new Date(),
       registrarErro: (onde: string, erro: unknown) => logger.error(onde, erro instanceof Error ? erro : new Error(String(erro))),
     },
