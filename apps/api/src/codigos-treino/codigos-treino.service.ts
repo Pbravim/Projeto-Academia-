@@ -64,8 +64,10 @@ export class CodigosTreinoService {
     const expiraEm = new Date(agora.getTime() + VALIDADE_CODIGO_TREINO_DIAS * DIA_MS);
     return this.prisma.$transaction(async (tx) => {
       // Uma geração por conta de cada vez: sem a trava, dois pedidos juntos passariam do limite.
-      await tx.$queryRaw`SELECT 1 FROM "users" WHERE "id" = ${donoId} FOR UPDATE`;
-      await tx.codigoTreino.deleteMany({ where: { expiraEm: { lte: agora } } });
+      // NO KEY: não segura as checagens de chave estrangeira das outras tabelas da conta.
+      await tx.$queryRaw`SELECT 1 FROM "users" WHERE "id" = ${donoId} FOR NO KEY UPDATE`;
+      // Só os vencidos da própria conta, que a trava já serializa: sem disputa entre contas.
+      await tx.codigoTreino.deleteMany({ where: { donoId, expiraEm: { lte: agora } } });
       if (await tx.codigoTreino.count({ where: { donoId } }) >= LIMITE_CODIGOS_TREINO_ATIVOS) {
         throw new ConflictException(`Você já tem ${LIMITE_CODIGOS_TREINO_ATIVOS} códigos ativos. Cancele um para gerar outro.`);
       }

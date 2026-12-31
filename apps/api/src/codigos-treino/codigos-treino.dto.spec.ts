@@ -24,7 +24,11 @@ describe('TreinoCompartilhadoDto', () => {
     ['schema de outra versão', { schema: 'projeto-academia/treino@2' }],
     ['nome curto', { nome: 'A' }],
     ['nome longo', { nome: 'x'.repeat(201) }],
-    ['objetivo longo', { objetivo: 'x'.repeat(501) }],
+    ['objetivo longo', { objetivo: 'x'.repeat(2001) }],
+    ['nome com caractere nulo', { nome: 'Treino\u0000A' }],
+    ['nome com metade de par substituto', { nome: 'Treino \ud83d' }],
+    ['lista de exercícios dentro de lista', { exercicios: [[{ nome: 'Supino' }]] }],
+    ['exercício que não é objeto', { exercicios: ['Supino'] }],
     ['sem exercícios', { exercicios: [] }],
     ['exercícios demais', { exercicios: Array.from({ length: LIMITE_EXERCICIOS_TREINO_COMPARTILHADO + 1 }, () => ({ nome: 'Supino' })) }],
     ['campo fora do arquivo', { dono: 'u-1' }],
@@ -45,6 +49,10 @@ describe('TreinoCompartilhadoDto', () => {
     ['texto no lugar de número', { seriesAlvo: '3' }],
   ])('recusa exercício com %s', async (_caso, troca) => {
     expect((await erros({ ...base(), exercicios: [{ ...base().exercicios[0], ...troca }] })).erros).not.toEqual([]);
+  });
+
+  it('aceita objetivo longo (o app não limita) e nome com emoji', async () => {
+    expect((await erros({ ...base(), nome: 'Treino 💪', objetivo: 'x'.repeat(2000) })).erros).toEqual([]);
   });
 
   it('exercício só com o nome é válido (os demais campos são opcionais)', async () => {

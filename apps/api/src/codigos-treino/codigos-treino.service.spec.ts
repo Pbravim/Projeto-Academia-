@@ -58,12 +58,12 @@ describe('CodigosTreinoService', () => {
     expect(data).toEqual([{ codigo: gerado.codigo, donoId: 'u-1', conteudo: treino, criadoEm: agora, expiraEm: new Date('2027-01-30T12:00:00.000Z') }]);
   });
 
-  it('gera sob trava da conta e limpa os vencidos antes de contar', async () => {
+  it('gera sob trava da conta e limpa os vencidos dela antes de contar', async () => {
     const { tx, service } = montar();
     await service.gerar('u-1', treino, agora);
-    expect(tx.$queryRaw.mock.calls[0][0].join('?')).toContain('FOR UPDATE');
+    expect(tx.$queryRaw.mock.calls[0][0].join('?')).toContain('FOR NO KEY UPDATE');
     expect(tx.$queryRaw.mock.calls[0][1]).toBe('u-1');
-    expect(tx.codigoTreino.deleteMany).toHaveBeenCalledWith({ where: { expiraEm: { lte: agora } } });
+    expect(tx.codigoTreino.deleteMany).toHaveBeenCalledWith({ where: { donoId: 'u-1', expiraEm: { lte: agora } } });
     expect(tx.codigoTreino.count).toHaveBeenCalledWith({ where: { donoId: 'u-1' } });
     expect(tx.codigoTreino.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(tx.codigoTreino.count.mock.invocationCallOrder[0]);
   });

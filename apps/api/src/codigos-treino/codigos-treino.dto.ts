@@ -2,7 +2,7 @@ import type { CodigoTreino, ExercicioTreinoCompartilhado, MetodoTreinoCompartilh
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsString, Length, Max, Min, ValidateIf, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsObject, IsString, Length, Matches, Max, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 
 export const ESQUEMA_TREINO_COMPARTILHADO = 'projeto-academia/treino@1';
@@ -11,6 +11,10 @@ export const METODOS_TREINO_COMPARTILHADO: MetodoTreinoCompartilhado[] = ['norma
 export const LIMITE_EXERCICIOS_TREINO_COMPARTILHADO = 100;
 
 const texto = Transform(({ value }) => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value);
+/** Sem caracteres de controle nem metade de par substituto: o jsonb do PostgreSQL os recusa. */
+const semControle = Matches(/^[^\p{Cc}\p{Cs}]*$/u, { message: '$property não pode ter caracteres de controle.' });
+/** O app não limita o objetivo; o teto só impede abuso. */
+export const LIMITE_OBJETIVO_TREINO_COMPARTILHADO = 2000;
 const opcional = ValidateIf((_objeto, valor: unknown) => valor !== undefined);
 const numero = IsNumber({ allowNaN: false, allowInfinity: false });
 const inteiro = (minimum: number, maximum: number) => ({ type: 'integer' as const, minimum, maximum });
@@ -18,11 +22,11 @@ const medida = (maximum: number) => ({ type: Number, minimum: 0, maximum });
 
 export class ExercicioTreinoCompartilhadoDto implements ExercicioTreinoCompartilhado {
   @ApiProperty({ minLength: 1, maxLength: 200 })
-  @texto @IsString() @Length(1, 200)
+  @texto @IsString() @semControle @Length(1, 200)
   nome!: string;
 
   @ApiPropertyOptional({ minLength: 1, maxLength: 100 })
-  @opcional @texto @IsString() @Length(1, 100)
+  @opcional @texto @IsString() @semControle @Length(1, 100)
   equipamento?: string;
 
   @ApiPropertyOptional(inteiro(1, 99))
@@ -50,7 +54,7 @@ export class ExercicioTreinoCompartilhadoDto implements ExercicioTreinoCompartil
   descansoSegundos?: number;
 
   @ApiPropertyOptional({ minLength: 1, maxLength: 20, description: 'Rótulo do grupo de bi-set ou circuito.' })
-  @opcional @texto @IsString() @Length(1, 20)
+  @opcional @texto @IsString() @semControle @Length(1, 20)
   grupo?: string;
 
   @ApiPropertyOptional(medida(86_400))
@@ -73,15 +77,16 @@ export class TreinoCompartilhadoDto implements TreinoCompartilhado {
   schema!: typeof ESQUEMA_TREINO_COMPARTILHADO;
 
   @ApiProperty({ minLength: 2, maxLength: 200 })
-  @texto @IsString() @Length(2, 200)
+  @texto @IsString() @semControle @Length(2, 200)
   nome!: string;
 
-  @ApiPropertyOptional({ minLength: 1, maxLength: 500 })
-  @opcional @texto @IsString() @Length(1, 500)
+  @ApiPropertyOptional({ minLength: 1, maxLength: LIMITE_OBJETIVO_TREINO_COMPARTILHADO })
+  @opcional @texto @IsString() @semControle @Length(1, LIMITE_OBJETIVO_TREINO_COMPARTILHADO)
   objetivo?: string;
 
   @ApiProperty({ type: [ExercicioTreinoCompartilhadoDto], minItems: 1, maxItems: LIMITE_EXERCICIOS_TREINO_COMPARTILHADO })
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(LIMITE_EXERCICIOS_TREINO_COMPARTILHADO)
+  @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => ExercicioTreinoCompartilhadoDto)
   exercicios!: ExercicioTreinoCompartilhadoDto[];
