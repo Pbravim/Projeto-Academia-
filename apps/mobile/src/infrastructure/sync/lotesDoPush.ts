@@ -9,7 +9,7 @@ export interface LimitesDoLote {
  * Bem abaixo dos 5 MB que a API aceita no sync. O teto de linhas existe porque a API grava uma a uma
  * numa transação de até 5 segundos: um lote com muitas linhas curtas caberia no pedido, mas não no tempo.
  */
-const LIMITES: LimitesDoLote = { bytes: 200_000, linhas: 500 };
+const LIMITES: LimitesDoLote = { bytes: 200_000, linhas: 200 };
 
 /** `since` e os nomes dos campos, que todo pedido leva. */
 const BYTES_FIXOS = 512;
