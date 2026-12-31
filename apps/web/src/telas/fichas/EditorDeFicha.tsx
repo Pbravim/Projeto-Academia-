@@ -7,6 +7,7 @@ import { LinhaDaFicha } from './LinhaDaFicha';
 import type { Montagem } from './montagem';
 import { type EstadoDaPublicacao, Publicacao } from './publicacao';
 import { adicionar, MAXIMO_DE_EXERCICIOS, podeAgrupar, type Rascunho } from './rascunho';
+import { Voltar } from './Voltar';
 
 /** O botão de publicar, o aviso de nova versão, os erros e o que acontece com o rascunho. */
 export function RodapeDaFicha({ estado, versaoPublicada, onPublicar, onConfirmar, onCancelar }: {
@@ -30,7 +31,10 @@ export function RodapeDaFicha({ estado, versaoPublicada, onPublicar, onConfirmar
         </p>
       )}
       <div aria-live="polite">
-        {erros.length > 0 && guardado !== 'intacto' && <ul className="erro">{erros.map((erro) => <li key={erro}>{erro}</li>)}</ul>}
+        {erros.length > 0 && (
+          // Sem nada mudado ainda, é orientação; depois, erro.
+          <ul className={guardado === 'intacto' ? 'aviso' : 'erro'}>{erros.map((erro, indice) => <li key={indice}>{erro}</li>)}</ul>
+        )}
         {falha && <p className="erro">{falha}</p>}
         {guardado === 'guardado' && <p className="vazio">Rascunho guardado neste navegador. Se você sair agora, ele continua aqui.</p>}
         {guardado === 'falhou' && <p className="erro">O navegador não deixou guardar o rascunho: se você sair, as mudanças se perdem.</p>}
@@ -75,7 +79,7 @@ export function EditorDeFicha({ montagem, vinculoId, aluno, ficha, onSair }: {
   const nomear = (nome: string) => publicacao.alterar((atual: Rascunho) => ({ ...atual, nome }));
   return (
     <div className="resumo">
-      <button type="button" className="discreto" onClick={onSair}>← Voltar ao aluno</button>
+      <Voltar rotulo="← Voltar ao aluno" bloqueado={bloqueado} onVoltar={onSair} />
       <h2>{ficha ? 'Editar ficha publicada' : 'Nova ficha'} · {aluno}</h2>
       <div className="editor">
         <section className="lista bloco campos" aria-label="Ficha">
@@ -83,6 +87,9 @@ export function EditorDeFicha({ montagem, vinculoId, aluno, ficha, onSair }: {
           <input id="ficha-nome" value={rascunho.nome} maxLength={120} disabled={bloqueado} onChange={(evento) => nomear(evento.target.value)} />
           <h3>Exercícios da ficha ({rascunho.exercicios.length}/{MAXIMO_DE_EXERCICIOS})</h3>
           {rascunho.exercicios.length === 0 && <p className="vazio">Adicione exercícios pelo catálogo.</p>}
+          {rascunho.exercicios.some((linha) => linha.agrupado) && (
+            <p className="vazio">Exercícios em sequência se movem juntos: nenhum movimento muda quem está agrupado.</p>
+          )}
           <ul>
             {rascunho.exercicios.map((linha, indice) => (
               <LinhaDaFicha key={linha.id} linha={linha} indice={indice} total={rascunho.exercicios.length}

@@ -46,7 +46,7 @@ export function LinhaDaFicha({ linha, indice, total, agrupavel, bloqueado, onAlt
             Fazer em sequência com o anterior (bi-set, tri-set ou circuito)
           </label>
         )}
-        {(linha.proprio || linha.instrucoes) && (
+        {(linha.proprio || linha.temInstrucoes || linha.instrucoes) && (
           <>
             <label htmlFor={id('instrucoes')}>Instruções de execução</label>
             <textarea id={id('instrucoes')} maxLength={2000} rows={3} value={linha.instrucoes}

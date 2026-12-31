@@ -11,8 +11,10 @@ import { ResumoDoAluno } from '../alunos/ResumoDoAluno';
 import { ResultadosDoCatalogo } from './Catalogo';
 import { EditorDeFicha, RodapeDaFicha } from './EditorDeFicha';
 import type { EstadoDaPublicacao } from './publicacao';
-import { adicionar, rascunhoVazio } from './rascunho';
+import { LinhaDaFicha } from './LinhaDaFicha';
+import { adicionar, alterarLinha, rascunhoDaFicha, rascunhoVazio } from './rascunho';
 import { Rascunhos } from './rascunhos';
+import { Voltar } from './Voltar';
 
 const nada = () => {};
 function html<P extends object>(componente: FunctionComponent<P>, props: P) {
@@ -20,7 +22,7 @@ function html<P extends object>(componente: FunctionComponent<P>, props: P) {
 }
 const montagem = {
   api: {} as ApiDePrescricoes,
-  rascunhos: new Rascunhos({ getItem: () => null, setItem: nada, removeItem: nada }, 'c'),
+  rascunhos: new Rascunhos({ getItem: () => null, setItem: nada, removeItem: nada, length: 0, key: () => null }, 'c'),
 };
 const vinculo: RegistroVinculoAcompanhamento = {
   id: 'v', papel: 'personal', nome: 'Ana', estado: 'ativo', iniciadoEm: '2026-10-02T12:00:00.000Z', encerradoEm: null, encerradoPor: null,
@@ -74,6 +76,27 @@ describe('editor', () => {
     expect(recusa).toContain('Rascunho guardado neste navegador');
     expect(rodape({ fase: 'enviando' })).toMatch(/<button[^>]*disabled=""[^>]*>Publicando ficha…/);
     expect(rodape({ rascunho: rascunhoVazio() })).toContain('Dê um nome à ficha.');
+  });
+
+  it('diz por que não dá para publicar mesmo sem nada mudado', () => {
+    const saida = rodape({ rascunho: rascunhoVazio(), guardado: 'intacto' });
+    expect(saida).toContain('Dê um nome à ficha.');
+    expect(saida).toContain('Adicione pelo menos um exercício.');
+  });
+
+  it('bloqueia a saída durante o envio e explica', () => {
+    const saida = html(Voltar, { rotulo: '← Voltar ao aluno', bloqueado: true, onVoltar: nada });
+    expect(saida).toContain('disabled=""');
+    expect(saida).toContain('aguarde a resposta antes de sair');
+    expect(html(Voltar, { rotulo: 'x', bloqueado: false, onVoltar: nada })).not.toContain('aguarde');
+  });
+
+  it('o campo de instruções continua depois de apagado', () => {
+    const r = alterarLinha(rascunhoDaFicha({
+      id: 'f', nome: 'A', versao: 1, exercicios: [{ id: 'e', nome: 'Supino', tipo: 'reps_load', instrucoes: 'Devagar' }],
+    } as unknown as PrescricaoRecebida), 'e', { instrucoes: '' });
+    const saida = html(LinhaDaFicha, { linha: r.exercicios[0], indice: 0, total: 1, agrupavel: false, bloqueado: false, onAlterar: nada });
+    expect(saida).toContain('Instruções de execução');
   });
 
   it('abre a ficha publicada com os campos do tipo e os controles rotulados', () => {

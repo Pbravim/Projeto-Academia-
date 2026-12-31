@@ -66,9 +66,14 @@ describe('formato dos campos', () => {
       expect(errosDoRascunho(alterarCampo({ ...com('a'), nome: 'A' }, 'a', campo, valor))).toHaveLength(1);
     });
 
-  it('faixa invertida fica para a API recusar', () => {
-    const r = alterarCampo(alterarCampo({ ...com('a'), nome: 'A' }, 'a', 'repeticoes', '12'), 'a', 'repeticoesMax', '8');
-    expect(errosDoRascunho(r)).toEqual([]);
+  it.each([['12', '8'], ['8', '8'], ['', '10']])('faixa inválida (%s a %s) é apontada com o nome do exercício', (minimo, maximo) => {
+    const r = alterarCampo(alterarCampo({ ...com('a'), nome: 'A' }, 'a', 'repeticoes', minimo), 'a', 'repeticoesMax', maximo);
+    expect(errosDoRascunho(r)).toEqual(['A: na faixa de repetições, informe o mínimo e um máximo maior que ele.']);
+  });
+
+  it('o teto da faixa para em 999', () => {
+    const r = alterarCampo(alterarCampo({ ...com('a'), nome: 'A' }, 'a', 'repeticoes', '8'), 'a', 'repeticoesMax', '1000');
+    expect(errosDoRascunho(r)).toEqual(['A · Repetições, máximo da faixa: informe um número inteiro de 2 a 999.']);
   });
 });
 
@@ -78,10 +83,15 @@ describe('ordem e grupos', () => {
     expect(com(...Array.from({ length: 60 }, (_, i) => `e${i}`)).exercicios).toHaveLength(50);
   });
 
-  it('mover troca os exercícios e mantém o desenho dos grupos', () => {
-    const r = agrupar(com('a', 'b', 'c'), 'b');
-    expect(ordem(mover(r, 'a', 1))).toEqual(['b', '+a', 'c']);
-    expect(ordem(mover(r, 'a', -1))).toEqual(['a', '+b', 'c']);
+  it('mover nunca muda quem está agrupado com quem', () => {
+    const r = agrupar(com('a', 'b', 'c', 'd'), 'b');
+    expect(ordem(mover(r, 'a', 1))).toEqual(['b', '+a', 'c', 'd']);
+    expect(ordem(mover(r, 'b', 1))).toEqual(['c', 'a', '+b', 'd']);
+    expect(ordem(mover(r, 'c', -1))).toEqual(['c', 'a', '+b', 'd']);
+    expect(ordem(mover(r, 'c', 1))).toEqual(['a', '+b', 'd', 'c']);
+    expect(mover(r, 'a', -1)).toBe(r);
+    const dois = agrupar(com('a', 'b', 'c', 'd'), 'b', 'd');
+    expect(ordem(mover(dois, 'b', 1))).toEqual(['c', '+d', 'a', '+b']);
   });
 
   it('tirar o primeiro de um grupo não junta o seguinte ao de cima', () => {

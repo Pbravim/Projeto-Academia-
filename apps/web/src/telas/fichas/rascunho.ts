@@ -11,6 +11,8 @@ export interface Linha {
   tipo: TipoExercicioPrescrito;
   proprio?: boolean;
   instrucoes: string;
+  /** A ficha publicada já trazia instruções: o campo continua na tela mesmo apagado. */
+  temInstrucoes?: true;
   campos: Partial<Record<Campo, string>>;
   metodo: MetodoPrescrito | '';
   /** Feito em sequência com o anterior (bi-set, tri-set, circuito), como no aplicativo. */
@@ -24,6 +26,8 @@ export interface Rascunho {
   versaoBase?: number;
   /** Identificador da ficha nova: a mesma tentativa repetida não cria outra ficha. */
   tentativaId?: string;
+  /** A recusa da última publicação, guardada para quem só voltar depois. */
+  falha?: string;
 }
 
 export const MAXIMO_DE_EXERCICIOS = 50;
@@ -58,6 +62,7 @@ export function rascunhoDaFicha(ficha: PrescricaoRecebida): Rascunho {
     }));
     return {
       id, nome, tipo, ...(proprio ? { proprio } : {}), instrucoes: instrucoes ?? '', campos,
+      ...(instrucoes ? { temInstrucoes: true as const } : {}),
       metodo: metodosDoTipo(tipo).find((metodo) => metodo === recomendacao?.metodo) ?? '',
       agrupado: podeAgrupar(ficha.exercicios, indice) && recomendacao?.grupo !== undefined &&
         anterior?.recomendacao?.grupo === recomendacao.grupo,
@@ -91,15 +96,39 @@ export function remover(rascunho: Rascunho, id: string): Rascunho {
   return comListaAjustada(rascunho, exercicios);
 }
 
-/** Os exercícios trocam de lugar; o desenho dos grupos (as posições em sequência) fica como estava. */
+/** Trechos de `[início, fim)`: um grupo inteiro ou um exercício solto. */
+function blocos(linhas: readonly Linha[]): [number, number][] {
+  const trechos: [number, number][] = [];
+  linhas.forEach((linha, indice) => {
+    if (linha.agrupado && trechos.length) trechos[trechos.length - 1][1] = indice + 1;
+    else trechos.push([indice, indice + 1]);
+  });
+  return trechos;
+}
+
+/**
+ * Mover nunca muda quem está agrupado com quem. Dentro do grupo, os exercícios trocam de ordem; na
+ * borda dele, o grupo anda inteiro; um exercício solto pula o grupo vizinho inteiro.
+ */
 export function mover(rascunho: Rascunho, id: string, passo: -1 | 1): Rascunho {
-  const de = rascunho.exercicios.findIndex((linha) => linha.id === id);
+  const linhas = rascunho.exercicios;
+  const de = linhas.findIndex((linha) => linha.id === id);
+  if (de < 0) return rascunho;
+  const trechos = blocos(linhas);
+  const atual = trechos.findIndex(([inicio, fim]) => de >= inicio && de < fim);
+  const [inicio, fim] = trechos[atual];
   const para = de + passo;
-  if (de < 0 || para < 0 || para >= rascunho.exercicios.length) return rascunho;
-  const exercicios = [...rascunho.exercicios];
-  exercicios[para] = { ...rascunho.exercicios[de], agrupado: rascunho.exercicios[para].agrupado };
-  exercicios[de] = { ...rascunho.exercicios[para], agrupado: rascunho.exercicios[de].agrupado };
-  return comListaAjustada(rascunho, exercicios);
+  if (para >= inicio && para < fim) {
+    const exercicios = [...linhas];
+    exercicios[para] = { ...linhas[de], agrupado: linhas[para].agrupado };
+    exercicios[de] = { ...linhas[para], agrupado: linhas[de].agrupado };
+    return comListaAjustada(rascunho, exercicios);
+  }
+  const vizinho = atual + passo;
+  if (vizinho < 0 || vizinho >= trechos.length) return rascunho;
+  const partes = trechos.map(([a, b]) => linhas.slice(a, b));
+  [partes[atual], partes[vizinho]] = [partes[vizinho], partes[atual]];
+  return comListaAjustada(rascunho, partes.flat());
 }
 
 export function alterarLinha(rascunho: Rascunho, id: string, mudanca: Partial<Pick<Linha, 'instrucoes' | 'metodo' | 'agrupado'>>): Rascunho {

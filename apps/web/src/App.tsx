@@ -4,13 +4,14 @@ import type { ApiDeAlunos } from './api/alunos';
 import type { ApiDeCadastros } from './api/cadastros';
 import type { ApiDoPiloto } from './api/piloto';
 import type { ApiDePrescricoes } from './api/prescricoes';
-import type { Guarda, Sessao } from './sessao/sessao';
+import type { Sessao } from './sessao/sessao';
 import { Entrar } from './telas/Entrar';
+import type { Armazenamento } from './telas/fichas/rascunhos';
 import { Painel } from './telas/Painel';
 
 export function App({ sessao, cadastros, piloto, alunos, prescricoes, rascunhos }: {
   sessao: Sessao; cadastros?: ApiDeCadastros; piloto?: ApiDoPiloto; alunos?: ApiDeAlunos;
-  prescricoes?: ApiDePrescricoes; rascunhos?: Guarda;
+  prescricoes?: ApiDePrescricoes; rascunhos?: Armazenamento;
 }) {
   const estado = useSyncExternalStore(sessao.acompanhar, () => sessao.estado);
   useEffect(() => { void sessao.retomar(); }, [sessao]);

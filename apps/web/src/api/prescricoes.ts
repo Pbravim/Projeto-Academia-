@@ -27,13 +27,16 @@ interface ExercicioDaApi {
   userId: string | null;
 }
 
+const PRAZO_DE_PUBLICACAO_MS = 30_000;
 const TIPOS: TipoExercicioPrescrito[] = ['reps_load', 'reps_only', 'cardio', 'hold'];
 
 /** `buscar` já deve mandar o token. */
 export function criarApiDePrescricoes(baseUrl: string, buscar: Buscar): ApiDePrescricoes {
   const { json } = criarChamada(baseUrl.replace(/\/+$/, ''), buscar);
+  // Com prazo: a tela não deixa sair enquanto uma publicação está sem resposta.
   const enviar = (corpo: unknown): RequestInit => ({
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo),
+    signal: AbortSignal.timeout(PRAZO_DE_PUBLICACAO_MS),
   });
   return {
     // `/prescricoes/catalogo` só busca por nome e não traz o grupo muscular; `/exercises` traz.

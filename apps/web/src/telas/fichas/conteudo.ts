@@ -25,7 +25,10 @@ export function lerNumero(campo: Campo, entrada: string | undefined): number | n
   return valor < min || valor > max ? null : valor;
 }
 
-/** Só o formato dos campos. As regras da ficha são da API, e a recusa dela aparece na tela. */
+/**
+ * O formato dos campos e a faixa de repetições (a recusa da API não diz o exercício). As demais
+ * regras da ficha são da API, e a recusa dela aparece na tela.
+ */
 export function errosDoRascunho({ nome, exercicios }: Rascunho): string[] {
   const erros: string[] = [];
   if (!nome.trim()) erros.push('Dê um nome à ficha.');
@@ -38,8 +41,19 @@ export function errosDoRascunho({ nome, exercicios }: Rascunho): string[] {
       const { rotulo, min, max, decimal } = CAMPOS[campo];
       erros.push(`${linha.nome} · ${rotulo}: informe um número${decimal ? '' : ' inteiro'} de ${min} a ${max}.`);
     }
+    if (faixaInvalida(linha)) {
+      erros.push(`${linha.nome}: na faixa de repetições, informe o mínimo e um máximo maior que ele.`);
+    }
   }
   return erros;
+}
+
+function faixaInvalida({ tipo, campos }: Linha): boolean {
+  if (!camposDoTipo(tipo).includes('repeticoesMax')) return false;
+  const minimo = lerNumero('repeticoes', campos.repeticoes);
+  const maximo = lerNumero('repeticoesMax', campos.repeticoesMax);
+  // Valor fora do formato já foi apontado no próprio campo.
+  return typeof maximo === 'number' && minimo !== null && (minimo === undefined || maximo <= minimo);
 }
 
 /** Numera os grupos na ordem da ficha, como o aplicativo faz. */

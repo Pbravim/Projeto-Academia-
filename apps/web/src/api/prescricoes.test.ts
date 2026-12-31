@@ -24,7 +24,7 @@ describe('API de prescrições', () => {
     const conteudo = { nome: 'A', exercicioIds: ['e'] };
     await api.publicar({ ...conteudo, id: 'i', vinculoId: 'v' });
     await api.atualizar('a/b', { ...conteudo, versaoBase: 2 });
-    const post = (corpo: unknown) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+    const post = (corpo: unknown) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo), signal: expect.any(AbortSignal) });
     expect(buscar).toHaveBeenNthCalledWith(1, '/api/v1/prescricoes', post({ ...conteudo, id: 'i', vinculoId: 'v' }));
     expect(buscar).toHaveBeenNthCalledWith(2, '/api/v1/prescricoes/a%2Fb/versoes', post({ ...conteudo, versaoBase: 2 }));
   });

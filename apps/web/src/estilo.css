@@ -107,5 +107,5 @@ select:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
 input[aria-invalid='true'] { border-color: var(--erro); }
 .marcar { display: flex; gap: 8px; align-items: center; }
 .marcar input { width: 20px; height: 20px; accent-color: var(--acento); }
-.rodape ul.erro { display: block; padding-left: 28px; list-style: disc; }
-.rodape button:disabled { cursor: not-allowed; }
+.rodape ul.erro, .rodape ul.aviso { display: block; margin: 8px 0 0; padding-left: 28px; list-style: disc; }
+.rodape button:disabled, button.discreto:disabled, button.secundario:disabled { cursor: not-allowed; }
