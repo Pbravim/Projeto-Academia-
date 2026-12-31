@@ -28,6 +28,7 @@ import { RegistrarPesoUseCase } from '../application/peso/use-cases/RegistrarPes
 import { UpdateRegistroPesoUseCase } from '../application/peso/use-cases/UpdateRegistroPesoUseCase';
 import { PlanosPrescritos } from '../application/plano/PlanosPrescritos';
 import { PropostasPlano } from '../application/plano/PropostasPlano';
+import { umPorVez } from '../application/plano/umPorVez';
 import { AplicarBlocoDoDiaUseCase } from '../application/plano/use-cases/AplicarBlocoDoDiaUseCase';
 import { EnviarRelatorioDoCicloUseCase } from '../application/plano/use-cases/EnviarRelatorioDoCicloUseCase';
 import { GerarRelatorioDoCicloUseCase } from '../application/plano/use-cases/GerarRelatorioDoCicloUseCase';
@@ -130,7 +131,7 @@ import { ConsoleAppLogger } from '../infrastructure/logging/AppLogger';
 import { criarPerfilCorporalStore } from '../infrastructure/medidas/perfilCorporalStore';
 import { SQLiteMedidaCorporalRepository } from '../infrastructure/medidas/SQLiteMedidaCorporalRepository';
 import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegistroPesoRepository';
-import { RelatoriosCicloApi } from '../infrastructure/plano/RelatoriosCicloApi';
+import { RelatoriosCicloApi, RelatoriosCicloApiError } from '../infrastructure/plano/RelatoriosCicloApi';
 import { SQLitePlanoRepository } from '../infrastructure/plano/SQLitePlanoRepository';
 import { SQLitePlanoSemanalRepository } from '../infrastructure/plano/SQLitePlanoSemanalRepository';
 import { SQLitePlanosPrescritosLocais } from '../infrastructure/plano/SQLitePlanosPrescritosLocais';
@@ -451,10 +452,12 @@ const relatoriosCicloApi = new RelatoriosCicloApi(API_BASE_URL, () => authSessio
 /** P5: a cópia do relatório vai ao personal que publicou o plano em uso, se o aluno ligou o compartilhamento. */
 const enviarRelatorioDoCiclo = new EnviarRelatorioDoCicloUseCase({
   relatorio: gerarRelatorioDoCiclo,
+  conta: contaAtual,
   planoEmUso: async () => {
     const contaId = contaAtual();
     const emUso = contaId ? (await planosPrescritosLocais.doPersonal(contaId)).find((plano) => plano.ativo) : undefined;
-    const versao = emUso?.versao ?? emUso?.versaoDosBlocos;
+    // O relatório descreve os blocos: vale a versão deles, que a sincronização pode trazer antes das fichas.
+    const versao = emUso?.versaoDosBlocos ?? emUso?.versao;
     return emUso && versao ? { prescritoId: emUso.prescritoId, versao } : null;
   },
   planosRecebidos: async () => {
@@ -463,8 +466,20 @@ const enviarRelatorioDoCiclo = new EnviarRelatorioDoCicloUseCase({
   },
   api: relatoriosCicloApi,
 });
-/** Sem conexão ou sem conta, o envio fica para a próxima vez; nunca atrapalha a tela. */
-const enviarRelatorioDoCicloSemEsperar = () => { void enviarRelatorioDoCiclo.execute().catch(() => undefined); };
+/**
+ * Sem conexão ou sem conta, o envio fica para a próxima vez; nunca atrapalha a tela. Um envio por
+ * vez: pedido que chega no meio de outro roda depois, para a cópia mais nova ser a última a chegar.
+ */
+const enviarRelatorioDoCicloSemEsperar = umPorVez(async () => {
+  try {
+    if (await enviarRelatorioDoCiclo.execute() === 'nao-cabe') logger.error('relatorio_ciclo.nao_cabe', new Error('relatório fora do que a API aceita'));
+  } catch (erro) {
+    // Recusa do servidor fica registrada (só o status); falha de rede é esperada e passa em silêncio.
+    if (erro instanceof RelatoriosCicloApiError && erro.status >= 400 && erro.status < 500 && erro.status !== 403 && erro.status !== 404) {
+      logger.error('relatorio_ciclo.envio_recusado', new Error(`status ${erro.status}`));
+    }
+  }
+});
 /** Abrir o relatório também atualiza a cópia do personal. */
 const relatorioDoCicloComEnvio = {
   execute: async () => {

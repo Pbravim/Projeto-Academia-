@@ -15,12 +15,13 @@ function montar({ emUso = { prescritoId: 'plano-1', versao: 2 } as { prescritoId
     compartilhamento: vi.fn(async () => ({ compartilhando, desde: compartilhando ? '2026-12-01T00:00:00.000Z' : null })),
     enviar: vi.fn(async () => ({ atualizadoEm: '2026-12-31T10:00:00.000Z' })),
   };
+  const estado = { conta: 'conta-1' as string | null, emUso };
   const gerar = vi.fn(async () => gerado);
   const caso = new EnviarRelatorioDoCicloUseCase({
-    relatorio: { execute: gerar }, planoEmUso: async () => emUso,
+    relatorio: { execute: gerar }, conta: () => estado.conta, planoEmUso: async () => estado.emUso,
     planosRecebidos: async () => [{ id: 'outro', vinculoId: 'v-outro' }, { id: 'plano-1', vinculoId: 'v-1' }], api,
   });
-  return { caso, api, gerar };
+  return { caso, api, gerar, estado };
 }
 
 describe('EnviarRelatorioDoCicloUseCase', () => {
@@ -47,9 +48,36 @@ describe('EnviarRelatorioDoCicloUseCase', () => {
     expect(api.enviar).not.toHaveBeenCalled();
   });
 
+  it('se o plano em uso ou a conta muda enquanto o relatório é montado, nada é enviado', async () => {
+    const trocouDePlano = montar();
+    trocouDePlano.gerar.mockImplementationOnce(async () => { trocouDePlano.estado.emUso = null; return relatorio; });
+    await expect(trocouDePlano.caso.execute()).resolves.toBe('mudou');
+    expect(trocouDePlano.api.enviar).not.toHaveBeenCalled();
+    const trocouDeConta = montar();
+    trocouDeConta.gerar.mockImplementationOnce(async () => { trocouDeConta.estado.conta = 'conta-2'; return relatorio; });
+    await expect(trocouDeConta.caso.execute()).resolves.toBe('mudou');
+    expect(trocouDeConta.api.enviar).not.toHaveBeenCalled();
+    const outraVersao = montar();
+    outraVersao.gerar.mockImplementationOnce(async () => { outraVersao.estado.emUso = { prescritoId: 'plano-1', versao: 3 }; return relatorio; });
+    await expect(outraVersao.caso.execute()).resolves.toBe('mudou');
+  });
+
+  it('relatório que não cabe no que a API aceita não é enviado e é distinguido de plano sem início', async () => {
+    const { caso, api } = montar({ gerado: { ...relatorio, inicio: '1999-01-01' } });
+    await expect(caso.execute()).resolves.toBe('nao-cabe');
+    expect(api.enviar).not.toHaveBeenCalled();
+  });
+
+  it('sem conta, nada é consultado', async () => {
+    const { caso, api, estado } = montar();
+    estado.conta = null;
+    await expect(caso.execute()).resolves.toBe('sem-plano-do-personal');
+    expect(api.compartilhamento).not.toHaveBeenCalled();
+  });
+
   it('sem relatório (plano sem data de início), não envia', async () => {
     const { caso, api } = montar({ gerado: null });
-    await expect(caso.execute()).resolves.toBe('nao-cabe');
+    await expect(caso.execute()).resolves.toBe('sem-relatorio');
     expect(api.enviar).not.toHaveBeenCalled();
   });
 });

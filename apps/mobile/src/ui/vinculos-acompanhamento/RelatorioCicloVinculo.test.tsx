@@ -14,7 +14,7 @@ vi.mock('react-native', () => ({
   StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 },
 }));
 vi.mock('../shared/theme', () => ({ useTheme: () => ({ pressedOpacity: 0.7 }) }));
-vi.mock('../shared/i18n', () => ({ useLocale: () => 'pt-BR' }));
+vi.mock('../shared/i18n', () => ({ useLocale: () => 'pt-BR', useT: () => (chave: string) => `t:${chave}` }));
 vi.mock('../shared/components/SecondaryButton', () => ({
   SecondaryButton: (props: { label: string; onPress: () => void; disabled?: boolean }) => createElement('Botao', props),
 }));
@@ -27,7 +27,7 @@ const recebido: RelatorioCicloRecebido = {
   blocos: [{ nome: 'Acumulação', objetivo: 'hipertrofia', semanaInicial: 1, semanaFinal: null, series: 120, futuro: false, ...aderencia }],
   totalSeries: 120, volume: [{ grupo: 'Peito', series: 40 }],
   cargas: [{ nome: 'Supino reto', primeiraKg: 60, melhorKg: 67.5, sessoes: 6 }],
-  medidas: [{ chave: 'peso', inicial: { valor: 80.2, data: '2026-12-06' }, final: null }],
+  medidas: [{ chave: 'peso', inicial: { valor: 80.2, data: '2026-12-06' }, final: null }, { chave: 'circ.cintura', inicial: { valor: 84, data: '2026-12-06' }, final: null }],
 };
 
 function cliente(extra: Partial<RelatoriosCicloClient> = {}): RelatoriosCicloClient {
@@ -88,6 +88,14 @@ describe('RelatorioCicloVinculo — aluno', () => {
     expect(botao(r, 'Ligar compartilhamento')).toBeUndefined();
   });
 
+  it('vínculo encerrado e consulta que falha: o aviso fica, para tentar de novo e poder desligar', async () => {
+    const compartilhamento = vi.fn().mockRejectedValueOnce(new Error('sem rede')).mockResolvedValue({ compartilhando: true, desde: '2026-12-01T10:00:00.000Z' });
+    const r = await montar(cliente({ compartilhamento }), 'aluno', false);
+    expect(texto(r)).toContain('Não foi possível consultar');
+    await act(async () => { botao(r, 'Tentar novamente').props.onPress(); });
+    expect(botao(r, 'Desligar e apagar a cópia')).toBeDefined();
+  });
+
   it('sem conexão, avisa e deixa tentar de novo', async () => {
     const compartilhamento = vi.fn().mockRejectedValueOnce(new Error('sem rede')).mockResolvedValue({ compartilhando: false, desde: null });
     const r = await montar(cliente({ compartilhamento }), 'aluno');
@@ -108,7 +116,8 @@ describe('RelatorioCicloVinculo — personal', () => {
     expect(texto(r)).not.toContain('Supino reto');
     await act(async () => { botao(r, 'Ver relatório').props.onPress(); });
     const aberto = texto(r);
-    for (const trecho of ['Supino reto', 'Acumulação', 'Peito', '75%', 'em andamento', 'sem fim previsto']) expect(aberto).toContain(trecho);
+    for (const trecho of ['Supino reto', 'Acumulação', 'Peito', '75%', 'em andamento', 'sem fim previsto', 't:plano.relatorio.peso', '80,2', 'kg', 't:medidas.circ.cintura', 'cm']) expect(aberto).toContain(trecho);
+    expect(aberto).not.toContain('circ.cintura:');
     expect(r.root.findAll((n) => (n.type as unknown) === 'Botao').map((n) => n.props.label)).toEqual(['Ocultar relatório']);
   });
 

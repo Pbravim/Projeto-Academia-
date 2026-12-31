@@ -3,16 +3,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { RelatoriosCicloClient } from '../../infrastructure/plano/RelatoriosCicloApi';
+import { muscleGroupLabel } from '../exercises/muscleGroupLabel';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
-import { useLocale } from '../shared/i18n';
+import { useLocale, useT } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
 
 const textos = {
   'pt-BR': {
     titulo: 'Compartilhar o relatório do ciclo',
-    descricao: 'Seu personal passa a ver a aderência, o volume, as cargas e o peso e as medidas do ciclo do plano que ele publicou. Fotos não são enviadas.',
+    descricao: 'Seu personal passa a ver a aderência, o volume, as cargas e o peso, o percentual de gordura e as medidas do ciclo do plano que ele publicou. Fotos não são enviadas.',
     ligado: 'Ligado desde', desligado: 'Desligado', ligar: 'Ligar compartilhamento', desligar: 'Desligar e apagar a cópia',
     encerrado: 'O vínculo terminou, mas a cópia do relatório continua guardada até você desligar.',
+    encerradoSemSaber: 'O vínculo terminou. Se o compartilhamento ficou ligado, a cópia do relatório continua guardada até você desligar.',
     salvando: 'Salvando…', carregando: 'Consultando…', erro: 'Não foi possível consultar. Tente novamente com conexão.',
     erroSalvar: 'Não foi possível salvar. Tente novamente com conexão.', tentar: 'Tentar novamente',
     recebido: 'Relatório do ciclo', naoCompartilha: 'O aluno não compartilha o relatório do ciclo.',
@@ -26,9 +28,10 @@ const textos = {
   },
   en: {
     titulo: 'Share the cycle report',
-    descricao: 'Your trainer will see adherence, volume, loads, weight and measurements for the cycle of the plan they published. Photos are not sent.',
+    descricao: 'Your trainer will see adherence, volume, loads, weight, body fat percentage and measurements for the cycle of the plan they published. Photos are not sent.',
     ligado: 'On since', desligado: 'Off', ligar: 'Turn sharing on', desligar: 'Turn off and delete the copy',
     encerrado: 'This relationship ended, but the report copy stays stored until you turn sharing off.',
+    encerradoSemSaber: 'This relationship ended. If sharing was left on, the report copy stays stored until you turn it off.',
     salvando: 'Saving…', carregando: 'Loading…', erro: 'Could not load. Try again while connected.',
     erroSalvar: 'Could not save. Try again while connected.', tentar: 'Try again',
     recebido: 'Cycle report', naoCompartilha: 'The client does not share the cycle report.',
@@ -106,11 +109,12 @@ function EscolhaDoAluno({ api, vinculoId, ativo, aoLigar }: Props) {
   }
 
   // Vínculo encerrado com o compartilhamento desligado: não há o que mostrar nem o que ligar.
-  if (!ativo && !dados?.compartilhando) return null;
+  // Enquanto consulta, nada aparece; se a consulta falha, o aviso fica, para o aluno poder tentar de novo e desligar.
+  if (!ativo && !erro && !dados?.compartilhando) return null;
   return (
     <View style={styles.secao}>
       <Text accessibilityRole="header" style={styles.titulo}>{text.titulo}</Text>
-      <Text style={styles.detalhe}>{ativo ? text.descricao : text.encerrado}</Text>
+      <Text style={styles.detalhe}>{ativo ? text.descricao : dados?.compartilhando ? text.encerrado : text.encerradoSemSaber}</Text>
       {erro ? (
         <>
           <Text accessibilityRole="alert" style={styles.erro}>{text.erro}</Text>
@@ -181,7 +185,11 @@ function linhaDeAderencia(a: { previstos: number; cumpridos: number; percentual:
 /** O relatório recebido, só para leitura: os mesmos números que o aluno vê no aparelho dele. */
 function Conteudo({ relatorio: r, text, locale }: { relatorio: RelatorioCicloRecebido; text: Texto; locale: string }) {
   const styles = makeStyles(useTheme());
-  const ponto = (p: { valor: number; data: string } | null) => (p ? `${numero(p.valor, locale)} (${dataCivil(p.data, locale)})` : text.semMedicao);
+  const t = useT();
+  // Os mesmos nomes e unidades que o aluno vê no relatório dele.
+  const nomeDaMedida = (chave: string) => (chave === 'peso' ? t('plano.relatorio.peso') : chave === 'gordura' ? t('medidas.gordura') : t(`medidas.${chave}` as Parameters<typeof t>[0]));
+  const unidade = (chave: string) => (chave === 'peso' ? 'kg' : chave === 'gordura' ? '%' : chave.startsWith('dobra.') ? 'mm' : 'cm');
+  const ponto = (p: { valor: number; data: string } | null, chave: string) => (p ? `${numero(p.valor, locale)} ${unidade(chave)} (${dataCivil(p.data, locale)})` : text.semMedicao);
   return (
     <View style={styles.conteudo}>
       <Text style={styles.detalhe}>{text.estado[r.estado]}</Text>
@@ -201,7 +209,7 @@ function Conteudo({ relatorio: r, text, locale }: { relatorio: RelatorioCicloRec
         </Text>
       ))}
       {r.volume.length ? <Text style={styles.subtitulo}>{text.volume}</Text> : null}
-      {r.volume.map((v, i) => <Text key={`v${i}`} style={styles.detalhe}>{v.grupo}: {v.series} {text.series}</Text>)}
+      {r.volume.map((v, i) => <Text key={`v${i}`} style={styles.detalhe}>{muscleGroupLabel(v.grupo, locale === 'pt-BR' ? 'pt-BR' : 'en-US')}: {v.series} {text.series}</Text>)}
       {r.cargas.length ? <Text style={styles.subtitulo}>{text.cargas}</Text> : null}
       {r.cargas.map((c, i) => (
         <Text key={`c${i}`} style={styles.detalhe}>
@@ -209,7 +217,7 @@ function Conteudo({ relatorio: r, text, locale }: { relatorio: RelatorioCicloRec
         </Text>
       ))}
       {r.medidas.length ? <Text style={styles.subtitulo}>{text.medidas}</Text> : null}
-      {r.medidas.map((m) => <Text key={m.chave} style={styles.detalhe}>{m.chave}: {ponto(m.inicial)} → {ponto(m.final)}</Text>)}
+      {r.medidas.map((m) => <Text key={m.chave} style={styles.detalhe}>{nomeDaMedida(m.chave)}: {ponto(m.inicial, m.chave)} → {ponto(m.final, m.chave)}</Text>)}
     </View>
   );
 }
