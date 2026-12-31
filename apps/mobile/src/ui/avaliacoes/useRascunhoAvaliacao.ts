@@ -13,17 +13,15 @@ export type Publicacao = { publicada: Avaliacao } | { servidor: Avaliacao } | { 
 
 /**
  * O pedido pode ter sido gravado: não houve resposta, ou ela não diz que nada foi gravado (408 e 5xx).
- * 503 fica de fora: a API só o usa antes de processar, e o reenvio direto é o esperado. Janela que sobra:
- * um 503 de um intermediário depois de a API já ter gravado.
+ * O 503 entra: um intermediário pode devolvê-lo depois de a API já ter gravado.
  */
-const podeTerGravado = (erro: unknown) => !(erro instanceof AvaliacoesApiError)
-  || erro.status === 408 || (erro.status >= 500 && erro.status !== 503);
+const podeTerGravado = (erro: unknown) => !(erro instanceof AvaliacoesApiError) || erro.status === 408 || erro.status >= 500;
 
 /**
  * A versão do rascunho de que esta tela partiu. Ela vai em cada gravação e na publicação, e a API
  * recusa (409) se o rascunho já mudou. Servidor que não manda a versão não a recebe de volta.
- * Parecido com o painel (`apps/web/src/telas/avaliacoes/edicao.ts`), com uma diferença: o painel confere o
- * servidor antes de repetir qualquer primeira gravação que falhou; aqui, um 503 é repetido direto.
+ * Como o painel (`apps/web/src/telas/avaliacoes/edicao.ts`), confere o servidor antes de repetir uma
+ * primeira gravação que pode ter entrado.
  */
 export function useRascunhoAvaliacao(controle: ControleAvaliacao, avaliacao?: Avaliacao) {
   /** A avaliação como o servidor a devolveu por último. */
@@ -53,7 +51,7 @@ export function useRascunhoAvaliacao(controle: ControleAvaliacao, avaliacao?: Av
       registro.current = salva;
       return { salva };
     } catch (erro) {
-      // Não volta a `false`: um 503 depois não desfaz o que a tentativa anterior pode ter gravado.
+      // Não volta a `false`: uma recusa depois não desfaz o que a tentativa anterior pode ter gravado.
       talvezGravado.current ||= podeTerGravado(erro);
       // Sem versão enviada não há rascunho defasado; a recusa do vínculo é tratada por quem chamou.
       if (versao === undefined || !ehConflito(erro)) throw erro;

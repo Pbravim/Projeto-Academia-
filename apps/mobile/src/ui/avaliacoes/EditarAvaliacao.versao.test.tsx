@@ -212,15 +212,15 @@ describe('versão do rascunho no editor do aparelho', () => {
     expect(api.listar).toHaveBeenCalledTimes(2);
   });
 
-  it('503 na primeira gravação: repete direto, sem consultar', async () => {
+  it('503 na primeira gravação: consulta o servidor antes de repetir', async () => {
     const api = {
       salvar: vi.fn().mockRejectedValueOnce(new AvaliacoesApiError(503)).mockResolvedValue({ ...base, versaoDoRascunho: 1 }),
-      listar: vi.fn(),
+      listar: vi.fn().mockResolvedValue([]),
     };
     await montar(api, null);
     await tocar(texto.salvar);
     await tocar(texto.salvar);
-    expect(api.listar).not.toHaveBeenCalled();
+    expect(api.listar).toHaveBeenCalledTimes(1);
     expect(api.salvar).toHaveBeenCalledTimes(2);
   });
 
