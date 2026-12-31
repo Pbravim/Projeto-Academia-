@@ -28,6 +28,9 @@ export function erroDeEntrada(erro: unknown): ErroDeEntrada {
   return 'servidor';
 }
 
+/** Só a API recusando o token encerra a sessão: rede, limite de pedidos ou erro do servidor passam. */
+const recusouOToken = (erro: unknown) => !(erro instanceof ErroDaApi) || [400, 401, 403].includes(erro.status);
+
 /**
  * Sessão do painel. O token de acesso fica só na memória; o de renovação fica
  * na guarda da aba, para sobreviver a um recarregamento e sumir ao fechá-la.
@@ -47,18 +50,29 @@ export class Sessao {
     return () => { this.ouvintes.delete(ouvinte); };
   };
 
-  /** Ao abrir a página: tenta retomar a sessão guardada na aba. */
-  async retomar(): Promise<void> {
+  private retomadaEmCurso: Promise<void> | null = null;
+
+  /**
+   * Ao abrir a página: tenta retomar a sessão guardada na aba. Chamadas simultâneas (o efeito em
+   * dobro do `StrictMode`) dividem uma retomada, porque o token de renovação só vale uma vez.
+   */
+  retomar(): Promise<void> {
+    this.retomadaEmCurso ??= this.retomarAgora().finally(() => { this.retomadaEmCurso = null; });
+    return this.retomadaEmCurso;
+  }
+
+  private async retomarAgora(): Promise<void> {
     const renovacao = this.guarda.getItem(CHAVE_RENOVACAO);
     if (!renovacao) return this.mudar({ tipo: 'fora', erro: null });
     try {
       const tokens = await this.api.renovar(renovacao);
       await this.entrarCom(tokens.accessToken, tokens.refreshToken);
     } catch (erro) {
-      // Sem rede, a sessão guardada continua valendo para a próxima tentativa.
-      if (!(erro instanceof ErroDaApi && erro.status === 0)) this.guarda.removeItem(CHAVE_RENOVACAO);
+      // Numa falha passageira, a sessão guardada continua valendo para a próxima tentativa.
+      const recusado = recusouOToken(erro);
+      if (recusado) this.guarda.removeItem(CHAVE_RENOVACAO);
       this.accessToken = null;
-      this.mudar({ tipo: 'fora', erro: erro instanceof ErroDaApi && erro.status === 0 ? 'rede' : null });
+      this.mudar({ tipo: 'fora', erro: recusado ? null : erroDeEntrada(erro) });
     }
   }
 
@@ -116,8 +130,8 @@ export class Sessao {
       this.guarda.setItem(CHAVE_RENOVACAO, tokens.refreshToken);
       return tokens.accessToken;
     } catch (erro) {
-      // Sem rede a sessão continua: quem chamou mostra a falha e pode tentar de novo.
-      if (erro instanceof ErroDaApi && erro.status === 0) throw erro;
+      // Numa falha passageira a sessão continua: quem chamou mostra a falha e pode tentar de novo.
+      if (!recusouOToken(erro)) throw erro;
       this.sairLocalmente(null);
       return null;
     }
