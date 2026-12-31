@@ -5,7 +5,7 @@ import { AvaliacoesApiError, type AvaliacoesClient } from '../../infrastructure/
 import { vinculoEmConsulta } from '../../infrastructure/vinculos-acompanhamento/recusaVinculoEmConsulta';
 
 export type EstadoEdicao = 'pronto' | 'salvando' | 'salvo' | 'erroSalvar' | 'erroCorrigir' | 'erroConflitoCorrigir'
-  | 'erroRecarregarConflito' | 'anexando' | 'erroFoto' | 'publicando' | 'erroPublicar' | 'erroVinculoEmConsulta';
+  | 'erroRecarregarConflito' | 'erroRecarregarRascunho' | 'erroRascunhoResalvo' | 'anexando' | 'erroFoto' | 'publicando' | 'erroPublicar' | 'erroVinculoEmConsulta';
 
 /** O que o formulário compartilha com os fluxos de foto e de correção: o mesmo registro e a mesma trava. */
 export interface ControleAvaliacao {

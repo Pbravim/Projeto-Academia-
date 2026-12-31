@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { useFocoDeVolta } from '../foco';
+
 import type { EstadoDaPublicacaoDe } from './publicacaoBase';
 
 interface Textos {
@@ -32,6 +34,8 @@ export function Rodape<T extends { versaoBase?: number }>({
   const enviando = fase === 'enviando';
   const editando = versaoPublicada !== undefined;
   const desatualizado = editando && rascunho.versaoBase !== undefined && rascunho.versaoBase !== versaoPublicada;
+  const confirmando = fase === 'confirmando' || (enviando && editando);
+  const botaoPublicar = useFocoDeVolta(confirmando);
   return (
     <div className="rodape">
       {desatualizado && (
@@ -49,7 +53,7 @@ export function Rodape<T extends { versaoBase?: number }>({
         {guardado === 'falhou' && <p className="erro">O navegador não deixou guardar o rascunho: se você sair, as mudanças se perdem.</p>}
       </div>
       {aviso && <p className="aviso">{aviso}</p>}
-      {fase === 'confirmando' || (enviando && editando) ? (
+      {confirmando ? (
         <div className="aviso" role="alertdialog" aria-label="Confirmar nova versão">
           <p>{textos.porCima(versaoPublicada!)}</p>
           {alerta}
@@ -61,7 +65,7 @@ export function Rodape<T extends { versaoBase?: number }>({
           </div>
         </div>
       ) : (
-        <button type="button" disabled={enviando || erros.length > 0} onClick={onPublicar}>
+        <button type="button" ref={botaoPublicar} disabled={enviando || erros.length > 0} onClick={onPublicar}>
           {enviando ? textos.publicando : editando ? 'Publicar nova versão' : textos.publicar}
         </button>
       )}
