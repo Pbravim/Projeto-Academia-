@@ -16,6 +16,7 @@ import { PecasDivulgacaoModule } from './pecas-divulgacao/pecas-divulgacao.modul
 import { PilotoProfissionalModule } from './piloto-profissional/piloto-profissional.module';
 import { PrescricoesModule } from './prescricoes/prescricoes.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { SaudeController } from './saude/saude.controller';
 import { SyncModule } from './sync/sync.module';
 import { TreinosModule } from './treinos/treinos.module';
 import { UsersModule } from './users/users.module';
@@ -44,5 +45,6 @@ import { VinculoAcompanhamentoModule } from './vinculos-acompanhamento/vinculo-a
     SyncModule,
     VinculoAcompanhamentoModule,
   ],
+  controllers: [SaudeController],
 })
 export class AppModule {}

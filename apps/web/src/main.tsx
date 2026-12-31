@@ -13,7 +13,7 @@ import { Sessao } from './sessao/sessao';
 
 import './estilo.css';
 
-const baseUrl = import.meta.env.VITE_API_URL ?? '/api/v1';
+const baseUrl = import.meta.env.VITE_API_URL?.trim() || '/api/v1';
 const api = criarCliente(baseUrl);
 const sessao = new Sessao(api, window.sessionStorage);
 const buscar = criarBuscaAutorizada(sessao);
