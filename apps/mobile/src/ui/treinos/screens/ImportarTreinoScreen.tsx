@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
@@ -7,8 +7,12 @@ import { useTheme } from '../../shared/theme';
 import { EscolherExercicioModal } from '../components/EscolherExercicioModal';
 import type { ImportarTreinoControllerState } from '../hooks/useImportarTreinoController';
 
-interface Props extends ImportarTreinoControllerState {
+interface Props extends Omit<ImportarTreinoControllerState, 'analisarDocumento' | 'nome' | 'onChangeNome'> {
+  nome?: string;
+  onChangeNome?: (nome: string) => void;
   onCancelar: () => void;
+  /** "Tenho um código", quando o app tem conta para isso. */
+  campoCodigo?: ReactNode;
 }
 
 export function ImportarTreinoScreen({
@@ -27,6 +31,9 @@ export function ImportarTreinoScreen({
   criarCustom,
   salvar,
   onCancelar,
+  campoCodigo,
+  nome,
+  onChangeNome,
 }: Props) {
   const c = useTheme();
   const t = useT();
@@ -43,7 +50,8 @@ export function ImportarTreinoScreen({
       </View>
 
       {etapa === 'entrada' ? (
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {campoCodigo}
           <Text style={styles.label}>{t('treinos.importar.colarLabel')}</Text>
           <TextInput
             style={styles.textarea}
@@ -84,7 +92,18 @@ export function ImportarTreinoScreen({
         </ScrollView>
       ) : (
         <>
-          <ScrollView contentContainerStyle={styles.content}>
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            {onChangeNome ? (
+              <>
+                <Text style={styles.label}>{t('treinos.importar.nomeLabel')}</Text>
+                <TextInput
+                  style={styles.nomeInput}
+                  value={nome}
+                  onChangeText={onChangeNome}
+                  accessibilityLabel={t('treinos.importar.nomeLabel')}
+                />
+              </>
+            ) : null}
             {errorMessage ? <Text style={styles.errorMessage}>{errorMessage}</Text> : null}
 
             {itens.map((it, index) => {
@@ -188,6 +207,16 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       paddingVertical: 12,
       color: c.inputText,
       fontSize: 14,
+    },
+    nomeInput: {
+      height: 46,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.inputBorder,
+      backgroundColor: c.inputBg,
+      paddingHorizontal: 14,
+      color: c.inputText,
+      fontSize: 15,
     },
     secondaryButton: {
       minHeight: 46,

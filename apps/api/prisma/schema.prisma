@@ -48,6 +48,7 @@ model User {
   eventosAssinaturaProfissional EventoAssinaturaProfissional[]
   blocosAdicionais BlocoAdicional[]
   eventosBlocoAdicional EventoBlocoAdicional[]
+  codigosTreino CodigoTreino[]
 
   @@map("users")
 }
@@ -1229,4 +1230,19 @@ model EventoBlocoAdicional {
   @@unique([provedor, eventoId])
   @@index([userId, blocoId])
   @@map("eventos_bloco_adicional")
+}
+
+/// Treino compartilhado por código (#256): cópia do conteúdo do arquivo de exportação no momento em
+/// que o código foi gerado. Cancelar apaga a linha; nada além do conteúdo é guardado.
+model CodigoTreino {
+  codigo   String   @id
+  donoId   String   @map("dono_id")
+  dono     User     @relation(fields: [donoId], references: [id], onDelete: Cascade)
+  conteudo Json
+  criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz
+  expiraEm DateTime @map("expira_em") @db.Timestamptz
+
+  @@index([donoId])
+  @@index([expiraEm])
+  @@map("codigos_treino")
 }

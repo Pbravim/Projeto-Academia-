@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { normalizeText } from '../../../shared/utils/normalizeText';
@@ -8,6 +8,7 @@ import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
 import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
+import { AvisoNaoSalvo } from '../codigo/avisos';
 import { ExercicioCardTreino } from '../components/ExercicioCardTreino';
 import { ExercisePickerGroup } from '../components/ExercisePickerGroup';
 import { SubstitutosPickerModal } from '../components/SubstitutosPickerModal';
@@ -82,7 +83,13 @@ export function TreinoDetailScreen({
   onExportar,
   onBack,
   onGoToSessao,
-}: TreinoDetailControllerState) {
+  acaoDeCompartilhar,
+  registrarPendencias,
+}: TreinoDetailControllerState & {
+  acaoDeCompartilhar?: ReactNode;
+  /** Quem monta a tela pergunta, por aqui, se há recomendações digitadas e não salvas. */
+  registrarPendencias?: (tem: (() => boolean) | null) => void;
+}) {
   const c = useTheme();
   const t = useT();
   const locale = useLocale();
@@ -121,7 +128,18 @@ export function TreinoDetailScreen({
     return faixa !== undefined && (faixa.max !== inicial.max || faixa.rir !== inicial.rir);
   });
 
+  useEffect(() => {
+    registrarPendencias?.(temAlteracoes);
+    return () => registrarPendencias?.(null);
+  });
+
   const [isSaving, setIsSaving] = useState(false);
+  // O arquivo sai do que está salvo: com algo digitado, a pessoa escolhe antes.
+  const [avisarExportacao, setAvisarExportacao] = useState(false);
+  const exportar = () => {
+    if (temAlteracoes()) setAvisarExportacao(true);
+    else void onExportar();
+  };
 
   const performSave = async () => {
     setIsSaving(true);
@@ -265,7 +283,8 @@ export function TreinoDetailScreen({
         onSaveAll={handleVoltar}
         onUpdateNome={onUpdateNome}
         onUpdateObjetivo={onUpdateObjetivo}
-        onExportar={() => { void onExportar(); }}
+        onExportar={exportar}
+        acaoDeCompartilhar={acaoDeCompartilhar}
       />
 
       <View style={styles.card}>
@@ -538,6 +557,14 @@ export function TreinoDetailScreen({
           allExercises={Array.from(exercisesById.values())}
           onAdd={async (altId) => { await onAddAlternativa(substitutoPickerFor.exercicioId, altId); }}
           onClose={() => setSubstitutoPickerFor(null)}
+        />
+      ) : null}
+
+      {avisarExportacao ? (
+        <AvisoNaoSalvo
+          mensagem="treinos.naoSalvo.exportar"
+          onContinuar={() => { setAvisarExportacao(false); void onExportar(); }}
+          onVoltar={() => setAvisarExportacao(false)}
         />
       ) : null}
 
