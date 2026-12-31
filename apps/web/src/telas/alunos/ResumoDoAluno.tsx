@@ -1,6 +1,9 @@
-import type { RegistroVinculoAcompanhamento } from '@academia/contracts';
+import type { PrescricaoRecebida, RegistroVinculoAcompanhamento } from '@academia/contracts';
+import { useState } from 'react';
 
 import type { ApiDeAlunos } from '../../api/alunos';
+import { EditorDeFicha } from '../fichas/EditorDeFicha';
+import type { Montagem } from '../fichas/montagem';
 
 import { BlocoAvaliacoes } from './BlocoAvaliacoes';
 import { BlocoPlano } from './BlocoPlano';
@@ -9,18 +12,37 @@ import { BlocoSessoes } from './BlocoSessoes';
 import { formatarData, nomeDoAluno } from './formato';
 
 /** Cada bloco consulta por conta própria: a recusa ou a falha de um não derruba os outros. */
-export function ResumoDoAluno({ api, vinculo, onVoltar }: { api: ApiDeAlunos; vinculo: RegistroVinculoAcompanhamento; onVoltar: () => void }) {
+export function ResumoDoAluno({ api, vinculo, onVoltar, montagem }: {
+  api: ApiDeAlunos; vinculo: RegistroVinculoAcompanhamento; onVoltar: () => void; montagem?: Montagem;
+}) {
+  const [editor, setEditor] = useState<{ ficha?: PrescricaoRecebida } | null>(null);
+  // Só vínculo ativo recebe ficha; em modo de consulta, a API recusa a publicação.
+  const podeMontar = montagem && vinculo.estado === 'ativo' && !vinculo.emConsulta ? montagem : undefined;
+
+  if (podeMontar && editor) {
+    return (
+      <EditorDeFicha montagem={podeMontar} vinculoId={vinculo.id} aluno={nomeDoAluno(vinculo)} ficha={editor.ficha}
+        onSair={() => setEditor(null)} />
+    );
+  }
   return (
     <div className="resumo">
       <button type="button" className="discreto" onClick={onVoltar}>← Alunos</button>
       <div>
         <h2>{nomeDoAluno(vinculo)}</h2>
-        <p className="apoio">Início · {formatarData(vinculo.iniciadoEm)}. Somente leitura.</p>
+        <p className="apoio">Início · {formatarData(vinculo.iniciadoEm)}.{podeMontar ? '' : ' Somente leitura.'}</p>
+        {montagem && vinculo.emConsulta && (
+          <p className="aviso">Vínculo em modo de consulta: não recebe ficha nova porque o limite de alunos ativos foi reduzido.</p>
+        )}
       </div>
       <BlocoSessoes api={api} vinculoId={vinculo.id} />
       <BlocoRelatorio api={api} vinculoId={vinculo.id} />
       <BlocoAvaliacoes api={api} vinculoId={vinculo.id} />
-      <BlocoPlano api={api} vinculoId={vinculo.id} />
+      <BlocoPlano api={api} vinculoId={vinculo.id} acoes={podeMontar && {
+        onNova: () => setEditor({}),
+        onEditar: (ficha) => setEditor({ ficha }),
+        temRascunho: (prescricaoId) => podeMontar.rascunhos.ler(vinculo.id, prescricaoId) !== null,
+      }} />
     </div>
   );
 }

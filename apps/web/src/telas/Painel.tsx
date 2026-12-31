@@ -4,9 +4,13 @@ import type { ApiDeAlunos } from '../api/alunos';
 import type { ApiDeCadastros } from '../api/cadastros';
 import type { ContaAtual } from '../api/cliente';
 import type { ApiDoPiloto } from '../api/piloto';
+import type { ApiDePrescricoes } from '../api/prescricoes';
 
 import { Alunos } from './alunos/Alunos';
 import { Cadastros } from './cadastros/Cadastros';
+import { montagemDeFichas, sairDaConta } from './fichas/montagem';
+import type { Armazenamento } from './fichas/rascunhos';
+import { Voltar } from './fichas/Voltar';
 import { Piloto } from './piloto/Piloto';
 
 type Tela = 'inicio' | 'cadastros' | 'piloto' | 'alunos';
@@ -41,10 +45,12 @@ function perfil(conta: ContaAtual): string {
   return conta.permissoes.revisarCadastros || conta.permissoes.administrarPiloto ? 'Equipe' : 'Personal';
 }
 
-export function Painel({ conta, onSair, cadastros, piloto, alunos }: {
+export function Painel({ conta, onSair, cadastros, piloto, alunos, prescricoes, rascunhos }: {
   conta: ContaAtual; onSair: () => void; cadastros?: ApiDeCadastros; piloto?: ApiDoPiloto; alunos?: ApiDeAlunos;
+  prescricoes?: ApiDePrescricoes; rascunhos?: Armazenamento;
 }) {
   const [tela, setTela] = useState<Tela>('inicio');
+  const [publicando, setPublicando] = useState(false);
   const areas = areasDoPainel(conta);
   const ligada = { cadastros: Boolean(cadastros), piloto: Boolean(piloto), alunos: Boolean(alunos) };
 
@@ -57,7 +63,9 @@ export function Painel({ conta, onSair, cadastros, piloto, alunos }: {
         </div>
         <div className="topo-acoes">
           <span className="selo">{perfil(conta)}</span>
-          <button type="button" className="secundario" onClick={onSair}>Sair</button>
+          <button type="button" className="secundario" disabled={publicando}
+            title={publicando ? 'Publicando: aguarde a resposta antes de sair.' : undefined}
+            onClick={() => sairDaConta(conta, rascunhos, onSair)}>Sair</button>
         </div>
       </header>
 
@@ -78,11 +86,11 @@ export function Painel({ conta, onSair, cadastros, piloto, alunos }: {
         </main>
       ) : (
         <main className="tela">
-          <button type="button" className="discreto" onClick={() => setTela('inicio')}>← Início</button>
+          <Voltar rotulo="← Início" bloqueado={publicando} onVoltar={() => setTela('inicio')} />
           <h1>{areas.find((area) => area.tela === tela)?.titulo}</h1>
           {tela === 'cadastros' && cadastros && <Cadastros api={cadastros} />}
           {tela === 'piloto' && piloto && <Piloto api={piloto} />}
-          {tela === 'alunos' && alunos && <Alunos api={alunos} />}
+          {tela === 'alunos' && alunos && <Alunos api={alunos} montagem={montagemDeFichas(conta, prescricoes, rascunhos, setPublicando)} />}
         </main>
       )}
     </div>
