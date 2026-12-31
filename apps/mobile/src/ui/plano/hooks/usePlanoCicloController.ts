@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { AplicarBlocoDoDiaUseCase } from '../../../application/plano/use-cases/AplicarBlocoDoDiaUseCase';
+import type { GerarRelatorioDoCicloUseCase } from '../../../application/plano/use-cases/GerarRelatorioDoCicloUseCase';
 import type { SalvarPlanoUseCase } from '../../../application/plano/use-cases/SalvarPlanoUseCase';
 import type { SetDiaDoBlocoUseCase } from '../../../application/plano/use-cases/SetDiaDoBlocoUseCase';
 import type { Plano, PosicaoNoPlano } from '../../../domain/plano/entities/Plano';
@@ -13,6 +14,8 @@ export interface PlanoCicloDependencies {
   aplicarBlocoDoDia: Pick<AplicarBlocoDoDiaUseCase, 'execute'>;
   salvarPlano: Pick<SalvarPlanoUseCase, 'execute'>;
   setDiaDoBloco: Pick<SetDiaDoBlocoUseCase, 'execute'>;
+  /** Ausente = editor sem o relatório do ciclo. */
+  relatorioDoCiclo?: Pick<GerarRelatorioDoCicloUseCase, 'execute'>;
 }
 
 export interface PlanoCicloState {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Modal } from 'react-native';
 
 import type { Plano } from '../../domain/plano/entities/Plano';
 import type { PlanoSemanal } from '../../domain/plano/repositories/PlanoSemanalRepository';
@@ -9,6 +10,7 @@ import { type PlanoCicloDependencies, usePlanoCicloController } from './hooks/us
 import { resumoDoCiclo } from './presenters/rascunhoPlano';
 import { textoDoCiclo } from './presenters/textoDoCiclo';
 import { PlanoEditorScreen } from './screens/PlanoEditorScreen';
+import { RelatorioDoCicloScreen } from './screens/RelatorioDoCicloScreen';
 
 /** Liga o plano em blocos à aba Treinos: linha do ciclo no cartão e o editor. */
 export function useCicloDosTreinos(deps: PlanoCicloDependencies, onSemanaMudou: () => void, abaAtiva: boolean): CicloDaAba {
@@ -29,7 +31,10 @@ export function useCicloDosTreinos(deps: PlanoCicloDependencies, onSemanaMudou: 
   const abrirEditor = useCallback(() => {
     void carregarParaEdicao().then((dados) => { if (dados && abaAtivaRef.current) setEditando(dados); }, () => undefined);
   }, [carregarParaEdicao]);
-  const fecharEditor = useCallback(() => setEditando(null), []);
+  const [relatorioAberto, setRelatorioAberto] = useState(false);
+  const fecharEditor = useCallback(() => { setRelatorioAberto(false); setEditando(null); }, []);
+  const relatorio = deps.relatorioDoCiclo;
+  const carregarRelatorio = useCallback(async () => (relatorio ? relatorio.execute() : null), [relatorio]);
 
   return {
     resumo: textoDoCiclo(resumoDoCiclo(plano, posicao), t, locale),
@@ -37,14 +42,23 @@ export function useCicloDosTreinos(deps: PlanoCicloDependencies, onSemanaMudou: 
     abrirEditor,
     fecharEditor,
     renderEditor: (treinos) => (editando ? (
-      <PlanoEditorScreen
-        plano={editando.plano}
-        semanas={editando.semanas}
-        treinos={treinos}
-        blocoAtualId={posicao?.bloco.id ?? null}
-        onSalvar={salvar}
-        onVoltar={fecharEditor}
-      />
+      <>
+        <PlanoEditorScreen
+          plano={editando.plano}
+          semanas={editando.semanas}
+          treinos={treinos}
+          blocoAtualId={posicao?.bloco.id ?? null}
+          onSalvar={salvar}
+          onVoltar={fecharEditor}
+          onAbrirRelatorio={relatorio ? () => setRelatorioAberto(true) : undefined}
+        />
+        {/* Por cima do editor, que continua montado: o rascunho não se perde ao consultar o relatório. */}
+        {relatorioAberto ? (
+          <Modal visible animationType="slide" onRequestClose={() => setRelatorioAberto(false)}>
+            <RelatorioDoCicloScreen carregar={carregarRelatorio} onVoltar={() => setRelatorioAberto(false)} />
+          </Modal>
+        ) : null}
+      </>
     ) : null),
   };
 }

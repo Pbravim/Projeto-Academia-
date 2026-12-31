@@ -27,6 +27,7 @@ import { RegistrarPesoUseCase } from '../application/peso/use-cases/RegistrarPes
 import { UpdateRegistroPesoUseCase } from '../application/peso/use-cases/UpdateRegistroPesoUseCase';
 import { PropostasPlano } from '../application/plano/PropostasPlano';
 import { AplicarBlocoDoDiaUseCase } from '../application/plano/use-cases/AplicarBlocoDoDiaUseCase';
+import { GerarRelatorioDoCicloUseCase } from '../application/plano/use-cases/GerarRelatorioDoCicloUseCase';
 import { GetPlanoSemanalUseCase } from '../application/plano/use-cases/GetPlanoSemanalUseCase';
 import { SalvarPlanoUseCase } from '../application/plano/use-cases/SalvarPlanoUseCase';
 import { SetDiaDoBlocoUseCase } from '../application/plano/use-cases/SetDiaDoBlocoUseCase';
@@ -395,6 +396,9 @@ const baixarTodasMidias = new BaixarTodasMidiasUseCase({
 const listTreinos = new ListTreinosUseCase(treinoRepository);
 const planoSemanalRepository = new SQLitePlanoSemanalRepository(databaseClient, contaAtual, () => new Date().toISOString());
 const planoRepository = new SQLitePlanoRepository(databaseClient);
+// Fotos de progresso: só no aparelho, uma pasta por conta, fora do banco e do sync.
+const fotosDeProgresso = new ExpoFotosDeProgresso(undefined, undefined, contaAtual);
+const perfilCorporal = criarPerfilCorporalStore(syncStorage);
 const propostasPlano = new PropostasPlano(contaAtual, prescricoesDaConta, planoSemanalRepository);
 
 function acompanharDiasConectados(ouvinte: (contaMudou?: boolean) => void) {
@@ -478,6 +482,10 @@ export const mobileDependencies = {
       planoRepository,
       aplicarBlocoDoDia: new AplicarBlocoDoDiaUseCase(planoRepository),
       salvarPlano: new SalvarPlanoUseCase(planoRepository),
+      relatorioDoCiclo: new GerarRelatorioDoCicloUseCase({
+        planoRepository, dashboardRepository, registroPesoRepository, medidaRepository: medidaCorporalRepository,
+        perfil: perfilCorporal, fotos: fotosDeProgresso, now: () => new Date(),
+      }),
       setDiaDoBloco: new SetDiaDoBlocoUseCase(planoRepository, planoSemanalRepository),
     },
     plano: {
@@ -725,13 +733,12 @@ export const mobileDependencies = {
 
   medidas: {
     repository: medidaCorporalRepository,
-    perfil: criarPerfilCorporalStore(syncStorage),
+    perfil: perfilCorporal,
     idGenerator: () => generateId('medida'),
     now: () => new Date(),
     registrarErro: (onde: string, erro: unknown) => logger.error(onde, erro instanceof Error ? erro : new Error(String(erro))),
-    // Fotos de progresso: só no aparelho, uma pasta por conta, fora do banco e do sync.
     fotos: {
-      fotos: new ExpoFotosDeProgresso(undefined, undefined, contaAtual),
+      fotos: fotosDeProgresso,
       aoMudarConta: (ouvinte: () => void) => authSession.subscribe(ouvinte),
       now: () => new Date(),
       registrarErro: (onde: string, erro: unknown) => logger.error(onde, erro instanceof Error ? erro : new Error(String(erro))),
