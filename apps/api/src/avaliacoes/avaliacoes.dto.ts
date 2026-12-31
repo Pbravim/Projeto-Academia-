@@ -169,6 +169,13 @@ export class SalvarAvaliacaoDto implements SalvarAvaliacao {
   @ApiPropertyOptional({ type: ComposicaoAvaliacaoDto })
   @opcional @IsObject() @ValidateNested() @Type(() => ComposicaoAvaliacaoDto)
   composicao?: ComposicaoAvaliacaoDto;
+
+  @ApiPropertyOptional({
+    minimum: 1, maximum: 2147483647,
+    description: 'Draft only. Response: stored draft version. Request (optional): version the edit started from; a stale version gets 409.',
+  })
+  @opcional @IsInt() @Min(1) @Max(2147483647)
+  versaoDoRascunho?: number;
 }
 
 export class AvaliacaoDto extends SalvarAvaliacaoDto implements Avaliacao {

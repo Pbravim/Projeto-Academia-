@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { criarApiDeAlunos } from './api/alunos';
+import { criarApiDeAvaliacoes } from './api/avaliacoes';
 import { criarBuscaAutorizada } from './api/autorizado';
 import { criarApiDeCadastros } from './api/cadastros';
 import { criarCliente } from './api/cliente';
@@ -20,5 +21,6 @@ const cadastros = criarApiDeCadastros(baseUrl, buscar);
 const piloto = criarApiDoPiloto(baseUrl, buscar);
 const alunos = criarApiDeAlunos(baseUrl, buscar);
 const prescricoes = criarApiDePrescricoes(baseUrl, buscar);
+const avaliacoes = criarApiDeAvaliacoes(baseUrl, buscar);
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App sessao={sessao} cadastros={cadastros} piloto={piloto} alunos={alunos} prescricoes={prescricoes} rascunhos={window.localStorage} /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><App sessao={sessao} cadastros={cadastros} piloto={piloto} alunos={alunos} prescricoes={prescricoes} rascunhos={window.localStorage} avaliacoes={avaliacoes} /></StrictMode>);

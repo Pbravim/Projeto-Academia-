@@ -49,6 +49,11 @@ export interface SalvarAvaliacao {
   circunferencias?: CircunferenciaAvaliacao[];
   testes?: TesteAvaliacao[];
   composicao?: ComposicaoAvaliacao;
+  /**
+   * Só em rascunho. Na resposta: a versão gravada (sobe a cada gravação). No pedido, opcional: a
+   * versão de que a edição partiu; se o rascunho já mudou, a API responde 409 em vez de gravar por cima.
+   */
+  versaoDoRascunho?: number;
 }
 
 export interface Avaliacao extends SalvarAvaliacao {

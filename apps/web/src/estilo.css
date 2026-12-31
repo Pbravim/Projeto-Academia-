@@ -112,3 +112,9 @@ input[aria-invalid='true'] { border-color: var(--erro); }
 .erro-campo:empty { display: none; }
 .rodape .erro ul { margin: 4px 0 0; padding-left: 20px; list-style: disc; }
 .rodape button:disabled, button.discreto:disabled, button.secundario:disabled { cursor: not-allowed; }
+
+.fotos { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); align-items: start; }
+.foto { display: grid; gap: 6px; }
+.foto img { max-width: 100%; border-radius: 12px; border: 1px solid var(--borda); }
+input[type='file'] { height: auto; padding: 10px; }
+.erro a { color: inherit; }

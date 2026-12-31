@@ -355,6 +355,8 @@ model Avaliacao {
   publicadaEm     DateTime?              @map("publicada_em") @db.Timestamptz
   fotos           FotoAvaliacao[]
   revisaoAtual    Int                    @default(1) @map("revisao_atual")
+  /// Sobe a cada gravação do rascunho: quem salva pode dizer de qual versão partiu.
+  versaoRascunho  Int                    @default(1) @map("versao_rascunho")
   revisoes        RevisaoAvaliacao[]
   leituras        LeituraAvaliacao[]
   compartilhamentos CompartilhamentoAvaliacao[]
