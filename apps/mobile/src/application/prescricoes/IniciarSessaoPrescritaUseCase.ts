@@ -7,10 +7,12 @@ import { SessaoTreino, type SessaoTreinoPrimitives } from '../../domain/sessoes/
 import type { SessaoExercicioRepository } from '../../domain/sessoes/repositories/SessaoExercicioRepository';
 import type { SessaoTreinoRepository } from '../../domain/sessoes/repositories/SessaoTreinoRepository';
 import type { TransactionPort } from '../../domain/shared/ports/TransactionPort';
+import { METODOS_EXERCICIO } from '../../domain/treinos/entities/TreinoExercicio';
 import { normalizeText } from '../../shared/utils/normalizeText';
 import { SessaoJaAtivaError } from '../sessoes/errors/SessaoJaAtivaError';
 import { TreinoSemExerciciosError } from '../sessoes/errors/TreinoSemExerciciosError';
 
+import { gruposDaFicha } from './gruposDaFicha';
 import { idDoExercicioNaSessao, idLocalDoExercicioPrescrito } from './sessaoPrescritaNaSessaoNormal';
 
 /** Grupo muscular do exercício criado para a ficha: a prescrição não informa o grupo. */
@@ -72,6 +74,7 @@ export class IniciarSessaoPrescritaUseCase {
     const agora = d.now();
     const sessao = SessaoTreino.create({ id, treinoId: null, treinoNomeSnapshot: ficha.nome, dataHoraInicio: agora });
 
+    const grupos = gruposDaFicha(ficha.exercicios);
     const salvar = async () => {
       await d.sessaoTreinoRepository.save(sessao);
       for (const [ordem, item] of ficha.exercicios.entries()) {
@@ -79,6 +82,15 @@ export class IniciarSessaoPrescritaUseCase {
           ?? (await this.criarExercicio(ficha, item, agora));
         const ex = exercicio.toPrimitives();
         const recomendacao = item.recomendacao ?? {};
+        const grupo = grupos[ordem];
+        // A tela de grupo lê séries e descanso do primeiro exercício: o grupo inteiro leva o mesmo valor.
+        const doGrupo = grupo === undefined ? [recomendacao]
+          : ficha.exercicios.filter((_, i) => grupos[i] === grupo).map((e) => e.recomendacao ?? {});
+        const series = doGrupo.find((r) => r.series != null)?.series ?? null;
+        const descanso = doGrupo.find((r) => r.descansoSegundos != null)?.descansoSegundos ?? null;
+        // Método pede carga no segundo degrau; em grupo, exercício sem carga travaria o registro.
+        const metodo = grupo !== undefined && item.tipo !== 'reps_load' ? 'normal'
+          : METODOS_EXERCICIO.find((m) => m === recomendacao.metodo) ?? 'normal';
         await d.sessaoExercicioRepository.save(SessaoExercicio.create({
           id: idDoExercicioNaSessao(id, item.id),
           sessaoTreinoId: id,
@@ -92,12 +104,16 @@ export class IniciarSessaoPrescritaUseCase {
           musculoAlvoSnapshot: ex.musculoAlvo,
           movementPatternSnapshot: ex.movementPattern,
           realizado: false,
-          seriesRecomendadas: recomendacao.series ?? null,
+          seriesRecomendadas: series,
           execucoesRecomendadas: recomendacao.repeticoes ?? null,
           cargaPadrao: recomendacao.cargaKg ?? null,
-          tempoDescansoSegundos: recomendacao.descansoSegundos ?? null,
-          metodo: 'normal',
-          grupoId: null,
+          tempoDescansoSegundos: descanso,
+          metodo,
+          grupoId: grupo === undefined ? null : `${id}:grupo-${grupo}`,
+          // 999 é o teto da sincronização do aluno; acima disso a faixa não é levada.
+          ...(recomendacao.repeticoesMax != null && recomendacao.repeticoes != null && recomendacao.repeticoesMax > recomendacao.repeticoes
+            && recomendacao.repeticoesMax <= 999
+            ? { execucoesMaximas: recomendacao.repeticoesMax } : {}),
           trackingTypeSnapshot: item.tipo,
           duracaoRecomendadaSegundos: recomendacao.duracaoSegundos ?? null,
           distanciaRecomendadaMetros: null,

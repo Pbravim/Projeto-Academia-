@@ -2,6 +2,7 @@ import type { ExercicioDePrescricao, PrescricaoRecebida } from '@academia/contra
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 
+import { gruposDaFicha } from '../../application/prescricoes/gruposDaFicha';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
@@ -63,30 +64,41 @@ export function FalhaPrescricao({ repetir, mensagem }: { repetir: () => void; me
 
 export function ResumoFicha({ ficha, abrirMidia }: { ficha: PrescricaoRecebida; abrirMidia?: (item: ExercicioDePrescricao) => void }) {
   const { texto, estilos } = usePrescricaoUi();
+  const grupos = gruposDaFicha(ficha.exercicios);
   return (
     <View style={estilos.grupo}>
       <Text accessibilityRole="header" style={estilos.titulo}>{ficha.nome}</Text>
       <Text style={estilos.texto}>{texto.autor} · {ficha.autor.nome}</Text>
       <Text style={estilos.texto}>{texto.aluno} · {ficha.aluno.nome}</Text>
       <Text style={estilos.texto}>{texto.versao} {ficha.versao}</Text>
-      {ficha.exercicios.map((item) => (
+      {ficha.exercicios.map((item, indice) => (
         <View key={item.id} style={estilos.grupo}>
           <Text style={estilos.texto}>{item.nome}{item.proprio ? ` · ${texto.exercicioProprio}` : ''}</Text>
           {item.instrucoes ? <Text style={estilos.texto}>{item.instrucoes}</Text> : null}
           {item.temMidia && abrirMidia ? <SecondaryButton label={`${texto.abrirMidia} · ${item.nome}`}
             onPress={() => abrirMidia(item)} /> : null}
-          <ResumoRecomendacao recomendacao={item.recomendacao} />
+          <ResumoRecomendacao recomendacao={item.recomendacao}
+            sequencia={grupos[indice]} />
         </View>
       ))}
     </View>
   );
 }
 
-function ResumoRecomendacao({ recomendacao }: { recomendacao?: ExercicioDePrescricao['recomendacao'] }) {
+const ROTULO_DO_METODO = { drop_set: 'metodoDropSet', piramide: 'metodoPiramide', rest_pause: 'metodoRestPause' } as const;
+
+/** `sequencia`: número do bi-set, tri-set ou circuito na ficha; aparece como letra (Sequência A, B…). */
+function ResumoRecomendacao({ recomendacao, sequencia }: {
+  recomendacao?: ExercicioDePrescricao['recomendacao']; sequencia?: number;
+}) {
   const { texto, estilos } = usePrescricaoUi();
+  const repeticoes = recomendacao?.repeticoes === undefined ? ''
+    : recomendacao.repeticoesMax === undefined ? `${recomendacao.repeticoes}` : `${recomendacao.repeticoes}–${recomendacao.repeticoesMax}`;
   return recomendacao ? <Text style={estilos.texto}>{[
+    sequencia === undefined ? '' : `${texto.emSequencia} ${String.fromCharCode(64 + sequencia)}`,
+    recomendacao.metodo ? texto[ROTULO_DO_METODO[recomendacao.metodo]] : '',
     recomendacao.series === undefined ? '' : `${texto.series} · ${recomendacao.series}`,
-    recomendacao.repeticoes === undefined ? '' : `${texto.repeticoes} · ${recomendacao.repeticoes}`,
+    repeticoes ? `${texto.repeticoes} · ${repeticoes}` : '',
     recomendacao.cargaKg === undefined ? '' : `${recomendacao.cargaKg} kg`,
     recomendacao.duracaoSegundos === undefined ? '' : `${texto.duracao} · ${recomendacao.duracaoSegundos}`,
     recomendacao.descansoSegundos === undefined ? '' : `${texto.descanso} · ${recomendacao.descansoSegundos}`,
