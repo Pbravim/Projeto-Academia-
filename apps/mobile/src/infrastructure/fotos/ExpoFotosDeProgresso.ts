@@ -17,17 +17,27 @@ function apagar(arquivo: File) {
 }
 
 /**
- * Fotos de progresso na pasta privada de documentos do app, em `fotos-progresso/`.
+ * Fotos de progresso na pasta privada de documentos do app, em `fotos-progresso/<conta>/`.
  * A pasta é a única fonte: o nome do arquivo carrega dia e pose, então nada vai ao banco nem ao sync.
+ *
+ * Cada conta só enxerga a própria pasta. Fotos tiradas sem conta ficam soltas em `fotos-progresso/`
+ * e passam para a primeira conta que entrar no aparelho sem ter pasta ainda, para quem começou a
+ * usar o app antes de criar a conta não perder o histórico.
  */
 export class ExpoFotosDeProgresso implements FotosDeProgresso {
-  constructor(private readonly agora: () => number = Date.now, private readonly raizFixa?: Directory) {}
+  constructor(
+    private readonly agora: () => number = Date.now,
+    private readonly raizFixa?: Directory,
+    private readonly contaAtual: () => string | null | undefined = () => null,
+  ) {}
 
   listar(): Promise<FotoDeProgresso[]> {
-    return Promise.resolve(this.lerPasta().map(({ data, pose, arquivo }) => ({ data, pose, uri: arquivo.uri })));
+    return Promise.resolve(this.lerPasta(this.pasta()).map(({ data, pose, arquivo }) => ({ data, pose, uri: arquivo.uri })));
   }
 
   async adicionar(origem: OrigemDaFoto, data: string, pose: Pose): Promise<FotoDeProgresso | null> {
+    // A pasta é a da conta de quando o aluno pediu a foto, mesmo que a sessão mude com a câmera aberta.
+    const raiz = this.pasta();
     const asset = await this.escolher(origem);
     if (!asset) return null;
     const original = new File(asset.uri);
@@ -42,9 +52,8 @@ export class ExpoFotosDeProgresso implements FotosDeProgresso {
       const salva = await imagem.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
       temporario = new File(salva.uri);
 
-      const raiz = this.raiz();
       raiz.create({ intermediates: true, idempotent: true });
-      const anteriores = this.lerPasta().filter((f) => f.data === data && f.pose === pose);
+      const anteriores = this.lerPasta(raiz).filter((f) => f.data === data && f.pose === pose);
       // Carimbo sempre maior que o da foto trocada, mesmo com o relógio do aparelho atrasado.
       const carimbo = Math.max(this.agora(), ...anteriores.map((f) => f.carimbo + 1));
       const nome = nomeDoArquivo(data, pose, carimbo);
@@ -65,18 +74,31 @@ export class ExpoFotosDeProgresso implements FotosDeProgresso {
 
   async remover(foto: FotoDeProgresso): Promise<void> {
     // Aqui a falha sobe: dizer que apagou uma foto que continua no aparelho seria mentira.
-    for (const item of this.lerPasta()) {
-      if (item.data === foto.data && item.pose === foto.pose && item.arquivo.exists) item.arquivo.delete();
+    // Pelo endereço, não só por dia e pose: uma foto de outra conta ainda na tela não apaga a desta.
+    for (const item of this.lerPasta(this.pasta())) {
+      if (item.arquivo.uri === foto.uri && item.arquivo.exists) item.arquivo.delete();
     }
   }
 
-  private raiz() {
-    return this.raizFixa ?? new Directory(Paths.document, 'fotos-progresso');
+  private pasta() {
+    const base = this.raizFixa ?? new Directory(Paths.document, 'fotos-progresso');
+    const conta = this.contaAtual();
+    if (!conta) return base;
+    const daConta = new Directory(base, `conta-${conta.replace(/[^\w-]/g, '_')}`);
+    if (!daConta.exists && base.exists) {
+      const semConta = this.lerPasta(base);
+      if (semConta.length > 0) {
+        daConta.create({ intermediates: true, idempotent: true });
+        for (const { arquivo } of semConta) {
+          try { arquivo.moveSync(daConta); } catch { /* A que não mudou de pasta continua sem conta; nada se perde. */ }
+        }
+      }
+    }
+    return daConta;
   }
 
   /** Um arquivo por dia e pose: o de maior carimbo vale, e sobra de troca interrompida é apagada. */
-  private lerPasta() {
-    const raiz = this.raiz();
+  private lerPasta(raiz: Directory) {
     if (!raiz.exists) return [];
     const porChave = new Map<string, { data: string; pose: Pose; carimbo: number; arquivo: File }>();
     for (const item of raiz.list()) {
