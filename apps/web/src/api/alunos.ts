@@ -10,6 +10,8 @@ import { criarChamada } from './chamada';
 export interface ApiDeAlunos {
   vinculos(): Promise<RegistroVinculoAcompanhamento[]>;
   sessoes(vinculoId: string, cursor?: string): Promise<PaginaSessoesCompartilhadas>;
+  /** Da mais nova para a mais antiga, uma página por vez. */
+  sessoesRecentes(vinculoId: string, cursor?: string): Promise<PaginaSessoesCompartilhadas>;
   itensCompartilhados(vinculoId: string, cursor?: string): Promise<PaginaItensCompartilhados>;
   avaliacaoCompartilhada(vinculoId: string, avaliacaoId: string): Promise<AvaliacaoCompartilhada>;
   avaliacoes(vinculoId: string): Promise<Avaliacao[]>;
@@ -27,6 +29,7 @@ export function criarApiDeAlunos(baseUrl: string, buscar: Buscar): ApiDeAlunos {
   return {
     vinculos: () => json('/vinculos-acompanhamento/personal'),
     sessoes: (vinculoId, cursor) => json(`${compartilhados(vinculoId)}/sessoes${pagina(cursor)}`),
+    sessoesRecentes: (vinculoId, cursor) => json(`${compartilhados(vinculoId)}/sessoes?ordem=recentes${cursor ? `&cursor=${id(cursor)}` : ''}`),
     itensCompartilhados: (vinculoId, cursor) => json(`${compartilhados(vinculoId)}/itens${pagina(cursor)}`),
     avaliacaoCompartilhada: (vinculoId, avaliacaoId) => json(`${compartilhados(vinculoId)}/itens/avaliacoes/${id(avaliacaoId)}`),
     avaliacoes: (vinculoId) => json(`/avaliacoes/vinculos/${id(vinculoId)}/consulta/personal`),

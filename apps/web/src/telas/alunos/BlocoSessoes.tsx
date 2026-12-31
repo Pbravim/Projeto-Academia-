@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import type { ApiDeAlunos } from '../../api/alunos';
 
 import { type EstadoDaConsulta, useConsulta } from './consulta';
-import { formatarDataHora, formatarDia, linhaDeRegistro, todasAsSessoes } from './formato';
+import { formatarDataHora, formatarDia, juntarSessoes, linhaDeRegistro } from './formato';
 import { Bloco, Situacao } from './Situacao';
 
 export const SESSOES_POR_VEZ = 10;
@@ -15,7 +15,7 @@ export function ConteudoSessoes({ estado, visiveis, onTentar, onMais }: {
   return (
     <Bloco titulo="Sessões recentes">
       <Situacao estado={estado} onTentar={onTentar}>
-        {({ autorizado, periodo, retorno, sessoes }) => {
+        {({ autorizado, periodo, retorno, sessoes, proximoCursor }) => {
           if (!autorizado) return <p className="vazio">O aluno não compartilhou sessões neste vínculo.</p>;
           return (
             <>
@@ -27,7 +27,7 @@ export function ConteudoSessoes({ estado, visiveis, onTentar, onMais }: {
               )}
               {sessoes.length === 0 && <p className="vazio">Nenhuma sessão concluída no período.</p>}
               <ul>{sessoes.slice(0, visiveis).map((sessao) => <Sessao key={sessao.id} sessao={sessao} />)}</ul>
-              {sessoes.length > visiveis && <button type="button" className="discreto" onClick={onMais}>Carregar mais</button>}
+              {(sessoes.length > visiveis || proximoCursor) && <button type="button" className="discreto" onClick={onMais}>Carregar mais</button>}
             </>
           );
         }}
@@ -55,11 +55,16 @@ function Sessao({ sessao }: { sessao: SessaoCompartilhada }) {
 }
 
 export function BlocoSessoes({ api, vinculoId }: { api: ApiDeAlunos; vinculoId: string }) {
-  const ler = useCallback(() => todasAsSessoes((cursor) => api.sessoes(vinculoId, cursor)), [api, vinculoId]);
-  const { estado, carregar } = useConsulta(ler);
+  const ler = useCallback(() => api.sessoesRecentes(vinculoId), [api, vinculoId]);
+  const { estado, carregar, mais } = useConsulta(ler);
   const [visiveis, setVisiveis] = useState(SESSOES_POR_VEZ);
   return (
     <ConteudoSessoes estado={estado} visiveis={visiveis} onTentar={() => void carregar()}
-      onMais={() => setVisiveis((atual) => atual + SESSOES_POR_VEZ)} />
+      onMais={() => {
+        // Mostra mais das já lidas; quando elas acabam, pede a página seguinte ao servidor.
+        const lidas = estado.dados?.sessoes.length ?? 0;
+        if (visiveis + SESSOES_POR_VEZ > lidas) void mais((atuais) => juntarSessoes(atuais, (cursor) => api.sessoesRecentes(vinculoId, cursor)));
+        setVisiveis((atual) => atual + SESSOES_POR_VEZ);
+      }} />
   );
 }
