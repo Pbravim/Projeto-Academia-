@@ -17,8 +17,11 @@ const MAXIMO_PERGUNTAS = 10;
 export const MAXIMO_RESPOSTAS_DO_PEDIDO = 20;
 const MAXIMO_PERGUNTA = 500;
 
+/** O que a IA propõe: só os valores numéricos básicos. Método, grupo e faixa de repetições ficam com o personal. */
+type CampoDaIa = 'series' | 'repeticoes' | 'cargaKg' | 'duracaoSegundos' | 'descansoSegundos';
+
 /** Mesmos limites de `ParametrosPrescricaoDto`: a proposta precisa ser publicável como veio. */
-const LIMITES: Record<keyof ParametrosPrescricao, { minimo: number; maximo: number; inteiro: boolean }> = {
+const LIMITES: Record<CampoDaIa, { minimo: number; maximo: number; inteiro: boolean }> = {
   series: { minimo: 1, maximo: 9999, inteiro: true },
   repeticoes: { minimo: 1, maximo: 9999, inteiro: true },
   cargaKg: { minimo: 0, maximo: 9999, inteiro: false },
@@ -36,7 +39,7 @@ export function texto(valor: unknown, maximo: number, campo: string): string {
 }
 
 /** Campo que não cabe no tipo do exercício: o mesmo critério da publicação da prescrição. */
-function incompativel(tipo: TipoExercicioPrescrito, campo: keyof ParametrosPrescricao): boolean {
+function incompativel(tipo: TipoExercicioPrescrito, campo: CampoDaIa): boolean {
   const porTempo = tipo === 'cardio' || tipo === 'hold';
   return (campo === 'repeticoes' && porTempo) || (campo === 'duracaoSegundos' && !porTempo) || (campo === 'cargaKg' && tipo !== 'reps_load');
 }
@@ -44,7 +47,7 @@ function incompativel(tipo: TipoExercicioPrescrito, campo: keyof ParametrosPresc
 /** Recomendação dentro dos limites da publicação e compatível com o tipo do exercício; vazia volta indefinida. */
 export function recomendacao(gerado: ParametrosPrescricao, tipo: TipoExercicioPrescrito): ParametrosPrescricao | undefined {
   const valores: ParametrosPrescricao = {};
-  for (const campo of Object.keys(LIMITES) as (keyof ParametrosPrescricao)[]) {
+  for (const campo of Object.keys(LIMITES) as CampoDaIa[]) {
     const valor = gerado[campo];
     if (valor === undefined || valor === null) continue;
     const { minimo, maximo, inteiro } = LIMITES[campo];

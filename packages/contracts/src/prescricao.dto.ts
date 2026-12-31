@@ -13,9 +13,21 @@ export interface VinculoPublicavel {
 
 export type TipoExercicioPrescrito = 'reps_load' | 'reps_only' | 'cardio' | 'hold';
 
+/** Método de execução prescrito; ausente = execução normal. */
+export type MetodoPrescrito = 'drop_set' | 'piramide' | 'rest_pause';
+
 export interface ParametrosPrescricao {
   series?: number;
+  /** Repetições alvo; com `repeticoesMax`, é o piso da faixa. */
   repeticoes?: number;
+  /** Teto da faixa de repetições (ex.: 8 a 12). Exige `repeticoes` e é maior que ele. */
+  repeticoesMax?: number;
+  metodo?: MetodoPrescrito;
+  /**
+   * Bi-set, tri-set ou circuito: exercícios vizinhos na ficha com o mesmo número são feitos
+   * em sequência, sem descanso entre eles. Cada grupo tem pelo menos dois exercícios.
+   */
+  grupo?: number;
   cargaKg?: number;
   duracaoSegundos?: number;
   descansoSegundos?: number;

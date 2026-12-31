@@ -6,7 +6,8 @@ import { SecondaryButton } from '../shared/components/SecondaryButton';
 
 import { CampoPrescricao, usePrescricaoUi } from './PrescricaoUi';
 
-type Campo = keyof ParametrosPrescricao;
+/** Os valores numéricos básicos; método, grupo e faixa de repetições têm edição própria. */
+type Campo = 'series' | 'repeticoes' | 'cargaKg' | 'duracaoSegundos' | 'descansoSegundos';
 type Entradas = Partial<Record<Campo, string>>;
 export type RascunhoRecomendacoes = Record<string, Entradas>;
 
