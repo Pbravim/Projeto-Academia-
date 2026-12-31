@@ -39,6 +39,9 @@ export class AuthSession {
   private tokens: StoredTokens | null = null;
   private refreshing: { refreshToken: string; result: Promise<string> } | null = null;
   private readonly listeners = new Set<() => void>();
+  private antesDeEncerrarRecusada?: () => Promise<void>;
+  private depoisDeEntrar?: () => Promise<void>;
+  private entradasEmCurso = 0;
 
   constructor(
     private readonly client: AuthApiClient,
@@ -69,6 +72,14 @@ export class AuthSession {
     return () => { this.listeners.delete(listener); };
   }
 
+  /**
+   * Avisa quando o servidor recusa a renovação (401): a senha mudou, a sessão venceu ou a conta não existe mais. A sessão
+   * só sai depois que o ouvinte termina, para ele ainda saber de quem ela era.
+   */
+  aoSerRecusada(ouvinte: () => Promise<void>): void {
+    this.antesDeEncerrarRecusada = ouvinte;
+  }
+
   isAuthenticated(): boolean {
     return this.tokens !== null;
   }
@@ -83,13 +94,33 @@ export class AuthSession {
   }
 
   async register(email: string, password: string, name?: string): Promise<void> {
-    const tokens = await this.client.register({ email, password, name });
-    await this.persist(email, tokens);
+    await this.entrar(() => this.client.register({ email, password, name }), () => email);
   }
 
   async login(email: string, password: string): Promise<void> {
-    const tokens = await this.client.login({ email, password });
-    await this.persist(emailCadastrado(email, tokens.accessToken), tokens);
+    await this.entrar(() => this.client.login({ email, password }), (accessToken) => emailCadastrado(email, accessToken));
+  }
+
+  /** Há um login ou cadastro à espera do servidor: a conta que vai ficar conectada ainda não é conhecida. */
+  get entrando(): boolean {
+    return this.entradasEmCurso > 0;
+  }
+
+  /** Avisa que alguém entrou, já com a sessão nova e antes de os outros ouvintes saberem. */
+  aoEntrar(ouvinte: () => Promise<void>): void {
+    this.depoisDeEntrar = ouvinte;
+  }
+
+  private async entrar(
+    pedir: () => Promise<{ accessToken: string; refreshToken: string }>, emailDaConta: (accessToken: string) => string,
+  ): Promise<void> {
+    this.entradasEmCurso += 1;
+    try {
+      const tokens = await pedir();
+      await this.persist(emailDaConta(tokens.accessToken), tokens, this.depoisDeEntrar);
+    } finally {
+      this.entradasEmCurso -= 1;
+    }
   }
 
   async pedirCodigoDeSenha(email: string): Promise<void> {
@@ -106,16 +137,36 @@ export class AuthSession {
    * Se a conta deste aparelho mudou durante a espera, a resposta é descartada.
    */
   async trocarSenha(senhaAtual: string, novaSenha: string): Promise<void> {
+    const { conta, resposta: tokens } = await this.comToken((token) => this.client.trocarSenha(token, { senhaAtual, novaSenha }));
+    if (!this.tokens || this.accountId !== conta) throw new NotAuthenticatedError();
+    await this.persist(this.tokens.email, tokens);
+  }
+
+  /**
+   * Apaga a conta no servidor. Não encerra a sessão deste aparelho: quem chama ainda precisa saber de quem são os
+   * dados locais a apagar (ver `criarContaNaNuvem`).
+   */
+  async excluirConta(senhaAtual: string): Promise<void> {
+    await this.comToken((token) => this.client.excluirConta(token, { senhaAtual }));
+  }
+
+  /** @throws {NotAuthenticatedError} a conta do aparelho mudou durante a espera: o arquivo seria de outra pessoa. */
+  async exportarDados(): Promise<string> {
+    const { conta, resposta } = await this.comToken((token) => this.client.exportarDados(token));
+    if (!this.tokens || this.accountId !== conta) throw new NotAuthenticatedError();
+    return resposta;
+  }
+
+  /** Envia com o token da sessão; se a API o recusar (401), renova e repete uma vez. Diz de que conta era o token. */
+  private async comToken<T>(enviar: (token: string) => Promise<T>): Promise<{ conta: string | null; resposta: T }> {
     const accessToken = await this.getAccessToken();
     const conta = this.accountId;
-    const enviar = (token: string) => this.client.trocarSenha(token, { senhaAtual, novaSenha });
-    const tokens = await enviar(accessToken).catch(async (erro: unknown) => {
+    const resposta = await enviar(accessToken).catch(async (erro: unknown) => {
       const novo = erro instanceof AuthApiError && erro.status === 401 ? await this.renovarRecusado(accessToken) : null;
       if (!novo) throw erro;
       return enviar(novo);
     });
-    if (!this.tokens || this.accountId !== conta) throw new NotAuthenticatedError();
-    await this.persist(this.tokens.email, tokens);
+    return { conta, resposta };
   }
 
   async logout(notifyServer = true): Promise<void> {
@@ -193,15 +244,17 @@ export class AuthSession {
     } catch (err) {
       if (err instanceof AuthApiError && (err.status === 401 || err.status === 403)
         && this.tokens?.refreshToken === current.refreshToken) {
-        await this.logout(false);
+        if (err.status === 401) await this.antesDeEncerrarRecusada?.().catch(() => undefined);
+        if (this.tokens?.refreshToken === current.refreshToken) await this.logout(false);
       }
       throw err;
     }
   }
 
-  private async persist(email: string, tokens: { accessToken: string; refreshToken: string }): Promise<void> {
+  private async persist(email: string, tokens: { accessToken: string; refreshToken: string }, antesDeAvisar?: () => Promise<void>): Promise<void> {
     this.tokens = { email, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken };
     await this.store.save(this.tokens);
+    await antesDeAvisar?.().catch(() => undefined);
     this.notify();
   }
 

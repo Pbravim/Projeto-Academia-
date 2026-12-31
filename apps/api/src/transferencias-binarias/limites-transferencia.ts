@@ -9,6 +9,8 @@ import { finalize, type Observable } from 'rxjs';
 interface RespostaHttp {
   setHeader(nome: string, valor: string): void;
   once(evento: 'finish' | 'close', ouvinte: () => void): void;
+  readonly destroyed?: boolean;
+  readonly closed?: boolean;
 }
 
 export const ANEXOS_SIMULTANEOS = Symbol('ANEXOS_SIMULTANEOS');
@@ -20,7 +22,8 @@ export const ESPERA_ANEXOS_OCUPADOS_S = 5;
  *
  * Cada upload ou download de 20 MB de anexo do chat custa ~40–55 MB de pico de RSS (multer + partes no Prisma, medido em
  * 2026-12-10); a foto de avaliação usa as mesmas partes desde a #122 (ver docs/avaliacoes-fotos.md).
- * `CHAT_ANEXOS_SIMULTANEOS` limita quantas rodam ao mesmo tempo no processo, somando chat e fotos (padrão 6). O nome da
+ * `CHAT_ANEXOS_SIMULTANEOS` limita quantas rodam ao mesmo tempo no processo, somando chat e fotos (padrão 6). A exportação
+ * dos dados da conta divide o mesmo limite, ocupando mais de uma vaga (ver `conta/limite-exportacao.ts`). O nome da
  * variável ficou o da #100, que a criou.
  *
  * O semáforo é um só porque o recurso protegido, a memória do processo, é um só. Decisão do usuário em 2026-12-11:
@@ -58,18 +61,22 @@ export class SemaforoAnexos {
 
   emCursoDa(conta: string) { return this.porConta.get(conta) ?? 0; }
 
-  /** A recusa da conta vem antes e não toca na vaga do processo. */
-  tentarEntrar(conta: string): EntradaAnexo {
+  /**
+   * A recusa da conta vem antes e não toca na vaga do processo. `vagas`: quanto do processo o trabalho ocupa; com uma
+   * capacidade menor que isso, ele ocupa o processo inteiro em vez de nunca entrar.
+   */
+  tentarEntrar(conta: string, vagas = 1): EntradaAnexo {
+    const ocupa = Math.min(vagas, this.capacidade);
     if (this.emCursoDa(conta) >= ANEXOS_SIMULTANEOS_POR_CONTA) return { recusa: 'conta' };
-    if (this.emCurso >= this.capacidade) return { recusa: 'processo' };
-    this.emCurso += 1;
+    if (this.emCurso + ocupa > this.capacidade) return { recusa: 'processo' };
+    this.emCurso += ocupa;
     this.porConta.set(conta, this.emCursoDa(conta) + 1);
     let liberado = false;
     return {
       sair: () => {
         if (liberado) return;
         liberado = true;
-        this.emCurso -= 1;
+        this.emCurso -= ocupa;
         const restantes = this.emCursoDa(conta) - 1;
         if (restantes > 0) this.porConta.set(conta, restantes);
         else this.porConta.delete(conta);
@@ -86,20 +93,31 @@ export class SemaforoAnexos {
  */
 @Injectable()
 export class SemaforoAnexosInterceptor implements NestInterceptor {
-  constructor(private readonly semaforo: SemaforoAnexos) {}
+  constructor(protected readonly semaforo: SemaforoAnexos) {}
+
+  protected entrar(conta: string): EntradaAnexo {
+    return this.semaforo.tentarEntrar(conta);
+  }
+
+  protected recusar(recusa: 'conta' | 'processo'): HttpException {
+    return recusaDeAnexo(recusa);
+  }
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const http = context.switchToHttp();
     const resposta = http.getResponse<RespostaHttp>();
-    const entrada = this.semaforo.tentarEntrar(contaDoPedido(http.getRequest()));
+    const entrada = this.entrar(contaDoPedido(http.getRequest()));
     if ('recusa' in entrada) {
       resposta.setHeader('Retry-After', String(ESPERA_ANEXOS_OCUPADOS_S));
-      throw recusaDeAnexo(entrada.recusa);
+      throw this.recusar(entrada.recusa);
     }
     const fimDoHandler = depoisDeDois(entrada.sair);
     const fimDaResposta = umaVez(fimDoHandler);
     resposta.once('finish', fimDaResposta);
     resposta.once('close', fimDaResposta);
+    // O cliente pode ter caído durante os guards, que consultam o banco: o `close` já passou e não vem de novo. Só a
+    // resposta diz isso; o pedido também fica `destroyed` quando o corpo termina de ser lido.
+    if (resposta.destroyed || resposta.closed) fimDaResposta();
     return next.handle().pipe(finalize(umaVez(fimDoHandler)));
   }
 }

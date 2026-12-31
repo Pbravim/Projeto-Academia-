@@ -2,6 +2,7 @@ import { AppState } from 'react-native';
 
 import { AuthSession, NotAuthenticatedError } from '../application/auth/AuthSession';
 import { criarBuscaAutenticada } from '../application/auth/buscaAutenticada';
+import { criarContaNaNuvem } from '../application/auth/contaNaNuvem';
 import { criarDadosDaConta, DadosDeOutraContaError } from '../application/auth/dadosDaConta';
 import { criarAvaliacoesDoPersonal } from '../application/avaliacoes/AvaliacoesDoPersonal';
 import { ArquivarSessaoUseCase } from '../application/dashboard/use-cases/ArquivarSessaoUseCase';
@@ -90,6 +91,7 @@ import { CadastroProfissionalApi } from '../infrastructure/cadastro-profissional
 import { ChatAcompanhamentoApi } from '../infrastructure/chat-acompanhamento/ChatAcompanhamentoApi';
 import { ChatPushNotifications } from '../infrastructure/chat-acompanhamento/ChatPushNotifications';
 import { ExpoAnexosChatLocais, iniciarLimpezaAnexosChat } from '../infrastructure/chat-acompanhamento/ExpoAnexosChatLocais';
+import { criarArquivosDaConta } from '../infrastructure/conta/arquivosDaConta';
 import { ConviteAcompanhamentoApi } from '../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
 import { CotaProfissionalIaApi } from '../infrastructure/cota-profissional-ia/CotaProfissionalIaApi';
 import { SqliteDashboardRepository } from '../infrastructure/dashboard/SqliteDashboardRepository';
@@ -133,6 +135,7 @@ import { GeracaoTreinoIaApi } from '../infrastructure/ia-treino/GeracaoTreinoIaA
 import { ConsoleAppLogger } from '../infrastructure/logging/AppLogger';
 import { criarPerfilCorporalStore } from '../infrastructure/medidas/perfilCorporalStore';
 import { SQLiteMedidaCorporalRepository } from '../infrastructure/medidas/SQLiteMedidaCorporalRepository';
+import { CHAVE_ID_DO_BACKUP } from '../infrastructure/persistence/sqlite/passosParaEsquecer';
 import { SQLiteDadosPorConta, TABELAS_POR_CONTA } from '../infrastructure/persistence/sqlite/SQLiteDadosPorConta';
 import { SQLiteRegistroPesoRepository } from '../infrastructure/peso/SQLiteRegistroPesoRepository';
 import { RelatoriosCicloApi, RelatoriosCicloApiError } from '../infrastructure/plano/RelatoriosCicloApi';
@@ -280,16 +283,25 @@ const planoSyncRepository = new SQLitePlanoSyncRepository(databaseClient, undefi
 const donoDaSessao = () => authSession.accountId ?? (authSession.email ? `email:${authSession.email.toLowerCase()}` : null);
 /** A conta para a qual o backup em curso foi montado; `null` fora de um backup. */
 let contaDoBackup: string | null = null;
+// O que foi lido para a conta do backup só sai com o token dela: se a conta mudou no meio
+// (inclusive durante uma nova tentativa), o envio é abandonado.
+const syncApi = new SyncApiClient(API_BASE_URL, async () => {
+  const conta = contaDoBackup;
+  if (!conta || donoDaSessao() !== conta) throw new NotAuthenticatedError();
+  const token = await authSession.getAccessToken();
+  if (donoDaSessao() !== conta) throw new NotAuthenticatedError();
+  return token;
+}, buscar);
 const syncEngine = new SyncEngine(
-  // O que foi lido para a conta do backup só sai com o token dela: se a conta mudou no meio
-  // (inclusive durante uma nova tentativa), o envio é abandonado.
-  new SyncApiClient(API_BASE_URL, async () => {
-    const conta = contaDoBackup;
-    if (!conta || donoDaSessao() !== conta) throw new NotAuthenticatedError();
-    const token = await authSession.getAccessToken();
-    if (donoDaSessao() !== conta) throw new NotAuthenticatedError();
-    return token;
-  }, buscar),
+  {
+    sync: async (pedido) => {
+      const conta = contaDoBackup;
+      if (!conta) throw new NotAuthenticatedError();
+      const resposta = await contaNaNuvem.provandoQueExiste(conta, () => syncApi.sync(pedido));
+      await syncStorage.setItem(CHAVE_ID_DO_BACKUP, conta);
+      return resposta;
+    },
+  },
   syncStorage,
   exerciseRepository,
   treinoRepository,
@@ -465,6 +477,12 @@ const planoSemanalRepository = new SQLitePlanoSemanalRepository(databaseClient, 
 const planoRepository = new SQLitePlanoRepository(databaseClient);
 // Fotos de progresso: só no aparelho, uma pasta por conta, fora do banco e do sync.
 const fotosDeProgresso = new ExpoFotosDeProgresso(undefined, undefined, contaAtual);
+const contaNaNuvem = criarContaNaNuvem({
+  sessao: authSession, donoDaSessao, ajustes: syncStorage, dados: dadosPorConta, arquivos: criarArquivosDaConta(fotosDeProgresso),
+  compartilhar: compartilharArquivoTexto,
+  registrarErro: (erro) => logger.error('conta.limpeza_failed', erro instanceof Error ? erro : new Error(String(erro))),
+});
+// A limpeza interrompida é retomada quando a sessão salva é lida: a sessão de uma conta excluída sai antes de tudo.
 const perfilCorporal = criarPerfilCorporalStore(syncStorage);
 const propostasPlano = new PropostasPlano(contaAtual, prescricoesDaConta, planoSemanalRepository);
 const planosPrescritosLocais = new SQLitePlanosPrescritosLocais(databaseClient);
@@ -567,6 +585,7 @@ export const mobileDependencies = {
     geracaoTreinoIa: new GeracaoTreinoIaApi(API_BASE_URL, () => authSession.getAccessToken(), buscar),
     avaliacaoTreinoIa: new AvaliacaoTreinoIaApi(API_BASE_URL, () => authSession.getAccessToken(), buscar),
     reducaoCapacidade: new ReducaoCapacidadeApi(API_BASE_URL, () => authSession.getAccessToken(), buscar),
+    conta: contaNaNuvem,
     vinculos: vinculosApi,
     avaliacoes: avaliacoesApi,
     relatoriosCiclo: { api: relatoriosCicloApi, aoLigar: enviarRelatorioDoCicloSemEsperar },

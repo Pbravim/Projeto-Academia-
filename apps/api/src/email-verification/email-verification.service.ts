@@ -77,8 +77,9 @@ export class EmailVerificationService {
   ) => Promise<T>): Promise<T> {
     return this.prisma.$transaction(async (tx) => {
       // Serialize issuance and consumption against each other and against updates to users.email.
+      // `NO KEY` is enough for that and, unlike `FOR UPDATE`, does not wait for a running sync (see auth/conta-travada.ts).
       const [account] = await tx.$queryRaw<EmailAccount[]>`
-        SELECT email, email_verified_at AS "emailVerifiedAt" FROM users WHERE id = ${userId} FOR UPDATE`;
+        SELECT email, email_verified_at AS "emailVerifiedAt" FROM users WHERE id = ${userId} FOR NO KEY UPDATE`;
       if (!account) throw new UnauthorizedException();
       const challenge = await tx.emailVerificationChallenge.findUnique({ where: { userId } });
       return work(tx, account, challenge?.email === account.email ? challenge : null, new Date());

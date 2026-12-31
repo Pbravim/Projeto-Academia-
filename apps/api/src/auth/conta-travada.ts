@@ -12,3 +12,13 @@ export async function travarConta(tx: Pick<Prisma.TransactionClient, '$queryRaw'
     SELECT id, email, password, senha_alterada_em AS "senhaAlteradaEm" FROM users WHERE id = ${id} FOR NO KEY UPDATE`;
   return conta ?? null;
 }
+
+/**
+ * Impede que a conta seja excluída até o fim da transação e diz se ela ainda existe. Para quem grava muitas linhas da
+ * conta (o sync), ANTES da primeira: a exclusão trava a conta e depois as linhas; na ordem contrária há impasse.
+ * `KEY SHARE`: não disputa com outro sync da mesma conta, nem com login e troca de senha.
+ */
+export async function segurarConta(tx: Pick<Prisma.TransactionClient, '$queryRaw'>, id: string): Promise<boolean> {
+  const contas = await tx.$queryRaw<unknown[]>`SELECT id FROM users WHERE id = ${id} FOR KEY SHARE`;
+  return contas.length > 0;
+}

@@ -1,3 +1,6 @@
+import { CHAVE_LIMPEZA_PENDENTE } from '../../../application/auth/contasNoAparelho';
+
+import { passosDasPendencias, passosParaEsquecer } from './passosParaEsquecer';
 import type { SQLiteDatabaseClient } from './SQLiteDatabaseClient';
 
 /**
@@ -97,6 +100,33 @@ export class SQLiteDadosPorConta {
   }
 
   /**
+   * A conta foi excluída: apaga do aparelho tudo o que era dela, em uso ou guardado, sem tocar no que é de outra. Se os
+   * dados em uso eram dela, o aparelho fica sem conta. Repetir não faz mal.
+   *
+   * `pendencias: false`: não mexe no que está por enviar dos treinos, planos e exercícios, porque o app já foi usado sem
+   * conta depois dela. A marca do último backup fica, e o backup de outra conta descarta o pendente ao ver que mudou.
+   * `soGuardados`: recusa, sem apagar nada, se os dados em uso são da conta (ela pode ter acabado de entrar de novo).
+   * @throws {BancoOcupadoError} outra gravação não terminou a tempo; nada mudou.
+   */
+  esquecer(conta: string, email: string, { pendencias = true, soGuardados = false } = {}): Promise<void> {
+    const rodada = this.fila.then(async () => {
+      const emUso = await this.dono() === conta;
+      if (emUso && soGuardados) throw new Error('dados_por_conta.em_uso');
+      const passos = await passosParaEsquecer(this.db, conta, AJUSTES_POR_CONTA);
+      if (pendencias) passos.push(...passosDasPendencias(conta, email, CHAVE_DO_DONO));
+      if (emUso) {
+        // Filho antes do pai, por causa das chaves estrangeiras.
+        for (const tabela of [...TABELAS_POR_CONTA].reverse()) passos.push(`DELETE FROM ${tabela}`);
+        for (const chave of AJUSTES_POR_CONTA) passos.push(`DELETE FROM settings WHERE key = ${texto(chave)}`);
+        passos.push(this.gravarAjuste(CHAVE_DO_DONO, texto(SEM_CONTA)));
+      }
+      await this.executar(passos);
+    });
+    this.fila = rodada.catch(() => undefined);
+    return rodada;
+  }
+
+  /**
    * Tira de uma cópia do arquivo do banco o que é de outras contas do aparelho, para a cópia poder
    * sair dele: os registros guardados, os ajustes guardados e as linhas de outra conta nas tabelas
    * que já são separadas por conta (fichas e sessões do personal). `caminho` é o caminho do arquivo
@@ -116,6 +146,8 @@ export class SQLiteDadosPorConta {
         }
       }
       for (const chave of AJUSTES_POR_CONTA) await this.db.run('DELETE FROM copia.settings WHERE substr(key, 1, ?) = ?', [chave.length + 1, `${chave}@`]);
+      // Tem o e-mail de outras contas, e só faz sentido neste aparelho.
+      await this.db.run('DELETE FROM copia.settings WHERE key = ?', [CHAVE_LIMPEZA_PENDENTE]);
       // Reescreve o arquivo: o que foi apagado (aqui e, antes, nas trocas de conta) deixa de estar
       // legível nas páginas livres.
       await this.db.exec('VACUUM copia');
