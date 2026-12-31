@@ -324,13 +324,14 @@ const syncEngine = new SyncEngine(
  * Peso, medidas e sessões de treino em uso no aparelho são sempre os de quem está usando o app:
  * os de outra conta ficam guardados à parte e voltam quando ela entra de novo.
  */
+const dadosPorConta = new SQLiteDadosPorConta(databaseClient, syncStorage);
 const dadosDaConta = criarDadosDaConta({
   sessao: {
     isAuthenticated: () => authSession.isAuthenticated(),
     get accountId() { return donoDaSessao(); },
     subscribe: (ouvinte) => authSession.subscribe(ouvinte),
   },
-  dados: new SQLiteDadosPorConta(databaseClient, syncStorage),
+  dados: dadosPorConta,
   registrarErro: (erro) => logger.error('dados_da_conta.acertar_failed', erro instanceof Error ? erro : new Error(String(erro))),
 });
 // O backup só lê e grava depois de os dados em uso serem os da conta conectada.
@@ -705,6 +706,7 @@ export const mobileDependencies = {
       listTreinos,
       listTreinoExercicios: new ListTreinoExerciciosUseCase(treinoExercicioRepository),
       onTreinosSincronizados,
+      aoMudarConta: (ouvinte: () => void) => dadosDaConta.acompanhar(ouvinte),
       logger,
     },
     ativa: {
@@ -855,10 +857,14 @@ export const mobileDependencies = {
     getTreinoEvolucao: new GetTreinoEvolucaoUseCase({ dashboardRepository }),
     resetHistorico: new ResetHistoricoUseCase({ database: databaseClient }),
     exportarHistorico: new ExportarHistoricoUseCase({ historicoExportRepository }),
-    exportarBanco: new ExportarBancoUseCase({ databaseClient }),
+    exportarBanco: new ExportarBancoUseCase({ databaseClient, limparCopia: (caminho) => dadosPorConta.limparCopia(caminho) }),
     importarBanco: new ImportarBancoUseCase({
       databaseClient,
-      reidentificarArquivamentoImportado: () => treinoRepository.reidentificarArquivamentoImportado(),
+      reidentificarArquivamentoImportado: async () => {
+        await treinoRepository.reidentificarArquivamentoImportado();
+        // O arquivo traz a marca de quem o exportou; quem importa fica com os dados em uso dele.
+        await dadosPorConta.assumir(donoDaSessao());
+      },
     }),
     arquivarSessao: new ArquivarSessaoUseCase({ dashboardRepository }),
     desarquivarSessao: new DesarquivarSessaoUseCase({ dashboardRepository }),

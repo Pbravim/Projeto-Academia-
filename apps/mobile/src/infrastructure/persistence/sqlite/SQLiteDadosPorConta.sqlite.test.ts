@@ -1,3 +1,7 @@
+import { readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createTestDatabase } from '../../../test/db-setup';
@@ -236,5 +240,42 @@ describe('SQLiteDadosPorConta', () => {
     await dados.acertar(estranha);
     expect(await ajuste('perfil_nome')).toBe("D'Ávila");
     expect(await ids('registros_peso')).toEqual(['p1']);
+  });
+
+  it('a cópia do banco para exportar sai sem o que está guardado de outras contas, e o banco em uso fica intacto', async () => {
+    await dados.acertar('conta-a');
+    await peso('pa', 80);
+    await definir('perfil_nome', 'Ana');
+    await dados.acertar('conta-b');
+    await peso('pb', 60);
+    const arquivo = join(tmpdir(), `dados-por-conta-${Date.now()}-${Math.random().toString(36).slice(2)}.db`);
+    await db.exec(`VACUUM INTO '${arquivo.replace(/'/g, "''")}'`);
+    try {
+      await dados.limparCopia(arquivo);
+      const bytes = readFileSync(arquivo);
+      // Nem a tabela, nem o conteúdo: o peso e o nome da outra conta não ficam legíveis no arquivo.
+      expect(bytes.includes(Buffer.from('guardado_registros_peso'))).toBe(false);
+      expect(bytes.includes(Buffer.from('conta-a'))).toBe(false);
+      expect(bytes.includes(Buffer.from('Ana'))).toBe(false);
+      expect(bytes.includes(Buffer.from('pb'))).toBe(true);
+    } finally {
+      rmSync(arquivo, { force: true });
+    }
+    // O banco do aparelho continua com tudo: A volta e encontra o que era dela.
+    await dados.acertar('conta-a');
+    expect(await ids('registros_peso')).toEqual(['pa']);
+    expect(await ajuste('perfil_nome')).toBe('Ana');
+  });
+
+  it('quem importa um arquivo de banco fica com os dados em uso dele', async () => {
+    await dados.acertar('conta-a');
+    await peso('importado', 80);
+    await dados.assumir(null);
+    await expect(dados.dono()).resolves.toBeNull();
+    await expect(dados.acertar(null)).resolves.toBe(false);
+    expect(await ids('registros_peso')).toEqual(['importado']);
+    await dados.assumir('conta-b');
+    await expect(dados.acertar('conta-b')).resolves.toBe(false);
+    expect(await ids('registros_peso')).toEqual(['importado']);
   });
 });

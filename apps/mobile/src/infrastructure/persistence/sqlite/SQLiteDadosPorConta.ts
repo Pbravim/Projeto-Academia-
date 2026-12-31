@@ -83,6 +83,33 @@ export class SQLiteDadosPorConta {
     return rodada;
   }
 
+  /**
+   * Depois de importar um arquivo de banco: quem importou fica com os dados em uso que vieram
+   * nele, seja de quem for a marca que o arquivo trazia.
+   */
+  assumir(conta: string | null): Promise<void> {
+    const rodada = this.fila.then(() => this.ajustes.setItem(CHAVE_DO_DONO, conta ?? SEM_CONTA));
+    this.fila = rodada.catch(() => undefined);
+    return rodada;
+  }
+
+  /**
+   * Tira de uma cópia do arquivo do banco o que está guardado de outras contas, para a cópia poder
+   * sair do aparelho. `caminho` é o caminho do arquivo no sistema (sem `file://`).
+   */
+  async limparCopia(caminho: string): Promise<void> {
+    await this.db.exec(`ATTACH DATABASE ${texto(caminho)} AS copia`);
+    try {
+      // Apaga de verdade: sem isto o conteúdo continuaria legível nas páginas livres do arquivo.
+      await this.db.exec('PRAGMA copia.secure_delete = ON');
+      const guardadas = await this.db.getAll<{ name: string }>("SELECT name FROM copia.sqlite_master WHERE type = 'table' AND name LIKE 'guardado\_%' ESCAPE '\\'");
+      for (const { name } of guardadas) await this.db.exec(`DROP TABLE copia.${nome(name)}`);
+      for (const chave of AJUSTES_POR_CONTA) await this.db.run("DELETE FROM copia.settings WHERE key LIKE ? ESCAPE '\\'", [`${chave.replace(/[\\%_]/g, '\\$&')}@%`]);
+    } finally {
+      await this.db.exec('DETACH DATABASE copia');
+    }
+  }
+
   private async trocar(conta: string | null): Promise<boolean> {
     const atual = await this.dono();
     // Primeira vez depois da atualização: o que já está no aparelho fica com quem está usando agora.
@@ -144,8 +171,10 @@ export class SQLiteDadosPorConta {
     // Filho antes do pai, por causa das chaves estrangeiras.
     for (const tabela of [...TABELAS_POR_CONTA].reverse()) passos.push(`DELETE FROM ${tabela}`);
     for (const chave of AJUSTES_POR_CONTA) {
-      passos.push(this.gravarAjuste(`${chave}@${conta}`, `COALESCE((SELECT value FROM settings WHERE key = ${texto(chave)}), '')`));
-      passos.push(`UPDATE settings SET value = '', updated_at = ${texto(this.agora())} WHERE key = ${texto(chave)}`);
+      passos.push(
+        this.gravarAjuste(`${chave}@${conta}`, `COALESCE((SELECT value FROM settings WHERE key = ${texto(chave)}), '')`),
+        `UPDATE settings SET value = '', updated_at = ${texto(this.agora())} WHERE key = ${texto(chave)}`,
+      );
     }
     return passos;
   }
@@ -173,10 +202,12 @@ export class SQLiteDadosPorConta {
     for (const chave of AJUSTES_POR_CONTA) {
       const guardado = `${chave}@${conta}`;
       // O perfil guardado da conta vale mais que o preenchido sem conta.
-      passos.push(`INSERT INTO settings (key, value, updated_at, dirty)
+      passos.push(
+        `INSERT INTO settings (key, value, updated_at, dirty)
         SELECT ${texto(chave)}, value, ${texto(this.agora())}, 1 FROM settings WHERE key = ${texto(guardado)} AND value <> ''
-        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, dirty = 1`);
-      passos.push(`DELETE FROM settings WHERE key = ${texto(guardado)}`);
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, dirty = 1`,
+        `DELETE FROM settings WHERE key = ${texto(guardado)}`,
+      );
     }
     return passos;
   }
