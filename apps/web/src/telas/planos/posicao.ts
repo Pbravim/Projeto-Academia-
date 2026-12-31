@@ -22,6 +22,8 @@ export type SituacaoDoAluno =
   };
 
 const DIA_MS = 86_400_000;
+/** Como o app do aluno marca, no nome, o que foi vivido antes de uma mudança de posição (vem depois dos blocos do plano). */
+export const SUFIXO_DE_BLOCO_ANTERIOR = ' (antes da mudança do plano)';
 
 /** Posição de HOJE pela cópia do relatório: conta as semanas da data em que o aluno começou, como o app dele. */
 export function situacaoDoAluno(
@@ -35,12 +37,15 @@ export function situacaoDoAluno(
   const dias = (Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()) - Date.UTC(ano, mes - 1, dia)) / DIA_MS;
   if (dias < 0) return { tipo: 'nao-iniciado' };
   const semanaNoPlano = Math.floor(dias / 7) + 1;
-  const indice = relatorio.blocos.findIndex((b) => semanaNoPlano >= b.semanaInicial && (b.semanaFinal === null || semanaNoPlano <= b.semanaFinal));
+  const atuais = relatorio.blocos.filter((b) => !b.nome.endsWith(SUFIXO_DE_BLOCO_ANTERIOR));
+  // O último que contém a semana: bloco que ficou antes do começo do aluno vem espremido na primeira.
+  const indice = atuais.reduce((achado, b, i) => (
+    semanaNoPlano >= b.semanaInicial && (b.semanaFinal === null || semanaNoPlano <= b.semanaFinal) ? i : achado), -1);
   if (indice < 0) return { tipo: 'encerrado' };
   return {
-    tipo: 'posicao', indice, nome: relatorio.blocos[indice].nome, semana: semanaNoPlano - relatorio.blocos[indice].semanaInicial + 1,
+    tipo: 'posicao', indice, nome: atuais[indice].nome, semana: semanaNoPlano - atuais[indice].semanaInicial + 1,
     atualizadoEm: relatorio.atualizadoEm,
-    blocos: relatorio.blocos.map((b) => ({ nome: b.nome, objetivo: b.objetivo, semanas: b.semanaFinal === null ? null : b.semanaFinal - b.semanaInicial + 1 })),
+    blocos: atuais.map((b) => ({ nome: b.nome, objetivo: b.objetivo, semanas: b.semanaFinal === null ? null : b.semanaFinal - b.semanaInicial + 1 })),
   };
 }
 
@@ -55,7 +60,8 @@ export function posicaoSugerida(situacao: SituacaoDoAluno, publicado: PlanoPresc
   if (situacao.tipo !== 'posicao') return null;
   const mesmosBlocos = situacao.blocos.length === publicado.blocos.length && publicado.blocos.every((bloco, indice) => {
     const doAluno = situacao.blocos[indice];
-    return doAluno.nome === bloco.nome && doAluno.objetivo === bloco.objetivo && doAluno.semanas === bloco.semanas;
+    // Dos blocos que o aluno já deixou para trás, a duração pode não caber no relatório dele.
+    return doAluno.nome === bloco.nome && doAluno.objetivo === bloco.objetivo && (indice < situacao.indice || doAluno.semanas === bloco.semanas);
   });
   const bloco = mesmosBlocos ? rascunho.blocos.find((item) => item.origem === situacao.indice) : undefined;
   if (!bloco) return null;

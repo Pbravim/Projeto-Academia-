@@ -974,6 +974,8 @@ model Plano {
   id              String
   nome            String
   dataInicio      String?   @map("data_inicio")
+  /// Trechos do ciclo anteriores a uma mudança de posição do aluno (issue #254).
+  historicoDoInicio Json?    @map("historico_inicio")
   ativo           Boolean   @default(true)
   createdAt       String    @map("created_at")
   updatedAt       String    @map("updated_at")

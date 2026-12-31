@@ -849,6 +849,7 @@ export const ptBR = {
     relatorio: {
       abrir: 'Relatório do ciclo',
       abrirDica: 'Aderência, volume, cargas e evolução do corpo no plano salvo.',
+      blocoAnterior: '%{nome} (antes da mudança do plano)',
       titulo: 'Relatório do ciclo',
       carregando: 'Montando o relatório…',
       erro: 'Não foi possível montar o relatório.',
@@ -917,6 +918,7 @@ export const ptBR = {
       subtitle: 'Divida o treino em blocos de semanas. Cada bloco tem a sua semana e a sua progressão.',
       nomeLabel: 'Nome do plano',
       inicioLabel: 'Início do ciclo',
+      inicioAjustado: 'O seu personal ajustou esta data para você continuar onde ele escolheu; o relatório conta desde o dia em que você começou. Se você trocar a data, o relatório recomeça nela.',
       inicioSemData: 'Começa ao salvar',
       escolherData: 'Escolher data',
       modelosLabel: 'Começar por um modelo',

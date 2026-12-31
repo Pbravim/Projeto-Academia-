@@ -1,3 +1,5 @@
+import type { TrechoDoHistorico } from '@academia/contracts';
+
 export type ObjetivoBloco = 'hipertrofia' | 'forca' | 'resistencia' | 'deload' | 'livre';
 export type RegraProgressao = 'dupla' | 'linear' | 'deload' | 'livre';
 
@@ -23,6 +25,11 @@ export interface Plano {
   /** Bloco cuja semana modelo está em uso no Plano da Semana. */
   blocoAplicadoId: string | null;
   blocos: BlocoPlano[];
+  /**
+   * Trechos já vividos antes de o personal mudar a posição do aluno (#254). Só o relatório os usa:
+   * `dataInicio` é a data que conta as semanas, e não necessariamente o dia em que o aluno começou.
+   */
+  trechosAnteriores?: TrechoDoHistorico[];
 }
 
 export interface PosicaoNoPlano {

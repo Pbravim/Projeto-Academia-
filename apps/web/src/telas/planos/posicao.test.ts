@@ -186,3 +186,24 @@ describe('confirmação no painel', () => {
     expect(saida).not.toMatch(travado);
   });
 });
+
+describe('relatório de quem já teve a posição mudada', () => {
+  // Posição adiantada: o primeiro bloco ficou antes do começo do aluno e vem espremido na primeira semana.
+  const linha = (nome: string, semanaInicial: number, semanaFinal: number) => ({ nome, objetivo: 'livre', semanaInicial, semanaFinal });
+  const relatorio = {
+    planoId: 'p', inicio: '2027-01-04', atualizadoEm: '2027-02-08T10:00:00.000Z',
+    blocos: [linha('X', 1, 1), linha('Y', 2, 5), linha('Z', 6, 9), linha('X (antes da mudança do plano)', 1, 5)],
+  };
+  const situacao = (hoje: string) => situacaoDoAluno(
+    consulta({ compartilhando: true, relatorios: [relatorio] } as unknown as RelatoriosCicloDoVinculo), 'p', new Date(`${hoje}T12:00:00`));
+
+  it('ignora as linhas antigas e fica com o bloco de verdade da semana', () => {
+    expect(situacao('2027-02-08')).toMatchObject({ tipo: 'posicao', indice: 2, nome: 'Z', semana: 1 });
+    expect(situacao('2027-01-04')).toMatchObject({ tipo: 'posicao', indice: 0, nome: 'X' });
+    expect((situacao('2027-02-08') as { blocos: unknown[] }).blocos).toHaveLength(3);
+  });
+
+  it('depois do último bloco atual, o ciclo está encerrado', () => {
+    expect(situacao('2027-03-15')).toEqual({ tipo: 'encerrado' });
+  });
+});

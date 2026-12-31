@@ -5,7 +5,7 @@ import { dobrasDoProtocoloDeTres, gorduraCorporal, type PerfilCorporal } from '.
 import { type ChaveDeMedida, CHAVES_DE_MEDIDA, type ValoresDeMedida } from '../medidas/medidas';
 
 import type { DiaSemana } from './entities/DiaSemana';
-import type { BlocoPlano, ObjetivoBloco, Plano } from './entities/Plano';
+import type { ObjetivoBloco, Plano } from './entities/Plano';
 import type { PlanoSemanal } from './repositories/PlanoSemanalRepository';
 
 /** Quantos dias antes ou depois do início (ou do fim) uma medição ainda vale como avaliação do ciclo. */
@@ -61,6 +61,8 @@ export interface BlocoDoRelatorio extends Aderencia {
   series: number;
   /** O bloco ainda não começou. */
   futuro: boolean;
+  /** Linha de um trecho vivido antes de o personal mudar a posição do aluno; vem depois das atuais. */
+  anterior?: true;
 }
 
 export interface CargaDoRelatorio {
@@ -170,6 +172,61 @@ function inicialEFinal<T>(pontos: readonly Ponto<T>[], inicio: number, fim: numb
   return { inicial: null, final: finais.find((p) => p.dia > inicio) ?? null };
 }
 
+/** Uma linha "por bloco" do relatório e os dias do calendário que ela cobre. */
+interface Linha {
+  id: string;
+  nome: string;
+  objetivo: ObjetivoBloco;
+  de: number;
+  /** `null` = sem fim. */
+  ate: number | null;
+  previsto: (dia: DiaSemana) => boolean;
+  anterior?: true;
+}
+
+/** Blocos um depois do outro a partir de `inicio`; depois de um bloco sem fim, os seguintes nunca chegam. */
+function emSequencia<T extends { semanas: number | null }>(blocos: readonly T[], inicio: number) {
+  const faixas: { bloco: T; indice: number; de: number; ate: number | null }[] = [];
+  let de: number | null = inicio;
+  for (const [indice, bloco] of blocos.entries()) {
+    if (de == null) break;
+    const ate: number | null = bloco.semanas == null ? null : de + bloco.semanas * 7 - 1;
+    faixas.push({ bloco, indice, de, ate });
+    de = ate == null ? null : ate + 1;
+  }
+  return faixas;
+}
+
+/**
+ * O que já foi vivido antes de cada mudança de posição (#254): o dia em que o aluno de fato começou,
+ * o primeiro dia do trecho atual e uma linha por bloco de cada trecho, só com os dias vividos nele.
+ * Sem histórico, o trecho atual é o ciclo inteiro e começa em `contagem`.
+ */
+function passado(plano: Plano, contagem: number) {
+  const linhas: Linha[] = [];
+  let inicio: number | null = null;
+  let desdeAtual = contagem;
+  for (const [t, trecho] of (plano.trechosAnteriores ?? []).entries()) {
+    const de = numeroDoTexto(trecho.de);
+    const ate = numeroDoTexto(trecho.ate);
+    const base = numeroDoTexto(trecho.inicio);
+    if (de == null || ate == null || base == null) continue;
+    inicio ??= de;
+    desdeAtual = ate + 1;
+    for (const faixa of emSequencia(trecho.blocos, base)) {
+      const primeiro = Math.max(faixa.de, de);
+      const ultimo = Math.min(faixa.ate ?? ate, ate);
+      if (primeiro > ultimo) continue;
+      const dias = new Set(faixa.bloco.dias);
+      linhas.push({
+        id: `anterior:${t}:${faixa.indice}`, nome: faixa.bloco.nome, objetivo: faixa.bloco.objetivo as ObjetivoBloco,
+        de: primeiro, ate: ultimo, previsto: (dia) => dias.has(dia), anterior: true,
+      });
+    }
+  }
+  return { inicio: inicio ?? contagem, desdeAtual: Math.max(desdeAtual, inicio ?? contagem), linhas };
+}
+
 /**
  * Relatório do ciclo (o plano inteiro): aderência por semana e por bloco, volume, cargas e a
  * evolução das medidas e fotos entre o início e o fim. Enquanto o plano corre, é parcial até hoje.
@@ -177,29 +234,27 @@ function inicialEFinal<T>(pontos: readonly Ponto<T>[], inicio: number, fim: numb
  */
 export function relatorioDoCiclo(entrada: EntradaDoRelatorio): RelatorioDoCiclo | null {
   const { plano, hoje } = entrada;
-  const inicio = plano.dataInicio ? numeroDoTexto(plano.dataInicio) : null;
+  // `contagem` é de onde saem o bloco e a semana; `inicio`, o dia em que o aluno de fato começou.
+  const contagem = plano.dataInicio ? numeroDoTexto(plano.dataInicio) : null;
   const blocos = [...plano.blocos].sort((a, b) => a.ordem - b.ordem);
-  if (inicio == null || blocos.length === 0) return null;
+  if (contagem == null || blocos.length === 0) return null;
+  const { inicio, desdeAtual, linhas: anteriores } = passado(plano, contagem);
 
   const hojeNumero = numeroDoDia(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
-  let totalSemanas: number | null = 0;
-  for (const bloco of blocos) totalSemanas = totalSemanas == null || bloco.semanas == null ? null : totalSemanas + bloco.semanas;
-  const fim = totalSemanas == null ? null : inicio + totalSemanas * 7 - 1;
+  let semanasDoPlano: number | null = 0;
+  for (const bloco of blocos) semanasDoPlano = semanasDoPlano == null || bloco.semanas == null ? null : semanasDoPlano + bloco.semanas;
+  const fim = semanasDoPlano == null ? null : contagem + semanasDoPlano * 7 - 1;
+  const totalSemanas = fim == null ? null : Math.ceil((fim - inicio + 1) / 7);
   const estado: EstadoDoCiclo = hojeNumero < inicio ? 'nao-iniciado' : fim != null && hojeNumero > fim ? 'encerrado' : 'em-andamento';
   const ate = estado === 'encerrado' && fim != null ? fim : Math.max(hojeNumero, inicio);
   const iniciado = estado !== 'nao-iniciado';
   const semanasDecorridas = iniciado ? Math.floor((ate - inicio) / 7) + 1 : 0;
 
-  // Faixa de semanas de cada bloco; depois de um bloco sem fim, os seguintes nunca chegam.
-  const faixas: { bloco: BlocoPlano; de: number; ate: number | null }[] = [];
-  let proxima: number | null = 1;
-  for (const bloco of blocos) {
-    if (proxima == null) break;
-    const ultima: number | null = bloco.semanas == null ? null : proxima + bloco.semanas - 1;
-    faixas.push({ bloco, de: proxima, ate: ultima });
-    proxima = ultima == null ? null : ultima + 1;
-  }
-  const blocoDaSemana = (numero: number) => faixas.find((f) => numero >= f.de && (f.ate == null || numero <= f.ate))?.bloco ?? null;
+  const atuais: Linha[] = emSequencia(blocos, contagem).map(({ bloco, de, ate: ultimo }) => {
+    const modelo = entrada.semanas[bloco.id];
+    return { id: bloco.id, nome: bloco.nome, objetivo: bloco.objetivo, de, ate: ultimo, previsto: (dia) => Boolean(modelo?.[dia]) };
+  });
+  const linhaDoDia = (dia: number) => (dia >= desdeAtual ? atuais : anteriores).find((l) => dia >= l.de && (l.ate == null || dia <= l.ate));
 
   const noCiclo = (dia: number | null): dia is number => iniciado && dia != null && dia >= inicio && dia <= ate;
   const diasTreinados = new Set<number>();
@@ -237,35 +292,48 @@ export function relatorioDoCiclo(entrada: EntradaDoRelatorio): RelatorioDoCiclo 
 
   // Aderência dia a dia: previsto é o dia que a semana modelo do bloco marca com um treino.
   const semanas: SemanaDoRelatorio[] = [];
-  const porBloco = new Map<string, { feitos: number; previstos: number; cumpridos: number; series: number }>();
+  const porLinha = new Map<Linha, { feitos: number; previstos: number; cumpridos: number; series: number }>();
   for (let numero = 1; numero <= semanasDecorridas; numero++) {
-    const bloco = blocoDaSemana(numero);
-    if (!bloco) break;
-    const modelo = entrada.semanas[bloco.id];
     const primeiroDia = inicio + (numero - 1) * 7;
     const ultimoDia = Math.min(primeiroDia + 6, ate);
+    // Numa mudança de posição no meio da semana, ela se divide entre duas linhas.
+    const partes = new Map<Linha, { feitos: number; previstos: number; series: number }>();
+    for (let dia = primeiroDia; dia <= ultimoDia; dia++) {
+      const linha = linhaDoDia(dia);
+      if (!linha) continue;
+      const parte = partes.get(linha) ?? { feitos: 0, previstos: 0, series: 0 };
+      if (diasTreinados.has(dia)) parte.feitos += 1;
+      if (linha.previsto(diaDaSemana(dia))) parte.previstos += 1;
+      parte.series += seriesPorDia.get(dia) ?? 0;
+      partes.set(linha, parte);
+    }
     let feitos = 0;
     let previstos = 0;
-    let series = 0;
-    for (let dia = primeiroDia; dia <= ultimoDia; dia++) {
-      if (diasTreinados.has(dia)) feitos += 1;
-      if (modelo?.[diaDaSemana(dia)]) previstos += 1;
-      series += seriesPorDia.get(dia) ?? 0;
+    let blocoId = '';
+    for (const [linha, parte] of partes) {
+      feitos += parte.feitos;
+      previstos += parte.previstos;
+      blocoId = linha.id;
+      const soma = porLinha.get(linha) ?? { feitos: 0, previstos: 0, cumpridos: 0, series: 0 };
+      porLinha.set(linha, {
+        feitos: soma.feitos + parte.feitos, previstos: soma.previstos + parte.previstos,
+        cumpridos: soma.cumpridos + Math.min(parte.feitos, parte.previstos), series: soma.series + parte.series,
+      });
     }
-    const cumpridos = Math.min(feitos, previstos);
-    semanas.push({ numero, blocoId: bloco.id, parcial: ultimoDia < primeiroDia + 6, ...aderencia(feitos, previstos, cumpridos) });
-    const acumulado = porBloco.get(bloco.id) ?? { feitos: 0, previstos: 0, cumpridos: 0, series: 0 };
-    porBloco.set(bloco.id, {
-      feitos: acumulado.feitos + feitos, previstos: acumulado.previstos + previstos,
-      cumpridos: acumulado.cumpridos + cumpridos, series: acumulado.series + series,
-    });
+    if (!blocoId) continue;
+    semanas.push({ numero, blocoId, parcial: ultimoDia < primeiroDia + 6, ...aderencia(feitos, previstos, Math.min(feitos, previstos)) });
   }
 
-  const blocosDoRelatorio = faixas.map(({ bloco, de, ate: ultima }): BlocoDoRelatorio => {
-    const soma = porBloco.get(bloco.id) ?? { feitos: 0, previstos: 0, cumpridos: 0, series: 0 };
+  // Semana do ciclo em que o dia cai; bloco que ficou todo antes do começo (posição adiantada) fica na primeira.
+  const semanaDoDia = (dia: number) => Math.max(1, Math.floor((dia - inicio) / 7) + 1);
+  const blocosDoRelatorio = [...atuais, ...anteriores.filter((linha) => iniciado && linha.de <= ate)].map((linha): BlocoDoRelatorio => {
+    const soma = porLinha.get(linha) ?? { feitos: 0, previstos: 0, cumpridos: 0, series: 0 };
     return {
-      id: bloco.id, nome: bloco.nome, objetivo: bloco.objetivo, semanaInicial: de, semanaFinal: ultima,
-      series: soma.series, futuro: de > semanasDecorridas, ...aderencia(soma.feitos, soma.previstos, soma.cumpridos),
+      id: linha.id, nome: linha.nome, objetivo: linha.objetivo,
+      semanaInicial: semanaDoDia(linha.de), semanaFinal: linha.ate == null ? null : semanaDoDia(linha.ate),
+      series: soma.series, futuro: semanaDoDia(linha.de) > semanasDecorridas,
+      ...(linha.anterior ? { anterior: true as const } : {}),
+      ...aderencia(soma.feitos, soma.previstos, soma.cumpridos),
     };
   });
 

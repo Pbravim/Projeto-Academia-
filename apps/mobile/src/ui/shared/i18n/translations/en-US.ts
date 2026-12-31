@@ -848,6 +848,7 @@ export const enUS = {
     relatorio: {
       abrir: 'Cycle report',
       abrirDica: 'Adherence, volume, loads and body changes for the saved plan.',
+      blocoAnterior: '%{nome} (before the plan change)',
       titulo: 'Cycle report',
       carregando: 'Building the report…',
       erro: 'Could not build the report.',
@@ -916,6 +917,7 @@ export const enUS = {
       subtitle: 'Split your training into blocks of weeks. Each block has its own week and progression.',
       nomeLabel: 'Plan name',
       inicioLabel: 'Cycle start',
+      inicioAjustado: 'Your trainer adjusted this date so you continue where they chose; the report counts from the day you started. If you change the date, the report starts over from it.',
       inicioSemData: 'Starts when saved',
       escolherData: 'Pick a date',
       modelosLabel: 'Start from a template',

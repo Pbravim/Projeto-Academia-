@@ -104,7 +104,7 @@ const pt = {
   planoGuardado: 'Você já usou este plano. Ele está guardado, com o que você mudou nele.',
   avisoAtualizacaoDoPlano: 'Os blocos e as fichas de cada dia passam a ser os da versão nova; o que você mudou neste plano é substituído. A data de início e o seu histórico ficam.',
   confirmarAtualizacaoDoPlano: 'Aplicar a versão nova',
-  avisoAtualizacaoComPosicao: 'Os blocos e as fichas de cada dia passam a ser os da versão nova; o que você mudou neste plano é substituído. O seu histórico fica; a data de início do plano é ajustada para você continuar onde o personal escolheu.',
+  avisoAtualizacaoComPosicao: 'Os blocos e as fichas de cada dia passam a ser os da versão nova; o que você mudou neste plano é substituído. O seu histórico fica; a data de início do plano é ajustada para você continuar onde o personal escolheu. O relatório do ciclo continua contando desde o dia em que você começou.',
   personalDefiniuPosicao: 'Seu personal definiu que você continua no bloco {bloco}, semana {semana}.',
   posicaoDoAluno: {
     titulo: 'Onde o aluno continua',
@@ -314,7 +314,7 @@ export const prescricaoText: Record<AppLocale, typeof pt> = {
     planoGuardado: 'You have used this plan before. It is saved, with what you changed in it.',
     avisoAtualizacaoDoPlano: 'The blocks and each day\'s workout become those of the new version; what you changed in this plan is replaced. The start date and your history stay.',
     confirmarAtualizacaoDoPlano: 'Apply the new version',
-    avisoAtualizacaoComPosicao: 'The blocks and each day\'s workout become those of the new version; what you changed in this plan is replaced. Your history stays; the plan start date is adjusted so you continue where your trainer chose.',
+    avisoAtualizacaoComPosicao: 'The blocks and each day\'s workout become those of the new version; what you changed in this plan is replaced. Your history stays; the plan start date is adjusted so you continue where your trainer chose. The cycle report keeps counting from the day you started.',
     personalDefiniuPosicao: 'Your trainer set that you continue in block {bloco}, week {semana}.',
     posicaoDoAluno: {
       titulo: 'Where the student continues',

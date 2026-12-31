@@ -23,6 +23,14 @@ function nome(valor: string, reserva: string): string {
   return limpo || reserva;
 }
 
+/** Marca, no nome, a linha de um trecho anterior a uma mudança de posição: a cópia não ganha campo novo. */
+export const SUFIXO_DE_BLOCO_ANTERIOR = ' (antes da mudança do plano)';
+
+function nomeDoBloco(valor: string, reserva: string, anterior?: true): string {
+  if (!anterior) return nome(valor, reserva);
+  return `${[...nome(valor, reserva)].slice(0, NOME_MAXIMO - SUFIXO_DE_BLOCO_ANTERIOR.length).join('')}${SUFIXO_DE_BLOCO_ANTERIOR}`;
+}
+
 const contagem = (valor: number) => Math.min(CONTAGEM_MAXIMA, Math.max(0, Math.round(valor)));
 const dataAceita = (data: string) => /^\d{4}-\d{2}-\d{2}$/.test(data) && Number(data.slice(0, 4)) >= ANO_MINIMO;
 
@@ -55,7 +63,7 @@ export function copiaDoRelatorioDoCiclo(relatorio: RelatorioDoCiclo, planoId: st
     // Ciclo muito longo: ficam as semanas mais recentes.
     semanas: relatorio.semanas.slice(-SEMANAS_LISTADAS).map((s) => ({ numero: s.numero, parcial: s.parcial, ...aderencia(s) })),
     blocos: relatorio.blocos.slice(0, BLOCOS).map((b, i) => ({
-      nome: nome(b.nome, `Bloco ${i + 1}`), objetivo: b.objetivo, semanaInicial: b.semanaInicial, semanaFinal: b.semanaFinal,
+      nome: nomeDoBloco(b.nome, `Bloco ${i + 1}`, b.anterior), objetivo: b.objetivo, semanaInicial: b.semanaInicial, semanaFinal: b.semanaFinal,
       series: contagem(b.series), futuro: b.futuro, ...aderencia(b),
     })),
     totalSeries: contagem(relatorio.totalSeries),

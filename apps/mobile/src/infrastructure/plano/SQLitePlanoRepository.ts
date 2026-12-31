@@ -1,13 +1,14 @@
 import { DIAS_SEMANA, type DiaSemana } from '../../domain/plano/entities/DiaSemana';
 import { erroDaEstrutura, type EstruturaPlano, EstruturaPlanoInvalidaError } from '../../domain/plano/entities/EstruturaPlano';
 import type { BlocoPlano, ObjetivoBloco, Plano, RegraProgressao } from '../../domain/plano/entities/Plano';
+import { lerHistorico } from '../../domain/plano/historicoDoInicio';
 import type { PlanoRepository } from '../../domain/plano/repositories/PlanoRepository';
 import type { PlanoSemanal } from '../../domain/plano/repositories/PlanoSemanalRepository';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
 import { trocarDiasConectados } from './semanaEmUso';
 
-interface PlanoRow { id: string; nome: string; data_inicio: string | null; bloco_aplicado_id: string | null }
+interface PlanoRow { id: string; nome: string; data_inicio: string | null; bloco_aplicado_id: string | null; historico_inicio: string | null }
 interface BlocoRow { id: string; nome: string; ordem: number; objetivo: string; semanas: number | null; regra: string }
 interface DiaRow { dia_semana: string; treino_id: string | null }
 
@@ -38,7 +39,7 @@ export class SQLitePlanoRepository implements PlanoRepository {
 
   async getAtivo(): Promise<Plano | null> {
     const plano = await this.db.getFirst<PlanoRow>(
-      `SELECT id, nome, data_inicio, bloco_aplicado_id FROM planos
+      `SELECT id, nome, data_inicio, bloco_aplicado_id, historico_inicio FROM planos
        WHERE ativo = 1 AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1`,
     );
     if (!plano) return null;
@@ -47,7 +48,9 @@ export class SQLitePlanoRepository implements PlanoRepository {
        WHERE plano_id = ? AND deleted_at IS NULL ORDER BY ordem, id`,
       [plano.id],
     );
+    const trechosAnteriores = lerHistorico(plano.historico_inicio);
     return {
+      ...(trechosAnteriores.length ? { trechosAnteriores } : {}),
       id: plano.id,
       nome: plano.nome,
       dataInicio: plano.data_inicio,
@@ -145,8 +148,10 @@ export class SQLitePlanoRepository implements PlanoRepository {
 
       const aplicadoSaiu = plano.bloco_aplicado_id != null && !mantidos.has(plano.bloco_aplicado_id);
       await this.db.run(
-        'UPDATE planos SET nome = ?, data_inicio = ?, bloco_aplicado_id = ?, updated_at = ?, dirty = 1 WHERE id = ?',
-        [estrutura.nome.trim(), estrutura.dataInicio, aplicadoSaiu ? null : plano.bloco_aplicado_id, agora, plano.id],
+        // Data de início trocada pelo aluno recomeça a contagem: os trechos anteriores deixam de valer.
+        `UPDATE planos SET nome = ?, historico_inicio = CASE WHEN historico_inicio IS NOT NULL AND data_inicio IS NOT ? THEN '[]' ELSE historico_inicio END,
+           data_inicio = ?, bloco_aplicado_id = ?, updated_at = ?, dirty = 1 WHERE id = ?`,
+        [estrutura.nome.trim(), estrutura.dataInicio, estrutura.dataInicio, aplicadoSaiu ? null : plano.bloco_aplicado_id, agora, plano.id],
       );
     });
 

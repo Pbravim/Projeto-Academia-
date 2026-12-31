@@ -166,6 +166,29 @@ export interface PlanoSemanaSync {
   dom: string | null;
 }
 
+/** Um bloco como era num trecho já vivido do ciclo, com os dias da semana que tinham treino previsto. */
+export interface BlocoDoTrecho {
+  nome: string;
+  objetivo: string;
+  /** `null` = sem fim. */
+  semanas: number | null;
+  dias: string[];
+}
+
+/**
+ * Um trecho do ciclo anterior a uma mudança de posição do aluno no plano (issue #254). Datas
+ * `AAAA-MM-DD`. O `de` do primeiro trecho é o dia em que o aluno de fato começou.
+ */
+export interface TrechoDoHistorico {
+  /** Primeiro dia vivido neste trecho. */
+  de: string;
+  /** Último dia vivido; a véspera de `de` quando a mudança veio antes de qualquer dia. */
+  ate: string;
+  /** Data de início que o plano usava para contar as semanas neste trecho. */
+  inicio: string;
+  blocos: BlocoDoTrecho[];
+}
+
 /** Plano de treino em blocos. O id é único por usuário, não global. */
 export interface PlanoSyncRow {
   id: string;
@@ -176,6 +199,11 @@ export interface PlanoSyncRow {
   dataInicio: string | null;
   ativo: boolean;
   createdAt: string;
+  /**
+   * Trechos já vividos, do mais antigo ao mais novo. Ausente = o cliente nada tem a dizer (o
+   * servidor mantém o que guarda); lista vazia = o aluno recomeçou a contagem.
+   */
+  historicoDoInicio?: TrechoDoHistorico[];
 }
 
 /** Bloco de um plano, com a sua semana modelo. O id é único por usuário, não global. */

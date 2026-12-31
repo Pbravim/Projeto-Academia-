@@ -84,7 +84,8 @@ export function RelatorioDoCicloScreen({ carregar, onVoltar }: Props) {
   }
 
   const r = carga.relatorio;
-  const nomeDoBloco = new Map(r.blocos.map((b) => [b.id, b.nome]));
+  const titulo = (b: (typeof r.blocos)[number]) => (b.anterior ? t('plano.relatorio.blocoAnterior', { nome: b.nome }) : b.nome);
+  const nomeDoBloco = new Map(r.blocos.map((b) => [b.id, titulo(b)]));
   const maiorVolume = Math.max(1, ...r.volume.map((v) => v.series));
   const cargas = todasAsCargas ? r.cargas : r.cargas.slice(0, CARGAS_VISIVEIS);
 
@@ -133,7 +134,7 @@ export function RelatorioDoCicloScreen({ carregar, onVoltar }: Props) {
             {r.blocos.map((bloco) => (
               <View key={bloco.id} style={styles.linha} testID={`relatorio-bloco-${bloco.id}`}>
                 <View style={styles.linhaTextos}>
-                  <Text style={styles.linhaTitulo}>{bloco.nome}</Text>
+                  <Text style={styles.linhaTitulo}>{titulo(bloco)}</Text>
                   <Text style={styles.dica}>
                     {bloco.semanaFinal == null
                       ? t('plano.relatorio.semanasSemFim', { de: bloco.semanaInicial })
