@@ -481,9 +481,16 @@ export function useSessaoAtivaController(
       try {
         finalizada = await dependencies.finalizarSessao.execute(sessao.id);
       } catch (error) {
-        // Uma tentativa anterior já encerrou a sessão: o pedido está atendido.
         if (!(error instanceof SessaoEncerradaError)) throw error;
         dependencies.logger.error('sessao_ativa.finalizar_ja_encerrada', error);
+        // "Encerrada" vale para finalizada E cancelada (por exemplo em outro aparelho): só o banco
+        // diz qual. Sem conseguir reler, não se afirma que finalizou — a leitura que falha sobe.
+        const atual = await dependencies.getSessaoDetalhe.execute(sessao.id);
+        if (atual.sessao.status !== 'finalizada') {
+          setIsFinalizing(false);
+          onCancelado();
+          return;
+        }
       }
 
       // A decisao (D6) e uma etapa opcional apos a sessao ja finalizada: uma falha

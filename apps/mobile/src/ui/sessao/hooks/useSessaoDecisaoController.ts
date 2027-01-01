@@ -103,7 +103,8 @@ export function useSessaoDecisaoController(
       onConcluido();
     } catch (error) {
       dependencies.logger.error('sessao_decisao.adicionar_failed', error);
-      setErrorMessage(translate(locale, 'sessao.errors.decisao'));
+      const semVez = error instanceof EsperaDaTransacaoEsgotadaError;
+      setErrorMessage(translate(locale, semVez ? 'sessao.errors.esperaEsgotada' : 'sessao.errors.decisao'));
     } finally {
       setIsSalvando(false);
     }

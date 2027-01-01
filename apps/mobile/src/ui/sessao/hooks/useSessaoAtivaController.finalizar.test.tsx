@@ -23,6 +23,7 @@ const finalizar = vi.fn(async () => {
   return finalizada;
 });
 const onFinalizado = vi.fn();
+const onCancelado = vi.fn();
 
 const montar = async () => {
   const dependencies = {
@@ -37,7 +38,7 @@ const montar = async () => {
     getDecisaoFinalizacao: { execute: async () => ({ tipo: 'nenhuma' }) },
     logger: { error: () => {} },
   } as unknown as SessaoAtivaControllerDependencies;
-  const Sonda = () => { controle = useSessaoAtivaController(sessao, dependencies, onFinalizado, () => {}); return null; };
+  const Sonda = () => { controle = useSessaoAtivaController(sessao, dependencies, onFinalizado, onCancelado); return null; };
   await act(async () => { TestRenderer.create(createElement(Sonda)); });
 };
 
@@ -46,6 +47,7 @@ beforeEach(() => {
   falharReleitura = false;
   finalizar.mockClear();
   onFinalizado.mockClear();
+  onCancelado.mockClear();
 });
 
 describe('finalizar a sessão', () => {
@@ -67,13 +69,24 @@ describe('finalizar a sessão', () => {
     expect(controle.errorMessage).toBeNull();
   });
 
-  it('já finalizada e sem conseguir reler: segue com o que estava na tela, marcado como finalizada', async () => {
+  it('já encerrada e sem conseguir reler: não afirma que finalizou, mostra o erro e libera o botão', async () => {
     await montar();
     banco = finalizada;
     falharReleitura = true;
     await act(async () => { await controle.onFinalizar(); });
 
-    expect(onFinalizado.mock.calls[0][0].sessao.status).toBe('finalizada');
+    expect(onFinalizado).not.toHaveBeenCalled();
+    expect(controle.errorMessage).toBe('sessao.errors.finalizar');
+    expect(controle.isFinalizing).toBe(false);
+  });
+
+  it('a sessão foi cancelada em outro aparelho: sai como cancelada, nunca como finalizada', async () => {
+    await montar();
+    banco = { ...sessao, status: 'cancelada' } as SessaoTreinoPrimitives;
+    await act(async () => { await controle.onFinalizar(); });
+
+    expect(onFinalizado).not.toHaveBeenCalled();
+    expect(onCancelado).toHaveBeenCalledTimes(1);
     expect(controle.errorMessage).toBeNull();
   });
 
