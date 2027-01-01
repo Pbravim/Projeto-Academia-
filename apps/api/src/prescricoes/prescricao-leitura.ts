@@ -2,7 +2,7 @@ import type { ParametrosPrescricao, PrescricaoRecebida, RegistroExercicioPrescri
 import type { Prisma } from '@prisma/client';
 
 import { tipoPrescrito } from './prescricao-catalogo';
-import { type DadosDaVersao, dadosRecebidos } from './prescricao-dados';
+import { dadosRecebidos } from './prescricao-dados';
 
 const identidade = { id: true, name: true, email: true } as const;
 export const alunoDaPrescricao = { select: identidade } as const;
@@ -18,9 +18,7 @@ export const comSessao = {
 } satisfies Prisma.SessaoPrescritaInclude;
 
 /** A versão como está no banco, com tudo o que a próxima versão precisa manter. */
-export type FichaGravada = Prisma.VersaoPrescricaoGetPayload<{ include: typeof comFicha }>;
-/** O bastante para exibir. */
-export type Ficha = Omit<FichaGravada, keyof DadosDaVersao> & DadosDaVersao;
+export type Ficha = Prisma.VersaoPrescricaoGetPayload<{ include: typeof comFicha }>;
 export type Sessao = Omit<Prisma.SessaoPrescritaGetPayload<{ include: typeof comSessao }>, 'ficha'> & { ficha: Ficha };
 
 export function identidadeAluno(aluno: { id: string; name: string | null; email: string }) {

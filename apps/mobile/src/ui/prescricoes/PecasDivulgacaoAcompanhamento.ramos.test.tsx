@@ -44,7 +44,7 @@ function textos() {
 }
 async function abrir(api: PecasDivulgacaoClient, papel: 'aluno' | 'personal') {
   await act(async () => { ui = TestRenderer.create(<PecasDivulgacaoAcompanhamento api={api} papel={papel} />); });
-  await tocar(papel === 'aluno' ? 'Abrir · Peças para minha aprovação' : 'Abrir · Minhas peças de divulgação');
+  await tocar(papel === 'aluno' ? 'Abrir · Divulgação para minha aprovação' : 'Abrir · Minhas peças de divulgação');
 }
 
 describe('PecasDivulgacaoAcompanhamento: ramos de falha e proposta', () => {

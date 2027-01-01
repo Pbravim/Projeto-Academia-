@@ -17,11 +17,9 @@ import type { ExercicioEvolucaoItem } from '../presenters/buildExerciciosEvoluca
 
 type DashboardChartMode = 'orm' | 'volume';
 
-/** Treino renomeado tem um cartão por nome, todos com o mesmo id: aí o nome entra na chave. */
-function chaveDoCartao(grupo: EvolucaoPorTreino, grupos: EvolucaoPorTreino[]): string {
-  if (grupo.treinoId === null) return '__livres__';
-  const repetido = grupos.some((outro) => outro.treinoId === grupo.treinoId && outro.treinoNome !== grupo.treinoNome);
-  return repetido ? `${grupo.treinoId}:${grupo.treinoNome}` : grupo.treinoId;
+/** O cartão é por nome (treino renomeado tem um por nome, todos com o mesmo id). */
+function chaveDoCartao(grupo: EvolucaoPorTreino): string {
+  return grupo.treinoId === null ? '__livres__' : grupo.treinoNome;
 }
 
 export function DashboardScreen({
@@ -143,7 +141,7 @@ export function DashboardScreen({
               <Text style={styles.groupLabel}>{t('dashboard.home.evolucaoPorTreinoTitle')}</Text>
               <FlatList
                 data={stats.evolucaoPorTreino}
-                keyExtractor={(item) => chaveDoCartao(item, stats.evolucaoPorTreino)}
+                keyExtractor={chaveDoCartao}
                 renderItem={({ item: grupo }) => {
                   const treinoIdFixo = grupo.treinoId;
                   // Achado 4 (review-33a-1): label resolvido AQUI (uma vez) e repassado

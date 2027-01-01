@@ -54,7 +54,7 @@ describe('revogação da peça pelo aluno', () => {
       throw new Error(`Rota inesperada: ${path}`);
     });
     await act(async () => { ui = TestRenderer.create(<PecasDivulgacaoAcompanhamento api={montar(fetchFn)} papel="aluno" />); });
-    await tocar('Abrir · Peças para minha aprovação');
+    await tocar('Abrir · Divulgação para minha aprovação');
     await tocar('Revogar autorização');
     expect(textos().join(' ')).toMatch(/fecha todos os canais.*Cópias baixadas antes podem continuar fora do app/);
     expect(fetchFn).toHaveBeenCalledTimes(1);
@@ -80,7 +80,7 @@ describe('revogação da peça pelo aluno', () => {
     const fetchFn = vi.fn<typeof fetch>(async (url) => String(url).endsWith('/revogacao')
       ? new Response(null, { status: 503 }) : Response.json([aprovado]));
     await act(async () => { ui = TestRenderer.create(<PecasDivulgacaoAcompanhamento api={montar(fetchFn)} papel="aluno" />); });
-    await tocar('Abrir · Peças para minha aprovação');
+    await tocar('Abrir · Divulgação para minha aprovação');
     await tocar('Revogar autorização');
     await tocar('Confirmar revogação');
     expect(mensagem('Não foi possível revogar. Tente novamente.')).toMatchObject({ accessibilityRole: 'alert', accessibilityLiveRegion: 'assertive' });

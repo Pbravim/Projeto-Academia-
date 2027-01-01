@@ -241,7 +241,8 @@ describe('PerfilScreen', () => {
     const medicaoRow = findPressableByText(renderer, 'perfil.medidas.peso');
     await act(async () => { medicaoRow?.props.onPress(); });
 
-    const dateBtn = findPressableByText(renderer, '📅');
+    const dateBtn = renderer.root.findAllByType('Pressable').find((n) =>
+      n.findAllByType('Ionicons' as never).some((icone) => icone.props.name === 'calendar-outline'));
     await act(async () => { dateBtn?.props.onPress(); });
 
     const picker = renderer.root.findByType('DateTimePicker');

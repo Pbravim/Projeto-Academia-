@@ -7,7 +7,6 @@ import {
   diaDe, type FotoDeProgresso, type FotosDeProgresso, FotoSemPermissaoError, instanteDoDia, type OrigemDaFoto,
   type Pose, POSES,
 } from '../../domain/fotos/fotosDeProgresso';
-import { useAreaSegura } from '../shared/areaSegura';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { JanelaDoApp } from '../shared/components/JanelaDoApp';
 import { useLocale, useT } from '../shared/i18n';
@@ -33,7 +32,6 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
   const t = useT();
   const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
-  const { bottom } = useAreaSegura();
 
   const [fotos, setFotos] = useState<FotoDeProgresso[]>([]);
   const [diaVisto, setDiaVisto] = useState<string | null>(null);
@@ -199,7 +197,7 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
 
       <JanelaDoApp visible={diaEmEdicao !== null} titulo={t('fotos.diaTitulo')} voltar={t('common.back')} onVoltar={fecharDia}>
         {diaEmEdicao ? (
-          <ScrollView style={styles.modal} contentContainerStyle={[styles.modalConteudo, { paddingBottom: bottom + 24 }]}>
+          <ScrollView style={styles.modal} contentContainerStyle={styles.modalConteudo}>
             <Text style={styles.texto}>{t('fotos.diaDica')}</Text>
 
             <Text style={styles.rotulo}>{t('fotos.data')}</Text>
@@ -285,7 +283,7 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
 
       <JanelaDoApp visible={comparando !== null} titulo={t('fotos.comparar')} voltar={t('common.back')} onVoltar={() => setComparando(null)}>
         {comparando ? (
-          <ScrollView style={styles.modal} contentContainerStyle={[styles.modalConteudo, { paddingBottom: bottom + 24 }]}>
+          <ScrollView style={styles.modal} contentContainerStyle={styles.modalConteudo}>
             <View style={styles.chips}>
               {comparaveis.map((pose) => chip(
                 pose, t(`fotos.pose.${pose}`), pose === comparando.pose,
@@ -352,7 +350,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     botaoSecundario: { minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: c.cardBorder, alignItems: 'center', justifyContent: 'center' },
     botaoSecundarioTexto: { color: c.textPrimary, fontSize: 15, fontWeight: '700' },
     modal: { flex: 1, backgroundColor: c.background },
-    modalConteudo: { padding: 20, gap: 12 },
+    // A margem dos botões do sistema já é da `JanelaDoApp`.
+    modalConteudo: { padding: 20, paddingBottom: 24, gap: 12 },
     input: {
       minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg,
       paddingHorizontal: 14, justifyContent: 'center',

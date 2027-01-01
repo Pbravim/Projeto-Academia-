@@ -8,7 +8,6 @@ import {
   type MedidaCorporalPrimitives, type MedidaCorporalRepository, MedidaValidationError, OBSERVACAO_MAXIMA,
 } from '../../domain/medidas/medidas';
 import type { FotosDependencies } from '../fotos/FotosCard';
-import { useAreaSegura } from '../shared/areaSegura';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { JanelaDoApp } from '../shared/components/JanelaDoApp';
 import { useLocale, useT } from '../shared/i18n';
@@ -54,7 +53,6 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
   const t = useT();
   const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
-  const { bottom } = useAreaSegura();
 
   const [medidas, setMedidas] = useState<MedidaCorporalPrimitives[]>([]);
   const [perfil, setPerfil] = useState<PerfilCorporal | null>(null);
@@ -277,7 +275,7 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
       <JanelaDoApp visible={formulario !== null} titulo={t(formulario?.id ? 'medidas.editarTitulo' : 'medidas.registrar')}
         voltar={t('common.back')} onVoltar={() => setFormulario(null)}>
         {formulario ? (
-          <ScrollView style={styles.modal} contentContainerStyle={[styles.modalConteudo, { paddingBottom: bottom + 24 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+          <ScrollView style={styles.modal} contentContainerStyle={styles.modalConteudo} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
             <Text style={styles.texto}>{t('medidas.formDica')}</Text>
 
             <Text style={styles.campoRotulo}>{t('medidas.data')}</Text>
@@ -399,7 +397,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     acaoTexto: { color: c.accentInk, fontSize: 13, fontWeight: '700' },
     acaoExcluir: { color: c.error, fontSize: 13, fontWeight: '700' },
     modal: { flex: 1, backgroundColor: c.background },
-    modalConteudo: { padding: 20, gap: 10 },
+    // A margem dos botões do sistema já é da `JanelaDoApp`.
+    modalConteudo: { padding: 20, paddingBottom: 24, gap: 10 },
     secao: { color: c.textPrimary, fontSize: 16, fontWeight: '800', marginTop: 10 },
     grade: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     campo: { flexBasis: '47%', flexGrow: 1, gap: 4 },

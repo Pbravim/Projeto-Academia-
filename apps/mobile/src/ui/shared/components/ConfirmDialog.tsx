@@ -37,23 +37,16 @@ export function ConfirmDialog({
   const styles = useMemo(() => makeStyles(c), [c]);
   const resolvedCancelLabel = cancelLabel ?? t('common.back');
 
-  const corpo = (
-    <>
-      <Text style={styles.title}>{title}</Text>
-      <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>
-    </>
-  );
-
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onCancel}>
       <Pressable accessible={false} style={styles.overlay} onPress={onCancel}>
         <Pressable accessible={false} style={styles.card} onPress={() => {}}>
           {/* Com fonte grande o corpo rola e os botões continuam na tela. */}
-          {children ? (
-            <ScrollView style={styles.corpo} contentContainerStyle={styles.conteudo}>{corpo}{children}</ScrollView>
-          ) : (
-            <View style={[styles.corpo, styles.conteudo]}>{corpo}</View>
-          )}
+          <ScrollView style={styles.corpo} contentContainerStyle={styles.conteudo} alwaysBounceVertical={false}>
+            <Text style={styles.title}>{title}</Text>
+            <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>
+            {children}
+          </ScrollView>
           <View style={styles.buttonRow}>
             {!hideCancel ? (
               <Pressable

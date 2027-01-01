@@ -62,11 +62,10 @@ const publicada: Avaliacao = {
   testes: [{ nome: 'Prancha', resultado: '90', unidade: 's' }],
 };
 const resposta = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-const onEncerrar = async () => {};
 let renderer: ReactTestRenderer | undefined;
 
 async function montar(vinculo: RegistroVinculoAcompanhamento, api: AvaliacoesApi) {
-  const tela = <VinculoAcompanhamentoCard key={vinculo.papel} registro={vinculo} onEncerrar={onEncerrar} avaliacoes={api} />;
+  const tela = <VinculoAcompanhamentoCard key={vinculo.papel} registro={vinculo} avaliacoes={api} />;
   await act(async () => {
     if (renderer) renderer.update(tela);
     else renderer = TestRenderer.create(tela);
