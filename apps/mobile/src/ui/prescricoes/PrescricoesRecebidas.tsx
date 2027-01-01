@@ -82,6 +82,7 @@ export function FichasRecebidasModal({ api, sessaoNormal, fichaInicial, onClose 
   const { texto } = usePrescricaoUi();
   const [fichaId, setFichaId] = useState(fichaInicial);
   const [mostrarArquivadas, setMostrarArquivadas] = useState(false);
+  // Quem chegou direto numa ficha (plano da semana, histórico) sai da janela; quem veio da lista volta para ela.
   const voltarParaLista = () => setFichaId(undefined);
   // Ir para a aba Sessão fecha esta janela: a sessão continua lá.
   const naSessao = sessaoNormal && { ...sessaoNormal, abrir: () => { onClose(); sessaoNormal.abrir(); } };
@@ -92,7 +93,8 @@ export function FichasRecebidasModal({ api, sessaoNormal, fichaInicial, onClose 
     iniciar: (id) => acoes.current!.iniciar(id), ativaId: () => acoes.current!.ativaId(), abrir: () => acoes.current!.abrir(),
   } : undefined, [temSessaoNormal]);
   return (
-    <PrescricaoModal titulo={texto.recebidas} onClose={onClose} onVoltar={fichaId ? voltarParaLista : undefined}>
+    <PrescricaoModal titulo={texto.recebidas} topo="voltar" onClose={onClose}
+      onVoltar={fichaId && fichaId !== fichaInicial ? voltarParaLista : undefined}>
       <SessaoNormalContext.Provider value={estavel}>
         {fichaId ? (
           <>

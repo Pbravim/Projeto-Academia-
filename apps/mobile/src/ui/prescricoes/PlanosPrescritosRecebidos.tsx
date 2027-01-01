@@ -32,7 +32,7 @@ export function PlanosPrescritosRecebidos({ api, hoje = () => new Date() }: { ap
   const [aberto, setAberto] = useState(false);
   return <>
     <EntradaDoPersonal rotulo={texto.planosDoPersonal} descricao={texto.planosDoPersonalDica} onPress={() => setAberto(true)} />
-    {aberto ? <PrescricaoModal titulo={texto.planosDoPersonal} onClose={() => setAberto(false)}>
+    {aberto ? <PrescricaoModal titulo={texto.planosDoPersonal} topo="voltar" onClose={() => setAberto(false)}>
       <ListaDePlanos api={api} hoje={hoje} />
     </PrescricaoModal> : null}
   </>;

@@ -34,6 +34,8 @@ export function criarSituacaoDoPersonal(
   let situacao = SEM_PERSONAL;
   let ultimaConsulta: number | null = null;
   let consulta = 0;
+  /** A API já respondeu para a conta atual: o que está guardado no aparelho deixa de valer. */
+  let respondeu = false;
   let cancelarConta: (() => void) | undefined;
 
   const publicar = (nova: SituacaoDoPersonal) => {
@@ -42,13 +44,13 @@ export function criarSituacaoDoPersonal(
     for (const ouvinte of ouvintes) ouvinte();
   };
 
-  async function lerDoAparelho(contaId: string, daConsulta: number) {
+  async function lerDoAparelho(contaId: string) {
     const salvo = await guardado.ler();
     const lido = salvo ? JSON.parse(salvo) as { conta: string; situacao: SituacaoDoPersonal } : null;
     const conhecida = lido?.conta === contaId ? lido.situacao : SEM_PERSONAL;
     const temOuTeve = conhecida.temOuTeve || await temFichas();
-    // A resposta da rede, se já chegou, vale mais.
-    if (conta === contaId && consulta === daConsulta && situacao === SEM_PERSONAL) publicar({ ...conhecida, temOuTeve });
+    // A resposta da rede, se já chegou, vale mais. Uma consulta em andamento ou que falhou não apaga o que se sabia.
+    if (conta === contaId && !respondeu) publicar({ ...conhecida, temOuTeve });
   }
 
   async function atualizar(forcar = false): Promise<void> {
@@ -64,10 +66,12 @@ export function criarSituacaoDoPersonal(
         temOuTeve: registros.length > 0 || await temFichas(),
       };
       if (conta !== contaId || consulta !== atual) return;
+      respondeu = true;
       publicar(nova);
       await guardado.gravar(JSON.stringify({ conta: contaId, situacao: nova }));
     } catch (erro) {
-      // Sem conexão vale o que já se sabia.
+      // Sem conexão vale o que já se sabia, e o próximo pedido tenta de novo sem esperar o intervalo.
+      if (conta === contaId && consulta === atual) ultimaConsulta = null;
       if (!(erro instanceof TypeError)) registrarErro(erro);
     }
   }
@@ -79,13 +83,13 @@ export function criarSituacaoDoPersonal(
     conta = nova;
     ultimaConsulta = null;
     consulta += 1;
+    respondeu = false;
     publicar(SEM_PERSONAL);
     if (!nova) {
       if (saiu) void guardado.gravar('').catch(registrarErro);
       return;
     }
-    const daConsulta = consulta;
-    void lerDoAparelho(nova, daConsulta).catch(registrarErro).then(() => atualizar());
+    void lerDoAparelho(nova).catch(registrarErro).then(() => atualizar());
   }
 
   return {

@@ -17,10 +17,12 @@ export function usePrescricaoUi() {
   return { texto, tema, estilos: makeStyles(tema) };
 }
 
-export function PrescricaoModal({ titulo, onClose, onVoltar, children }: {
+export function PrescricaoModal({ titulo, onClose, onVoltar, topo = 'fechar', children }: {
   titulo: string; onClose: () => void; children: ReactNode;
-  /** Voltar do Android dentro de um detalhe: sai dele em vez de fechar a janela. */
+  /** Dentro de um detalhe, o botão do topo e o voltar do Android saem dele em vez de fechar a janela. */
   onVoltar?: () => void;
+  /** Nome do botão do topo. "Voltar" só onde a janela não tem outro "Voltar" dentro dela. */
+  topo?: 'voltar' | 'fechar';
 }) {
   const { texto, tema, estilos } = usePrescricaoUi();
   const { top, bottom } = useAreaSegura();
@@ -28,10 +30,10 @@ export function PrescricaoModal({ titulo, onClose, onVoltar, children }: {
     <Modal animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={onVoltar ?? onClose}>
       <View style={estilos.tela}>
         <View style={[estilos.cabecalho, { paddingTop: top + 6 }]}>
-          <Pressable accessibilityRole="button" onPress={onClose}
+          <Pressable accessibilityRole="button" onPress={onVoltar ?? onClose}
             style={({ pressed }) => [estilos.voltar, pressed ? estilos.pressionado : null]}>
             <Chevron cor={tema.heroSubtext} direcao="esquerda" />
-            <Text style={estilos.voltarTexto}>{texto.voltar}</Text>
+            <Text style={estilos.voltarTexto}>{texto[topo]}</Text>
           </Pressable>
           <Text accessibilityRole="header" style={estilos.cabecalhoTitulo}>{titulo}</Text>
         </View>
@@ -49,7 +51,7 @@ export function EntradaDoPersonal({ rotulo, descricao, onPress }: { rotulo: stri
   const { tema, estilos } = usePrescricaoUi();
   return (
     <View style={estilos.entrada}>
-      <Pressable accessibilityRole="button" accessibilityHint={descricao} onPress={onPress}
+      <Pressable accessibilityRole="button" accessibilityLabel={`${rotulo}. ${descricao}`} onPress={onPress}
         style={({ pressed }) => [estilos.entradaToque, pressed ? estilos.pressionado : null]}>
         <Text style={estilos.linhaTitulo}>{rotulo}</Text>
         <Chevron cor={tema.textSecondary} />

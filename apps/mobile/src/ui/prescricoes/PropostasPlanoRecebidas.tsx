@@ -19,7 +19,7 @@ export function PropostasPlanoRecebidas({ api }: { api: AcoesPropostasPlano }) {
   const [aberto, setAberto] = useState(false);
   return <>
     <EntradaDoPersonal rotulo={texto.propostasPlano} descricao={texto.propostasPlanoDica} onPress={() => setAberto(true)} />
-    {aberto ? <PrescricaoModal titulo={texto.propostasPlano} onClose={() => setAberto(false)}>
+    {aberto ? <PrescricaoModal titulo={texto.propostasPlano} topo="voltar" onClose={() => setAberto(false)}>
       <ListaPropostas api={api} />
     </PrescricaoModal> : null}
   </>;

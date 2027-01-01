@@ -102,4 +102,52 @@ describe('SituacaoDoPersonal', () => {
     expect(fonte.atual()).toBe(SEM_PERSONAL);
     expect(estado.salvo).toBe('');
   });
+
+  const guardadoDe = (conta: string) => JSON.stringify({ conta, situacao: { ativos: [{ vinculoId: 'v1', nome: 'Marina' }], temOuTeve: true } });
+
+  it('sem rede, outro pedido durante a leitura do aparelho não apaga o que se sabia', async () => {
+    const { fonte, vinculos } = cenario({ salvo: guardadoDe('aluno') });
+    vinculos.mockRejectedValue(new TypeError('sem rede'));
+    fonte.acompanhar(() => {});
+    // No app, a tela pede a situação logo ao montar, antes de o aparelho terminar de ler.
+    void fonte.atualizar();
+    await assentar();
+    expect(fonte.atual()).toEqual({ ativos: [{ vinculoId: 'v1', nome: 'Marina' }], temOuTeve: true });
+  });
+
+  it('o que está guardado aparece antes de a rede responder', async () => {
+    const { fonte, vinculos } = cenario({ salvo: guardadoDe('aluno') });
+    let responder = (_: RegistroVinculoAcompanhamento[]) => {};
+    vinculos.mockImplementation(() => new Promise((resolve) => { responder = resolve; }));
+    fonte.acompanhar(() => {});
+    void fonte.atualizar();
+    await assentar();
+    expect(fonte.atual().ativos).toHaveLength(1);
+    responder([]);
+    await assentar();
+    expect(fonte.atual()).toEqual({ ativos: [], temOuTeve: false });
+  });
+
+  it('depois de uma falha, o próximo pedido tenta de novo sem esperar o intervalo', async () => {
+    const { fonte, vinculos } = cenario();
+    vinculos.mockRejectedValueOnce(new TypeError('sem rede'));
+    fonte.acompanhar(() => {});
+    await assentar();
+    expect(fonte.atual()).toBe(SEM_PERSONAL);
+    await fonte.atualizar();
+    expect(vinculos).toHaveBeenCalledTimes(2);
+    expect(fonte.atual().ativos).toHaveLength(1);
+  });
+
+  it('trocar direto de uma conta para outra não mostra o personal da anterior', async () => {
+    const { fonte, vinculos, trocarConta } = cenario();
+    fonte.acompanhar(() => {});
+    await assentar();
+    expect(fonte.atual().ativos).toHaveLength(1);
+    vinculos.mockRejectedValue(new TypeError('sem rede'));
+    trocarConta('outra');
+    expect(fonte.atual()).toBe(SEM_PERSONAL);
+    await assentar();
+    expect(fonte.atual()).toBe(SEM_PERSONAL);
+  });
 });
