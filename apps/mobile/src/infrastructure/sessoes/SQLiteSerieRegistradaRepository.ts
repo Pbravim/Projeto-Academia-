@@ -1,4 +1,5 @@
 import { SerieRegistrada, type SerieRegistradaPrimitives } from '../../domain/sessoes/entities/SerieRegistrada';
+import type { SessaoStatus } from '../../domain/sessoes/entities/SessaoTreino';
 import type { SerieRegistradaRepository } from '../../domain/sessoes/repositories/SerieRegistradaRepository';
 import { nowIso } from '../../shared/utils/syncStamp';
 import type { SQLiteBindParams, SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
@@ -139,17 +140,18 @@ export class SQLiteSerieRegistradaRepository implements SerieRegistradaRepositor
     );
   }
 
-  async deleteByTreinoId(treinoId: string): Promise<void> {
+  async deleteByTreinoId(treinoId: string, status?: SessaoStatus): Promise<void> {
     const whereSeries = `deleted_at IS NULL AND sessao_exercicio_id IN (
          SELECT se.id FROM sessao_exercicios se
          INNER JOIN sessao_treinos st ON se.sessao_treino_id = st.id
-         WHERE st.treino_id = ?
+         WHERE st.treino_id = ? AND (? IS NULL OR st.status = ?)
        )`;
-    await this.tombstoneSegmentosDe(whereSeries, [treinoId]);
+    const filtro = [treinoId, status ?? null, status ?? null];
+    await this.tombstoneSegmentosDe(whereSeries, filtro);
     await this.database.run(
       `UPDATE series_registradas SET deleted_at = ?, updated_at = ?, dirty = 1
        WHERE ${whereSeries}`,
-      [nowIso(), nowIso(), treinoId]
+      [nowIso(), nowIso(), ...filtro]
     );
   }
 

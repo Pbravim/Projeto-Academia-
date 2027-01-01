@@ -84,11 +84,13 @@ export function DashboardFeature({ dependencies, onGoToSessao, peso, onAbrirPeso
   }
 
   if (view.type === 'sessoes') {
-    const grupo = controller.stats?.evolucaoPorTreino.find((g) => g.treinoId === view.treinoId);
+    // O cartão é por nome: o id é só o do treino mais recente com ele, e muda quando as sessões desse treino saem.
+    const grupo = controller.stats?.evolucaoPorTreino.find((g) =>
+      (view.treinoId === null ? g.treinoId === null : g.treinoId !== null && g.treinoNome === view.treinoNome));
     return (
       <GerenciarSessoesScreen
         treinoNome={view.treinoNome}
-        sessoes={grupo?.sessoes ?? []}
+        sessoes={[...(grupo?.sessoes ?? []), ...(grupo?.sessoesAnteriores ?? [])]}
         sessoesArquivadas={grupo?.sessoesArquivadas ?? []}
         onArquivar={(id) => { void controller.onArquivarSessao(id); }}
         onDesarquivar={(id) => { void controller.onDesarquivarSessao(id); }}

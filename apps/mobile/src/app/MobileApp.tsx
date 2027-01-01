@@ -202,6 +202,16 @@ function AppContent() {
       await relerSessaoRef.current?.();
     },
   }), []);
+  // Excluir o treino descarta a sessão em andamento dele: a aba Sessão não pode continuar mostrando-a.
+  const listaDeTreinos = useMemo(() => ({
+    ...mobileDependencies.treinos.list,
+    deleteTreino: {
+      execute: async (...args: Parameters<typeof mobileDependencies.treinos.list.deleteTreino.execute>) => {
+        await mobileDependencies.treinos.list.deleteTreino.execute(...args);
+        await relerSessaoRef.current?.();
+      },
+    },
+  }), []);
   // A ficha do personal roda na aba Sessão, como as fichas próprias.
   const sessaoNormalDaFicha = useMemo(() => ({
     ...mobileDependencies.backup.sessaoNormalDaFicha,
@@ -306,7 +316,7 @@ function AppContent() {
           <PerguntaPendenteContext.Provider value={temPerguntaPendente}>
           <TreinoFeature
             dependencies={{
-              list: mobileDependencies.treinos.list,
+              list: listaDeTreinos,
               detail: detalheDoTreino,
               plano: mobileDependencies.treinos.plano,
             }}

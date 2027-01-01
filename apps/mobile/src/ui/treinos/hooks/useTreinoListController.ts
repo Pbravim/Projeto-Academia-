@@ -2,7 +2,7 @@ import { startTransition, useCallback, useEffect, useRef, useState } from 'react
 
 import { DuplicateTreinoError } from '../../../application/treinos/errors/DuplicateTreinoError';
 import type { CreateTreinoUseCase } from '../../../application/treinos/use-cases/CreateTreinoUseCase';
-import type { DeleteTreinoUseCase } from '../../../application/treinos/use-cases/DeleteTreinoUseCase';
+import type { DeleteTreinoUseCase, ExcluirTreinoOpcoes } from '../../../application/treinos/use-cases/DeleteTreinoUseCase';
 import type { DuplicarTreinoUseCase } from '../../../application/treinos/use-cases/DuplicarTreinoUseCase';
 import type { ListTreinosUseCase } from '../../../application/treinos/use-cases/ListTreinosUseCase';
 import type { SetTreinoArquivadoUseCase } from '../../../application/treinos/use-cases/SetTreinoArquivadoUseCase';
@@ -10,6 +10,7 @@ import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import { TreinoValidationError } from '../../../domain/treinos/errors/TreinoValidationError';
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
 import { translate, useLocale } from '../../shared/i18n';
+import { useTabActive } from '../../shared/tabActivity';
 import type { TreinoResumo } from '../presenters/treinoCardMeta';
 
 export interface TreinoDraft {
@@ -22,7 +23,9 @@ export interface TreinoListControllerDependencies {
   listTreinos: ListTreinosUseCase;
   setTreinoArquivado: SetTreinoArquivadoUseCase;
   onTreinosSincronizados: (listener: () => void) => () => void;
-  deleteTreino: DeleteTreinoUseCase;
+  deleteTreino: Pick<DeleteTreinoUseCase, 'execute'>;
+  /** Para avisar, antes de excluir, que a sessão aberta do treino será descartada. */
+  temSessaoEmAndamento?: (treinoId: string) => Promise<boolean>;
   duplicarTreino: DuplicarTreinoUseCase;
   countExerciciosByTreino: () => Promise<Record<string, number>>;
   /** Início da última sessão finalizada de cada treino; ausente = o cartão não mostra a data. */
@@ -46,7 +49,8 @@ export interface TreinoListControllerState {
   feedbackArquivo: { mensagem: string; erro: boolean } | null;
   onChangeField: (field: keyof TreinoDraft, value: string) => void;
   onSubmit: () => Promise<void>;
-  onDelete: (id: string) => Promise<void>;
+  onDelete: (id: string, opcoes?: ExcluirTreinoOpcoes) => Promise<void>;
+  temSessaoEmAndamento?: (treinoId: string) => Promise<boolean>;
   onDuplicate: (id: string) => Promise<void>;
   onSetArquivado: (id: string, arquivado: boolean) => Promise<void>;
   onSelectTreino: (treino: TreinoPrimitives) => void;
@@ -106,6 +110,14 @@ export function useTreinoListController(
     return dependencies.onTreinosSincronizados(() => { void loadTreinos(); });
   }, [dependencies, loadTreinos]);
 
+  // A aba fica montada escondida: a última sessão muda ao treinar ou ao excluir uma sessão na Evolução.
+  const abaVisivel = useTabActive();
+  const estavaVisivel = useRef(abaVisivel);
+  useEffect(() => {
+    if (abaVisivel && !estavaVisivel.current) void loadTreinos();
+    estavaVisivel.current = abaVisivel;
+  }, [abaVisivel, loadTreinos]);
+
   const onChangeField = (field: keyof TreinoDraft, value: string) => {
     setDraft((d) => ({ ...d, [field]: value }));
     if (errorMessage) setErrorMessage(null);
@@ -138,14 +150,14 @@ export function useTreinoListController(
     }
   };
 
-  const onDelete = async (id: string) => {
+  const onDelete = async (id: string, opcoes?: ExcluirTreinoOpcoes) => {
     if (deletingId) return;
     setDeletingId(id);
     setErrorMessage(null);
     setFeedbackMessage(null);
 
     try {
-      await dependencies.deleteTreino.execute(id);
+      await (opcoes ? dependencies.deleteTreino.execute(id, opcoes) : dependencies.deleteTreino.execute(id));
       setFeedbackMessage(translate(locale, 'treinos.list.feedback.excluido'));
       await loadTreinos();
       await onAfterMutation?.();
@@ -211,6 +223,7 @@ export function useTreinoListController(
     onChangeField,
     onSubmit,
     onDelete,
+    temSessaoEmAndamento: dependencies.temSessaoEmAndamento,
     onDuplicate,
     onSetArquivado,
     onSelectTreino,
