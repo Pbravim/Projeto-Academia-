@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { normalizeText } from '../../../shared/utils/normalizeText';
+import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
 import { parseDecimalInput } from '../../../shared/utils/parseDecimalInput';
 import { ExerciseMediaViewer } from '../../exercises/components/ExerciseMediaViewer';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
@@ -189,13 +189,10 @@ export function TreinoDetailScreen({
   };
   const handleVoltar = () => { void handleSaveAll(true); };
 
-  const filteredExercises = useMemo(() => {
-    const normalizedSearch = normalizeText(search);
-    return notAddedExercises.filter((e) =>
-      normalizeText(e.name).includes(normalizedSearch) ||
-      normalizeText(e.groupMuscles.join(', ')).includes(normalizedSearch)
-    );
-  }, [notAddedExercises, search]);
+  const filteredExercises = useMemo(
+    () => notAddedExercises.filter((e) => matchesExerciseQuery(search, e)),
+    [notAddedExercises, search]
+  );
 
   const groupedExercises = useMemo(() => groupExercisesByMuscle(filteredExercises), [filteredExercises]);
 

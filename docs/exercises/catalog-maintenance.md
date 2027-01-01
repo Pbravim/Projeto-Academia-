@@ -390,3 +390,17 @@ O plano/escopo de cada sessão bloqueada está registrado no manifest (`pending_
 → `new_categories.readiness_review` + `sessions`). Os movimentos já roteados das sessões de força
 (jump rope, mountain climber, ball slam, bird dog, superman, tibialis raise, carries, alongamentos)
 aguardam ali. ~~**Nenhum seed de `new_categories` foi criado.**~~ → ver atualização 2026-06-22 no topo desta seção: 8 das 9 já criadas; falta só `reabilitacao_lombar_core`.
+
+---
+
+## 14. Variantes com registro próprio e renomeações — 2026-12-31
+
+- **Decisão do dono:** variante que o aluno procura pelo nome (unilateral, articulada de anilhas, Smith,
+  polia) tem registro próprio, mesmo com estímulo parecido. Substitui, para esses casos, a regra que as
+  tratava como execução ou sinônimo. Primeiros: seed-ex-412 a seed-ex-423.
+- **Renomear:** o ID não muda, o nome antigo entra em `name_variations` e o `catalog_version` do arquivo
+  sobe. A soma das versões e o total de exercícios formam a assinatura que faz o aparelho já instalado
+  recarregar o catálogo no próximo início. O histórico guarda o nome da época; as demais telas leem o atual.
+- **Nome já usado por um exercício do usuário:** o dele fica intacto. Ver `reservarNomeDoCatalogo.ts`.
+- **Servidor:** `scripts/importar-catalogo-global.mjs` só acrescenta exercícios. Rode-o antes de publicar um
+  app com exercícios novos; os renomeados continuam com o nome antigo no banco do servidor.

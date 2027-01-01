@@ -3,6 +3,8 @@ import type { ExerciseRepository, ListExercisesOptions } from '../../domain/exer
 import { nowIso } from '../../shared/utils/syncStamp';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
+import { reservarNomeDoCatalogo } from './reservarNomeDoCatalogo';
+
 interface ExerciseRow {
   id: string;
   name: string;
@@ -287,7 +289,7 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
   }
 
   private async upsertCatalogExerciseSemCache(exercise: Exercise, equivalentIds: string[], muscleGroupIds: string[]): Promise<void> {
-    const p = exercise.toPrimitives();
+    const p = await reservarNomeDoCatalogo(this.database, exercise.toPrimitives());
     const now = new Date().toISOString();
     // Mídia (#137): o catálogo PREENCHE o que está vazio e nunca substitui valor
     // já gravado (COALESCE com a linha existente primeiro). O schema não guarda a
@@ -394,8 +396,23 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
     return this.gravando(() => this.applyServerRowsSemCache(rows));
   }
 
+  /**
+   * O catálogo do servidor só muda quando alguém o importa de novo; o do app vem
+   * com a versão instalada. Um pull completo não pode trazer de volta nome e
+   * sinônimos antigos: a assinatura do seed já está gravada e nada os corrigiria.
+   */
+  private async catalogoLocalMaisNovo(row: import('@academia/contracts').ExerciseSyncRow): Promise<boolean> {
+    if (row.isCustom) return false;
+    const local = await this.database.getFirst<{ catalog_version: number }>(
+      'SELECT catalog_version FROM exercises WHERE id = ? AND is_custom = 0',
+      [row.id]
+    );
+    return local !== null && local.catalog_version > row.catalogVersion;
+  }
+
   private async applyServerRowsSemCache(rows: import('@academia/contracts').ExerciseSyncRow[]): Promise<void> {
     for (const incoming of rows) {
+      if (await this.catalogoLocalMaisNovo(incoming)) continue;
       // UNIQUE(normalized_name): dois devices podem criar customs homônimos com
       // ids distintos. Sem tratamento, o INSERT estoura e aborta o pull inteiro
       // (e o antigo REPLACE apagava o custom local em silêncio).

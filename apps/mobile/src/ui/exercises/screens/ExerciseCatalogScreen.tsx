@@ -18,6 +18,7 @@ import { ExerciseMediaViewer } from '../components/ExerciseMediaViewer';
 import { ExerciseCardRow, ExerciseSectionHeader } from '../components/ExerciseSection';
 import { metadataLabel } from '../exerciseMetadataLabels';
 import { exerciseNameLabel } from '../exerciseNameLabel';
+import { chaveDeEquipamento, opcoesDeEquipamento } from '../filtroDeEquipamento';
 import type { ExerciseCatalogControllerState } from '../hooks/useExerciseCatalogController';
 import { muscleGroupsLabel } from '../muscleGroupLabel';
 import {
@@ -85,7 +86,7 @@ export function ExerciseCatalogScreen({
     [exercises]
   );
   const availableEquipments = useMemo(
-    () => [...new Set(exercises.map((e) => e.equipment).filter((eq): eq is string => !!eq))].sort(),
+    () => opcoesDeEquipamento(exercises.map((e) => e.equipment)),
     [exercises]
   );
   const musculoAlvoOptions = useMemo(
@@ -110,7 +111,7 @@ export function ExerciseCatalogScreen({
   const preFilteredExercises = useMemo(
     () => exercises
       .filter((e) => !filterCategory || e.category === filterCategory)
-      .filter((e) => !filterEquipment || e.equipment === filterEquipment),
+      .filter((e) => !filterEquipment || chaveDeEquipamento(e.equipment) === filterEquipment),
     [exercises, filterCategory, filterEquipment]
   );
 
@@ -416,10 +417,7 @@ export function ExerciseCatalogScreen({
                   .filter((ex) =>
                     ex.id !== editingExerciseId &&
                     !alternativas.some((a) => a.id === ex.id) &&
-                    (substSearch.length === 0 ||
-                      ex.name.toLowerCase().includes(substSearch.toLowerCase()) ||
-                      ex.groupMuscles.join(', ').toLowerCase().includes(substSearch.toLowerCase()) ||
-                      ex.nameVariations.some((v) => v.toLowerCase().includes(substSearch.toLowerCase())))
+                    matchesExerciseQuery(substSearch, ex)
                   )
                   .slice(0, 8)
                   .map((ex) => (
@@ -525,14 +523,14 @@ export function ExerciseCatalogScreen({
           {availableEquipments.length > 0 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
               <Text style={styles.filterLabel}>{t('exercises.catalog.equipLabel')}</Text>
-              {availableEquipments.map((eq) => (
+              {availableEquipments.map(({ chave, valor }) => (
                 <Pressable
-                  key={eq}
-                  onPress={() => setFilterEquipment(filterEquipment === eq ? '' : eq)}
-                  style={[styles.filterChip, filterEquipment === eq ? styles.filterChipActive : null]}
+                  key={chave}
+                  onPress={() => setFilterEquipment(filterEquipment === chave ? '' : chave)}
+                  style={[styles.filterChip, filterEquipment === chave ? styles.filterChipActive : null]}
                 >
-                  <Text style={[styles.filterChipText, filterEquipment === eq ? styles.filterChipTextActive : null]}>
-                    {metadataLabel('equipment', eq, locale)}
+                  <Text style={[styles.filterChipText, filterEquipment === chave ? styles.filterChipTextActive : null]}>
+                    {metadataLabel('equipment', valor, locale)}
                   </Text>
                 </Pressable>
               ))}

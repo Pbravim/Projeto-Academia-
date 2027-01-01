@@ -227,7 +227,7 @@ export class SqliteDashboardRepository implements DashboardRepository {
     }>(
       `SELECT
          se.exercicio_id,
-         se.nome_snapshot           AS exercicio_nome,
+         COALESCE(e.name, se.nome_snapshot) AS exercicio_nome,
          se.grupo_muscular_snapshot AS group_muscle,
          st.id                      AS sessao_id,
          st.data_hora_inicio,
@@ -237,10 +237,11 @@ export class SqliteDashboardRepository implements DashboardRepository {
        JOIN sessao_exercicios se ON se.sessao_treino_id = st.id AND se.deleted_at IS NULL
        JOIN series_registradas sr
          ON sr.sessao_exercicio_id = se.id AND sr.deleted_at IS NULL
+       LEFT JOIN exercises e ON e.id = se.exercicio_id AND e.deleted_at IS NULL
        WHERE (? IS NULL OR st.treino_id = ?) AND st.status = 'finalizada' AND st.arquivado = 0 AND st.deleted_at IS NULL
          AND sr.tipo_serie = 'valida'
          AND sr.carga_kg IS NOT NULL AND sr.repeticoes IS NOT NULL
-       ORDER BY se.nome_snapshot ASC, st.data_hora_inicio DESC, sr.ordem ASC`,
+       ORDER BY exercicio_nome ASC, st.data_hora_inicio DESC, sr.ordem ASC`,
       [treinoId, treinoId]
     );
 

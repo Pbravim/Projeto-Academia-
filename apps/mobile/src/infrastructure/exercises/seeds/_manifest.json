@@ -6,9 +6,9 @@
       "status": "complete",
       "reopened_at": "2026-06-07",
       "reopen_reason": "Enriquecimento dos IDs existentes está completo, mas a sessão foi limitada ao inventário de GIF/seed (18 exercícios). Sob a nova regra de completude, falta pesquisar o universo real de presses de peito e criar registros novos para os que faltam.",
-      "exercise_count": 40,
+      "exercise_count": 42,
       "researched_at": "2026-06-05",
-      "catalog_version": 2,
+      "catalog_version": 4,
       "enriched_at": "2026-06-07",
       "completed_at": "2026-06-07",
       "enrichment_notes": "v2: fixed musculo_alvo typos — gif-ex-034 'peitoral_lateral' -> 'peitoral_esternal' (pec major has no lateral head); seed-ex-003 'peitoral_esternal_inferior' -> 'peitoral_esternal' (redundant with peitoral_inferior)",
@@ -69,8 +69,7 @@
             "Lying Machine Chest Press",
             "Seated Cable Chest Press",
             "Dumbbell Incline Press on Exercise Ball",
-            "Dumbbell Push-Ups (on handles)",
-            "Lever Chest Press plate-loaded vs selectorized (mesmo exercício — gif-ex-018 cobre, 'Hammer Strength' é name_variation)"
+            "Dumbbell Push-Ups (on handles)"
           ],
           "load_rom_pushup_variants": [
             "Deficit Push-Up (ROM estendido do push-up 045)",
@@ -92,6 +91,7 @@
         "machine_press": "Retag 2026-06-10 (catalog-maintenance.md §1): vocabulário estendido com Selectorized Machine / Plate-Loaded Machine / Assisted Machine. gif-ex-018/019, seed-ex-049/050 -> Selectorized Machine; seed-ex-065 (iso-lateral) -> Plate-Loaded Machine; seed-ex-063 (mergulho assistido) -> Assisted Machine + secondary Bodyweight. 'Pec Deck' agora é só para flys/voador reais.",
         "dips": "Dip e dip assistido classificados como Horizontal Push, ênfase peitoral_inferior (mimetiza supino declinado), para o algoritmo de substituição agrupá-los com presses. Mergulho assistido (seed-ex-063) usa primary_equipment 'Bodyweight' + secondary 'Maquina Assistida' (precedente do Graviton em costas_pull_vertical)."
       },
+      "variant_additions_2026_12_31": "2026-12-31: por decisao do dono, variantes que o aluno procura pelo nome (unilateral, articulada, Smith, polia) tem registro proprio. Novos: seed-ex-419, seed-ex-420.",
       "covers": [
         "seed-ex-001",
         "seed-ex-002",
@@ -132,7 +132,9 @@
         "gif-ex-020",
         "gif-ex-032",
         "gif-ex-033",
-        "gif-ex-034"
+        "gif-ex-034",
+        "seed-ex-419",
+        "seed-ex-420"
       ]
     },
     "peito_fly": {
@@ -219,9 +221,9 @@
       "status": "complete",
       "reopened_at": "2026-06-07",
       "reopen_reason": "Enriquecimento completo, mas limitado ao inventário de GIF/seed (15 exercícios). Falta pesquisar o universo real de puxadas verticais (incl. variações sem GIF) e criar registros novos para os que faltam.",
-      "exercise_count": 22,
+      "exercise_count": 23,
       "researched_at": "2026-06-07",
-      "catalog_version": 2,
+      "catalog_version": 4,
       "completed_at": "2026-06-07",
       "research_notes": "gif-ex-029 'Pullover com Halteres' classified as Vertical Pull on mechanical grounds (overhead-to-torso arc mirrors pulldown joint action), but EMG literature shows pectoralis major sternal head as the dominant mover (~50%) vs latissimus dorsi (~22%) — musculo_alvo set to ['peitoral_esternal','grande_dorsal'] and confidence kept conservative; flag for review if substitution ranking against lat pulldowns looks off. Equipment vocabulary gap: 'Graviton' (assisted pull-up machine, gif-ex-052) has no entry in the controlled primary_equipment vocabulary — mapped to 'Bodyweight' with the machine noted in secondary_equipment.",
       "completion_notes": "v2: universo de puxada vertical auditado contra 6+ bases (BarBend, NASM, ISSA, Strength Warehouse, Gymshark, Hevy, fitliferegime, OPEX, ExRx.net, Muscle&Strength). O inventário GIF cobria muitas variações de pegada de barra fixa e puxada aberta, mas faltavam exercícios distintos. +7 registros novos (seed-ex-071..077): barra fixa supinada (chin-up), barra fixa pegada neutra, puxada supinada (reverse-grip), puxada pegada neutra, pulldown com braços estendidos (straight-arm/pullover na polia — isolação de dorsal), puxada na máquina (lever/iso-lateral), pullover com barra. Fechamento: Muscle&Strength (6ª base) retornou 0 novos distintos. gif_path null.",
@@ -281,6 +283,7 @@
           "https://musclewiki.com/exercises/lats"
         ]
       },
+      "variant_additions_2026_12_31": "2026-12-31: por decisao do dono, variantes que o aluno procura pelo nome (unilateral, articulada, Smith, polia) tem registro proprio. Novos: seed-ex-418.",
       "covers": [
         "seed-ex-009",
         "seed-ex-010",
@@ -303,14 +306,15 @@
         "gif-ex-052",
         "gif-ex-055",
         "gif-ex-056",
-        "gif-ex-057"
+        "gif-ex-057",
+        "seed-ex-418"
       ]
     },
     "costas_pull_horizontal": {
       "status": "complete",
-      "exercise_count": 23,
+      "exercise_count": 24,
       "researched_at": "2026-06-07",
-      "catalog_version": 1,
+      "catalog_version": 3,
       "completed_at": "2026-06-07",
       "research_notes": "Primeira sessão criada já sob a regra de ≥10 bases. O catálogo original (ExpoSQLiteDatabaseClient.ts) já tinha 19 remadas (seed-ex-011/012/013 + gif-ex-037,042-047,058-066) — enriquecidas aqui com movement_pattern 'Horizontal Pull', musculo_alvo por array, primary_equipment e alternativas. Auditado contra 12+ bases (BarBend, NASM, ISSA, Strength Warehouse, Hevy, OPEX, PureGym, JEFIT, SetForSet, RitFit, weighttraining.guide, soletreadmills). +4 registros novos distintos (seed-ex-078..081): remada Pendlay (dead-stop), remada curvada supinada/Yates (reverse-grip), remada invertida (peso corporal — faltava o horizontal pull de peso corporal), seal row (banco prono estrito). Fechamento: nenhuma base trouxe remada distinta fora do que já existia/foi adicionado/roteado.",
       "scope_exclusions": {
@@ -363,6 +367,7 @@
           "https://weighttraining.guide/exercises/t-bar-row/"
         ]
       },
+      "variant_additions_2026_12_31": "2026-12-31: por decisao do dono, variantes que o aluno procura pelo nome (unilateral, articulada, Smith, polia) tem registro proprio. Novos: seed-ex-417.",
       "covers": [
         "seed-ex-011",
         "seed-ex-012",
@@ -386,14 +391,15 @@
         "gif-ex-063",
         "gif-ex-064",
         "gif-ex-065",
-        "gif-ex-066"
+        "gif-ex-066",
+        "seed-ex-417"
       ]
     },
     "ombros_press": {
       "status": "complete",
       "exercise_count": 18,
       "researched_at": "2026-06-10",
-      "catalog_version": 1,
+      "catalog_version": 2,
       "completed_at": "2026-06-10",
       "research_notes": "Sessão criada sob a regra de ≥10 bases. O catálogo já tinha 9 presses de ombro (seed-ex-015/016 + gif-ex-026 pike + gif-ex-068 elástico + gif-ex-069 Arnold + gif-ex-070/071 nuca smith/barra + gif-ex-072/073 sentado smith/barra) — enriquecidos aqui com movement_pattern 'Vertical Push', musculo_alvo por array (deltoide_anterior + deltoide_lateral), primary_equipment do vocabulário e alternativas. gif-ex-026 (pike push-up) estava sem sessão (não coberto por peito_press) e é vertical push de ombro — recolhido aqui. Pullover/elevações/upright row NÃO entram (raises e remada alta = ombros_lateral).",
       "completion_notes": "Universo de press vertical de ombro auditado contra 12 bases. Curva de retornos decrescentes: rodada 1 (ExRx + M&S + ISSA + BarBend) → +7 distintos; rodada 2 (Fitness Volt, SetForSet, Major Fitness, fitliferegime, Fitbod, PowerliftingTechnique, Peloton, Swolverine) → +2 (Z press, push press já marginais); rodada 3 → +0 (só variantes de técnica/tempo/posição). +9 registros novos (seed-ex-082..090): desenvolvimento na máquina (selectorized), desenvolvimento iso-lateral na máquina articulada (plate-loaded), desenvolvimento unilateral com haltere, desenvolvimento com halteres pegada neutra (Apolo), desenvolvimento unilateral no cabo, desenvolvimento bilateral no cabo (cable bar), push press com barra, flexão pino (handstand push-up), Z press (desenvolvimento sentado no chão). ExRx foi decisivo para separar iso-lateral/plate-loaded de selectorized e unilateral de bilateral (cabo e máquina). gif_path null (mídia é assunto separado).",
@@ -498,7 +504,7 @@
       "status": "complete",
       "exercise_count": 18,
       "researched_at": "2026-06-10",
-      "catalog_version": 1,
+      "catalog_version": 3,
       "completed_at": "2026-06-10",
       "research_notes": "Sessão de isolação de deltoide (lateral / posterior / frontal + remada alta), sob a regra de ≥10 bases. O catálogo já tinha 13 registros (seed-ex-017/018/019 + gif-ex-048 face pull + gif-ex-067 voador invertido + gif-ex-074/075/076/077 elevações + gif-ex-078/172/173/174 remada alta) — enriquecidos aqui. NOVO vocabulário de movement_pattern: 'Abduction' (raise frontal/sagital single-joint: elevação lateral/frontal, remada alta) e 'Horizontal Abduction' (crucifixo invertido/reverse fly/face pull — espelho de Horizontal Adduction). Estendido em spec sub-5 + validador + skill no mesmo commit (ver catalog-maintenance.md §6). Sem isso, elevação lateral rankearia como substituto 'similar' de desenvolvimento (overlap parcial de deltoide_lateral).",
       "completion_notes": "Universo de isolação de ombro auditado contra 15+ bases. Curva de retornos decrescentes: rodada 1 (M&S + ExRx) → grande set base; rodada 2 (clusters lateral: Fitbod/BuiltWithScience/FitLifeRegime/AthleanX/Gymshark/Men's Journal; cluster posterior: BarBend/PureGym/Gymshark/LiftVault/RP Strength/SetForSet; upright row: FitLifeRegime/PureGym/Legion/weighttraining.guide) → +5 distintos; rodada 3 → +0 (resto = variantes de posição/stretch/tempo/pegada). +5 registros novos (seed-ex-091..095): elevação lateral inclinada no cabo (leaning/behind-back — tensão constante na posição alongada), elevação frontal com barra/anilha, crucifixo invertido no cabo (standing cable reverse fly), crucifixo invertido inclinado (chest-supported rear delt fly), remada alta no cabo. ExRx foi decisivo para iso-lateral/lying rear raise; clusters confirmaram leaning/behind-back como estímulo distinto. gif_path null.",
@@ -601,7 +607,7 @@
       "status": "complete",
       "exercise_count": 24,
       "researched_at": "2026-06-13",
-      "catalog_version": 1,
+      "catalog_version": 2,
       "completed_at": "2026-06-13",
       "research_notes": "Sessão de isolação de bíceps (flexão de cotovelo), sob a regra de ≥10 bases. O catálogo já tinha 14 registros (seed-ex-021/022/023/024 + gif-ex-079..088) — enriquecidos aqui com movement_pattern, musculo_alvo por array, primary_equipment do vocabulário e alternativas. NOVO vocabulário de movement_pattern: 'Elbow Flexion' (rosca single-joint), estendido em spec sub-5 + validador + skill no mesmo commit (ver catalog-maintenance.md §7). Sem ele, uma rosca rankearia como substituto 'similar' de barra fixa/puxada supinada/remada (compostos que recrutam bíceps como sinergista). Vocabulário de músculo segue biceps.md + seeds de costas: biceps_braquial (bíceps brachii), braquial, braquiorradial, flexores_antebraco. Retag de máquina (catalog-maintenance.md §1): gif-ex-082 (aparelho biarticular) e gif-ex-085 (Scott aparelho) -> Selectorized Machine; seed-ex-105 (iso-lateral) -> Plate-Loaded Machine. Barra W (EZ) mapeada para primary_equipment 'Barbell' (EZ é variante de barra; equipment legado mantém 'Barra W'). Chin-up/barra fixa supinada fica em costas (seed-ex-009).",
       "completion_notes": "Universo de flexão de cotovelo auditado contra 12+ bases. Curva de retornos decrescentes: rodada 1 (Muscle&Strength lista completa + BarBend + ExRx) -> +8 distintos (EZ standing, incline DB, hammer, reverse, Zottman, drag, spider, Bayesian); rodada 2 (PureGym, dr-muscle, fitnessvolt cable, Gymshark, AthleanX) -> +2 (rosca martelo na corda no cabo = neutro com tensão constante; rosca Scott iso-lateral plate-loaded via granularidade do ExRx que separa lever/iso-lateral/selectorized); rodada 3 (BOXROX, XcelerateGyms, trainingstation, generationiron/Jeff Nippard, kettlebellkings, themanual, threads) -> +0 distintos (resto = variantes de posição/técnica/pegada). +10 registros novos (seed-ex-096..105): rosca direta com barra W (EZ em pé), rosca inclinada com halteres (alongamento da porção longa), rosca martelo com halteres (neutro), rosca martelo na corda no cabo, rosca inversa com barra (pronada/braquiorradial), rosca Zottman (supina sobe/prona desce), rosca arrasto (drag), rosca spider (incline prono), rosca Bayesian no cabo (face-away, alongamento + tensão constante), rosca Scott iso-lateral na máquina (plate-loaded). ExRx foi decisivo para separar iso-lateral/plate-loaded de selectorized. gif_path null (mídia é assunto separado).",
@@ -857,9 +863,9 @@
     },
     "quadriceps": {
       "status": "complete",
-      "exercise_count": 25,
+      "exercise_count": 29,
       "researched_at": "2026-06-13",
-      "catalog_version": 1,
+      "catalog_version": 2,
       "completed_at": "2026-06-13",
       "research_notes": "Sessão de quadríceps-dominante (agachamentos, leg press, afundos/lunges, isolação de joelho), sob a regra de ≥10 bases. O catálogo já tinha 19 registros desta família (seed-ex-034/035/036 + gif-ex-128/129/130/131/132/146/149/150/153/154/155/156/159/160/161/162) — enriquecidos aqui. NOVO movement_pattern 'Knee Extension' (extensão de joelho single-joint: cadeira extensora, sissy), estendido em spec sub-5 + validador + skill no mesmo commit (catalog-maintenance.md §9). Compostos = 'Squat'/'Lunge'; isolação = 'Knee Extension'. Vocabulário de equipamento sem uso até agora aplicado: 'Leg Press' (seed-ex-035, gif-ex-159) e 'Hack Squat Machine' (seed-ex-113). Retag: gif-ex-154 (agachamento na máquina) -> Selectorized Machine. musculo_alvo 'quadriceps' (todos); 'adutores' somado em sumo/afastado/lateral (gif-ex-132/155/156/159). Hip-hinge/glúteo/posterior/adutor-isolado/panturrilha roteados para sessões irmãs.",
       "completion_notes": "Universo auditado contra 12+ bases. Curva: rodada 1 (Muscle&Strength lista completa + BarBend + ExRx) -> +6 distintos; rodada 2 (StrengthLog, PureGym, Nippard/GenIron) -> +0; rodada 3 (hack alternatives, madscientist, sportskeeda) -> +0. +6 registros novos (seed-ex-112..117): cadeira extensora (única isolação real de quadríceps), hack squat (máquina dedicada — vocabulário 'Hack Squat Machine'), agachamento búlgaro (RFE split squat — S-tier, estímulo unilateral distinto), agachamento goblet (≈front squat com halter, entrada acessível), step-up no banco, sissy squat (isolação joelho-dominante, peso corporal). Fechamento: belt squat/pendulum/spanish/jump/clean/adutora roteados; cyclist/box/plie/FFE/split estático/wall sit dobrados. gif_path null. Notas brutas em docs/exercises/research-quadriceps.md.",
@@ -920,8 +926,7 @@
             "Wall Sit (isométrico)"
           ],
           "split_squat_execution_variants": [
-            "Static Split Squat / Front-Foot-Elevated Split Squat (≈ afundo seed-ex-036 / búlgaro seed-ex-114)",
-            "Unilateral Leg Extension (execução da cadeira extensora seed-ex-112)"
+            "Static Split Squat / Front-Foot-Elevated Split Squat (≈ afundo seed-ex-036 / búlgaro seed-ex-114)"
           ]
         }
       },
@@ -930,6 +935,7 @@
         "equipment_vocab": "'Leg Press' (seed-ex-035, gif-ex-159) e 'Hack Squat Machine' (seed-ex-113) — primeiros usos do vocabulário controlado. gif-ex-154 (agachamento na máquina genérica, V-squat/pendulum) -> Selectorized Machine.",
         "musculo_alvo": "Todos 'quadriceps' (primário); sumo/afastado/lateral (gif-ex-132/155/156/159) somam 'adutores'. Glúteos/isquiotibiais ficam em stabilizers e em group_muscles (grupo de display 'Quadriceps, Gluteos')."
       },
+      "variant_additions_2026_12_31": "2026-12-31: por decisao do dono, variantes que o aluno procura pelo nome (unilateral, articulada, Smith, polia) tem registro proprio. Novos: seed-ex-412, seed-ex-413, seed-ex-414, seed-ex-423.",
       "covers": [
         "seed-ex-034",
         "seed-ex-035",
@@ -955,14 +961,18 @@
         "gif-ex-159",
         "gif-ex-160",
         "gif-ex-161",
-        "gif-ex-162"
+        "gif-ex-162",
+        "seed-ex-412",
+        "seed-ex-413",
+        "seed-ex-414",
+        "seed-ex-423"
       ]
     },
     "posterior_gluteos": {
       "status": "complete",
-      "exercise_count": 29,
+      "exercise_count": 33,
       "researched_at": "2026-06-13",
-      "catalog_version": 1,
+      "catalog_version": 2,
       "completed_at": "2026-06-13",
       "research_notes": "Sessão de cadeia posterior (isquiotibiais) + glúteos + isolação de quadril (adutor/abdutor) + levantamentos olímpicos roteados do quad. O catálogo já tinha 25 registros (seed-ex-014/038/039/040 + gif-ex-053/133..145/147/148/151/152/157/163/164) — enriquecidos aqui. DOIS movement_pattern novos: 'Knee Flexion' (flexão de joelho isquiotibial: mesa/cadeira/em pé/cabo flexora, nordic) e 'Hip Extension' (extensão de quadril glúteo-dominante: hip thrust, glute bridge, kickback/coice, frog pump, glúteo na máquina) — distintos de 'Hinge' (terra/stiff/bom dia/aviao/pull-through/back extension/clean = dobradiça de quadril em pé). Adução/abdução de quadril (gif-ex-136/152 + seed-ex-119) ficam com movement_pattern null (lacuna de vocabulário documentada em catalog-maintenance.md §10; agrupam por musculo_alvo). 1º uso de 'Kettlebell' (gif-ex-164). Retag de máquina (§1): flexoras + adutora + abdutora + glúteo na máquina -> Selectorized Machine. Clean (gif-ex-137) tem review_flag (category Power/olímpico ausente do enum).",
       "completion_notes": "Universo auditado contra 12+ bases (M&S hamstrings + M&S glutes + ExRx canon + GymQuip + as bases compartilhadas com quadriceps). Curva: rodada 1 -> +4 distintos (cadeira flexora/seated leg curl; pull-through no cabo; cadeira abdutora; glúteo na máquina); rodada 2/3 -> +0. +4 registros novos (seed-ex-118..121). Fechamento: RDL≈stiff; sumo/déficit/snatch-grip/trap-bar/reverse-band terra = variantes; kettlebell swing/RDL -> forca_kettlebell; reverse hyper + reverse hack squat -> forca_maquinas_especializadas; band walks -> forca_elastico_funcional; GHR/SHELC/razor curl = variantes do nordic/leg curl; clam/hip flexion machine = fora de glúteo/posterior puro. gif_path null. Notas em docs/exercises/research-posterior_gluteos.md.",
@@ -1022,7 +1032,6 @@
             "Seated / Banded / Off-Pins / Single-Leg Good Morning (variantes do bom dia gif-ex-135/148)"
           ],
           "curl_bridge_execution_stability_variants": [
-            "Single Leg Curl (execução da flexora)",
             "Glute-Ham Raise (GHR) / Razor Curl / SHELC ball curl (variantes do nordic gif-ex-143 / leg curl)",
             "Marching / Banded Glute Bridge (variantes da ponte gif-ex-147)",
             "Weighted / GHD Back Extension (carga/aparelho da hiperextensão gif-ex-053)"
@@ -1035,6 +1044,7 @@
         "kettlebell_machine": "1º uso de 'Kettlebell' (gif-ex-164). Flexoras (seed-ex-038/118, gif-ex-144) + adutora (gif-ex-136) + abdutora (seed-ex-119) + glúteo na máquina (seed-ex-121) -> Selectorized Machine.",
         "clean": "Clean (gif-ex-137) classificado Composto + Hinge por aproximação (puxada = dobradiça de quadril); review_flag aberto — o enum não tem padrão/categoria de potência olímpica."
       },
+      "variant_additions_2026_12_31": "2026-12-31: por decisao do dono, variantes que o aluno procura pelo nome (unilateral, articulada, Smith, polia) tem registro proprio. Novos: seed-ex-415, seed-ex-416, seed-ex-421, seed-ex-422.",
       "covers": [
         "seed-ex-014",
         "seed-ex-038",
@@ -1064,7 +1074,11 @@
         "gif-ex-152",
         "gif-ex-157",
         "gif-ex-163",
-        "gif-ex-164"
+        "gif-ex-164",
+        "seed-ex-415",
+        "seed-ex-416",
+        "seed-ex-421",
+        "seed-ex-422"
       ]
     },
     "abdome": {
@@ -1965,7 +1979,7 @@
       "exercise_count": 26,
       "researched_at": "2026-06-15",
       "completed_at": "2026-06-15",
-      "catalog_version": 1,
+      "catalog_version": 2,
       "tracking_type": "reps_only|hold (MISTO)",
       "category": "Rehabilitation",
       "research_notes": "Nova categoria Rehabilitation (group_muscles ['Reabilitacao'] -> secao dedicada no presenter buildExerciseCatalogViewModel, NAO anatomico). SCOPE = reabilitacao/prehab de QUADRIL + JOELHO: fortalecimento de abdutores/gluteo medio (caminhada lateral e do monstro com mini band, abducao deitado de lado, concha/clamshell de forca com faixa, hidrante com faixa, abducao em pe com faixa/cabo, prancha lateral com abducao), ativacao de gluteo/extensao de quadril (ponte de gluteo de ativacao, unilateral e com mini band, coice quadrupede/donkey kick), adutores (Copenhagen reps e plank, adducao deitado de lado, adducao em pe com faixa), quadriceps/joelho (SLR, TKE com faixa, quad set isometrico, short-arc quad), agachamento isometrico/excentrico (wall sit, Spanish squat, step-down), equilibrio/estabilidade (equilibrio unipodal, pe curto/short foot) e tibial anterior/dorsiflexao (tibialis raise e banded tibialis raise - PRE-ROTEADOS para ca dos ledgers de panturrilha + kettlebell; tibial anterior e o musculo ANTERIOR da perna, distinto do catalogo de panturrilha). tracking_type MISTO: 20 'reps_only' (drills de repeticao controlada, sem kg clinico - reps_load PROIBIDO) + 6 'hold' (prancha lateral com abducao 293, prancha de Copenhague 299, quad set 304, wall sit 306, Spanish squat 307, equilibrio unipodal 309). Codigo musculo_alvo NOVO PT-minusculo: 'estabilizadores_tornozelo' (estabilizadores intrinsecos do pe/tornozelo para equilibrio e short-foot - nenhum codigo existente captura estabilidade proprioceptiva; tibial_anterior/gastroc/soleo sao prime movers). REUTILIZADOS: gluteos, abdutores, adutores, quadriceps, isquiotibiais, flexores_quadril, tibial_anterior, soleo, core, lombar. Mantive a convencao do catalogo de NAO fragmentar em gluteo_medio/gluteo_maximo/VMO - gluteo medio = gluteos+abdutores, quad = quadriceps (consistencia de agrupamento de substituicao). Validador nao valida vocabulario de musculo_alvo (so exige array nao-vazio). Notas brutas em docs/exercises/research-reabilitacao_quadril_joelho.md.",
