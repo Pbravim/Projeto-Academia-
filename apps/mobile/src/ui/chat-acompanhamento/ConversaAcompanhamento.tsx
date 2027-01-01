@@ -1,9 +1,10 @@
 import type { MensagemAcompanhamento, PapelNoVinculo } from '@academia/contracts';
 import { useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ConversaEncerradaError, ConversaIndisponivelError, PrazoRemocaoExpiradoError } from '../../infrastructure/chat-acompanhamento/ChatAcompanhamentoApi';
+import { AreaComTeclado } from '../shared/components/AreaComTeclado';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { formatShortDate, formatTime } from '../shared/i18n/formatters';
@@ -73,7 +74,7 @@ function ConversaModal({ api, id, papel, nome, rotuloVoltar, fechar, rascunho, e
   return (
     <Modal visible onRequestClose={fechar}>
       <SafeAreaView style={styles.safe}>
-        <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <AreaComTeclado style={styles.safe}>
           <View accessibilityViewIsModal style={styles.tela}>
             <View style={styles.acoes}>
               <View style={styles.acao}><SecondaryButton label={rotuloVoltar ?? text.fechar} onPress={fechar} /></View>
@@ -113,7 +114,7 @@ function ConversaModal({ api, id, papel, nome, rotuloVoltar, fechar, rascunho, e
             ) : null}
             {erroRemocao ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{erroRemocao === 'vencido' ? text.prazoRemocaoVencido : text.erroRemocao}</Text> : null}
           </View>
-        </KeyboardAvoidingView>
+        </AreaComTeclado>
       </SafeAreaView>
     </Modal>
   );

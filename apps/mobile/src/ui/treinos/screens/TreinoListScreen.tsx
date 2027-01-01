@@ -17,6 +17,7 @@ import { SubstituirFichaPlanejada } from '../../prescricoes/SubstituirFichaPlane
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
+import { useFecharComVoltar } from '../../shared/voltar';
 import { PlanoPickerModal } from '../components/PlanoPickerModal';
 import { PlanoSemanalCard } from '../components/PlanoSemanalCard';
 import type { PlanoControllerState } from '../hooks/usePlanoController';
@@ -80,9 +81,21 @@ export function TreinoListScreen({
   // #116: o formulário de criação só aparece sob demanda; rascunho digitado, envio e o retorno dele ficam visíveis.
   const [formAberto, setFormAberto] = useState(false);
   const focarAoAbrir = useRef(false);
-  const mostrarFormulario = formAberto || draft.name.length > 0 || isSubmitting || Boolean(errorMessage || feedbackMessage);
+  // Fechado pelo voltar do Android: o rascunho fica guardado e reaparece ao reabrir.
+  const [recolhido, setRecolhido] = useState(false);
+  const mostrarFormulario = !recolhido
+    && (formAberto || draft.name.length > 0 || isSubmitting || Boolean(errorMessage || feedbackMessage));
+  useEffect(() => {
+    if (isSubmitting || errorMessage || feedbackMessage) setRecolhido(false);
+  }, [isSubmitting, errorMessage, feedbackMessage]);
+  useFecharComVoltar(mostrarFormulario, () => {
+    if (isSubmitting) return;
+    setFormAberto(false);
+    setRecolhido(true);
+  });
   const abrirFormulario = () => {
     focarAoAbrir.current = true;
+    setRecolhido(false);
     setFormAberto(true);
   };
   useEffect(() => {

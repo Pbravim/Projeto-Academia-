@@ -21,6 +21,8 @@ export const ptBR = {
     cancel: 'Cancelar', back: 'Voltar', backArrow: '← Voltar', confirm: 'Confirmar', save: 'Salvar',
     delete: 'Excluir', archive: 'Arquivar', restore: 'Restaurar', ok: 'OK',
     error: 'Erro', loading: 'Carregando...', refresh: 'Atualizar',
+    sairSemSalvarTitulo: 'Sair sem salvar?', sairSemSalvarMensagem: 'O que você mudou aqui será perdido.',
+    sairSemSalvarConfirmar: 'Sair sem salvar', continuarEditando: 'Continuar editando',
     seriesCount: { one: '%{count} série', other: '%{count} séries' },
     onlyInPt: 'só em pt',
   },
@@ -712,6 +714,7 @@ export const ptBR = {
       catLabel: 'Cat:',
       equipLabel: 'Equip:',
       clearFilters: '✕ Limpar filtros',
+      clearSearch: 'Limpar busca',
       noneFound: 'Nenhum exercício encontrado.',
     },
     form: {

@@ -4,6 +4,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, Text
 
 import { gruposDaFicha } from '../../application/prescricoes/gruposDaFicha';
 import { useAreaSegura } from '../shared/areaSegura';
+import { AreaComTecladoSoAndroid } from '../shared/components/AreaComTecladoSoAndroid';
 import { Chevron } from '../shared/components/Chevron';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
@@ -28,7 +29,7 @@ export function PrescricaoModal({ titulo, onClose, onVoltar, topo = 'fechar', ch
   const { top, bottom } = useAreaSegura();
   return (
     <Modal animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={onVoltar ?? onClose}>
-      <View style={estilos.tela}>
+      <AreaComTecladoSoAndroid style={estilos.tela}>
         <View style={[estilos.cabecalho, { paddingTop: top + 6 }]}>
           <Pressable accessibilityRole="button" onPress={onVoltar ?? onClose}
             style={({ pressed }) => [estilos.voltar, pressed ? estilos.pressionado : null]}>
@@ -41,7 +42,7 @@ export function PrescricaoModal({ titulo, onClose, onVoltar, topo = 'fechar', ch
           keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           {children}
         </ScrollView>
-      </View>
+      </AreaComTecladoSoAndroid>
     </Modal>
   );
 }

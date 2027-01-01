@@ -31,9 +31,11 @@ import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
 import { parseDecimalInput } from '../../../shared/utils/parseDecimalInput';
 import { useTheme } from '../../shared/theme';
+import { useFecharComVoltar, useVoltarDaSubtela } from '../../shared/voltar';
 import { useLocale, useT } from '../../shared/i18n';
 import { formatNumber } from '../../shared/i18n/formatters';
-import { KG_VALUES, kgToIndex } from '../cargaValues';
+import { cargaEstaNoSeletor, KG_VALUES, kgToIndex } from '../cargaValues';
+import { semZeroAEsquerda, valoresIniciais } from '../valoresDoFormulario';
 
 interface Props {
   sessaoExercicio: SessaoExercicioPrimitives;
@@ -55,6 +57,9 @@ interface Props {
   onProximoExercicio: () => void;
   onFinalizarSessao: () => void;
   onBack: () => void;
+  /** Descanso escolhido antes neste exercício, nesta sessão; `undefined` = ainda não escolheu. */
+  descansoEscolhido?: number | null;
+  onEscolherDescanso?: (sessaoExercicioId: string, segundos: number | null) => void;
 }
 
 interface TimerState { total: number; runId: number }
@@ -95,12 +100,14 @@ export function ExercicioDetalheScreen({
   onProximoExercicio,
   onFinalizarSessao,
   onBack,
+  descansoEscolhido,
+  onEscolherDescanso,
 }: Props) {
   const c = useTheme();
   const locale = useLocale();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
-  useAndroidBack(onBack);
+  useAndroidBack(useVoltarDaSubtela(onBack));
   const degrau2 = useDegrauForm(locale, { cargaVaziaEhConvite: true });
 
   const trackingType = sessaoExercicio.trackingTypeSnapshot;
@@ -108,46 +115,47 @@ export function ExercicioDetalheScreen({
   // --- form state ---
   const [mediaVisible, setMediaVisible] = useState(false);
 
-  const [cargaMode, setCargaMode] = useState<'carousel' | 'text'>('carousel');
-  const [cargaIndex, setCargaIndex] = useState(
-    sessaoExercicio.cargaPadrao != null ? kgIndexFor(sessaoExercicio.cargaPadrao) : 0,
-  );
-  const [cargaText, setCargaText] = useState(
-    sessaoExercicio.cargaPadrao != null ? String(sessaoExercicio.cargaPadrao) : '',
-  );
+  const inicio = valoresIniciais(sessaoExercicio, series);
+  const descansoInicial = descansoEscolhido !== undefined ? descansoEscolhido : sessaoExercicio.tempoDescansoSegundos ?? null;
+  // Carga/reps já feitas que o seletor não tem abrem digitadas, com o valor exato.
+  const cargaModeInicial = inicio.daUltimaSerie && inicio.cargaKg != null && !cargaEstaNoSeletor(inicio.cargaKg) ? 'text' : 'carousel';
+  const repsModeInicial = inicio.daUltimaSerie && (inicio.repeticoes ?? 0) > 30 ? 'text' : 'carousel';
+  // O teclado só sobe quando a pessoa pede para digitar, não ao abrir a tela.
+  const [pediuDigitar, setPediuDigitar] = useState(false);
 
-  const [repsMode, setRepsMode] = useState<'carousel' | 'text'>('carousel');
-  const [repsIndex, setRepsIndex] = useState(
-    Math.max(0, Math.min((sessaoExercicio.execucoesRecomendadas ?? 8) - 1, 29)),
-  );
-  const [repsText, setRepsText] = useState(
-    String(sessaoExercicio.execucoesRecomendadas ?? 8),
-  );
+  const [cargaMode, setCargaMode] = useState<'carousel' | 'text'>(cargaModeInicial);
+  const [cargaIndex, setCargaIndex] = useState(inicio.cargaKg != null ? kgIndexFor(inicio.cargaKg) : 0);
+  const [cargaText, setCargaText] = useState(inicio.cargaKg != null ? String(inicio.cargaKg) : '');
+
+  const [repsMode, setRepsMode] = useState<'carousel' | 'text'>(repsModeInicial);
+  const [repsIndex, setRepsIndex] = useState(Math.max(0, Math.min((inicio.repeticoes ?? 8) - 1, 29)));
+  const [repsText, setRepsText] = useState(String(inicio.repeticoes ?? 8));
 
   // --- non-strength form state ---
   const [duracaoMinText, setDuracaoMinText] = useState(
-    sessaoExercicio.duracaoRecomendadaSegundos != null ? String(Math.floor(sessaoExercicio.duracaoRecomendadaSegundos / 60)) : '',
+    inicio.duracaoSegundos != null ? String(Math.floor(inicio.duracaoSegundos / 60)) : '',
   );
   const [duracaoSecText, setDuracaoSecText] = useState(
-    sessaoExercicio.duracaoRecomendadaSegundos != null ? String(sessaoExercicio.duracaoRecomendadaSegundos % 60) : '',
+    inicio.duracaoSegundos != null ? String(inicio.duracaoSegundos % 60) : '',
   );
   const [intensidadeText, setIntensidadeText] = useState(
-    sessaoExercicio.intensidadeRecomendada != null ? String(sessaoExercicio.intensidadeRecomendada) : '',
+    inicio.intensidade != null ? String(inicio.intensidade) : '',
   );
   const [distanciaText, setDistanciaText] = useState(
-    sessaoExercicio.distanciaRecomendadaMetros != null ? String(sessaoExercicio.distanciaRecomendadaMetros) : '',
+    inicio.distanciaMetros != null ? String(inicio.distanciaMetros) : '',
   );
   const [holdSecText, setHoldSecText] = useState(
-    sessaoExercicio.duracaoRecomendadaSegundos != null ? String(sessaoExercicio.duracaoRecomendadaSegundos) : '',
+    inicio.duracaoSegundos != null ? String(inicio.duracaoSegundos) : '',
   );
   const [repsOnlyText, setRepsOnlyText] = useState(
-    sessaoExercicio.execucoesRecomendadas != null ? String(sessaoExercicio.execucoesRecomendadas) : '',
+    inicio.repeticoes != null ? String(inicio.repeticoes) : '',
   );
 
-  const [descanso, setDescanso] = useState<number | null>(sessaoExercicio.tempoDescansoSegundos ?? null);
+  const [descanso, setDescanso] = useState<number | null>(descansoInicial);
   const [metodo, setMetodo] = useState<MetodoSessao>(sessaoExercicio.metodo);
   const [customDescansoOpen, setCustomDescansoOpen] = useState(false);
   const [customDescansoText, setCustomDescansoText] = useState('');
+  useFecharComVoltar(customDescansoOpen && !sessaoExercicio.realizado, () => setCustomDescansoOpen(false));
 
   const [obs, setObs] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -167,21 +175,22 @@ export function ExercicioDetalheScreen({
   const timerMinimizedByScrollRef = useRef(false);
 
   useEffect(() => {
-    cargaTocadaRef.current = false;
-    repsTocadaRef.current = false;
-    setCargaMode('carousel');
-    setCargaIndex(sessaoExercicio.cargaPadrao != null ? kgIndexFor(sessaoExercicio.cargaPadrao) : 0);
-    setCargaText(sessaoExercicio.cargaPadrao != null ? String(sessaoExercicio.cargaPadrao) : '');
-    setRepsMode('carousel');
-    setRepsIndex(Math.max(0, Math.min((sessaoExercicio.execucoesRecomendadas ?? 8) - 1, 29)));
-    setRepsText(String(sessaoExercicio.execucoesRecomendadas ?? 8));
-    setDuracaoMinText(sessaoExercicio.duracaoRecomendadaSegundos != null ? String(Math.floor(sessaoExercicio.duracaoRecomendadaSegundos / 60)) : '');
-    setDuracaoSecText(sessaoExercicio.duracaoRecomendadaSegundos != null ? String(sessaoExercicio.duracaoRecomendadaSegundos % 60) : '');
-    setIntensidadeText(sessaoExercicio.intensidadeRecomendada != null ? String(sessaoExercicio.intensidadeRecomendada) : '');
-    setDistanciaText(sessaoExercicio.distanciaRecomendadaMetros != null ? String(sessaoExercicio.distanciaRecomendadaMetros) : '');
-    setHoldSecText(sessaoExercicio.duracaoRecomendadaSegundos != null ? String(sessaoExercicio.duracaoRecomendadaSegundos) : '');
-    setRepsOnlyText(sessaoExercicio.execucoesRecomendadas != null ? String(sessaoExercicio.execucoesRecomendadas) : '');
-    setDescanso(sessaoExercicio.tempoDescansoSegundos ?? null);
+    cargaTocadaRef.current = inicio.daUltimaSerie;
+    repsTocadaRef.current = inicio.daUltimaSerie;
+    setPediuDigitar(false);
+    setCargaMode(cargaModeInicial);
+    setCargaIndex(inicio.cargaKg != null ? kgIndexFor(inicio.cargaKg) : 0);
+    setCargaText(inicio.cargaKg != null ? String(inicio.cargaKg) : '');
+    setRepsMode(repsModeInicial);
+    setRepsIndex(Math.max(0, Math.min((inicio.repeticoes ?? 8) - 1, 29)));
+    setRepsText(String(inicio.repeticoes ?? 8));
+    setDuracaoMinText(inicio.duracaoSegundos != null ? String(Math.floor(inicio.duracaoSegundos / 60)) : '');
+    setDuracaoSecText(inicio.duracaoSegundos != null ? String(inicio.duracaoSegundos % 60) : '');
+    setIntensidadeText(inicio.intensidade != null ? String(inicio.intensidade) : '');
+    setDistanciaText(inicio.distanciaMetros != null ? String(inicio.distanciaMetros) : '');
+    setHoldSecText(inicio.duracaoSegundos != null ? String(inicio.duracaoSegundos) : '');
+    setRepsOnlyText(inicio.repeticoes != null ? String(inicio.repeticoes) : '');
+    setDescanso(descansoInicial);
     setMetodo(sessaoExercicio.metodo);
     setCustomDescansoOpen(false);
     setCustomDescansoText('');
@@ -225,7 +234,11 @@ export function ExercicioDetalheScreen({
   }, [repsReferencia, sessaoExercicio.id]);
   const mudarRepsIndex = useCallback((index: number) => { repsTocadaRef.current = true; setRepsIndex(index); }, []);
   const mudarCargaIndex = useCallback((index: number) => { cargaTocadaRef.current = true; setCargaIndex(index); }, []);
-  const mudarCargaText = useCallback((texto: string) => { cargaTocadaRef.current = true; setCargaText(texto); }, []);
+  const mudarCargaText = useCallback((texto: string) => { cargaTocadaRef.current = true; setCargaText((antes) => semZeroAEsquerda(texto, antes)); }, []);
+  const escolherDescanso = (segundos: number | null) => {
+    setDescanso(segundos);
+    onEscolherDescanso?.(sessaoExercicio.id, segundos);
+  };
 
   const startTimer = (segundos: number) => {
     timerMinimizedByScrollRef.current = false;
@@ -240,6 +253,7 @@ export function ExercicioDetalheScreen({
 
   // --- kg mode toggle ---
   const switchToText = () => {
+    setPediuDigitar(true);
     setCargaText(String(KG_VALUES[cargaIndex]));
     setCargaMode('text');
   };
@@ -251,6 +265,7 @@ export function ExercicioDetalheScreen({
   };
 
   const switchRepsToText = () => {
+    setPediuDigitar(true);
     setRepsText(String(repsIndex + 1));
     setRepsMode('text');
   };
@@ -263,6 +278,7 @@ export function ExercicioDetalheScreen({
 
   // sugestao fills text mode (exact decimal values may not be in carousel steps)
   const handleSugestao = () => {
+    setPediuDigitar(true);
     setCargaText(String(sugestao!.cargaSugerida));
     setCargaMode('text');
   };
@@ -289,7 +305,7 @@ export function ExercicioDetalheScreen({
   const handleConfirmCustomDescanso = () => {
     const num = parseInt(customDescansoText, 10);
     if (Number.isInteger(num) && num > 0) {
-      setDescanso(num);
+      escolherDescanso(num);
       setCustomDescansoOpen(false);
       setCustomDescansoText('');
     }
@@ -812,7 +828,8 @@ export function ExercicioDetalheScreen({
                   <TextInput
                     style={styles.cargaInput}
                     value={duracaoMinText}
-                    onChangeText={setDuracaoMinText}
+                    onChangeText={(texto) => setDuracaoMinText(semZeroAEsquerda(texto, duracaoMinText))}
+                    selectTextOnFocus
                     keyboardType="number-pad"
                     placeholder={t('sessao.detalhe.minPlaceholder')}
                     placeholderTextColor={c.inputPlaceholder}
@@ -822,7 +839,8 @@ export function ExercicioDetalheScreen({
                   <TextInput
                     style={styles.cargaInput}
                     value={duracaoSecText}
-                    onChangeText={setDuracaoSecText}
+                    onChangeText={(texto) => setDuracaoSecText(semZeroAEsquerda(texto, duracaoSecText))}
+                    selectTextOnFocus
                     keyboardType="number-pad"
                     placeholder={t('sessao.detalhe.segPlaceholder')}
                     placeholderTextColor={c.inputPlaceholder}
@@ -836,7 +854,8 @@ export function ExercicioDetalheScreen({
                 <TextInput
                   style={styles.cargaInput}
                   value={intensidadeText}
-                  onChangeText={setIntensidadeText}
+                  onChangeText={(texto) => setIntensidadeText(semZeroAEsquerda(texto, intensidadeText))}
+                  selectTextOnFocus
                   keyboardType="decimal-pad"
                   placeholder={t('sessao.detalhe.opcionalPlaceholder')}
                   placeholderTextColor={c.inputPlaceholder}
@@ -849,7 +868,8 @@ export function ExercicioDetalheScreen({
                 <TextInput
                   style={styles.cargaInput}
                   value={distanciaText}
-                  onChangeText={setDistanciaText}
+                  onChangeText={(texto) => setDistanciaText(semZeroAEsquerda(texto, distanciaText))}
+                  selectTextOnFocus
                   keyboardType="decimal-pad"
                   placeholder={t('sessao.detalhe.opcionalPlaceholder')}
                   placeholderTextColor={c.inputPlaceholder}
@@ -868,7 +888,8 @@ export function ExercicioDetalheScreen({
                 <TextInput
                   style={styles.cargaInput}
                   value={holdSecText}
-                  onChangeText={setHoldSecText}
+                  onChangeText={(texto) => setHoldSecText(semZeroAEsquerda(texto, holdSecText))}
+                  selectTextOnFocus
                   keyboardType="number-pad"
                   placeholder="0"
                   placeholderTextColor={c.inputPlaceholder}
@@ -888,7 +909,8 @@ export function ExercicioDetalheScreen({
                 <TextInput
                   style={styles.cargaInput}
                   value={repsOnlyText}
-                  onChangeText={setRepsOnlyText}
+                  onChangeText={(texto) => setRepsOnlyText(semZeroAEsquerda(texto, repsOnlyText))}
+                  selectTextOnFocus
                   keyboardType="number-pad"
                   placeholder="0"
                   placeholderTextColor={c.inputPlaceholder}
@@ -931,12 +953,13 @@ export function ExercicioDetalheScreen({
                   style={styles.cargaInput}
                   value={cargaText}
                   onChangeText={mudarCargaText}
+                  selectTextOnFocus
                   keyboardType="decimal-pad"
                   placeholder="0"
                   placeholderTextColor={c.inputPlaceholder}
                   textAlign="center"
                   editable={!isSubmittingSerie}
-                  autoFocus={repsMode !== 'text'}
+                  autoFocus={pediuDigitar && repsMode !== 'text'}
                 />
                 <View style={styles.adjustRow}>
                   {([-5, -2.5, 2.5, 5] as const).map((delta) => (
@@ -980,13 +1003,14 @@ export function ExercicioDetalheScreen({
                 <TextInput
                   style={styles.cargaInput}
                   value={repsText}
-                  onChangeText={(texto) => { repsTocadaRef.current = true; setRepsText(texto); }}
+                  onChangeText={(texto) => { repsTocadaRef.current = true; setRepsText(semZeroAEsquerda(texto, repsText)); }}
+                  selectTextOnFocus
                   keyboardType="number-pad"
                   placeholder="0"
                   placeholderTextColor={c.inputPlaceholder}
                   textAlign="center"
                   editable={!isSubmittingSerie}
-                  autoFocus
+                  autoFocus={pediuDigitar}
                 />
               </View>
             )}
@@ -1002,7 +1026,7 @@ export function ExercicioDetalheScreen({
                 return (
                   <Pressable
                     key={String(preset.value)}
-                    onPress={() => { setDescanso(preset.value); setCustomDescansoOpen(false); }}
+                    onPress={() => { escolherDescanso(preset.value); setCustomDescansoOpen(false); }}
                     style={[styles.chip, active ? styles.chipActive : null]}
                   >
                     <Text style={[styles.chipText, active ? styles.chipTextActive : null]}>{preset.value === null ? t('sessao.detalhe.descansoOff') : preset.label}</Text>

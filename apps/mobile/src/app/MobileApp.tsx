@@ -24,6 +24,7 @@ import { LocaleProvider, useT } from '../ui/shared/i18n';
 import { TabActivityContext } from '../ui/shared/tabActivity';
 import { ThemeContext, useTheme, useThemeProvider } from '../ui/shared/theme';
 import { type RenderEvolucaoExercicio, VerEvolucaoExercicioContext } from '../ui/shared/verEvolucaoExercicio';
+import { criarPilhaDeVoltar, VoltarContext } from '../ui/shared/voltar';
 import { codigosDaAba } from '../ui/treinos/codigo/codigosDaAba';
 import { EntradaLinkTreino, type LinkDeTreino } from '../ui/treinos/codigo/EntradaLinkTreino';
 import { EntrarNaContaParaCodigo } from '../ui/treinos/codigo/EntrarNaContaParaCodigo';
@@ -140,19 +141,27 @@ function AppContent() {
   // Registrado UMA vez no mount: BackHandler é LIFO, então este handler fica no
   // FUNDO da pilha e subtelas registradas depois têm prioridade. Re-registrar a
   // cada troca de aba o colocava no topo e engolia o back das subtelas.
+  // Um nível por vez: painel aberto na aba → aba Sessão → sistema.
+  const [pilhaDeVoltar] = useState(criarPilhaDeVoltar);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (pilhaDeVoltar.fecharTopo()) return true;
       if (activeModuleRef.current === 'perfil') {
         setActiveModule(lastTabRef.current);
         return true;
       }
+      if (activeModuleRef.current !== 'sessao') {
+        lastTabRef.current = 'sessao';
+        setActiveModule('sessao');
+        return true;
+      }
       // Em DEV (Expo Go) consumimos o evento para o launcher não aparecer.
-      // Em produção deixamos o SO agir: back no tab root minimiza o app —
+      // Em produção deixamos o SO agir: back na aba Sessão minimiza o app —
       // consumir sempre deixava o usuário "preso" sem conseguir minimizar.
       return __DEV__;
     });
     return () => sub.remove();
-  }, []);
+  }, [pilhaDeVoltar]);
 
   useEffect(() => {
     void Promise.all([
@@ -245,6 +254,7 @@ function AppContent() {
       </View>
 
       {/* ── Content ── */}
+      <VoltarContext.Provider value={pilhaDeVoltar}>
       <View style={styles.container}>
         {tabPage('sessao', (
           <VerEvolucaoExercicioContext.Provider value={renderExercicio}>
@@ -304,6 +314,7 @@ function AppContent() {
           />
         ))}
       </View>
+      </VoltarContext.Provider>
 
       {/* ── Bottom tab bar ── */}
       <View style={[styles.tabBar, { paddingBottom: insets.bottom + 4 }]}>

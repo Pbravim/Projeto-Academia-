@@ -8,6 +8,7 @@ import { useT } from '../../shared/i18n';
 import type { AppLocale } from '../../shared/i18n/core';
 import { formatNumber } from '../../shared/i18n/formatters';
 import { useTheme } from '../../shared/theme';
+import { useFecharComVoltar } from '../../shared/voltar';
 import { cargaEstaNoSeletor, KG_VALUES } from '../cargaValues';
 import { useDegrauForm } from '../hooks/useDegrauForm';
 import { buildProgressaoExercicioViewModel } from '../presenters/buildProgressaoExercicioViewModel';
@@ -62,6 +63,10 @@ export function SeriesRegistradasList({
   const [deletingSerieIds, setDeletingSerieIds] = useState<Set<string>>(new Set());
   const [degrauAbertoSerieId, setDegrauAbertoSerieId] = useState<string | null>(null);
   const degrauForm = useDegrauForm(locale);
+  // Só o que está na tela: uma série apagada com o painel aberto não segura o voltar.
+  const naLista = (id: string | null) => series.some((s) => s.id === id);
+  useFecharComVoltar(naLista(editingSerieId), () => setEditingSerieId(null));
+  useFecharComVoltar(naLista(degrauAbertoSerieId) && degrauAbertoSerieId !== editingSerieId, () => setDegrauAbertoSerieId(null));
 
   const formatKgItem = useCallback((i: number) => formatNumber(KG_VALUES[i], locale), [locale]);
   const formatRepsItem = useCallback((i: number) => String(i + 1), []);

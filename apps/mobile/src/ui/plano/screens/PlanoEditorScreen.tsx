@@ -1,5 +1,5 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { DiaSemana } from '../../../domain/plano/entities/DiaSemana';
@@ -11,6 +11,7 @@ import type { PlanoSemanal } from '../../../domain/plano/repositories/PlanoSeman
 import { useLocale, useT } from '../../shared/i18n';
 import { formatFullDate } from '../../shared/i18n/formatters';
 import { useTheme } from '../../shared/theme';
+import { useFecharComVoltar } from '../../shared/voltar';
 import { BlocoEditorCard } from '../components/BlocoEditorCard';
 import { TreinoDoDiaModal } from '../components/TreinoDoDiaModal';
 import {
@@ -49,7 +50,18 @@ export function PlanoEditorScreen({ plano, semanas, treinos, blocoAtualId, onSal
 
   const nomes = useMemo(() => new Map(treinos.map((tr) => [tr.id, tr.name])), [treinos]);
   const mudar = (fn: (r: RascunhoPlano) => RascunhoPlano) => { setErro(null); setAlterado(true); setConfirmandoSaida(false); setRascunho(fn); };
-  const voltar = () => { if (alterado && !salvando) setConfirmandoSaida(true); else onVoltar(); };
+  const rolagem = useRef<ScrollView>(null);
+  const voltar = () => {
+    if (!alterado || salvando) { onVoltar(); return; }
+    setConfirmandoSaida(true);
+    // A pergunta fica no topo: pelo voltar do Android a pessoa pode estar no fim da tela.
+    rolagem.current?.scrollTo({ y: 0, animated: true });
+  };
+  useFecharComVoltar(true, () => {
+    if (salvando) return;
+    if (confirmandoSaida) setConfirmandoSaida(false);
+    else voltar();
+  });
   const total = totalSemanasDoPlano(rascunho.blocos.map((b, i) => ({ ...b, id: b.chave, ordem: i })));
   const andaNoCalendario = precisaDeDataInicio(rascunho.blocos);
   const blocoDoDia = diaAberto ? rascunho.blocos.find((b) => b.chave === diaAberto.chave) : undefined;
@@ -68,7 +80,7 @@ export function PlanoEditorScreen({ plano, semanas, treinos, blocoAtualId, onSal
   };
 
   return (
-    <ScrollView style={styles.tela} contentContainerStyle={styles.conteudo} keyboardShouldPersistTaps="handled">
+    <ScrollView ref={rolagem} style={styles.tela} contentContainerStyle={styles.conteudo} keyboardShouldPersistTaps="handled">
       <Pressable accessibilityRole="button" testID="voltar-plano" onPress={voltar} style={styles.voltar} hitSlop={8}>
         <Text style={styles.voltarTexto}>{t('common.backArrow')}</Text>
       </Pressable>
