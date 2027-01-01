@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 import { KG_VALUES, kgToIndex } from '../cargaValues';
+import { semZeroAEsquerda } from '../valoresDoFormulario';
 
 import { PickerCarousel } from './PickerCarousel';
 
@@ -53,7 +54,8 @@ export function SerieEditor({
             <TextInput
               style={styles.editKgInput}
               value={editKgText}
-              onChangeText={onChangeEditKgText}
+              onChangeText={(texto) => onChangeEditKgText(semZeroAEsquerda(texto))}
+              selectTextOnFocus
               keyboardType="decimal-pad"
               textAlign="center"
             />

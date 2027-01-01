@@ -14,6 +14,7 @@ import { type AppLocale,translate } from '../../shared/i18n/core';
 import { formatTime } from '../../shared/i18n/formatters';
 import { METODO_CONFIG, metodoLabel } from '../../shared/metodoPresentation';
 import { useTheme } from '../../shared/theme';
+import { useFecharComVoltar } from '../../shared/voltar';
 import { AddExercicioSection } from '../components/AddExercicioSection';
 import { AvisoSeriesApagadas } from '../components/AvisoSeriesApagadas';
 import { ExercicioCard } from '../components/ExercicioCard';
@@ -103,6 +104,11 @@ export function SessaoAtivaScreen({
   const [selectedExercicioId, setSelectedExercicioId] = useState<string | null>(null);
   const [mediaViewerItem, setMediaViewerItem] = useState<{ nome: string; mediaLocal: string | null } | null>(null);
   const [confirmCancelarVisible, setConfirmCancelarVisible] = useState(false);
+  // A série não guarda descanso e a tela do exercício desmonta ao voltar: a
+  // escolha de cada exercício fica aqui enquanto a sessão está aberta.
+  const [descansos, setDescansos] = useState<Record<string, number | null>>({});
+  const onEscolherDescanso = (id: string, segundos: number | null) => setDescansos((antes) => ({ ...antes, [id]: segundos }));
+  useFecharComVoltar(showAddExercise, onToggleShowAddExercise);
   const handleCancelar = () => {
     setConfirmCancelarVisible(true);
   };
@@ -143,7 +149,10 @@ export function SessaoAtivaScreen({
         return (
           <>
             <BiSetDetalheScreen
+              key={grupoId}
               grupoItens={grupoItens}
+              descansoEscolhido={descansos[grupoIds[0]]}
+              onEscolherDescanso={onEscolherDescanso}
               grupoColor={color}
               sugestoes={sugestoes}
               isLastExercicio={isLastExercicio}
@@ -178,6 +187,8 @@ export function SessaoAtivaScreen({
           <ExercicioDetalheScreen
             sessaoExercicio={item.sessaoExercicio}
             series={item.series}
+            descansoEscolhido={descansos[selectedExercicioId]}
+            onEscolherDescanso={onEscolherDescanso}
             sugestao={sugestoes[selectedExercicioId] ?? null}
             isLastExercicio={isLastExercicio}
             canFinalizar={temSerieValida}

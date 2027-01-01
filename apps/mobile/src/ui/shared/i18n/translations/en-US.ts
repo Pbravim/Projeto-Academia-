@@ -705,6 +705,7 @@ export const enUS = {
       catLabel: 'Cat:',
       equipLabel: 'Equip:',
       clearFilters: '✕ Clear filters',
+      clearSearch: 'Clear search',
       noneFound: 'No exercise found.',
     },
     form: {

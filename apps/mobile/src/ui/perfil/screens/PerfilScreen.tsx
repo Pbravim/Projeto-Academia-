@@ -29,6 +29,7 @@ import { LineChart, type LineChartPoint } from '../../shared/LineChart';
 import { useTheme, useThemePreference, type ThemePreference } from '../../shared/theme';
 import { useLocale, useLocalePreference, useT } from '../../shared/i18n';
 import { useTabActive } from '../../shared/tabActivity';
+import { useFecharComVoltar } from '../../shared/voltar';
 import { SUPPORTED_LANGUAGES } from '../../shared/i18n/languages';
 import { LanguagePickerModal } from '../../shared/components/LanguagePickerModal';
 import { formatFullDate, formatKgCompacto, formatTime } from '../../shared/i18n/formatters';
@@ -113,7 +114,7 @@ function MetricTabs({
               pressed && !active ? styles.metricTabPressed : null,
             ]}
           >
-            <Text style={styles.metricTabIcon}>{s.icon}</Text>
+            <Text style={[styles.metricTabIcon, active ? { color: c.accentText } : null]}>{s.icon}</Text>
             <Text style={[styles.metricTabLabel, active ? { color: c.accentText } : null]}>
               {s.label}
             </Text>
@@ -158,6 +159,8 @@ export function PerfilScreen({
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [isLangPickerOpen, setIsLangPickerOpen] = useState(false);
   const [isPesoOpen, setIsPesoOpen] = useState(false);
+  useFecharComVoltar(isPesoOpen, () => setIsPesoOpen(false));
+  useFecharComVoltar(isConfigOpen, () => setIsConfigOpen(false));
   const scrollRef = useRef<ScrollView>(null);
   // #171: a aba fica montada (keep-alive); ao reabrir o Perfil, volta ao topo em vez da rolagem anterior.
   const abaAtiva = useTabActive();
@@ -335,7 +338,7 @@ export function PerfilScreen({
                       pressed && !active ? styles.themeOptionPressed : null,
                     ]}
                   >
-                    <Text style={styles.themeIcon}>{opt.icon}</Text>
+                    <Text style={[styles.themeIcon, active ? styles.themeOptionLabelActive : null]}>{opt.icon}</Text>
                     <Text style={[styles.themeOptionLabel, active ? styles.themeOptionLabelActive : null]}>
                       {t(opt.labelKey)}
                     </Text>
@@ -782,7 +785,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     },
     themeOptionActive: { backgroundColor: c.accent },
     themeOptionPressed: { opacity: 0.5 },
-    themeIcon: { fontSize: 13 },
+    themeIcon: { color: c.textSecondary, fontSize: 13 },
     themeOptionLabel: { color: c.textSecondary, fontSize: 12, fontWeight: '600' },
     themeOptionLabelActive: { color: c.accentText },
 
@@ -822,7 +825,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     },
     metricTabActive: { backgroundColor: c.accent, borderColor: c.accent },
     metricTabPressed: { opacity: 0.6 },
-    metricTabIcon: { fontSize: 13 },
+    metricTabIcon: { color: c.textSecondary, fontSize: 13 },
     metricTabLabel: { color: c.textSecondary, fontSize: 13, fontWeight: '700' },
 
     // ── Medidas ──
@@ -831,7 +834,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       backgroundColor: c.cardAlt, borderRadius: 16, padding: 14, gap: 12,
     },
     medicaoRowPressed: { opacity: 0.7 },
-    medicaoIcon: { fontSize: 22, width: 28, textAlign: 'center' },
+    medicaoIcon: { color: c.textPrimary, fontSize: 22, width: 28, textAlign: 'center' },
     medicaoInfo: { flex: 1, gap: 2 },
     medicaoLabel: { color: c.textPrimary, fontSize: 15, fontWeight: '700' },
     medicaoValor: { color: c.textSecondary, fontSize: 13, fontWeight: '600' },

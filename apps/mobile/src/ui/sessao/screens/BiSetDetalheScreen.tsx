@@ -15,7 +15,7 @@ import { useLocale, useT } from '../../shared/i18n';
 import { type AppLocale,translate } from '../../shared/i18n/core';
 import { formatNumber } from '../../shared/i18n/formatters';
 import { useTheme } from '../../shared/theme';
-import { KG_VALUES, kgToIndex } from '../cargaValues';
+import { cargaEstaNoSeletor, KG_VALUES, kgToIndex } from '../cargaValues';
 import { DegrauForm } from '../components/DegrauForm';
 import { MetodoSelector } from '../components/MetodoSelector';
 import { PickerCarousel } from '../components/PickerCarousel';
@@ -23,6 +23,7 @@ import { RestTimerBanner } from '../components/RestTimerBanner';
 import { DegrauChip } from '../components/SerieRow';
 import { parseDegrauInput, useDegrauForm } from '../hooks/useDegrauForm';
 import { mostraDescanso, precisaDegrauPrescrito } from '../presenters/segmentosPresentation';
+import { semZeroAEsquerda, valoresIniciais } from '../valoresDoFormulario';
 
 
 const DESCANSO_PRESETS: { label: string; value: number | null }[] = [
@@ -63,6 +64,9 @@ interface Props {
   onProximoExercicio: () => void;
   onFinalizarSessao: () => void;
   onBack: () => void;
+  /** Descanso escolhido antes neste grupo, nesta sessão; `undefined` = ainda não escolheu. */
+  descansoEscolhido?: number | null;
+  onEscolherDescanso?: (sessaoExercicioId: string, segundos: number | null) => void;
 }
 
 export function BiSetDetalheScreen({
@@ -81,6 +85,8 @@ export function BiSetDetalheScreen({
   onProximoExercicio,
   onFinalizarSessao,
   onBack,
+  descansoEscolhido,
+  onEscolherDescanso,
 }: Props) {
   const c = useTheme();
   const locale = useLocale();
@@ -88,29 +94,27 @@ export function BiSetDetalheScreen({
   const styles = useMemo(() => makeStyles(c), [c]);
   useAndroidBack(onBack);
 
+  // Lidos só na montagem: cada exercício abre na última série desta sessão ou na prescrição.
+  const [iniciais] = useState(() => grupoItens.map((item) => valoresIniciais(item.sessaoExercicio, item.series)));
   const [cargaModes, setCargaModes] = useState<Array<'carousel' | 'text'>>(() =>
-    grupoItens.map(() => 'carousel' as const)
+    iniciais.map((v) => (v.daUltimaSerie && v.cargaKg != null && !cargaEstaNoSeletor(v.cargaKg) ? 'text' : 'carousel'))
   );
   const [cargaIndexes, setCargaIndexes] = useState<number[]>(() =>
-    grupoItens.map((item) =>
-      item.sessaoExercicio.cargaPadrao != null ? kgIndexFor(item.sessaoExercicio.cargaPadrao) : 0
-    )
+    iniciais.map((v) => (v.cargaKg != null ? kgIndexFor(v.cargaKg) : 0))
   );
   const [cargaTexts, setCargaTexts] = useState<string[]>(() =>
-    grupoItens.map((item) =>
-      item.sessaoExercicio.cargaPadrao != null ? String(item.sessaoExercicio.cargaPadrao) : '0'
-    )
+    iniciais.map((v) => String(v.cargaKg ?? 0))
   );
   const [repsModes, setRepsModes] = useState<Array<'carousel' | 'text'>>(() =>
-    grupoItens.map(() => 'carousel' as const)
+    iniciais.map((v) => (v.daUltimaSerie && (v.repeticoes ?? 0) > 30 ? 'text' : 'carousel'))
   );
+  // O teclado só sobe quando a pessoa pede para digitar, não ao abrir a tela.
+  const [pediuDigitar, setPediuDigitar] = useState(false);
   const [repsIndexes, setRepsIndexes] = useState<number[]>(() =>
-    grupoItens.map((item) =>
-      Math.max(0, Math.min((item.sessaoExercicio.execucoesRecomendadas ?? 8) - 1, 29))
-    )
+    iniciais.map((v) => Math.max(0, Math.min((v.repeticoes ?? 8) - 1, 29)))
   );
   const [repsTexts, setRepsTexts] = useState<string[]>(() =>
-    grupoItens.map((item) => String(item.sessaoExercicio.execucoesRecomendadas ?? 8))
+    iniciais.map((v) => String(v.repeticoes ?? 8))
   );
 
   // Degrau 2 prescrito por exercicio (drop_set/rest_pause) — convite, nao obrigacao.
@@ -124,8 +128,12 @@ export function BiSetDetalheScreen({
   const [degrau2Errors, setDegrau2Errors] = useState<Array<string | null>>(() => grupoItens.map(() => null));
 
   const [descanso, setDescanso] = useState<number | null>(
-    grupoItens[0]?.sessaoExercicio.tempoDescansoSegundos ?? null
+    descansoEscolhido !== undefined ? descansoEscolhido : grupoItens[0]?.sessaoExercicio.tempoDescansoSegundos ?? null
   );
+  const escolherDescanso = (segundos: number | null) => {
+    setDescanso(segundos);
+    if (grupoItens[0]) onEscolherDescanso?.(grupoItens[0].sessaoExercicio.id, segundos);
+  };
   const [obs, setObs] = useState('');
 
   // "+ degrau" inline por linha do set pareado — um por vez.
@@ -169,6 +177,7 @@ export function BiSetDetalheScreen({
     setMode(setCargaModes, i, 'carousel');
   };
   const switchRepsToText = (i: number) => {
+    setPediuDigitar(true);
     updateArr(setRepsTexts, i, String(repsIndexes[i] + 1));
     setMode(setRepsModes, i, 'text');
   };
@@ -445,7 +454,8 @@ export function BiSetDetalheScreen({
                       <TextInput
                         style={styles.cargaInput}
                         value={cargaTexts[i]}
-                        onChangeText={(text) => updateArr(setCargaTexts, i, text)}
+                        onChangeText={(text) => updateArr(setCargaTexts, i, semZeroAEsquerda(text))}
+                        selectTextOnFocus
                         keyboardType="decimal-pad"
                         placeholder="0"
                         placeholderTextColor={c.inputPlaceholder}
@@ -494,13 +504,14 @@ export function BiSetDetalheScreen({
                       <TextInput
                         style={styles.cargaInput}
                         value={repsTexts[i]}
-                        onChangeText={(text) => updateArr(setRepsTexts, i, text)}
+                        onChangeText={(text) => updateArr(setRepsTexts, i, semZeroAEsquerda(text))}
+                        selectTextOnFocus
                         keyboardType="number-pad"
                         placeholder="0"
                         placeholderTextColor={c.inputPlaceholder}
                         textAlign="center"
                         editable={!isSubmitting}
-                        autoFocus
+                        autoFocus={pediuDigitar}
                       />
                     </View>
                   )}
@@ -541,7 +552,7 @@ export function BiSetDetalheScreen({
                   return (
                     <Pressable
                       key={String(preset.value)}
-                      onPress={() => setDescanso(preset.value)}
+                      onPress={() => escolherDescanso(preset.value)}
                       style={[styles.chip, active ? styles.chipActive : null]}
                     >
                       <Text style={[styles.chipText, active ? styles.chipTextActive : null]}>{preset.value === null ? t('sessao.detalhe.descansoOff') : preset.label}</Text>

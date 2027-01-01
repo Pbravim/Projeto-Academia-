@@ -706,6 +706,7 @@ export const ptBR = {
       catLabel: 'Cat:',
       equipLabel: 'Equip:',
       clearFilters: '✕ Limpar filtros',
+      clearSearch: 'Limpar busca',
       noneFound: 'Nenhum exercício encontrado.',
     },
     form: {

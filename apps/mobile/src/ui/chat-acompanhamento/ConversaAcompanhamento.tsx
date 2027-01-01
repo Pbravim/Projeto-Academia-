@@ -1,6 +1,6 @@
 import type { MensagemAcompanhamento, PapelNoVinculo } from '@academia/contracts';
 import { useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ConversaEncerradaError, ConversaIndisponivelError, PrazoRemocaoExpiradoError } from '../../infrastructure/chat-acompanhamento/ChatAcompanhamentoApi';
@@ -24,6 +24,7 @@ interface Props {
 
 export function ConversaAcompanhamento(props: Props) {
   const text = chatText[useLocale()];
+  const styles = makeStyles(useTheme());
   const [aberta, setAberta] = useState(false);
   const [avisoNotificacao, setAvisoNotificacao] = useState(false);
   const [rascunhoAtual, editar] = useState<Rascunho>(rascunhoVazio);
@@ -35,7 +36,7 @@ export function ConversaAcompanhamento(props: Props) {
         setAberta(true);
         void props.api.habilitarNotificacoes().then((habilitada) => setAvisoNotificacao(!habilitada)).catch(() => setAvisoNotificacao(true));
       }} />
-      {avisoNotificacao ? <Text accessibilityLiveRegion="polite">{text.notificacoesDesativadas}</Text> : null}
+      {avisoNotificacao ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{text.notificacoesDesativadas}</Text> : null}
       {aberta ? (
         <ConversaModal {...props} rascunho={rascunhoAtual} editar={editar} anexo={anexoPendente} editarAnexo={editarAnexo} fechar={() => setAberta(false)} />
       ) : null}
@@ -70,7 +71,8 @@ function ConversaModal({ api, id, papel, nome, fechar, rascunho, editar, anexo, 
   return (
     <Modal visible onRequestClose={fechar}>
       <SafeAreaView style={styles.safe}>
-        <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {/* Também no Android: de borda a borda, a janela não encolhe com o teclado. */}
+        <KeyboardAvoidingView style={styles.safe} behavior="padding">
           <View accessibilityViewIsModal style={styles.tela}>
             <View style={styles.acoes}>
               <View style={styles.acao}><SecondaryButton label={text.fechar} onPress={fechar} /></View>

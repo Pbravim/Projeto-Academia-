@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BackHandler } from 'react-native';
 
 import type { TreinoPrimitives } from '../../domain/treinos/entities/Treino';
@@ -99,8 +99,11 @@ export function TreinoFeature({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só um link novo abre a importação
   }, [linkDeTreino]);
 
-  useEffect(() => {
-    if (!selectedTreino && !importando && !editandoPlano) return undefined;
+  // Layout effect: registra ANTES do `useAndroidBack` da tela aberta, que fica
+  // no topo da pilha (LIFO) — o detalhe salva o que foi digitado antes de sair.
+  // Com a aba escondida não registra, senão consumiria o voltar da aba visível.
+  useLayoutEffect(() => {
+    if (!isTabActive || (!selectedTreino && !importando && !editandoPlano)) return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (editandoPlano) {
         ciclo?.fecharEditor();
@@ -113,7 +116,7 @@ export function TreinoFeature({
     });
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- closeDetail é recriada a cada render; o listener deve ser (re)registrado só quando o treino selecionado/importando muda
-  }, [selectedTreino, importando, editandoPlano]);
+  }, [selectedTreino, importando, editandoPlano, isTabActive]);
 
   const tela = () => {
     if (ciclo && editandoPlano) {

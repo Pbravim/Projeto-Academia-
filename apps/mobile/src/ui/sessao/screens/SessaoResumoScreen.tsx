@@ -7,6 +7,7 @@ import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { useLocale, useT } from '../../shared/i18n';
 import { formatNumber } from '../../shared/i18n/formatters';
 import { useTheme } from '../../shared/theme';
+import { useFecharComVoltar } from '../../shared/voltar';
 import { useHistoricoAnteriorDaSessao } from '../hooks/useHistoricoAnteriorDaSessao';
 import { buildSessaoResumoViewModel } from '../presenters/buildSessaoResumoViewModel';
 
@@ -21,6 +22,7 @@ export function SessaoResumoScreen({ detalhe, onFechar, getHistoricoAnterior }: 
   const locale = useLocale();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
+  useFecharComVoltar(true, onFechar);
   const { historico, failed } = useHistoricoAnteriorDaSessao(detalhe, getHistoricoAnterior);
   const vm = buildSessaoResumoViewModel(detalhe, locale, historico ?? undefined);
 

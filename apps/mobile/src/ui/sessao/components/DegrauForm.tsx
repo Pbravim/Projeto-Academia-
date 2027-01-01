@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 import type { DegrauFormState } from '../hooks/useDegrauForm';
+import { semZeroAEsquerda } from '../valoresDoFormulario';
 
 /** Só os campos/erro/setters — não exige `reset`/`prefillFrom`/`toInput` (chamados fora deste componente). */
 export type DegrauFormFieldsState = Pick<
@@ -34,7 +35,8 @@ export function DegrauForm({ titulo, form, showDescanso, onConfirm, onCancel }: 
           <TextInput
             style={styles.input}
             value={form.cargaText}
-            onChangeText={form.setCargaText}
+            onChangeText={(texto) => form.setCargaText(semZeroAEsquerda(texto))}
+            selectTextOnFocus
             keyboardType="decimal-pad"
             placeholder="0"
             placeholderTextColor={c.inputPlaceholder}
@@ -46,7 +48,8 @@ export function DegrauForm({ titulo, form, showDescanso, onConfirm, onCancel }: 
           <TextInput
             style={styles.input}
             value={form.repsText}
-            onChangeText={form.setRepsText}
+            onChangeText={(texto) => form.setRepsText(semZeroAEsquerda(texto))}
+            selectTextOnFocus
             keyboardType="number-pad"
             placeholder="0"
             placeholderTextColor={c.inputPlaceholder}
