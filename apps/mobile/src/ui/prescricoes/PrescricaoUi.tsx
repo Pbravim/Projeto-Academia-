@@ -5,10 +5,12 @@ import {
 } from 'react-native';
 
 import { gruposDaFicha } from '../../application/prescricoes/gruposDaFicha';
+import { exerciseNameLabel } from '../exercises/exerciseNameLabel';
 import { Chevron } from '../shared/components/Chevron';
 import { JanelaDoApp } from '../shared/components/JanelaDoApp';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
+import { formatNumber } from '../shared/i18n/formatters';
 import { useTheme } from '../shared/theme';
 
 import { periodoDaFicha } from './fichaRecebida';
@@ -110,7 +112,7 @@ export function ResumoFicha({ ficha, abrirMidia, paraAluno = false }: {
       {periodo ? <Text style={estilos.texto}>{periodo}</Text> : null}
       {ficha.exercicios.map((item, indice) => (
         <View key={item.id} style={estilos.grupo}>
-          <Text style={estilos.texto}>{item.nome}{item.proprio ? ` · ${texto.exercicioProprio}` : ''}</Text>
+          <Text style={estilos.texto}>{exerciseNameLabel(item.nome)}{item.proprio ? ` · ${texto.exercicioProprio}` : ''}</Text>
           {item.instrucoes ? <Text style={estilos.texto}>{item.instrucoes}</Text> : null}
           {item.temMidia && abrirMidia ? <SecondaryButton label={`${texto.abrirMidia} · ${item.nome}`}
             onPress={() => abrirMidia(item)} /> : null}
@@ -129,6 +131,7 @@ export function ResumoRecomendacao({ recomendacao, sequencia, style }: {
   recomendacao?: ExercicioDePrescricao['recomendacao']; sequencia?: number; style?: StyleProp<TextStyle>;
 }) {
   const { texto, estilos } = usePrescricaoUi();
+  const locale = useLocale();
   const repeticoes = recomendacao?.repeticoes === undefined ? ''
     : recomendacao.repeticoesMax === undefined ? `${recomendacao.repeticoes}` : `${recomendacao.repeticoes}–${recomendacao.repeticoesMax}`;
   return recomendacao ? <Text style={style ?? estilos.texto}>{[
@@ -136,7 +139,7 @@ export function ResumoRecomendacao({ recomendacao, sequencia, style }: {
     recomendacao.metodo ? texto[ROTULO_DO_METODO[recomendacao.metodo]] : '',
     recomendacao.series === undefined ? '' : `${texto.series} · ${recomendacao.series}`,
     repeticoes ? `${texto.repeticoes} · ${repeticoes}` : '',
-    recomendacao.cargaKg === undefined ? '' : `${recomendacao.cargaKg} kg`,
+    recomendacao.cargaKg === undefined ? '' : `${formatNumber(recomendacao.cargaKg, locale)} kg`,
     recomendacao.duracaoSegundos === undefined ? '' : `${texto.duracao} · ${recomendacao.duracaoSegundos}`,
     recomendacao.descansoSegundos === undefined ? '' : `${texto.descanso} · ${recomendacao.descansoSegundos}`,
   ].filter(Boolean).join(' · ')}</Text> : null;

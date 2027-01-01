@@ -3,8 +3,10 @@ import { memo, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
+import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel, muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
+import { ListaEmPartes } from '../../shared/components/ListaEmPartes';
 import { resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
@@ -45,7 +47,7 @@ export const ExercisePickerGroup = memo(function ExercisePickerGroup({ group, it
 
       {isOpen ? (
         <View style={styles.pickerGroupBody}>
-          {items.map((exercise) => {
+          <ListaEmPartes itens={items}>{(exercise) => {
             const isSelected = selected.has(exercise.id);
             const gifSource = resolveThumbSource(exercise.mediaLocal, exercise.id);
             const hasMedia = gifSource !== null || exercise.mediaOnline !== null;
@@ -87,7 +89,7 @@ export const ExercisePickerGroup = memo(function ExercisePickerGroup({ group, it
                   )}
                   <View style={styles.flex1}>
                     <Text style={styles.availableName}>{exerciseNameLabel(exercise.name)}</Text>
-                    <Text style={styles.availableMeta}>{exercise.category ? `${muscleGroupsLabel(exercise.groupMuscles, locale)} · ${exercise.category}` : muscleGroupsLabel(exercise.groupMuscles, locale)}</Text>
+                    <Text style={styles.availableMeta}>{exercise.category ? `${muscleGroupsLabel(exercise.groupMuscles, locale)} · ${metadataLabel('category', exercise.category, locale)}` : muscleGroupsLabel(exercise.groupMuscles, locale)}</Text>
                   </View>
                   {isSelected ? (
                     <View style={styles.checkmark}><Text style={styles.checkmarkText}>✓</Text></View>
@@ -95,7 +97,7 @@ export const ExercisePickerGroup = memo(function ExercisePickerGroup({ group, it
                 </View>
               </Pressable>
             );
-          })}
+          }}</ListaEmPartes>
         </View>
       ) : null}
     </View>

@@ -9,6 +9,7 @@ import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import type { VinculoAcompanhamentoApi } from '../../infrastructure/vinculos-acompanhamento/VinculoAcompanhamentoApi';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
+import { formatNumber } from '../shared/i18n/formatters';
 import { useTheme } from '../shared/theme';
 
 const textos = {
@@ -198,7 +199,7 @@ function RetornoAluno({ api, vinculoId, nome, text }: { api: RetornoApi; vinculo
 }
 
 function ListaPersonal({ api, vinculoId, text }: Props & { text: Texto }) {
-  const c = useTheme(); const styles = makeStyles(c);
+  const c = useTheme(); const styles = makeStyles(c); const locale = useLocale();
   const [page, setPage] = useState<PaginaSessoesCompartilhadas | null>(null);
   const [busy, setBusy] = useState(false); const [offline, setOffline] = useState(false); const [erro, setErro] = useState(false);
   const generation = useRef(0); const connected = useRef(false); const appActive = useRef(AppState.currentState === 'active');
@@ -258,7 +259,7 @@ function ListaPersonal({ api, vinculoId, text }: Props & { text: Texto }) {
         {sessao.exercicios.map((item) => <View key={item.exercicioId} style={styles.exercise}>
           <Text style={styles.body}>{item.nome}</Text>
           {sessao.registros.filter((registro) => registro.exercicioId === item.exercicioId).map((registro, index) => <Text key={`${item.exercicioId}-${index}`} style={styles.muted}>
-            {[registro.repeticoes === null ? null : `${registro.repeticoes} reps`, registro.cargaKg === null ? null : `${registro.cargaKg} kg`,
+            {[registro.repeticoes === null ? null : `${registro.repeticoes} reps`, registro.cargaKg === null ? null : `${formatNumber(registro.cargaKg, locale)} kg`,
               registro.duracaoSegundos === null ? null : `${registro.duracaoSegundos} s`].filter(Boolean).join(' · ')}
           </Text>)}
         </View>)}

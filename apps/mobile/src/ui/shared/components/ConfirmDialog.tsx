@@ -130,6 +130,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     },
     confirmBtnDestructive: { backgroundColor: c.error },
     confirmBtnText: { color: c.accentText, fontSize: 14, fontWeight: '800' },
-    confirmBtnTextDestructive: { color: '#ffffff' },
+    confirmBtnTextDestructive: { color: c.errorText },
   });
 }

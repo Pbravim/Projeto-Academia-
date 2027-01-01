@@ -46,8 +46,8 @@ export function RelatorioDoCicloScreen({ carregar, onVoltar }: Props) {
 
   const data = (dia: string) => formatMediumDate(instanteDoDia(dia), locale);
   const textoDaAderencia = (a: Aderencia) => (a.percentual == null
-    ? t(a.indisponivel ? 'plano.relatorio.aderenciaIndisponivel' : 'plano.relatorio.semPrevisto', { feitos: a.feitos })
-    : t('plano.relatorio.feitosDePrevistos', { feitos: a.cumpridos, previstos: a.previstos, percentual: a.percentual }));
+    ? t(`plano.relatorio.${a.indisponivel ? 'aderenciaIndisponivel' : 'semPrevisto'}${a.feitos === 1 ? 'Um' : ''}`, { feitos: a.feitos })
+    : t(a.previstos === 1 ? 'plano.relatorio.feitosDePrevistoUm' : 'plano.relatorio.feitosDePrevistos', { feitos: a.cumpridos, previstos: a.previstos, percentual: a.percentual }));
   const valor = (chave: ChaveDeEvolucao, n: number) => {
     const unidade = unidadeDe(chave);
     return `${formatFixedDecimal(n, locale, 1)}${unidade === '%' ? '%' : ` ${unidade}`}`;
@@ -115,7 +115,7 @@ export function RelatorioDoCicloScreen({ carregar, onVoltar }: Props) {
             <Text style={styles.cardTitulo}>{t('plano.relatorio.aderencia')}</Text>
             <Text style={styles.numero} testID="relatorio-aderencia">{r.aderencia.percentual == null ? '—' : `${r.aderencia.percentual}%`}</Text>
             <Text style={styles.texto}>{textoDaAderencia(r.aderencia)}</Text>
-            {r.aderencia.percentual != null ? <Text style={styles.texto} testID="relatorio-dias">{t('plano.relatorio.diasTreinados', { n: r.aderencia.feitos })}</Text> : null}
+            {r.aderencia.percentual != null ? <Text style={styles.texto} testID="relatorio-dias">{t(r.aderencia.feitos === 1 ? 'plano.relatorio.diasTreinadosUm' : 'plano.relatorio.diasTreinados', { n: r.aderencia.feitos })}</Text> : null}
             {r.semanas.map((semana) => (
               <View key={semana.numero} style={styles.linha} testID={`relatorio-semana-${semana.numero}`}>
                 <View style={styles.linhaTextos}>
@@ -142,10 +142,11 @@ export function RelatorioDoCicloScreen({ carregar, onVoltar }: Props) {
                       <Text style={styles.dica}>
                         {bloco.semanaFinal == null
                           ? t('plano.relatorio.semanasSemFim', { de: bloco.semanaInicial })
+                          : bloco.semanaFinal === bloco.semanaInicial ? t('plano.relatorio.semana', { n: bloco.semanaInicial })
                           : t('plano.relatorio.semanasDoBloco', { de: bloco.semanaInicial, ate: bloco.semanaFinal })}
                       </Text>
                       <Text style={styles.dica}>
-                        {bloco.futuro ? t('plano.relatorio.blocoFuturo') : `${textoDaAderencia(bloco)} · ${t('plano.relatorio.series', { n: bloco.series })}`}
+                        {bloco.futuro ? t('plano.relatorio.blocoFuturo') : `${textoDaAderencia(bloco)} · ${t(bloco.series === 1 ? 'plano.relatorio.umaSerie' : 'plano.relatorio.series', { n: bloco.series })}`}
                       </Text>
                     </>
                   )}
@@ -158,7 +159,7 @@ export function RelatorioDoCicloScreen({ carregar, onVoltar }: Props) {
             <Text style={styles.cardTitulo}>{t('plano.relatorio.volume')}</Text>
             {r.volume.length === 0 ? <Text style={styles.texto}>{t('plano.relatorio.semTreinos')}</Text> : (
               <>
-                <Text style={styles.texto}>{t('plano.relatorio.totalSeries', { n: r.totalSeries })}</Text>
+                <Text style={styles.texto}>{t(r.totalSeries === 1 ? 'plano.relatorio.totalUmaSerie' : 'plano.relatorio.totalSeries', { n: r.totalSeries })}</Text>
                 {r.volume.map((item) => (
                   <View key={item.grupo} style={styles.volume} testID={`relatorio-volume-${item.grupo}`}>
                     <View style={styles.volumeTopo}>

@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import type { PerfilControllerState } from '../hooks/usePerfilController';
 import { AvisoSemBackup } from '../components/AvisoSemBackup';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { FotosCard } from '../../fotos/FotosCard';
 import { MedidasCard, type MedidasDependencies } from '../../medidas/MedidasCard';
 import { PesoEvolucaoCard } from '../../peso/components/PesoEvolucaoCard';
@@ -40,7 +41,7 @@ import { ConfiguracoesScreen, type ConfiguracoesProps } from './ConfiguracoesScr
 export interface MetricSeries {
   key: string;
   label: string;
-  icon: string;
+  icon: keyof typeof Ionicons.glyphMap;
   points: LineChartPoint[];
   formatValue: (v: number) => string;
   color?: string;
@@ -97,7 +98,7 @@ function MetricTabs({
               pressed && !active ? styles.metricTabPressed : null,
             ]}
           >
-            <Text style={[styles.metricTabIcon, active ? { color: c.accentText } : null]}>{s.icon}</Text>
+            <Ionicons name={s.icon} size={15} color={active ? c.accentText : c.textSecondary} />
             <Text style={[styles.metricTabLabel, active ? { color: c.accentText } : null]}>
               {s.label}
             </Text>
@@ -158,7 +159,7 @@ export function PerfilScreen({
       series.push({
         key: 'peso',
         label: t('perfil.medidas.peso'),
-        icon: '⚖',
+        icon: 'scale-outline',
         points: peso.viewModel.chartPoints.map((p) => ({ value: p.pesoKg, label: p.label })),
         formatValue: (v) => formatKgCompacto(v, locale),
       });
@@ -260,7 +261,10 @@ export function PerfilScreen({
             )}
 
             {peso.viewModel.pesoAtual ? (
-              <Text style={styles.pesoAtualBadge}>⚖ {peso.viewModel.pesoAtual}</Text>
+              <View style={styles.pesoAtualLinha}>
+                <Ionicons name="scale-outline" size={15} color={c.heroSubtext} />
+                <Text style={styles.pesoAtualBadge}>{peso.viewModel.pesoAtual}</Text>
+              </View>
             ) : null}
           </View>
 
@@ -301,7 +305,7 @@ export function PerfilScreen({
 
           {treinoFavorito ? (
             <View style={styles.statsRow}>
-              <Text style={styles.statsRowIcon}>🏆</Text>
+              <Ionicons name="trophy-outline" size={22} color={c.textPrimary} style={styles.statsRowIcon} />
               <View style={styles.statsRowInfo}>
                 <Text style={styles.statsRowLabel}>{t('perfil.stats.treinoFavorito')}</Text>
                 <Text style={styles.statsRowValue} numberOfLines={1}>
@@ -314,11 +318,11 @@ export function PerfilScreen({
 
           {topRecord ? (
             <View style={styles.statsRow}>
-              <Text style={styles.statsRowIcon}>💪</Text>
+              <Ionicons name="barbell-outline" size={22} color={c.textPrimary} style={styles.statsRowIcon} />
               <View style={styles.statsRowInfo}>
                 <Text style={styles.statsRowLabel}>{t('perfil.stats.melhorRecorde')}</Text>
                 <Text style={styles.statsRowValue} numberOfLines={1}>
-                  {topRecord.exercicioNome}
+                  {exerciseNameLabel(topRecord.exercicioNome)}
                   <Text style={styles.statsRowMeta}> · {formatKgCompacto(topRecord.melhorOrmKg, locale)}</Text>
                 </Text>
               </View>
@@ -543,6 +547,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       color: c.heroText, fontSize: 20, fontWeight: '800',
       borderBottomWidth: 1, borderBottomColor: c.heroSubtext, paddingVertical: 2,
     },
+    pesoAtualLinha: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     pesoAtualBadge: { color: c.heroSubtext, fontSize: 14, fontWeight: '600' },
     gearButton: {
       width: 48, height: 48, borderRadius: 24,
@@ -570,7 +575,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     },
     statsSeparator: { height: 1, backgroundColor: c.cardBorder },
     statsRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    statsRowIcon: { fontSize: 22, width: 28, textAlign: 'center' },
+    statsRowIcon: { width: 28, textAlign: 'center' },
     statsRowInfo: { flex: 1, gap: 2 },
     statsRowLabel: { color: c.textLabel, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
     statsRowValue: { color: c.textPrimary, fontSize: 14, fontWeight: '700' },
@@ -585,7 +590,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     },
     metricTabActive: { backgroundColor: c.accent, borderColor: c.accent },
     metricTabPressed: { opacity: 0.6 },
-    metricTabIcon: { color: c.textSecondary, fontSize: 13 },
     metricTabLabel: { color: c.textSecondary, fontSize: 13, fontWeight: '700' },
 
     // ── Medidas ──

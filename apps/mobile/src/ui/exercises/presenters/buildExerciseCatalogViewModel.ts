@@ -2,6 +2,7 @@ import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exer
 import type { UltimaExecucaoValida } from '../../../domain/historico/repositories/HistoricoRepository';
 import { ordenarPorTexto } from '../../../domain/shared/ordenarPorTexto';
 import { type AppLocale,translate } from '../../shared/i18n/core';
+import { formatNumber } from '../../shared/i18n/formatters';
 import { metadataLabel } from '../exerciseMetadataLabels';
 import { muscleGroupsLabel } from '../muscleGroupLabel';
 
@@ -82,7 +83,7 @@ export function buildExerciseCatalogViewModel(
         ? translate(locale, 'exercises.catalog.equipamentoLabel', { equipamento: metadataLabel('equipment', exercise.equipment, locale) })
         : translate(locale, 'exercises.catalog.equipamentoLivre'),
       ultimoPeso: ultima
-        ? translate(locale, 'exercises.catalog.ultimoLabel', { carga: ultima.cargaKg, reps: ultima.repeticoes })
+        ? translate(locale, 'exercises.catalog.ultimoLabel', { carga: formatNumber(ultima.cargaKg, locale), reps: ultima.repeticoes })
         : null,
       nameVariations: exercise.nameVariations,
       equipment: exercise.equipment,

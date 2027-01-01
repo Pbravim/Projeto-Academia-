@@ -5,6 +5,8 @@ import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { SessionSeriesTable } from '../../shared/components/SessionSeriesTable';
 import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
 import { useT } from '../../shared/i18n';
+import { formatKgCompacto } from '../../shared/i18n/formatters';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { LineChart } from '../../shared/LineChart';
 import { useTheme } from '../../shared/theme';
 import { HistoricoProgressaoPanel } from '../components/HistoricoProgressaoPanel';
@@ -21,6 +23,7 @@ export function HistoricoExercicioScreen({
 }: HistoricoExercicioControllerState) {
   const c = useTheme();
   const t = useT();
+  const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
   useAndroidBack(onBack);
 
@@ -52,7 +55,7 @@ export function HistoricoExercicioScreen({
           <Text style={styles.chartTitle}>{t('historico.exercicio.chartTitle')}</Text>
           <LineChart
             points={viewModel.rm1ChartPoints}
-            formatValue={(v) => `${v} kg`}
+            formatValue={(v) => formatKgCompacto(v, locale)}
             markMax
           />
         </View>

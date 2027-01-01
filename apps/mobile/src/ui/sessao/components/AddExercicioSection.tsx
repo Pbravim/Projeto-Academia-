@@ -4,8 +4,10 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import { gruposComExatosPrimeiro, matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
+import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel, muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
+import { ListaEmPartes } from '../../shared/components/ListaEmPartes';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
 import { useLocale } from '../../shared/i18n/localeContext';
@@ -96,7 +98,7 @@ function ExerciseGroup({ group, items, onAdd, aberto }: ExerciseGroupProps) {
 
       {expanded ? (
         <View style={styles.groupBody}>
-          {items.map((ex) => {
+          <ListaEmPartes itens={items}>{(ex) => {
             const playing = playingId === ex.id;
             const thumbSource = resolveThumbSource(ex.mediaLocal, ex.id);
             const gifSource = playing ? (resolveFullMediaSource(ex.mediaLocal) ?? thumbSource) : thumbSource;
@@ -122,11 +124,11 @@ function ExerciseGroup({ group, items, onAdd, aberto }: ExerciseGroupProps) {
                 )}
                 <View style={styles.exerciseInfo}>
                   <Text style={styles.exerciseName}>{exerciseNameLabel(ex.name)}</Text>
-                  <Text style={styles.exerciseMeta}>{ex.category ? `${muscleGroupsLabel(ex.groupMuscles, locale)} · ${ex.category}` : muscleGroupsLabel(ex.groupMuscles, locale)}</Text>
+                  <Text style={styles.exerciseMeta}>{ex.category ? `${muscleGroupsLabel(ex.groupMuscles, locale)} · ${metadataLabel('category', ex.category, locale)}` : muscleGroupsLabel(ex.groupMuscles, locale)}</Text>
                 </View>
               </Pressable>
             );
-          })}
+          }}</ListaEmPartes>
         </View>
       ) : null}
     </View>

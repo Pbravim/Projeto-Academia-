@@ -8,12 +8,13 @@ import { PrescricoesApiError } from '../../infrastructure/prescricoes/Prescricoe
 import type { DetalheLocalDaFicha, PrescricoesOffline } from '../../infrastructure/prescricoes/PrescricoesOffline';
 import type { SessaoPrescritaLocal } from '../../infrastructure/prescricoes/SQLitePrescricoesLocais';
 import { generateId } from '../../shared/utils/generateId';
+import { exerciseNameLabel } from '../exercises/exerciseNameLabel';
 import { AvisoPerguntaPendente, PerguntaPendenteContext } from '../sessao/perguntaPendente';
 import { ContentCard } from '../shared/components/ContentCard';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
-import { formatFullDate, formatTime } from '../shared/i18n/formatters';
+import { formatFullDate, formatNumber, formatTime } from '../shared/i18n/formatters';
 
 import { FichaComMidia } from './FichaComMidia';
 import { CabecalhoDaFicha, CartaoDaFicha } from './FichaDoAluno';
@@ -344,6 +345,7 @@ function HistoricoPrescricao({ sessoes, onAbrir }: {
 
 function SessaoRegistrada({ api, sessao, confirmacao }: { api: Api; sessao: SessaoPrescritaLocal; confirmacao: boolean }) {
   const { texto, estilos } = usePrescricaoUi();
+  const locale = useLocale();
   return (
     <ContentCard>
       {confirmacao || sessao.sincronizacao ? (
@@ -357,11 +359,11 @@ function SessaoRegistrada({ api, sessao, confirmacao }: { api: Api; sessao: Sess
         if (!series.length) return null;
         return (
           <View key={id} style={estilos.grupo}>
-            <Text accessibilityRole="header" style={estilos.titulo}>{nome}</Text>
+            <Text accessibilityRole="header" style={estilos.titulo}>{exerciseNameLabel(nome)}</Text>
             {series.map((serie, ordem) => (
               <Text key={ordem} style={estilos.texto}>
                 {serie.duracaoSegundos === undefined ? `${texto.repeticoes} · ${serie.repeticoes}` : `${serie.duracaoSegundos} s`}
-                {serie.cargaKg === undefined ? '' : ` · ${serie.cargaKg} kg`}
+                {serie.cargaKg === undefined ? '' : ` · ${formatNumber(serie.cargaKg, locale)} kg`}
               </Text>
             ))}
           </View>

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import type { MetodoExercicio } from '../../../domain/treinos/entities/TreinoExercicio';
+import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel, muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
 import { resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
@@ -169,7 +170,7 @@ export function ExercicioCardTreino({
         <View style={styles.nameBlock}>
           <Text style={styles.name}>{nome}</Text>
           <Text style={styles.meta} numberOfLines={1}>
-            {muscleGroupLabel(item.groupMuscle, locale)}{item.category ? ` · ${item.category}` : ''}
+            {muscleGroupLabel(item.groupMuscle, locale)}{item.category ? ` · ${metadataLabel('category', item.category, locale)}` : ''}
           </Text>
         </View>
 

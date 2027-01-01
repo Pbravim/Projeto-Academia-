@@ -15,6 +15,7 @@ import {
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import { SubstituirFichaPlanejada } from '../../prescricoes/SubstituirFichaPlanejada';
 import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
+import { SecondaryButton } from '../../shared/components/SecondaryButton';
 import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 import { useFecharComVoltar } from '../../shared/voltar';
@@ -96,6 +97,13 @@ export function TreinoListScreen({
     setFormAberto(false);
     setRecolhido(true);
   });
+  // "Cancelar" é desistir: ao contrário do voltar do Android, descarta o que foi digitado.
+  const cancelarFormulario = () => {
+    onChangeField('name', '');
+    onChangeField('objetivo', '');
+    setFormAberto(false);
+    setRecolhido(true);
+  };
   useFecharComVoltar(menuAberto !== null, () => setMenuAberto(null));
   const abrirFormulario = () => {
     focarAoAbrir.current = true;
@@ -226,6 +234,7 @@ export function TreinoListScreen({
               {isSubmitting ? t('treinos.list.criando') : t('treinos.list.criarTreino')}
             </Text>
           </Pressable>
+          <SecondaryButton label={t('common.cancel')} disabled={isSubmitting} onPress={cancelarFormulario} />
           </>
         ) : null}
       </View>

@@ -5,7 +5,8 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { type PrescricoesApi, PrescricoesApiError, vinculoEmConsulta } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { DangerButton } from '../shared/components/DangerButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
-import { useLocale } from '../shared/i18n';
+import { type AppLocale, useLocale } from '../shared/i18n';
+import { formatNumber } from '../shared/i18n/formatters';
 import { useTheme } from '../shared/theme';
 
 import { prescricaoText } from './prescricaoText';
@@ -24,6 +25,7 @@ interface Props {
 export const textosPecasDivulgacao = {
   'pt-BR': {
     abrir: 'Abrir', fechar: 'Fechar', paraAprovar: 'Peças para minha aprovação', minhas: 'Minhas peças de divulgação',
+    explicaAluno: 'Material de divulgação do seu personal com a sua evolução de carga. Nada pode ser publicado sem a sua aprovação.',
     titulo: 'Peças de divulgação', carregando: 'Carregando…', tentar: 'Tentar novamente', atualizar: 'Atualizar peças',
     vazio: 'Nenhuma peça por enquanto.', escolha: 'Selecione cada canal que deseja aprovar:', pendente: 'aguardando aceite',
     aceito: 'aceito', aprovar: 'Aprovar canais selecionados', aceiteRegistrado: 'Aceite registrado.',
@@ -41,6 +43,7 @@ export const textosPecasDivulgacao = {
   },
   'en-US': {
     abrir: 'Open', fechar: 'Close', paraAprovar: 'Artwork awaiting my approval', minhas: 'My promotional artwork',
+    explicaAluno: 'Promotional material from your trainer showing your load progress. Nothing can be published without your approval.',
     titulo: 'Approved artwork', carregando: 'Loading…', tentar: 'Retry', atualizar: 'Refresh artwork',
     vazio: 'No artwork yet.', escolha: 'Choose each channel to approve:', pendente: 'pending approval',
     aceito: 'approved', aprovar: 'Approve selected channels', aceiteRegistrado: 'Approval recorded.',
@@ -61,17 +64,18 @@ type Textos = typeof textosPecasDivulgacao['pt-BR'];
 
 function usePecasUi() {
   const c = useTheme();
-  const locale = useLocale() === 'en-US' ? 'en-US' : 'pt-BR';
-  return { texto: textosPecasDivulgacao[locale], erroVinculoEmConsulta: prescricaoText[locale].erroVinculoEmConsulta, c, styles: makeStyles(c) };
+  const locale: AppLocale = useLocale() === 'en-US' ? 'en-US' : 'pt-BR';
+  return { locale, texto: textosPecasDivulgacao[locale], erroVinculoEmConsulta: prescricaoText[locale].erroVinculoEmConsulta, c, styles: makeStyles(c) };
 }
 
 // A lista só é consultada quando aberta: nenhum pedido sai ao montar o Perfil.
 export function PecasDivulgacaoAcompanhamento({ api, papel, suspenso }: Props) {
   const [aberto, setAberto] = useState(false);
-  const { texto } = usePecasUi();
+  const { texto, styles } = usePecasUi();
   return <>
     <SecondaryButton label={`${aberto ? texto.fechar : texto.abrir} · ${papel === 'aluno' ? texto.paraAprovar : texto.minhas}`}
       onPress={() => setAberto((valor) => !valor)} />
+    {papel === 'aluno' ? <Text style={styles.body}>{texto.explicaAluno}</Text> : null}
     {aberto ? <ListaPecas api={api} papel={papel} suspenso={suspenso} /> : null}
   </>;
 }
@@ -131,11 +135,11 @@ function useEnvio() {
 }
 
 function Snapshot({ peca, texto }: { peca: PecaDivulgacao; texto: Textos }) {
-  const { styles } = usePecasUi();
+  const { styles, locale } = usePecasUi();
   return <>
     <Text accessibilityRole="header" style={styles.heading}>{peca.snapshot.exercicio}</Text>
     <Text style={styles.body}>{peca.snapshot.inicio} – {peca.snapshot.fim}</Text>
-    <Text style={styles.body}>{peca.snapshot.cargas.map(({ data, cargaMaximaKg }) => `${data}: ${cargaMaximaKg} kg`).join(' · ')}</Text>
+    <Text style={styles.body}>{peca.snapshot.cargas.map(({ data, cargaMaximaKg }) => `${data}: ${formatNumber(cargaMaximaKg, locale)} kg`).join(' · ')}</Text>
     {peca.revogadaEm ? <Text style={styles.body}>{texto.revogada}</Text> : null}
   </>;
 }

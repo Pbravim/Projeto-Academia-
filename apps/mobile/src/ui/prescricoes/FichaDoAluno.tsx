@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { gruposDaFicha } from '../../application/prescricoes/gruposDaFicha';
 import type { DetalheLocalDaFicha } from '../../infrastructure/prescricoes/PrescricoesOffline';
+import { exerciseNameLabel } from '../exercises/exerciseNameLabel';
 import { Chevron } from '../shared/components/Chevron';
 import { ContentCard } from '../shared/components/ContentCard';
 import { HeroCard } from '../shared/components/HeroCard';
@@ -78,7 +79,7 @@ export function ItensDaFicha({ ficha, abrirMidia }: { ficha: FichaRecebida; abri
         <View key={item.id} style={[styles.item, indice ? styles.divisao : null]}>
           <Text style={styles.ordem}>{indice + 1}</Text>
           <View style={styles.textos}>
-            <Text style={styles.exercicio}>{item.nome}</Text>
+            <Text style={styles.exercicio}>{exerciseNameLabel(item.nome)}</Text>
             {item.proprio ? <Text style={styles.apoio}>{texto.exercicioProprio}</Text> : null}
             <ResumoRecomendacao recomendacao={item.recomendacao} sequencia={grupos[indice]} style={styles.apoio} />
             {item.instrucoes ? <Text style={styles.objetivo}>{item.instrucoes}</Text> : null}
