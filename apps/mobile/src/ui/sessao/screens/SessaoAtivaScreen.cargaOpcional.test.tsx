@@ -128,10 +128,13 @@ describe('última carga no campo opcional', () => {
     expect(campo().props.value).toBe('');
   });
 
-  it('carga padrão continua na frente quando a última vez teve carga', async () => {
+  it('a última vez vale mais que a carga padrão, que só entra sem sessão anterior', async () => {
     historico = new Map([['se1', ultimaSessao(2)]]);
     await abrir([exercicio('se1', { cargaPadrao: 3 })]);
+    expect(campo().props.value).toBe('2');
 
+    historico = new Map([['se1', []]]);
+    await abrir([exercicio('se1', { cargaPadrao: 3 })]);
     expect(campo().props.value).toBe('3');
   });
 
@@ -150,6 +153,108 @@ describe('última carga no campo opcional', () => {
     await abrir([exercicio('se1', {}, [serie({ cargaKg: 7.5 })])]);
 
     expect(campo().props.value).toBe('7,5');
+  });
+});
+
+describe('de uma série para a outra', () => {
+  /** Registra pela tela e devolve a sessão como o controller faz: série nova e carga padrão que só sobe. */
+  const registrar = async () => {
+    await tocar('Registrar série');
+    const { cargaKg = null } = vi.mocked(p.onRegistrarSerie).mock.lastCall![0];
+    const { sessaoExercicio: se, series } = p.detalhe!.exercicios[0];
+    const cargaPadrao = cargaKg !== null && cargaKg > (se.cargaPadrao ?? 0) ? cargaKg : se.cargaPadrao;
+    comExercicios([exercicio('se1', { ...se, cargaPadrao }, [...series, serie({ id: `n${series.length}`, ordem: series.length + 1, cargaKg })])]);
+    await act(async () => { r.update(arvore()); });
+  };
+  const valores = async (quantas: number) => {
+    const vistos = [campo().props.value];
+    while (vistos.length < quantas) { await registrar(); vistos.push(campo().props.value); }
+    return vistos;
+  };
+
+  it.each<[string, (number | null)[], number | null, string[]]>([
+    ['A: sem carga, 5, com carga padrão 5', [null, 5], 5, ['', '5', '5']],
+    ['B: 2,5 e 5', [2.5, 5], null, ['2,5', '5', '5']],
+    ['B2: 2,5, sem carga, 5', [2.5, null, 5], null, ['2,5', '', '5']],
+  ])('%s: o campo segue a mesma posição da última sessão', async (_caso, cargas, cargaPadrao, esperado) => {
+    historico = new Map([['se1', ultimaSessao(...cargas)]]);
+    await abrir([exercicio('se1', { cargaPadrao, seriesRecomendadas: 3 })]);
+
+    expect(await valores(3)).toEqual(esperado);
+  });
+
+  it('a carga que a pessoa escolheu hoje segue nas próximas séries, e reabrir dá o mesmo valor', async () => {
+    historico = new Map([['se1', ultimaSessao(2.5, 5)]]);
+    await abrir([exercicio('se1')]);
+    await digitar('1');
+    await registrar();
+    expect(campo().props.value).toBe('1');
+
+    await abrir(p.detalhe!.exercicios);
+    expect(campo().props.value).toBe('1');
+  });
+
+  it('se o registro falha, o que foi digitado continua no campo', async () => {
+    historico = new Map([['se1', ultimaSessao(2.5)]]);
+    await abrir([exercicio('se1')]);
+    await digitar('4');
+    await tocar('Registrar série');
+    await act(async () => { r.update(arvore()); });
+
+    expect(campo().props.value).toBe('4');
+  });
+});
+
+describe('concluir grava o que a confirmação diz', () => {
+  const concluir = async () => {
+    await tocar('Concluir exercício');
+    const mensagem = dialogo().props.message as string;
+    await confirmar();
+    return { mensagem, lote: vi.mocked(p.onRegistrarSeriesEmLote).mock.calls[0][0] };
+  };
+
+  it('sem tocar em nada, cada série leva a carga da sua posição', async () => {
+    historico = new Map([['se1', ultimaSessao(2.5, null)]]);
+    await abrir([exercicio('se1')]);
+    const { mensagem, lote } = await concluir();
+
+    expect(mensagem).toContain('As séries que faltam (2) serão registradas com 2,5 kg × 12 | 12 reps · sem carga.');
+    expect(lote.map((i) => [i.repeticoes, i.cargaKg])).toEqual([[12, 2.5], [12, undefined]]);
+  });
+
+  it('com a primeira série feita, parte da posição seguinte', async () => {
+    historico = new Map([['se1', ultimaSessao(2.5, null, 5)]]);
+    await abrir([exercicio('se1', { seriesRecomendadas: 3, cargaPadrao: 2.5 }, [serie({ cargaKg: 2.5 })])]);
+    const { mensagem, lote } = await concluir();
+
+    expect(mensagem).toContain('(2) serão registradas com 12 reps · sem carga | 5 kg × 12.');
+    expect(lote.map((i) => i.cargaKg)).toEqual([undefined, 5]);
+  });
+
+  it('carga digitada vale para todas as que faltam, dita uma vez só', async () => {
+    historico = new Map([['se1', ultimaSessao(2.5, null)]]);
+    await abrir([exercicio('se1')]);
+    await digitar('4');
+    const { mensagem, lote } = await concluir();
+
+    expect(mensagem).toContain('(2) serão registradas com 4 kg × 12.');
+    expect(lote.map((i) => i.cargaKg)).toEqual([4, 4]);
+  });
+
+  it('sustentação: diz e grava a duração e a falta de carga', async () => {
+    await abrir([exercicio('se1', { trackingTypeSnapshot: 'hold', exercicioId: 'seed-ex-257', duracaoRecomendadaSegundos: 40 })]);
+    const { mensagem, lote } = await concluir();
+
+    expect(mensagem).toContain('(2) serão registradas com 40s · sem carga.');
+    expect(lote.map((i) => [i.duracaoSegundos, i.repeticoes, i.cargaKg])).toEqual([[40, undefined, undefined], [40, undefined, undefined]]);
+  });
+
+  it('exercício só de peso corporal continua com a mensagem simples', async () => {
+    await abrir([exercicio('se1', { exercicioId: 'seed-ex-269' })]);
+    const { mensagem, lote } = await concluir();
+
+    expect(mensagem).toBe('Marcar "se1" como concluído?');
+    expect(lote).toHaveLength(2);
   });
 });
 
@@ -197,8 +302,11 @@ describe('concluir com carga inválida', () => {
     expect(dialogo().props.visible).toBe(true);
   });
 
-  it('registrar série com carga inválida também mostra o erro no campo', async () => {
-    await abrir([exercicio('se1')]);
+  it.each([
+    ['repetições', {}],
+    ['sustentação', { trackingTypeSnapshot: 'hold', exercicioId: 'seed-ex-257', duracaoRecomendadaSegundos: 40 }],
+  ])('registrar série de %s com carga inválida também mostra o erro no campo', async (_tipo, over) => {
+    await abrir([exercicio('se1', over)]);
     await digitar('abc');
     await tocar('Registrar série');
 

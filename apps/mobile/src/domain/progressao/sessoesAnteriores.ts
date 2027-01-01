@@ -123,12 +123,39 @@ export function cargaDeReferencia(historico: ExecucaoExercicio[], posicao: numbe
 }
 
 /**
- * Carga com que abrir o campo de carga opcional: a da série de mesma posição na última
- * sessão. `null` = essa série foi sem carga; `undefined` = não há sessão anterior.
+ * Carga que o app propõe para a próxima série de um exercício de carga opcional, dadas as
+ * cargas das séries já feitas hoje (`null` = sem carga). É a única regra: vale para o campo,
+ * ao abrir e a cada série, e para as séries que o "Concluir exercício" grava. Precedência:
+ *
+ * 1. o que a pessoa digitou para esta série (quem chama cuida disso);
+ * 2. a carga da última série de hoje, se ela fugiu da sessão anterior (subiu, baixou ou tirou
+ *    a carga) ou se não há sessão anterior: o app não desfaz a escolha de hoje;
+ * 3. a série de mesma posição na última sessão, inclusive "sem carga"; passando do fim, a última dela;
+ * 4. a carga padrão do treino; 5. nenhuma.
+ *
+ * A carga padrão só conta antes da primeira série, então tanto faz que registrar uma série a
+ * aumente durante a sessão.
  */
-export function cargaOpcionalDeReferencia(historico: ExecucaoExercicio[], posicao: number): number | null | undefined {
+export function proximaCargaOpcional(
+  cargasDeHoje: readonly (number | null)[], historico: ExecucaoExercicio[], cargaPadrao: number | null,
+): number | null {
   const [ultima] = sessoesAnterioresComCargaOpcional(historico, 1);
-  return ultima?.series[Math.min(Math.max(0, posicao), ultima.series.length - 1)].cargaKg;
+  const naUltimaSessao = (posicao: number) => ultima.series[Math.min(posicao, ultima.series.length - 1)].cargaKg;
+  const feitas = cargasDeHoje.length;
+  if (feitas > 0) {
+    const anterior = cargasDeHoje[feitas - 1];
+    if (!ultima || anterior !== naUltimaSessao(feitas - 1)) return anterior;
+  }
+  return ultima ? naUltimaSessao(feitas) : cargaPadrao;
+}
+
+/** Cargas das `quantas` séries que faltam: a primeira é a do campo, as demais seguem `proximaCargaOpcional`. */
+export function cargasOpcionaisQueFaltam(
+  quantas: number, doCampo: number | null, cargasDeHoje: readonly (number | null)[], historico: ExecucaoExercicio[],
+): (number | null)[] {
+  const cargas = [...cargasDeHoje];
+  for (let i = 0; i < quantas; i += 1) cargas.push(i === 0 ? doCampo : proximaCargaOpcional(cargas, historico, null));
+  return cargas.slice(cargasDeHoje.length);
 }
 
 /** Repetições com que abrir o seletor: as da série de mesma posição na última sessão. */

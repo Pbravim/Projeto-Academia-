@@ -236,12 +236,13 @@ export function useSessaoAtivaController(
   const onRegistrarSeriesEmLote = async (inputs: RegistrarSerieInput[]) => {
     setErrorMessage(null);
     try {
+      // Uma de cada vez: a ordem de cada série sai da maior já gravada, e as cargas do lote podem ser diferentes.
+      const novas: Awaited<ReturnType<RegistrarSerieUseCase['execute']>>[] = [];
+      for (const input of inputs) novas.push(await dependencies.registrarSerie.execute(input));
       if (inputs.some((input) => (input.segmentos?.length ?? 0) > 0)) {
-        await Promise.all(inputs.map((input) => dependencies.registrarSerie.execute(input)));
         await loadDetalhe();
         return;
       }
-      const novas = await Promise.all(inputs.map((input) => dependencies.registrarSerie.execute(input)));
       const porExercicio = new Map<string, typeof novas>();
       inputs.forEach((input, i) => {
         const lista = porExercicio.get(input.sessaoExercicioId) ?? [];

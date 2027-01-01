@@ -73,6 +73,14 @@ export function buildUltimaSessaoViewModel(
   };
 }
 
+/** "2,5 kg × 12", "12 reps · sem carga", "30s · 8 kg" ou "30s · sem carga". */
+export function textoDaSerieComCargaOpcional(serie: SerieComCargaOpcional, locale: AppLocale): string {
+  const feito = formatSerieMetric(
+    { ...serie, distanciaMetros: null, intensidade: null }, serie.repeticoes === null ? 'hold' : 'reps_only', locale,
+  );
+  return serie.cargaKg === null ? `${feito} · ${translate(locale, 'progressao.semCarga')}` : feito;
+}
+
 /**
  * Última sessão de um exercício de carga opcional (#292): cada série com a carga que teve
  * ou "sem carga". Nenhuma fica marcada "a superar": em reabilitação o app não pede mais carga.
@@ -83,12 +91,7 @@ export function buildUltimaSessaoCargaOpcionalViewModel(
   const [ultima, ...anteriores] = sessoesAnterioresComCargaOpcional(historico, SESSOES_EXIBIDAS);
   if (!ultima) return null;
 
-  const texto = (serie: SerieComCargaOpcional) => {
-    const feito = formatSerieMetric(
-      { ...serie, distanciaMetros: null, intensidade: null }, serie.repeticoes === null ? 'hold' : 'reps_only', locale,
-    );
-    return serie.cargaKg === null ? `${feito} · ${translate(locale, 'progressao.semCarga')}` : feito;
-  };
+  const texto = (serie: SerieComCargaOpcional) => textoDaSerieComCargaOpcional(serie, locale);
   const feitasHoje = seriesDeHoje.filter((serie) => serie.tipoSerie === 'valida').length;
 
   return {

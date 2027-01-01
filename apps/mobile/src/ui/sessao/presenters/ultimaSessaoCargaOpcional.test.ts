@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { sessaoVeioDaFicha } from '../../../application/prescricoes/sessaoPrescritaNaSessaoNormal';
 import type { ExecucaoExercicio } from '../../../domain/historico/repositories/HistoricoRepository';
-import { cargaOpcionalDeReferencia } from '../../../domain/progressao/sessoesAnteriores';
+import { cargasOpcionaisQueFaltam, proximaCargaOpcional } from '../../../domain/progressao/sessoesAnteriores';
 import { cargaParaCampo, lerCargaOpcional } from '../valoresDoFormulario';
 
 import { buildUltimaSessaoCargaOpcionalViewModel } from './buildUltimaSessaoViewModel';
@@ -19,25 +19,41 @@ const sessao = (id: string, dia: number, series: ExecucaoExercicio['series'], se
 const MISTA = sessao('s2', 24, [comCarga('b', 2, 2.5)], [semCarga('a', 1)]);
 const ANTIGA = sessao('s1', 17, [comCarga('c', 1, 3)]);
 
-describe('carga de referência do campo opcional', () => {
-  it('sem sessão anterior não há referência', () => {
-    expect(cargaOpcionalDeReferencia([], 0)).toBeUndefined();
+describe('carga proposta para a próxima série', () => {
+  it('sem sessão anterior: a carga padrão do treino e, depois da primeira série, a de hoje', () => {
+    expect(proximaCargaOpcional([], [], null)).toBeNull();
+    expect(proximaCargaOpcional([], [], 3)).toBe(3);
+    expect(proximaCargaOpcional([null], [], 3)).toBeNull();
+    expect(proximaCargaOpcional([4], [], 3)).toBe(4);
   });
 
-  it('usa a série de mesma posição e, passando do fim, a última', () => {
-    expect([0, 1, 5].map((posicao) => cargaOpcionalDeReferencia([MISTA, ANTIGA], posicao))).toEqual([null, 2.5, 2.5]);
+  it('segue a série de mesma posição e, passando do fim, a última, à frente da carga padrão', () => {
+    expect([[], [null], [null, 2.5], [null, 2.5, 2.5]].map((hoje) => proximaCargaOpcional(hoje, [MISTA, ANTIGA], 9)))
+      .toEqual([null, 2.5, 2.5, 2.5]);
+  });
+
+  it.each([[1], [4], [null]])('hoje fugiu da última sessão (%s em vez de 3): mantém a escolha de hoje', (feita) => {
+    const ultima = sessao('s1', 17, [comCarga('a', 1, 3), comCarga('b', 2, 5)]);
+
+    expect(proximaCargaOpcional([feita], [ultima], 9)).toBe(feita);
   });
 
   it('a última sessão sem carga não cede a vez a uma mais antiga com carga', () => {
-    expect(cargaOpcionalDeReferencia([ANTIGA, sessao('s3', 28, [], [semCarga('d', 1)])], 0)).toBeNull();
+    expect(proximaCargaOpcional([], [ANTIGA, sessao('s3', 28, [], [semCarga('d', 1)])], 9)).toBeNull();
+  });
+
+  it('as séries que faltam partem da carga do campo e seguem a mesma regra', () => {
+    expect(cargasOpcionaisQueFaltam(3, null, [], [MISTA])).toEqual([null, 2.5, 2.5]);
+    expect(cargasOpcionaisQueFaltam(2, 4, [null], [MISTA])).toEqual([4, 4]);
+    expect(cargasOpcionaisQueFaltam(0, 4, [], [MISTA])).toEqual([]);
   });
 
   it('aquecimento sem carga não conta como a última vez', () => {
     const soAquecimento = sessao('s3', 28, [], [semCarga('w', 1, { tipoSerie: 'aquecimento' })]);
     const comAquecimento = sessao('s2', 24, [comCarga('b', 2, 2.5)], [semCarga('w', 1, { tipoSerie: 'aquecimento' })]);
 
-    expect(cargaOpcionalDeReferencia([soAquecimento, ANTIGA], 0)).toBe(3);
-    expect(cargaOpcionalDeReferencia([comAquecimento], 0)).toBe(2.5);
+    expect(proximaCargaOpcional([], [soAquecimento, ANTIGA], null)).toBe(3);
+    expect(proximaCargaOpcional([], [comAquecimento], null)).toBe(2.5);
   });
 });
 

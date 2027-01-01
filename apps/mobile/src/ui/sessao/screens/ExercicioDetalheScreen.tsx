@@ -7,7 +7,7 @@ import type { SugestaoProgressao } from '../../../application/sessoes/use-cases/
 import type { SerieComSegmentos } from '../../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
 import { ehCargaOpcional } from '../../../domain/exercises/cargaOpcional';
 import { melhorSerieDaSessaoId } from '../../../domain/progressao/melhorSerie';
-import { cargaDeReferencia, cargaOpcionalDeReferencia, repsDeReferencia } from '../../../domain/progressao/sessoesAnteriores';
+import { cargaDeReferencia, cargasOpcionaisQueFaltam, proximaCargaOpcional, repsDeReferencia } from '../../../domain/progressao/sessoesAnteriores';
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
 
 type MetodoSessao = SessaoExercicioPrimitives['metodo'];
@@ -26,6 +26,7 @@ import { SugestaoDoBloco } from '../components/SugestaoDoBloco';
 import { CampoCargaOpcional } from '../components/CampoCargaOpcional';
 import { useDegrauForm } from '../hooks/useDegrauForm';
 import { formatFaixa } from '../../treinos/presenters/faixaReps';
+import { textoDaSerieComCargaOpcional } from '../presenters/buildUltimaSessaoViewModel';
 import { precisaDegrauPrescrito, mostraDescanso, formatSerieMetric } from '../presenters/segmentosPresentation';
 import { formatDuracao } from '../../shared/degrauFormatters';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
@@ -132,10 +133,16 @@ export function ExercicioDetalheScreen({
 
   const [cargaMode, setCargaMode] = useState<'carousel' | 'text'>(cargaModeInicial);
   const [cargaIndex, setCargaIndex] = useState(inicio.cargaKg != null ? kgIndexFor(inicio.cargaKg) : 0);
-  const cargaTextInicial = cargaEhOpcional ? cargaParaCampo(inicio.cargaKg, locale) : String(inicio.cargaKg ?? '');
+  const historicoDoExercicio = useContext(SessaoProgressaoContext)?.get(sessaoExercicio.id);
+  const cargasDeHoje = series.filter((s) => s.tipoSerie === 'valida').map((s) => s.cargaKg || null);
+  const cargaProposta = cargaEhOpcional
+    ? proximaCargaOpcional(cargasDeHoje, historicoDoExercicio ?? [], sessaoExercicio.cargaPadrao) : null;
+  const cargaTextInicial = cargaEhOpcional ? cargaParaCampo(cargaProposta, locale) : String(inicio.cargaKg ?? '');
   const [cargaText, setCargaText] = useState(cargaTextInicial);
   const [cargaErro, setCargaErro] = useState<string | null>(null);
   const campoCargaRef = useRef<TextInput>(null);
+  /** Carga opcional: quantas séries havia quando a pessoa digitou; a digitação só vale para aquela série. */
+  const cargaDigitadaNaSerieRef = useRef<number | null>(null);
 
   const [repsMode, setRepsMode] = useState<'carousel' | 'text'>(repsModeInicial);
   const [repsIndex, setRepsIndex] = useState(Math.max(0, Math.min((inicio.repeticoes ?? 8) - 1, 29)));
@@ -189,6 +196,7 @@ export function ExercicioDetalheScreen({
     setPediuDigitar(false);
     setCargaMode(cargaModeInicial);
     setCargaIndex(inicio.cargaKg != null ? kgIndexFor(inicio.cargaKg) : 0);
+    cargaDigitadaNaSerieRef.current = null;
     setCargaText(cargaTextInicial);
     setCargaErro(null);
     setRepsMode(repsModeInicial);
@@ -219,7 +227,6 @@ export function ExercicioDetalheScreen({
 
   // Sem carga prescrita, o seletor abre na carga da última sessão (a série "a
   // superar"), e não em 0 kg. Depois que a pessoa mexe na carga, não é mais trocada.
-  const historicoDoExercicio = useContext(SessaoProgressaoContext)?.get(sessaoExercicio.id);
   const cargaReferencia = useMemo(
     () => (trackingType === 'reps_load' && sessaoExercicio.cargaPadrao == null && historicoDoExercicio
       ? cargaDeReferencia(historicoDoExercicio, series.length)
@@ -231,17 +238,14 @@ export function ExercicioDetalheScreen({
     setCargaIndex(kgIndexFor(cargaReferencia));
     setCargaText(String(cargaReferencia));
   }, [cargaReferencia, sessaoExercicio.id]);
-  // Carga opcional: mesma ideia, mas a última vez sem carga também vale e abre o campo vazio.
-  // Com carga na última vez, a prescrita continua na frente, como acima.
-  const cargaOpcionalReferencia = useMemo(
-    () => (cargaEhOpcional && historicoDoExercicio ? cargaOpcionalDeReferencia(historicoDoExercicio, series.length) : undefined),
-    [cargaEhOpcional, historicoDoExercicio, series.length],
-  );
+  // Carga opcional: a cada série o campo recebe a carga proposta (ver `proximaCargaOpcional`), menos
+  // quando a pessoa já digitou a desta série.
   useEffect(() => {
-    if (cargaOpcionalReferencia === undefined || cargaTocadaRef.current) return;
-    if (cargaOpcionalReferencia !== null && sessaoExercicio.cargaPadrao != null) return;
-    setCargaText(cargaParaCampo(cargaOpcionalReferencia, locale));
-  }, [cargaOpcionalReferencia, sessaoExercicio.id, sessaoExercicio.cargaPadrao, locale]);
+    if (!cargaEhOpcional || cargaDigitadaNaSerieRef.current === series.length) return;
+    cargaDigitadaNaSerieRef.current = null;
+    setCargaErro(null);
+    setCargaText(cargaParaCampo(cargaProposta, locale));
+  }, [cargaEhOpcional, cargaProposta, series.length, sessaoExercicio.id, locale]);
   // As repetições seguem a mesma ideia: abrem no que foi feito na última sessão
   // (o número a superar), não na meta do treino, até a pessoa mexer nelas.
   const repsReferencia = useMemo(
@@ -255,7 +259,12 @@ export function ExercicioDetalheScreen({
   }, [repsReferencia, sessaoExercicio.id]);
   const mudarRepsIndex = useCallback((index: number) => { repsTocadaRef.current = true; setRepsIndex(index); }, []);
   const mudarCargaIndex = useCallback((index: number) => { cargaTocadaRef.current = true; setCargaIndex(index); }, []);
-  const mudarCargaText = useCallback((texto: string) => { cargaTocadaRef.current = true; setCargaErro(null); setCargaText((antes) => semZeroAEsquerda(texto, antes)); }, []);
+  const mudarCargaText = useCallback((texto: string) => {
+    cargaTocadaRef.current = true;
+    cargaDigitadaNaSerieRef.current = series.length;
+    setCargaErro(null);
+    setCargaText((antes) => semZeroAEsquerda(texto, antes));
+  }, [series.length]);
   const escolherDescanso = (segundos: number | null) => {
     setDescanso(segundos);
     onEscolherDescanso?.(sessaoExercicio.id, segundos);
@@ -484,9 +493,24 @@ export function ExercicioDetalheScreen({
       repsFinal: Number.isInteger(repsNum) && repsNum >= 1 ? repsNum : (sessaoExercicio.execucoesRecomendadas ?? 1),
     };
   };
+  /** Carga opcional: as séries que faltam, uma a uma. A confirmação descreve exatamente esta lista. */
+  const seriesOpcionaisQueFaltam = () => {
+    const quantas = Math.max(0, (sessaoExercicio.seriesRecomendadas ?? 0) - series.length);
+    const digitado = parseInt(trackingType === 'hold' ? holdSecText : repsOnlyText, 10);
+    const valido = Number.isInteger(digitado) && digitado >= 1;
+    const medida = trackingType === 'hold'
+      ? { repeticoes: null, duracaoSegundos: valido ? digitado : (sessaoExercicio.duracaoRecomendadaSegundos ?? 30) }
+      : { repeticoes: valido ? digitado : (sessaoExercicio.execucoesRecomendadas ?? 1), duracaoSegundos: null };
+    return cargasOpcionaisQueFaltam(quantas, cargaOpcionalDigitada() ?? null, cargasDeHoje, historicoDoExercicio ?? [])
+      .map((cargaKg) => ({ ...medida, cargaKg }));
+  };
   // O que o "Concluir exercício" vai registrar sozinho, para a confirmação dizer antes de gravar.
   const seriesAPreencher = (() => {
     const count = Math.max(0, (sessaoExercicio.seriesRecomendadas ?? 0) - series.length);
+    if (cargaEhOpcional && count > 0) {
+      const textos = seriesOpcionaisQueFaltam().map((serie) => textoDaSerieComCargaOpcional(serie, locale));
+      return { count, serie: new Set(textos).size === 1 ? textos[0] : textos.join(' | ') };
+    }
     if (trackingType !== 'reps_load' || count === 0) return null;
     const { cargaFinal, repsFinal } = valoresDoFormularioDeForca();
     return { count, serie: `${formatNumber(cargaFinal, locale)} kg × ${repsFinal}` };
@@ -502,7 +526,15 @@ export function ExercicioDetalheScreen({
     const recomendadas = sessaoExercicio.seriesRecomendadas ?? 0;
     const missing = Math.max(0, recomendadas - validCount);
 
-    if (missing > 0) {
+    if (missing > 0 && cargaEhOpcional) {
+      await onRegistrarSeriesEmLote(seriesOpcionaisQueFaltam().map(({ repeticoes, duracaoSegundos, cargaKg }) => ({
+        sessaoExercicioId: sessaoExercicio.id,
+        repeticoes: repeticoes ?? undefined,
+        duracaoSegundos: duracaoSegundos ?? undefined,
+        cargaKg: cargaKg ?? undefined,
+        observacao: '',
+      })));
+    } else if (missing > 0) {
       let baseInput: RegistrarSerieInput;
 
       if (trackingType === 'cardio') {
@@ -529,7 +561,6 @@ export function ExercicioDetalheScreen({
         baseInput = {
           sessaoExercicioId: sessaoExercicio.id,
           duracaoSegundos: duracaoFinal,
-          cargaKg: cargaOpcionalDigitada(),
           observacao: '',
         };
       } else if (trackingType === 'reps_only') {
@@ -538,7 +569,6 @@ export function ExercicioDetalheScreen({
         baseInput = {
           sessaoExercicioId: sessaoExercicio.id,
           repeticoes: repsFinal,
-          cargaKg: cargaOpcionalDigitada(),
           observacao: '',
         };
       } else {

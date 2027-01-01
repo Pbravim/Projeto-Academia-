@@ -36,4 +36,28 @@ describe('segunda chamada de sugestão', () => {
     expect(executeLote).toHaveBeenCalledTimes(3);
     expect(executeLote.mock.calls.map(([inputs]) => inputs[0].trackingType)).toEqual([trackingTypeSnapshot, trackingTypeSnapshot, trackingTypeSnapshot]);
   });
+
+  it('o lote grava uma série de cada vez, na ordem em que as cargas foram passadas', async () => {
+    const passos: string[] = [];
+    const deps = {
+      getSessaoDetalhe: { execute: vi.fn().mockResolvedValue({ sessao, exercicios: [] }) },
+      registrarSerie: {
+        execute: vi.fn(async ({ cargaKg }: { cargaKg?: number }) => {
+          passos.push(`início ${cargaKg}`);
+          await Promise.resolve();
+          passos.push(`fim ${cargaKg}`);
+          return { id: `sr${cargaKg}`, sessaoExercicioId: 'se1' };
+        }),
+      },
+      sugerirProgressao: { executeLote: vi.fn().mockResolvedValue(new Map()) },
+      logger: { info: vi.fn(), error: vi.fn() },
+    } as unknown as SessaoAtivaControllerDependencies;
+    const { result } = await renderHook(() => useSessaoAtivaController(sessao, deps, () => undefined, () => undefined));
+
+    await act(async () => {
+      await result.current.onRegistrarSeriesEmLote([2, 5].map((cargaKg) => ({ sessaoExercicioId: 'se1', repeticoes: 12, cargaKg })));
+    });
+
+    expect(passos).toEqual(['início 2', 'fim 2', 'início 5', 'fim 5']);
+  });
 });
