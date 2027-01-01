@@ -62,7 +62,8 @@ export interface SessaoAtivaControllerState {
   temSerieValida: boolean;
   candidatosSubstituicao: CandidatoSubstituto[];
   sessaoExercicioSubstituindo: string | null;
-  onRegistrarSerie: (input: RegistrarSerieInput) => Promise<void>;
+  /** `false` se a série não foi gravada. */
+  onRegistrarSerie: (input: RegistrarSerieInput) => Promise<boolean | void>;
   /** `false` se alguma série falhou; as gravadas antes dela já estão em `detalhe`. */
   onRegistrarSeriesEmLote: (inputs: RegistrarSerieInput[]) => Promise<boolean | void>;
   /** `true` em sucesso — os chamadores (form inline de degrau) só fecham/limpam quando `true`. */
@@ -206,16 +207,10 @@ export function useSessaoAtivaController(
     }
   };
 
-  const onRegistrarSerie = async (input: RegistrarSerieInput) => {
+  const onRegistrarSerie = async (input: RegistrarSerieInput): Promise<boolean> => {
     setErrorMessage(null);
     try {
       const nova = await dependencies.registrarSerie.execute(input);
-      if ((input.segmentos?.length ?? 0) > 0) {
-        // O use case cria os degraus junto com a série-mãe, mas retorna só a mãe
-        // (sem os ids gerados dos segmentos) — recarrega para trazê-los completos.
-        await loadDetalhe();
-        return;
-      }
       const alvo = detalhe?.exercicios.find((ex) => ex.sessaoExercicio.id === input.sessaoExercicioId);
       const carga = alvo ? novaCargaPadrao(alvo.sessaoExercicio, input) : null;
       patchExercicios(new Set([input.sessaoExercicioId]), (ex) => ({
@@ -223,7 +218,13 @@ export function useSessaoAtivaController(
         series: [...ex.series, nova],
         sessaoExercicio: carga != null ? { ...ex.sessaoExercicio, cargaPadrao: carga } : ex.sessaoExercicio,
       }));
-      if (alvo) void refreshSugestao(alvo.sessaoExercicio, carga);
+      if ((input.segmentos?.length ?? 0) > 0) {
+        // O use case cria os degraus junto com a série-mãe, mas retorna só a mãe
+        // (sem os ids gerados dos segmentos) — recarrega para trazê-los completos.
+        // A mãe já entrou no estado: se a releitura falhar, a série gravada continua à vista.
+        await loadDetalhe();
+      } else if (alvo) void refreshSugestao(alvo.sessaoExercicio, carga);
+      return true;
     } catch (error) {
       dependencies.logger.error('sessao_ativa.registrar_serie_failed', error);
       if (error instanceof SessaoValidationError) {
@@ -231,6 +232,7 @@ export function useSessaoAtivaController(
       } else {
         setErrorMessage(translate(locale, 'sessao.errors.registrarSerie'));
       }
+      return false;
     }
   };
 
@@ -250,10 +252,6 @@ export function useSessaoAtivaController(
   };
 
   const mostrarSeriesDoLote = async (inputs: RegistrarSerieInput[], novas: Awaited<ReturnType<RegistrarSerieUseCase['execute']>>[]) => {
-    if (inputs.some((input) => (input.segmentos?.length ?? 0) > 0)) {
-      await loadDetalhe();
-      return;
-    }
     const porExercicio = new Map<string, typeof novas>();
     inputs.forEach((input, i) => {
       const lista = porExercicio.get(input.sessaoExercicioId) ?? [];
@@ -275,6 +273,11 @@ export function useSessaoAtivaController(
         ? { ...ex.sessaoExercicio, cargaPadrao: cargaPorExercicio.get(ex.sessaoExercicio.id)! }
         : ex.sessaoExercicio,
     }));
+    // Os degraus só vêm na releitura. As séries já entraram no estado acima: se ela falhar, repetir não as grava de novo.
+    if (inputs.some((input) => (input.segmentos?.length ?? 0) > 0)) {
+      await loadDetalhe();
+      return;
+    }
     for (const id of porExercicio.keys()) {
       const alvo = detalhe?.exercicios.find((ex) => ex.sessaoExercicio.id === id);
       if (alvo) void refreshSugestao(alvo.sessaoExercicio, cargaPorExercicio.get(id) ?? null);

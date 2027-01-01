@@ -202,6 +202,7 @@ export const ptBR = {
       repsInvalidasPara: 'Reps inválidas para %{nome}.',
       autoFillMessage: 'Auto-completar séries faltantes e marcar como concluído?',
       registrarBtn: '+ Registrar %{label}',
+      retomada: 'Último registro incompleto. Falta gravar: %{nomes}. Ao registrar de novo, só o que falta será gravado.',
     },
     resumo: {
       eyebrow: 'Sessão finalizada',
@@ -270,6 +271,8 @@ export const ptBR = {
       iniciar: 'Não foi possível iniciar a sessão.',
       registrarSerie: 'Não foi possível registrar a série.',
       registrarSeries: 'Não foi possível registrar as séries.',
+      seriesNaoGravadas: '%{nomes}: parte das séries não foi gravada. Abra o exercício, confira e registre de novo o que falta.',
+      entendi: 'Entendi',
       removerSerie: 'Não foi possível remover a série.',
       removerSeries: 'Não foi possível remover as séries.',
       atualizarSerie: 'Não foi possível atualizar a série.',

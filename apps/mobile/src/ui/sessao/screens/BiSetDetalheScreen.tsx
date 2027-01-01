@@ -25,6 +25,7 @@ import { RestTimerBanner } from '../components/RestTimerBanner';
 import { DegrauChip } from '../components/SerieRow';
 import { useConfirmacaoUnica } from '../hooks/useConfirmacaoUnica';
 import { parseDegrauInput, useDegrauForm } from '../hooks/useDegrauForm';
+import { type ResultadoGravacao, useGravacaoUnica } from '../hooks/useGravacaoUnica';
 import { formatSerieMetric, mostraDescanso, precisaDegrauPrescrito } from '../presenters/segmentosPresentation';
 import { aceitaCargaOpcional, cargaParaCampo, lerCargaOpcional, semZeroAEsquerda, valoresIniciais } from '../valoresDoFormulario';
 
@@ -72,6 +73,12 @@ interface Props {
   onEscolherDescanso?: (sessaoExercicioId: string, segundos: number | null) => void;
   /** A sessão veio de uma ficha do personal: a carga opcional não é enviada a ele. */
   sessaoDeFicha?: boolean;
+  /**
+   * Registro que falhou no meio: quantas séries cada exercício teria com ele completo. Fica com quem abre a tela,
+   * porque ela desmonta ao voltar e a retomada se perderia.
+   */
+  registroIncompleto?: Map<string, number> | null;
+  onRegistroIncompleto?: (primeiroSessaoExercicioId: string, alvos: Map<string, number> | null) => void;
 }
 
 export function BiSetDetalheScreen({
@@ -93,6 +100,8 @@ export function BiSetDetalheScreen({
   descansoEscolhido,
   onEscolherDescanso,
   sessaoDeFicha = false,
+  registroIncompleto = null,
+  onRegistroIncompleto,
 }: Props) {
   const c = useTheme();
   const locale = useLocale();
@@ -151,11 +160,9 @@ export function BiSetDetalheScreen({
   const degrauVisivel = degrauAberto !== null && grupoItens[degrauAberto.exIdx]?.series[degrauAberto.setIdx] !== undefined;
   useFecharComVoltar(degrauVisivel, () => setDegrauAberto(null));
   const [formError, setFormError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const gravacao = useGravacaoUnica();
+  const isSubmitting = gravacao.gravando;
   const [deletingSetIndexes, setDeletingSetIndexes] = useState<Set<number>>(new Set());
-  const registrandoRef = useRef(false);
-  /** Registro que falhou no meio: quantas séries cada exercício teria com ele completo. */
-  const registroIncompletoRef = useRef<Map<string, number> | null>(null);
 
   // Countdown vive no RestTimerBanner — ver comentário em ExercicioDetalheScreen.
   const [timer, setTimer] = useState<TimerState | null>(null);
@@ -233,77 +240,70 @@ export function BiSetDetalheScreen({
     return result;
   };
 
-  const handleAdd = async () => {
-    if (registrandoRef.current) return;
-    registrandoRef.current = true;
-    setIsSubmitting(true);
+  /** Exercícios do grupo que ainda não chegaram à quantidade de séries de `alvos`. */
+  const falta = (alvos: Map<string, number>) => grupoItens.flatMap(({ sessaoExercicio: se, series }, i) =>
+    (series.length < (alvos.get(se.id) ?? 0) ? [i] : []));
+  const indicesDaRetomada = registroIncompleto ? falta(registroIncompleto) : [];
+
+  const registrarConjunto = async (): Promise<ResultadoGravacao> => {
     setFormError(null);
-    try {
-      // Depois de uma falha no meio, repetir grava só o que faltou, sem duplicar o que já entrou.
-      const falta = (alvos: Map<string, number>) => grupoItens.flatMap(({ sessaoExercicio: se, series }, i) =>
-        (series.length < (alvos.get(se.id) ?? 0) ? [i] : []));
-      const incompleto = registroIncompletoRef.current;
-      const alvos = incompleto && falta(incompleto).length > 0 ? incompleto
-        : new Map(grupoItens.map(({ sessaoExercicio: se, series }) => [se.id, series.length + 1]));
-      const indices = falta(alvos);
-      if (recusarCargaInvalida(indices)) return;
-      const inputs: RegistrarSerieInput[] = [];
-      for (const i of indices) {
-        const item = grupoItens[i];
-        const cargaNum = cargaDoFormulario(i);
-        if (!Number.isFinite(cargaNum) || cargaNum < 0) {
-          setFormError(t('sessao.biset.cargaInvalidaPara', { nome: exerciseNameLabel(item.sessaoExercicio.nomeSnapshot) }));
-          setIsSubmitting(false);
-          return;
-        }
-        const repsNum = repsModes[i] === 'carousel'
-          ? repsIndexes[i] + 1
-          : parseInt(repsTexts[i], 10);
-        if (!Number.isInteger(repsNum) || repsNum < 1) {
-          setFormError(t('sessao.biset.repsInvalidasPara', { nome: exerciseNameLabel(item.sessaoExercicio.nomeSnapshot) }));
-          setIsSubmitting(false);
-          return;
-        }
-        let degrau2Input: { cargaKg: number; repeticoes: number; descansoSegundos?: number } | null = null;
-        if (precisaDegrauPrescrito(item.sessaoExercicio.metodo)) {
-          const degrau2Result = parseDegrau2(i);
-          if (degrau2Result.error) {
-            // Degrau 2 preenchido porém inválido: bloqueia o registro (não é convite vazio) — achado #1.
-            setIsSubmitting(false);
-            return;
-          }
-          degrau2Input = degrau2Result.input;
-        }
-        inputs.push({
-          sessaoExercicioId: item.sessaoExercicio.id,
-          cargaKg: cargaNum,
-          repeticoes: repsNum,
-          observacao: obs,
-          segmentos: degrau2Input ? [degrau2Input] : undefined,
-        });
+    // Depois de uma falha no meio, repetir grava só o que faltou, sem duplicar o que já entrou.
+    const alvos = registroIncompleto && indicesDaRetomada.length > 0 ? registroIncompleto
+      : new Map(grupoItens.map(({ sessaoExercicio: se, series }) => [se.id, series.length + 1]));
+    const indices = falta(alvos);
+    if (recusarCargaInvalida(indices)) return 'falhou';
+    const inputs: RegistrarSerieInput[] = [];
+    for (const i of indices) {
+      const item = grupoItens[i];
+      const cargaNum = cargaDoFormulario(i);
+      if (!Number.isFinite(cargaNum) || cargaNum < 0) {
+        setFormError(t('sessao.biset.cargaInvalidaPara', { nome: exerciseNameLabel(item.sessaoExercicio.nomeSnapshot) }));
+        return 'falhou';
       }
-      if ((await onRegistrarSeriesEmLote(inputs)) === false) {
-        registroIncompletoRef.current = alvos;
-        setFormError(t('sessao.errors.registrarSeries'));
-        return;
+      const repsNum = repsModes[i] === 'carousel'
+        ? repsIndexes[i] + 1
+        : parseInt(repsTexts[i], 10);
+      if (!Number.isInteger(repsNum) || repsNum < 1) {
+        setFormError(t('sessao.biset.repsInvalidasPara', { nome: exerciseNameLabel(item.sessaoExercicio.nomeSnapshot) }));
+        return 'falhou';
       }
-      registroIncompletoRef.current = null;
-      // Re-prefila o Degrau 2 de cada exercício que o usou — mesmo comportamento
-      // de ExercicioDetalheScreen (achado #8): carga vazia, reps/descanso do template.
-      grupoItens.forEach((item, i) => {
-        if (!precisaDegrauPrescrito(item.sessaoExercicio.metodo)) return;
-        updateArr<string>(setDegrau2CargaTexts, i, '');
-        updateArr<string>(setDegrau2RepsTexts, i, String(item.sessaoExercicio.execucoesRecomendadas ?? 8));
-        updateArr<string>(setDegrau2DescansoTexts, i, item.sessaoExercicio.metodo === 'rest_pause' ? '15' : '');
-        updateArr<string | null>(setDegrau2Errors, i, null);
+      let degrau2Input: { cargaKg: number; repeticoes: number; descansoSegundos?: number } | null = null;
+      if (precisaDegrauPrescrito(item.sessaoExercicio.metodo)) {
+        const degrau2Result = parseDegrau2(i);
+        if (degrau2Result.error) {
+          // Degrau 2 preenchido porém inválido: bloqueia o registro (não é convite vazio) — achado #1.
+          return 'falhou';
+        }
+        degrau2Input = degrau2Result.input;
+      }
+      inputs.push({
+        sessaoExercicioId: item.sessaoExercicio.id,
+        cargaKg: cargaNum,
+        repeticoes: repsNum,
+        observacao: obs,
+        segmentos: degrau2Input ? [degrau2Input] : undefined,
       });
-      if (descanso != null) startTimer(descanso);
-      setObs('');
-    } finally {
-      registrandoRef.current = false;
-      setIsSubmitting(false);
     }
+    if ((await onRegistrarSeriesEmLote(inputs)) === false) {
+      onRegistroIncompleto?.(grupoItens[0].sessaoExercicio.id, alvos);
+      setFormError(t('sessao.errors.registrarSeries'));
+      return 'falhou';
+    }
+    if (registroIncompleto) onRegistroIncompleto?.(grupoItens[0].sessaoExercicio.id, null);
+    // Re-prefila o Degrau 2 de cada exercício que o usou — mesmo comportamento
+    // de ExercicioDetalheScreen (achado #8): carga vazia, reps/descanso do template.
+    grupoItens.forEach((item, i) => {
+      if (!precisaDegrauPrescrito(item.sessaoExercicio.metodo)) return;
+      updateArr<string>(setDegrau2CargaTexts, i, '');
+      updateArr<string>(setDegrau2RepsTexts, i, String(item.sessaoExercicio.execucoesRecomendadas ?? 8));
+      updateArr<string>(setDegrau2DescansoTexts, i, item.sessaoExercicio.metodo === 'rest_pause' ? '15' : '');
+      updateArr<string | null>(setDegrau2Errors, i, null);
+    });
+    if (descanso != null) startTimer(descanso);
+    setObs('');
+    return 'gravou';
   };
+  const handleAdd = () => gravacao.gravar(registrarConjunto);
 
   const validSeriesPerExercicio = grupoItens.map((item) =>
     item.series
@@ -333,8 +333,8 @@ export function BiSetDetalheScreen({
     (!se.realizado && series.length < (se.seriesRecomendadas ?? 0) ? [i] : [])));
 
   // Auto-completa as series faltando (com os valores atuais do formulario) e marca o grupo como concluido.
-  const concluirComAutoFill = async () => {
-    if (cargaImpedeConcluir()) return;
+  const concluirComAutoFill = async (): Promise<ResultadoGravacao> => {
+    if (cargaImpedeConcluir()) return 'falhou';
     setFormError(null);
     const allInputs = grupoItens.flatMap((item, i) => {
       if (item.sessaoExercicio.realizado) return [];
@@ -356,15 +356,26 @@ export function BiSetDetalheScreen({
     });
     if (allInputs.length > 0 && (await onRegistrarSeriesEmLote(allInputs)) === false) {
       setFormError(t('sessao.errors.registrarSeries'));
-      return;
+      return 'falhou';
     }
+    await marcarGrupoComoFeito();
+    return 'concluiu';
+  };
+  const marcarGrupoComoFeito = async () => {
     const toToggle = grupoItens.filter((i) => !i.sessaoExercicio.realizado).map((i) => i.sessaoExercicio.id);
     if (toToggle.length > 0) await onToggleRealizadoGrupo(toToggle);
   };
-  const confirmacaoConcluir = useConfirmacaoUnica(concluirComAutoFill);
+  const confirmacaoConcluir = useConfirmacaoUnica(async () => { await gravacao.gravar(concluirComAutoFill); });
   const handleConcluirComAutoFill = () => {
-    if (!cargaImpedeConcluir()) confirmacaoConcluir.abrir();
+    if (!gravacao.emCurso() && !cargaImpedeConcluir()) confirmacaoConcluir.abrir();
   };
+  /** Como em ExercicioDetalheScreen: espera a gravação em curso e, se ela falhar, fica aqui com o erro à vista. */
+  const seguirAdiante = gravacao.aoTerminar(async (resultado) => {
+    if (resultado === 'falhou') return;
+    if (resultado !== 'concluiu') await marcarGrupoComoFeito();
+    if (isLastExercicio) onFinalizarSessao();
+    else onProximoExercicio();
+  });
 
   const rotuloDaCarga = (se: SessaoExercicioPrimitives) =>
     t(aceitaCargaOpcional(se) ? 'sessao.common.cargaOpcionalLabel' : 'sessao.common.cargaKgLabel');
@@ -625,7 +636,12 @@ export function BiSetDetalheScreen({
               editable={!isSubmitting}
             />
 
-            {formError ? <Text style={styles.formError}>{formError}</Text> : null}
+            {formError ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.formError}>{formError}</Text> : null}
+            {indicesDaRetomada.length > 0 && indicesDaRetomada.length < grupoItens.length && !isSubmitting ? (
+              <Text accessibilityLiveRegion="polite" style={styles.retomada}>
+                {t('sessao.biset.retomada', { nomes: indicesDaRetomada.map((i) => exerciseNameLabel(grupoItens[i].sessaoExercicio.nomeSnapshot)).join(' + ') })}
+              </Text>
+            ) : null}
 
             <Pressable
               onPress={() => { void handleAdd(); }}
@@ -643,7 +659,8 @@ export function BiSetDetalheScreen({
 
             <Pressable
               onPress={handleConcluirComAutoFill}
-              style={({ pressed }) => [styles.concluirBtn, pressed ? { opacity: 0.75 } : null]}
+              disabled={isSubmitting}
+              style={({ pressed }) => [styles.concluirBtn, pressed ? { opacity: 0.75 } : null, isSubmitting ? styles.addBtnDisabled : null]}
             >
               <Text style={styles.concluirBtnText}>{t('sessao.common.concluirExercicioBtn')}</Text>
             </Pressable>
@@ -652,12 +669,7 @@ export function BiSetDetalheScreen({
             <View testID="separador-navegacao" style={styles.separadorNavegacao} />
 
             <Pressable
-              onPress={async () => {
-                const toToggle = grupoItens.filter((i) => !i.sessaoExercicio.realizado).map((i) => i.sessaoExercicio.id);
-                if (toToggle.length > 0) await onToggleRealizadoGrupo(toToggle);
-                if (isLastExercicio) onFinalizarSessao();
-                else onProximoExercicio();
-              }}
+              onPress={seguirAdiante}
               disabled={isLastExercicio && !canFinalizar}
               style={({ pressed }) => [
                 styles.navegacaoBtn,
@@ -674,7 +686,7 @@ export function BiSetDetalheScreen({
         ) : (
           <View style={styles.formCard}>
             <Pressable
-              onPress={() => { if (isLastExercicio) onFinalizarSessao(); else onProximoExercicio(); }}
+              onPress={seguirAdiante}
               disabled={isLastExercicio && !canFinalizar}
               style={({ pressed }) => [
                 styles.navegacaoBtn,
@@ -864,6 +876,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
 
     obsInput: { height: 36, borderRadius: 12, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg, paddingHorizontal: 12, color: c.inputText, fontSize: 14 },
     formError: { color: c.error, fontSize: 13 },
+    retomada: { color: c.textPrimary, fontSize: 13 },
     addBtn: { backgroundColor: c.hero, borderRadius: 14, paddingVertical: 11, alignItems: 'center' },
     addBtnDisabled: { opacity: 0.6 },
     addBtnText: { color: c.heroText, fontSize: 15, fontWeight: '800' },

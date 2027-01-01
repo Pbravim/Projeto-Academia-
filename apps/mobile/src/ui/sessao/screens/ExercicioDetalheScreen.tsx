@@ -26,6 +26,7 @@ import { SugestaoDoBloco } from '../components/SugestaoDoBloco';
 import { CampoCargaOpcional } from '../components/CampoCargaOpcional';
 import { useConfirmacaoUnica } from '../hooks/useConfirmacaoUnica';
 import { useDegrauForm } from '../hooks/useDegrauForm';
+import { type ResultadoGravacao, useGravacaoUnica } from '../hooks/useGravacaoUnica';
 import { formatFaixa } from '../../treinos/presenters/faixaReps';
 import { textoDaSerieComCargaOpcional } from '../presenters/buildUltimaSessaoViewModel';
 import { precisaDegrauPrescrito, mostraDescanso, formatSerieMetric } from '../presenters/segmentosPresentation';
@@ -50,7 +51,7 @@ interface Props {
   canFinalizar?: boolean;
   mediaOnline: string | null;
   mediaLocal: string | null;
-  onRegistrarSerie: (input: RegistrarSerieInput) => Promise<void>;
+  onRegistrarSerie: (input: RegistrarSerieInput) => Promise<boolean | void>;
   onRegistrarSeriesEmLote: (inputs: RegistrarSerieInput[]) => Promise<boolean | void>;
   onDeleteSerie: (id: string) => Promise<void>;
   onUpdateSerie: (input: { serieId: string; cargaKg: number; repeticoes: number; observacao?: string | null }) => Promise<void>;
@@ -181,7 +182,8 @@ export function ExercicioDetalheScreen({
 
   const [obs, setObs] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
-  const [isSubmittingSerie, setIsSubmittingSerie] = useState(false);
+  const gravacao = useGravacaoUnica();
+  const isSubmittingSerie = gravacao.gravando;
 
   const bestSerieId = useMemo(() => (trackingType === 'reps_load' ? melhorSerieDaSessaoId(series) : null), [series, trackingType]);
 
@@ -356,138 +358,129 @@ export function ExercicioDetalheScreen({
     campoCargaRef.current?.focus();
     return true;
   };
-  const handleAdd = async () => {
-    if (isSubmittingSerie) return;
-    setIsSubmittingSerie(true);
+  /** Grava e só então limpa o formulário e inicia o descanso; na falha, mostra o erro e mantém o que foi digitado. */
+  const enviarSerie = async (input: RegistrarSerieInput): Promise<ResultadoGravacao> => {
+    if ((await onRegistrarSerie(input)) === false) {
+      if (cargaDigitadaRef.current) cargaDigitadaRef.current = { enviadaCom: null };
+      setFormError(t('sessao.errors.registrarSerie'));
+      return 'falhou';
+    }
+    if (input.segmentos) degrau2.prefillFrom(sessaoExercicio, metodo);
+    if (descanso != null) startTimer(descanso);
+    setObs('');
+    return 'gravou';
+  };
+  const registrarSerie = async (): Promise<ResultadoGravacao> => {
     setFormError(null);
 
-    try {
-      if (trackingType === 'cardio') {
-        const min = parseInt(duracaoMinText, 10) || 0;
-        const sec = parseInt(duracaoSecText, 10) || 0;
-        const totalSegundos = min * 60 + sec;
-        if (!Number.isInteger(totalSegundos) || totalSegundos < 1) {
-          setFormError(t('sessao.detalhe.duracaoInvalidaCardio'));
-          return;
-        }
-
-        let intensidade: number | undefined;
-        if (intensidadeText.trim() !== '') {
-          const intNum = parseDecimalInput(intensidadeText);
-          if (!Number.isFinite(intNum) || intNum < 0) {
-            setFormError(t('sessao.detalhe.intensidadeInvalida'));
-            return;
-          }
-          intensidade = intNum;
-        }
-
-        let distanciaMetros: number | undefined;
-        if (distanciaText.trim() !== '') {
-          const distNum = parseDecimalInput(distanciaText);
-          if (!Number.isFinite(distNum) || distNum < 0) {
-            setFormError(t('sessao.detalhe.distanciaInvalida'));
-            return;
-          }
-          distanciaMetros = distNum;
-        }
-
-        await onRegistrarSerie({
-          sessaoExercicioId: sessaoExercicio.id,
-          duracaoSegundos: totalSegundos,
-          intensidade,
-          distanciaMetros,
-          observacao: obs,
-        });
-
-        if (descanso != null) startTimer(descanso);
-        setObs('');
-        return;
+    if (trackingType === 'cardio') {
+      const min = parseInt(duracaoMinText, 10) || 0;
+      const sec = parseInt(duracaoSecText, 10) || 0;
+      const totalSegundos = min * 60 + sec;
+      if (!Number.isInteger(totalSegundos) || totalSegundos < 1) {
+        setFormError(t('sessao.detalhe.duracaoInvalidaCardio'));
+        return 'falhou';
       }
 
-      if (trackingType === 'hold') {
-        const segundos = parseInt(holdSecText, 10);
-        if (!Number.isInteger(segundos) || segundos < 1) {
-          setFormError(t('sessao.detalhe.duracaoInvalidaHold'));
-          return;
+      let intensidade: number | undefined;
+      if (intensidadeText.trim() !== '') {
+        const intNum = parseDecimalInput(intensidadeText);
+        if (!Number.isFinite(intNum) || intNum < 0) {
+          setFormError(t('sessao.detalhe.intensidadeInvalida'));
+          return 'falhou';
         }
-
-        if (recusarCargaInvalida()) return;
-        marcarCargaEnviada();
-
-        await onRegistrarSerie({
-          sessaoExercicioId: sessaoExercicio.id,
-          duracaoSegundos: segundos,
-          cargaKg: cargaOpcionalDigitada(),
-          observacao: obs,
-        });
-
-        if (descanso != null) startTimer(descanso);
-        setObs('');
-        return;
+        intensidade = intNum;
       }
 
-      if (trackingType === 'reps_only') {
-        const repsNum = parseInt(repsOnlyText, 10);
-        if (!Number.isInteger(repsNum) || repsNum < 1) {
-          setFormError(t('sessao.detalhe.repsInvalidas'));
-          return;
+      let distanciaMetros: number | undefined;
+      if (distanciaText.trim() !== '') {
+        const distNum = parseDecimalInput(distanciaText);
+        if (!Number.isFinite(distNum) || distNum < 0) {
+          setFormError(t('sessao.detalhe.distanciaInvalida'));
+          return 'falhou';
         }
-
-        if (recusarCargaInvalida()) return;
-        marcarCargaEnviada();
-
-        await onRegistrarSerie({
-          sessaoExercicioId: sessaoExercicio.id,
-          repeticoes: repsNum,
-          cargaKg: cargaOpcionalDigitada(),
-          observacao: obs,
-        });
-
-        if (descanso != null) startTimer(descanso);
-        setObs('');
-        return;
+        distanciaMetros = distNum;
       }
 
-      // reps_load (default)
-      const cargaNum = cargaMode === 'carousel'
-        ? KG_VALUES[cargaIndex]
-        : parseDecimalInput(cargaText);
+      return enviarSerie({
+        sessaoExercicioId: sessaoExercicio.id,
+        duracaoSegundos: totalSegundos,
+        intensidade,
+        distanciaMetros,
+        observacao: obs,
+      });
+    }
 
-      if (!Number.isFinite(cargaNum) || cargaNum < 0) {
-        setFormError(t('sessao.detalhe.cargaInvalida'));
-        return;
+    if (trackingType === 'hold') {
+      const segundos = parseInt(holdSecText, 10);
+      if (!Number.isInteger(segundos) || segundos < 1) {
+        setFormError(t('sessao.detalhe.duracaoInvalidaHold'));
+        return 'falhou';
       }
 
-      const repsNum = repsMode === 'carousel'
-        ? repsIndex + 1
-        : parseInt(repsText, 10);
+      if (recusarCargaInvalida()) return 'falhou';
+      marcarCargaEnviada();
 
+      return enviarSerie({
+        sessaoExercicioId: sessaoExercicio.id,
+        duracaoSegundos: segundos,
+        cargaKg: cargaOpcionalDigitada(),
+        observacao: obs,
+      });
+    }
+
+    if (trackingType === 'reps_only') {
+      const repsNum = parseInt(repsOnlyText, 10);
       if (!Number.isInteger(repsNum) || repsNum < 1) {
         setFormError(t('sessao.detalhe.repsInvalidas'));
-        return;
+        return 'falhou';
       }
 
-      // Degrau 2 preenchido porém inválido bloqueia o registro (vazio = convite, sem bloqueio) — achado #1 (r1).
-      const { input: degrau2Input, error: degrau2Error } = precisaDegrauPrescrito(metodo)
-        ? degrau2.parse()
-        : { input: null, error: null };
-      if (degrau2Error) return;
+      if (recusarCargaInvalida()) return 'falhou';
+      marcarCargaEnviada();
 
-      await onRegistrarSerie({
+      return enviarSerie({
         sessaoExercicioId: sessaoExercicio.id,
-        cargaKg: cargaNum,
         repeticoes: repsNum,
+        cargaKg: cargaOpcionalDigitada(),
         observacao: obs,
-        segmentos: degrau2Input ? [degrau2Input] : undefined,
       });
-
-      if (degrau2Input) degrau2.prefillFrom(sessaoExercicio, metodo);
-      if (descanso != null) startTimer(descanso);
-      setObs('');
-    } finally {
-      setIsSubmittingSerie(false);
     }
+
+    // reps_load (default)
+    const cargaNum = cargaMode === 'carousel'
+      ? KG_VALUES[cargaIndex]
+      : parseDecimalInput(cargaText);
+
+    if (!Number.isFinite(cargaNum) || cargaNum < 0) {
+      setFormError(t('sessao.detalhe.cargaInvalida'));
+      return 'falhou';
+    }
+
+    const repsNum = repsMode === 'carousel'
+      ? repsIndex + 1
+      : parseInt(repsText, 10);
+
+    if (!Number.isInteger(repsNum) || repsNum < 1) {
+      setFormError(t('sessao.detalhe.repsInvalidas'));
+      return 'falhou';
+    }
+
+    // Degrau 2 preenchido porém inválido bloqueia o registro (vazio = convite, sem bloqueio) — achado #1 (r1).
+    const { input: degrau2Input, error: degrau2Error } = precisaDegrauPrescrito(metodo)
+      ? degrau2.parse()
+      : { input: null, error: null };
+    if (degrau2Error) return 'falhou';
+
+    return enviarSerie({
+      sessaoExercicioId: sessaoExercicio.id,
+      cargaKg: cargaNum,
+      repeticoes: repsNum,
+      observacao: obs,
+      segmentos: degrau2Input ? [degrau2Input] : undefined,
+    });
   };
+  const handleAdd = () => gravacao.gravar(registrarSerie);
 
   const formatKgItem = useCallback((i: number) => formatNumber(KG_VALUES[i], locale), [locale]);
   const formatRepsItem = useCallback((i: number) => String(i + 1), []);
@@ -527,8 +520,8 @@ export function ExercicioDetalheScreen({
   const cargaImpedeConcluir = () => series.length < (sessaoExercicio.seriesRecomendadas ?? 0) && recusarCargaInvalida();
 
   // Completa as series que faltam (com os valores atuais do formulario) e marca o exercicio como realizado.
-  const concluirExercicio = async () => {
-    if (cargaImpedeConcluir()) return;
+  const concluirExercicio = async (): Promise<ResultadoGravacao> => {
+    if (cargaImpedeConcluir()) return 'falhou';
     setFormError(null);
     marcarCargaEnviada();
     let gravou: boolean | void = true;
@@ -596,11 +589,23 @@ export function ExercicioDetalheScreen({
     }
     if (gravou === false) {
       setFormError(t('sessao.errors.registrarSeries'));
-      return;
+      return 'falhou';
     }
     await onToggleRealizado(sessaoExercicio.id);
+    return 'concluiu';
   };
-  const confirmacaoConcluir = useConfirmacaoUnica(concluirExercicio);
+  const confirmacaoConcluir = useConfirmacaoUnica(async () => { await gravacao.gravar(concluirExercicio); });
+
+  /**
+   * Sai para o próximo exercício ou finaliza. Com uma gravação em curso, espera o resultado: se ela falhar, a pessoa
+   * continua aqui, com o erro no exercício certo; se ela já marcou o exercício como feito, não desmarca.
+   */
+  const seguirAdiante = gravacao.aoTerminar(async (resultado) => {
+    if (resultado === 'falhou') return;
+    if (!sessaoExercicio.realizado && resultado !== 'concluiu') await onToggleRealizado(sessaoExercicio.id);
+    if (isLastExercicio) onFinalizarSessao();
+    else onProximoExercicio();
+  });
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -784,13 +789,7 @@ export function ExercicioDetalheScreen({
       {sessaoExercicio.realizado ? (
         <View style={styles.formCard}>
           <Pressable
-            onPress={() => {
-              if (isLastExercicio) {
-                onFinalizarSessao();
-              } else {
-                onProximoExercicio();
-              }
-            }}
+            onPress={seguirAdiante}
             disabled={isLastExercicio && !canFinalizar}
             style={({ pressed }) => [
               styles.navegacaoBtn,
@@ -1186,7 +1185,7 @@ export function ExercicioDetalheScreen({
             />
           ) : null}
 
-          {formError ? <Text style={styles.formError}>{formError}</Text> : null}
+          {formError ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.formError}>{formError}</Text> : null}
 
           <Pressable
             onPress={() => { void handleAdd(); }}
@@ -1203,8 +1202,9 @@ export function ExercicioDetalheScreen({
           </Pressable>
 
           <Pressable
-            onPress={() => { if (!cargaImpedeConcluir()) confirmacaoConcluir.abrir(); }}
-            style={({ pressed }) => [styles.concluirBtn, pressed ? { opacity: 0.75 } : null]}
+            onPress={() => { if (!gravacao.emCurso() && !cargaImpedeConcluir()) confirmacaoConcluir.abrir(); }}
+            disabled={isSubmittingSerie}
+            style={({ pressed }) => [styles.concluirBtn, pressed ? { opacity: 0.75 } : null, isSubmittingSerie ? styles.addSerieBtnDisabled : null]}
           >
             <Text style={styles.concluirBtnText}>{t('sessao.common.concluirExercicioBtn')}</Text>
           </Pressable>
@@ -1213,16 +1213,7 @@ export function ExercicioDetalheScreen({
           <View testID="separador-navegacao" style={styles.separadorNavegacao} />
 
           <Pressable
-            onPress={async () => {
-              if (!sessaoExercicio.realizado) {
-                await onToggleRealizado(sessaoExercicio.id);
-              }
-              if (isLastExercicio) {
-                onFinalizarSessao();
-              } else {
-                onProximoExercicio();
-              }
-            }}
+            onPress={seguirAdiante}
             disabled={isLastExercicio && !canFinalizar}
             style={({ pressed }) => [
               styles.navegacaoBtn,

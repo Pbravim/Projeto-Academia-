@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { sessaoVeioDaFicha } from '../../../application/prescricoes/sessaoPrescritaNaSessaoNormal';
 import type { SessaoExercicioComSeries } from '../../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
+import type { RegistrarSerieInput } from '../../../application/sessoes/use-cases/RegistrarSerieUseCase';
 import { ExerciseMediaViewer } from '../../exercises/components/ExerciseMediaViewer';
 import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
@@ -17,6 +18,7 @@ import { METODO_CONFIG, metodoLabel } from '../../shared/metodoPresentation';
 import { useTheme } from '../../shared/theme';
 import { useFecharComVoltar } from '../../shared/voltar';
 import { AddExercicioSection } from '../components/AddExercicioSection';
+import { AvisoGravacaoFalhou } from '../components/AvisoGravacaoFalhou';
 import { AvisoSeriesApagadas } from '../components/AvisoSeriesApagadas';
 import { ExercicioCard } from '../components/ExercicioCard';
 import { SessaoAndamentoResumo } from '../components/SessaoAndamentoResumo';
@@ -103,12 +105,36 @@ export function SessaoAtivaScreen({
   const styles = useMemo(() => makeStyles(c), [c]);
 
   const [selectedExercicioId, setSelectedExercicioId] = useState<string | null>(null);
+  /** Muda a cada abertura de tela: diz se a tela que mandou gravar ainda é a que a pessoa vê. */
+  const visitaRef = useRef(0);
+  const irPara = (id: string | null) => {
+    visitaRef.current += 1;
+    setSelectedExercicioId(id);
+  };
+  /** Exercícios cuja gravação falhou depois que a pessoa saiu da tela deles. */
+  const [falhaForaDaTela, setFalhaForaDaTela] = useState<string[] | null>(null);
+  const avisandoFalha = async (inputs: RegistrarSerieInput[], gravar: () => Promise<boolean | void>) => {
+    const visita = visitaRef.current;
+    const ids = [...new Set(inputs.map((i) => i.sessaoExercicioId))];
+    const gravou = await gravar();
+    if (gravou === false) {
+      if (visita !== visitaRef.current) setFalhaForaDaTela(ids);
+    } else {
+      setFalhaForaDaTela((antes) => (antes?.some((id) => ids.includes(id)) ? null : antes));
+    }
+    return gravou;
+  };
+  const registrarSerie = (input: RegistrarSerieInput) => avisandoFalha([input], () => onRegistrarSerie(input));
+  const registrarLote = (inputs: RegistrarSerieInput[]) => avisandoFalha(inputs, () => onRegistrarSeriesEmLote(inputs));
   const [mediaViewerItem, setMediaViewerItem] = useState<{ nome: string; mediaLocal: string | null } | null>(null);
   const [confirmCancelarVisible, setConfirmCancelarVisible] = useState(false);
   // A série não guarda descanso e a tela do exercício desmonta ao voltar: a
   // escolha de cada exercício fica aqui enquanto a sessão está aberta.
   const [descansos, setDescansos] = useState<Record<string, number | null>>({});
   const onEscolherDescanso = (id: string, segundos: number | null) => setDescansos((antes) => ({ ...antes, [id]: segundos }));
+  // Pelo mesmo motivo, o registro de bi-set que parou no meio: reabrir o grupo grava só o que faltou.
+  const [registrosIncompletos, setRegistrosIncompletos] = useState<Record<string, Map<string, number> | null>>({});
+  const onRegistroIncompleto = (id: string, alvos: Map<string, number> | null) => setRegistrosIncompletos((antes) => ({ ...antes, [id]: alvos }));
   useFecharComVoltar(showAddExercise && !selectedExercicioId, onToggleShowAddExercise);
   const handleCancelar = () => {
     setConfirmCancelarVisible(true);
@@ -121,6 +147,13 @@ export function SessaoAtivaScreen({
       </View>
     );
   }
+
+  const avisoDeFalha = (
+    <AvisoGravacaoFalhou
+      nomes={detalhe.exercicios.filter((e) => falhaForaDaTela?.includes(e.sessaoExercicio.id)).map((e) => e.sessaoExercicio.nomeSnapshot)}
+      onFechar={() => setFalhaForaDaTela(null)}
+    />
+  );
 
   if (selectedExercicioId) {
     const item = detalhe.exercicios.find((e) => e.sessaoExercicio.id === selectedExercicioId);
@@ -142,7 +175,7 @@ export function SessaoAtivaScreen({
       const isLastExercicio = effectiveLastIndex === exercicioIds.length - 1;
       const handleProximoExercicio = () => {
         const nextId = exercicioIds[effectiveLastIndex + 1];
-        if (nextId) setSelectedExercicioId(nextId);
+        if (nextId) irPara(nextId);
       };
 
       if (isInGrupo) {
@@ -155,12 +188,14 @@ export function SessaoAtivaScreen({
               grupoItens={grupoItens}
               descansoEscolhido={descansos[grupoIds[0]]}
               onEscolherDescanso={onEscolherDescanso}
+              registroIncompleto={registrosIncompletos[grupoIds[0]]}
+              onRegistroIncompleto={onRegistroIncompleto}
               grupoColor={color}
               sessaoDeFicha={sessaoDeFicha}
               sugestoes={sugestoes}
               isLastExercicio={isLastExercicio}
               canFinalizar={temSerieValida}
-              onRegistrarSeriesEmLote={onRegistrarSeriesEmLote}
+              onRegistrarSeriesEmLote={registrarLote}
               onDeleteSeries={onDeleteSeries}
               onToggleRealizadoGrupo={onToggleRealizadoGrupo}
               onAbrirSubstituicao={onAbrirSubstituicao}
@@ -169,15 +204,16 @@ export function SessaoAtivaScreen({
               onRemoverSegmento={onRemoverSegmento}
               onProximoExercicio={handleProximoExercicio}
               onFinalizarSessao={() => { void onFinalizar(); }}
-              onBack={() => setSelectedExercicioId(null)}
+              onBack={() => irPara(null)}
             />
+            {avisoDeFalha}
             <AvisoSeriesApagadas exclusoes={exclusoesPendentes} exercicios={grupoItens} onDesfazer={onDesfazerExclusao} />
             <SubstituirExercicioModal
               visible={sessaoExercicioSubstituindo != null && grupoIds.includes(sessaoExercicioSubstituindo)}
               candidatos={candidatosSubstituicao}
               onConfirmar={(novoId, motivo) => {
                 void onConfirmarSubstituicao(novoId, motivo);
-                setSelectedExercicioId(null);
+                irPara(null);
               }}
               onFechar={onFecharSubstituicao}
             />
@@ -198,8 +234,8 @@ export function SessaoAtivaScreen({
             canFinalizar={temSerieValida}
             mediaOnline={item.mediaOnline}
             mediaLocal={item.mediaLocal}
-            onRegistrarSerie={onRegistrarSerie}
-            onRegistrarSeriesEmLote={onRegistrarSeriesEmLote}
+            onRegistrarSerie={registrarSerie}
+            onRegistrarSeriesEmLote={registrarLote}
             onDeleteSerie={onDeleteSerie}
             onUpdateSerie={onUpdateSerie}
             onToggleRealizado={onToggleRealizado}
@@ -209,15 +245,16 @@ export function SessaoAtivaScreen({
             onRemoverSegmento={onRemoverSegmento}
             onProximoExercicio={handleProximoExercicio}
             onFinalizarSessao={() => { void onFinalizar(); }}
-            onBack={() => setSelectedExercicioId(null)}
+            onBack={() => irPara(null)}
           />
+          {avisoDeFalha}
           <AvisoSeriesApagadas exclusoes={exclusoesPendentes} exercicios={[item]} onDesfazer={onDesfazerExclusao} />
           <SubstituirExercicioModal
             visible={sessaoExercicioSubstituindo === selectedExercicioId}
             candidatos={candidatosSubstituicao}
             onConfirmar={(novoId, motivo) => {
               void onConfirmarSubstituicao(novoId, motivo);
-              setSelectedExercicioId(null);
+              irPara(null);
             }}
             onFechar={onFecharSubstituicao}
           />
@@ -226,6 +263,9 @@ export function SessaoAtivaScreen({
     }
   }
 
+  // O aviso acima já diz isto com o nome do exercício; qualquer outro erro continua aparecendo.
+  const erroJaAvisado = falhaForaDaTela !== null
+    && [t('sessao.errors.registrarSerie'), t('sessao.errors.registrarSeries')].includes(errorMessage ?? '');
   const horaInicio = formatTime(detalhe.sessao.dataHoraInicio, locale);
 
   return (
@@ -242,7 +282,8 @@ export function SessaoAtivaScreen({
         />
       </View>
 
-      {errorMessage ? <Text style={styles.errorMessage}>{errorMessage}</Text> : null}
+      {avisoDeFalha}
+      {errorMessage && !erroJaAvisado ? <Text style={styles.errorMessage}>{errorMessage}</Text> : null}
 
       {agruparExercicios(detalhe.exercicios).map((grupo, gi) => {
         if (grupo.grupoId === null) {
@@ -253,7 +294,7 @@ export function SessaoAtivaScreen({
               sessaoExercicio={item.sessaoExercicio}
               series={item.series}
               mediaLocal={item.mediaLocal}
-              onPress={() => setSelectedExercicioId(item.sessaoExercicio.id)}
+              onPress={() => irPara(item.sessaoExercicio.id)}
             />
           );
         }
@@ -270,7 +311,7 @@ export function SessaoAtivaScreen({
         return (
           <Pressable
             key={grupo.grupoId ?? gi}
-            onPress={() => setSelectedExercicioId(grupo.itens[0].sessaoExercicio.id)}
+            onPress={() => irPara(grupo.itens[0].sessaoExercicio.id)}
             style={({ pressed }) => [styles.grupoCard, { borderColor: color }, allRealizado ? styles.grupoCardRealizado : null, pressed ? { opacity: 0.8 } : null]}
           >
             {/* Colored header — label only */}

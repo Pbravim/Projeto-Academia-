@@ -201,6 +201,7 @@ export const enUS = {
       repsInvalidasPara: 'Invalid reps for %{nome}.',
       autoFillMessage: 'Auto-fill missing sets and mark as complete?',
       registrarBtn: '+ Record %{label}',
+      retomada: 'Last entry is incomplete. Still missing: %{nomes}. Recording again saves only what is missing.',
     },
     resumo: {
       eyebrow: 'Session finished',
@@ -269,6 +270,8 @@ export const enUS = {
       iniciar: 'Could not start the session.',
       registrarSerie: 'Could not record the set.',
       registrarSeries: 'Could not record the sets.',
+      seriesNaoGravadas: '%{nomes}: some sets were not saved. Open the exercise, check it and record what is missing.',
+      entendi: 'Got it',
       removerSerie: 'Could not remove the set.',
       removerSeries: 'Could not remove the sets.',
       atualizarSerie: 'Could not update the set.',

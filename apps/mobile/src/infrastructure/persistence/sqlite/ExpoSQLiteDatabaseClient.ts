@@ -8,10 +8,19 @@ import type { AppLogger } from '../../logging/AppLogger';
 import { migrations, MIGRATIONS_SEM_FK, splitSqlStatements } from './migrations';
 import type { SQLiteBindParams, SQLiteDatabaseClient } from './SQLiteDatabaseClient';
 
+function semTransacaoAberta(erro: unknown): boolean {
+  return /no transaction is active/i.test(erro instanceof Error ? erro.message : String(erro));
+}
+
 export class ExpoSQLiteDatabaseClient implements SQLiteDatabaseClient, DatabaseExportPort, TransactionPort {
   private databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
   private migrationPromise: Promise<void> | null = null;
   private _txDepth = 0;
+  /** O ROLLBACK falhou e a transação pode continuar aberta: nada roda antes de fechá-la. */
+  private transacaoPresa = false;
+  private fechandoTransacaoPresa: Promise<void> | null = null;
+  /** Um savepoint não pôde ser desfeito: a transação de fora não pode confirmar o que sobrou dele. */
+  private savepointNaoDesfeito: { erro: unknown } | null = null;
 
   constructor(
     private readonly databaseName: string,
@@ -37,6 +46,7 @@ export class ExpoSQLiteDatabaseClient implements SQLiteDatabaseClient, DatabaseE
     } finally {
       this.databasePromise = null;
       this.migrationPromise = null;
+      this.transacaoPresa = false;
     }
   }
 
@@ -77,28 +87,54 @@ export class ExpoSQLiteDatabaseClient implements SQLiteDatabaseClient, DatabaseE
     const depth = this._txDepth;
     if (depth === 0) {
       await this.run('BEGIN');
+      this.savepointNaoDesfeito = null;
     } else {
       await this.run(`SAVEPOINT sp${depth}`);
     }
     this._txDepth++;
+    // Cada nível sai do contador uma vez só, mesmo quando é o COMMIT/RELEASE que falha.
+    let contado = true;
+    const sairDoNivel = () => {
+      if (contado) this._txDepth = Math.max(0, this._txDepth - 1);
+      contado = false;
+    };
     try {
       const result = await fn();
-      this._txDepth--;
-      if (this._txDepth === 0) {
-        await this.run('COMMIT');
-      } else {
-        await this.run(`RELEASE SAVEPOINT sp${depth}`);
-      }
+      if (this.savepointNaoDesfeito) throw this.savepointNaoDesfeito.erro;
+      sairDoNivel();
+      await this.run(depth === 0 ? 'COMMIT' : `RELEASE SAVEPOINT sp${depth}`);
       return result;
     } catch (err) {
-      this._txDepth--;
-      if (this._txDepth === 0) {
-        await this.run('ROLLBACK');
-      } else {
-        await this.run(`ROLLBACK TO SAVEPOINT sp${depth}`);
-      }
+      sairDoNivel();
+      await this.desfazer(depth);
       throw err;
     }
+  }
+
+  /** Nunca lança: quem chamou precisa receber o erro original, não o do ROLLBACK. */
+  private async desfazer(depth: number): Promise<void> {
+    try {
+      await this.run(depth === 0 ? 'ROLLBACK' : `ROLLBACK TO SAVEPOINT sp${depth}`);
+    } catch (erro) {
+      // Em erro grave (disco cheio, E/S) o SQLite já desfaz tudo sozinho.
+      if (depth === 0 && semTransacaoAberta(erro)) return;
+      this.logger.error('database.rollback_failed', erro);
+      if (depth === 0) this.transacaoPresa = true;
+      else this.savepointNaoDesfeito = { erro };
+    }
+  }
+
+  /** Sem isto, as gravações seguintes entrariam na transação presa e sumiriam ao fechar o app. */
+  private async fecharTransacaoPresa(database: SQLite.SQLiteDatabase): Promise<void> {
+    this.fechandoTransacaoPresa ??= (async () => {
+      try {
+        await database.runAsync('ROLLBACK', []);
+      } catch (erro) {
+        if (!semTransacaoAberta(erro)) throw erro;
+      }
+      this.transacaoPresa = false;
+    })().finally(() => { this.fechandoTransacaoPresa = null; });
+    await this.fechandoTransacaoPresa;
   }
 
   async getSetting(key: string): Promise<string | null> {
@@ -132,6 +168,7 @@ export class ExpoSQLiteDatabaseClient implements SQLiteDatabaseClient, DatabaseE
     }
 
     await this.migrationPromise;
+    if (this.transacaoPresa) await this.fecharTransacaoPresa(database);
 
     return database;
   }
