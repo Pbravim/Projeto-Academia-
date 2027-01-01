@@ -11,6 +11,7 @@ import type { SugerirTreinoUseCase, SugestaoTreino } from '../../../application/
 import type { ListTreinoExerciciosUseCase } from '../../../application/treinos/use-cases/ListTreinoExerciciosUseCase';
 import type { ListTreinosUseCase } from '../../../application/treinos/use-cases/ListTreinosUseCase';
 import type { SessaoTreinoPrimitives } from '../../../domain/sessoes/entities/SessaoTreino';
+import { EsperaDaTransacaoEsgotadaError } from '../../../domain/shared/errors/EsperaDaTransacaoEsgotadaError';
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
 import { translate, useLocale } from '../../shared/i18n';
@@ -167,6 +168,10 @@ export function useSessaoFeatureController(
     }
   };
 
+  /** Se a vez no banco não chegou, a mensagem diz que nada foi gravado; senão, é a de `chave`. */
+  const textoDaFalha = (error: unknown, chave: string) =>
+    translate(locale, error instanceof EsperaDaTransacaoEsgotadaError ? 'sessao.errors.esperaEsgotada' : chave);
+
   const onIniciarSessao = async (treinoId: string) => {
     setIsIniciando(true);
     setErrorMessage(null);
@@ -180,7 +185,7 @@ export function useSessaoFeatureController(
       if (error instanceof SessaoJaAtivaError || error instanceof TreinoSemExerciciosError) {
         setErrorMessage(error.message);
       } else {
-        setErrorMessage(translate(locale, 'sessao.errors.iniciar'));
+        setErrorMessage(textoDaFalha(error, 'sessao.errors.iniciar'));
       }
     } finally {
       setIsIniciando(false);
@@ -201,7 +206,7 @@ export function useSessaoFeatureController(
       if (error instanceof SessaoJaAtivaError) {
         setErrorMessage(error.message);
       } else {
-        setErrorMessage(translate(locale, 'sessao.errors.iniciarLivre'));
+        setErrorMessage(textoDaFalha(error, 'sessao.errors.iniciarLivre'));
       }
     } finally {
       setIsIniciando(false);

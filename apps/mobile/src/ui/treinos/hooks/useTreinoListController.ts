@@ -6,6 +6,7 @@ import type { DeleteTreinoUseCase, ExcluirTreinoOpcoes } from '../../../applicat
 import type { DuplicarTreinoUseCase } from '../../../application/treinos/use-cases/DuplicarTreinoUseCase';
 import type { ListTreinosUseCase } from '../../../application/treinos/use-cases/ListTreinosUseCase';
 import type { SetTreinoArquivadoUseCase } from '../../../application/treinos/use-cases/SetTreinoArquivadoUseCase';
+import { EsperaDaTransacaoEsgotadaError } from '../../../domain/shared/errors/EsperaDaTransacaoEsgotadaError';
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import { TreinoValidationError } from '../../../domain/treinos/errors/TreinoValidationError';
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
@@ -185,7 +186,8 @@ export function useTreinoListController(
       onSelectTreino(copia);
     } catch (error) {
       dependencies.logger.error('treino_list.duplicate_failed', error, { id });
-      setErrorMessage(translate(locale, 'treinos.list.errors.duplicate'));
+      const semVez = error instanceof EsperaDaTransacaoEsgotadaError;
+      setErrorMessage(translate(locale, semVez ? 'sessao.errors.esperaEsgotada' : 'treinos.list.errors.duplicate'));
     } finally {
       duplicandoRef.current = false;
       setDuplicandoId(null);

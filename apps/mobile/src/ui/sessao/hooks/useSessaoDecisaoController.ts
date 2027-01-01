@@ -4,6 +4,7 @@ import type { AdicionarExerciciosAoTreinoUseCase } from '../../../application/se
 import type { DecisaoFinalizacao } from '../../../application/sessoes/use-cases/GetDecisaoFinalizacaoUseCase';
 import type { SalvarSessaoComoTreinoUseCase } from '../../../application/sessoes/use-cases/SalvarSessaoComoTreinoUseCase';
 import { DuplicateTreinoError } from '../../../application/treinos/errors/DuplicateTreinoError';
+import { EsperaDaTransacaoEsgotadaError } from '../../../domain/shared/errors/EsperaDaTransacaoEsgotadaError';
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
 import { translate, useLocale } from '../../shared/i18n';
 
@@ -77,7 +78,8 @@ export function useSessaoDecisaoController(
       if (error instanceof DuplicateTreinoError) {
         setErrorMessage(translate(locale, 'sessao.decisao.nomeDuplicado'));
       } else {
-        setErrorMessage(translate(locale, 'sessao.errors.decisao'));
+        const semVez = error instanceof EsperaDaTransacaoEsgotadaError;
+        setErrorMessage(translate(locale, semVez ? 'sessao.errors.esperaEsgotada' : 'sessao.errors.decisao'));
       }
     } finally {
       setIsSalvando(false);
