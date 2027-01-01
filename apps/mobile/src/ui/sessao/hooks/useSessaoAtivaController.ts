@@ -131,6 +131,7 @@ export function useSessaoAtivaController(
         exercicioId: se.exercicioId,
         execucoesRecomendadas: se.execucoesRecomendadas,
         cargaPadrao: se.cargaPadrao,
+        trackingType: se.trackingTypeSnapshot,
       }));
       const sugestaoMap = await dependencies.sugerirProgressao.executeLote(inputs);
       const sugestoesEntries = d.exercicios.map(({ sessaoExercicio: se }) => [
@@ -188,13 +189,14 @@ export function useSessaoAtivaController(
     return cargaKg;
   };
 
-  const refreshSugestao = async (se: { id: string; exercicioId: string; execucoesRecomendadas: number | null; cargaPadrao: number | null }, cargaAtualizada: number | null) => {
+  const refreshSugestao = async (se: { id: string; exercicioId: string; trackingTypeSnapshot: string; execucoesRecomendadas: number | null; cargaPadrao: number | null }, cargaAtualizada: number | null) => {
     try {
       const map = await dependencies.sugerirProgressao.executeLote([
         {
           exercicioId: se.exercicioId,
           execucoesRecomendadas: se.execucoesRecomendadas,
           cargaPadrao: cargaAtualizada ?? se.cargaPadrao,
+          trackingType: se.trackingTypeSnapshot,
         },
       ]);
       setSugestoes((prev) => ({ ...prev, [se.id]: map.get(se.exercicioId) ?? null }));

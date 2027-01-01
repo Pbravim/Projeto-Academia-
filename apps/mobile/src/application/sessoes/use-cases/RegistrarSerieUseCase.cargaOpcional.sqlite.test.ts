@@ -14,9 +14,11 @@ import { SQLiteSessaoExercicioRepository } from '../../../infrastructure/sessoes
 import { SQLiteSessaoTreinoRepository } from '../../../infrastructure/sessoes/SQLiteSessaoTreinoRepository';
 import { SQLiteTreinoExercicioRepository } from '../../../infrastructure/treinos/SQLiteTreinoExercicioRepository';
 import { createTestDatabase } from '../../../test/db-setup';
+import { buildHistoricoExercicioViewModel } from '../../../ui/historico/presenters/buildHistoricoExercicioViewModel';
 import { formatSerieMetric } from '../../../ui/sessao/presenters/segmentosPresentation';
 
 import { RegistrarSerieUseCase } from './RegistrarSerieUseCase';
+import { SugerirProgressaoUseCase } from './SugerirProgressaoUseCase';
 
 /** #286: exercícios de reabilitação aceitam carga sem exigi-la. */
 
@@ -150,5 +152,59 @@ describe('histórico', () => {
 
     expect(await historico.getUltimaExecucaoValida(PUNHO)).toMatchObject({ cargaKg: 3, repeticoes: 12 });
     expect((await historico.getHistoricoExercicio(PUNHO))[0].series).toHaveLength(1);
+  });
+
+  it('mistura com e sem carga aparece inteira na tela, e só a série com carga entra nas contas', async () => {
+    await criarExercicioNaSessao('se1', PUNHO);
+    await useCase.execute({ sessaoExercicioId: 'se1', repeticoes: 15 });
+    await useCase.execute({ sessaoExercicioId: 'se1', repeticoes: 12, cargaKg: 2 });
+    await useCase.execute({ sessaoExercicioId: 'se1', repeticoes: 12, cargaKg: 2 });
+    await finalizar();
+    const historico = new SQLiteHistoricoRepository(db);
+
+    const execucoes = await historico.getHistoricoExercicio(PUNHO);
+    const [linha] = buildHistoricoExercicioViewModel('Punho', execucoes, 'pt-BR').sessionRows;
+
+    expect(linha.sets.map((s) => s.degrausLabel ?? `${s.cargaLabel} kg × ${s.repsLabel}`)).toEqual(['15 reps', '2 kg × 12', '2 kg × 12']);
+    expect(linha.setsCountLabel).toContain('3');
+    expect(linha.volumeLabel).toBe('48 kg');
+    expect(execucoes[0].series).toHaveLength(2);
+    expect((await historico.getHistoricoExercicios([PUNHO])).get(PUNHO)).toEqual(execucoes);
+  });
+
+  it.each([
+    ['reps_only', PUNHO, { repeticoes: 15 }, '15 reps'],
+    ['hold', 'seed-ex-257', { duracaoSegundos: 30 }, '30s'],
+    ['hold', 'seed-ex-257', { duracaoSegundos: 30, cargaKg: 8 }, '30s · 8 kg'],
+  ])('sessão só de %s fora das contas mostra a série, sem volume nem 1RM (%#)', async (tipo, exercicioId, entrada, texto) => {
+    await criarExercicioNaSessao('se1', exercicioId, tipo);
+    await useCase.execute({ sessaoExercicioId: 'se1', ...entrada });
+    await finalizar();
+
+    const execucoes = await new SQLiteHistoricoRepository(db).getHistoricoExercicio(exercicioId);
+    const vm = buildHistoricoExercicioViewModel('X', execucoes, 'pt-BR');
+
+    expect(execucoes[0].series).toEqual([]);
+    expect(vm.sessionRows[0]).toMatchObject({ volumeLabel: null, ormLabel: null });
+    expect(vm.sessionRows[0].sets.map((s) => s.degrausLabel)).toEqual([texto]);
+    expect(vm.rm1ChartPoints).toEqual([]);
+  });
+});
+
+describe('sugestão de progressão', () => {
+  it.each(['reps_only', undefined])('punho com 1 kg × 15 em duas sessões não recebe "+2,5 kg" (tipo %s)', async (trackingType) => {
+    await criarExercicioNaSessao('se1', PUNHO);
+    await useCase.execute({ sessaoExercicioId: 'se1', repeticoes: 15, cargaKg: 1 });
+    await finalizar();
+    await sessoes.save(SessaoTreino.create({ id: 's2', treinoId: null, treinoNomeSnapshot: 'Livre', dataHoraInicio: new Date('2026-12-02T10:00:00.000Z') }));
+    await db.run(`INSERT INTO sessao_exercicios (id, sessao_treino_id, exercicio_id, ordem, nome_snapshot, grupo_muscular_snapshot, categoria_snapshot)
+      VALUES ('se2', 's2', ?, 1, 'Punho', 'Reabilitacao', 'Rehabilitation')`, [PUNHO]);
+    await db.run(`INSERT INTO series_registradas (id, sessao_exercicio_id, tipo_serie, ordem, carga_kg, repeticoes) VALUES ('sr2', 'se2', 'valida', 1, 1, 15)`);
+    await db.run(`UPDATE sessao_treinos SET status = 'finalizada', data_hora_fim = '2026-12-02T11:00:00.000Z' WHERE id = 's2'`);
+    const sugerir = new SugerirProgressaoUseCase({ historicoRepository: new SQLiteHistoricoRepository(db) });
+    const input = { exercicioId: PUNHO, execucoesRecomendadas: 15, cargaPadrao: 1, trackingType };
+
+    expect(await sugerir.execute(input)).toBeNull();
+    expect((await sugerir.executeLote([input])).get(PUNHO)).toBeNull();
   });
 });
