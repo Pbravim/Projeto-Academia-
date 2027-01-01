@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseEnumPipe, ParseUUIDPipe, Put, Query, Res, UseGuards } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiBearerAuth, ApiForbiddenResponse, ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 
+import { respostaSomenteLeitura } from '../assinatura-profissional/acompanhamento-somente-leitura';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
@@ -39,7 +40,7 @@ export class CompartilhamentoSessoesController {
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: ConfiguracaoCompartilhamentoResponseDto })
   @ApiBadRequestResponse({ type: ErroCompartilhamentoDto })
-  @ApiForbiddenResponse({ type: ErroCompartilhamentoDto, description: 'Vínculo só para leitura no momento: `code` `ACOMPANHAMENTO_SOMENTE_LEITURA`, sem revelar o motivo ao aluno.' })
+  @ApiForbiddenResponse(respostaSomenteLeitura)
   @ApiNotFoundResponse({ type: ErroCompartilhamentoDto })
   conceder(@CurrentUser() conta: Conta, @Param('id', ParseUUIDPipe) id: string, @Body() body: ConfiguracaoCompartilhamentoDto) {
     return this.service.conceder(conta.id, id, body);
