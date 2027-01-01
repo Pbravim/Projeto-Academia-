@@ -42,6 +42,13 @@ export async function lerCatalogoDoRepo() {
   return montarLinhas(await Promise.all(nomes.map(async (nome) => JSON.parse(await readFile(new URL(nome, FONTE), 'utf8')))));
 }
 
+/** Relógio acertado pela hora do banco: o da máquina que roda o script pode estar errado. */
+export async function relogioDoBanco(prisma) {
+  const [{ agora }] = await prisma.$queryRaw`SELECT now() AS agora`;
+  const diferenca = agora.getTime() - Date.now();
+  return () => new Date(Date.now() + diferenca);
+}
+
 /**
  * Cria o que falta e atualiza o que está numa versão menor. Todo filtro exige
  * `isCustom: false` e `userId: null`: exercício de usuário nunca é tocado.

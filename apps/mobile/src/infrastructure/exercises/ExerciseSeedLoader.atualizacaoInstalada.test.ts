@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { UpdateExerciseUseCase } from '../../application/exercises/use-cases/UpdateExerciseUseCase';
 import { normalizeText } from '../../shared/utils/normalizeText';
 import { createTestDatabase } from '../../test/db-setup';
 import { exerciseNameLabel } from '../../ui/exercises/exerciseNameLabel';
@@ -143,6 +144,9 @@ describe('atualização do catálogo em aparelho já instalado', () => {
 
     expect((await linha('seed-ex-412'))?.name).toBe('Leg Press Horizontal (catálogo seed-ex-412)');
     expect((await linha('meu-leg-2'))?.name).toBe('Leg Press Horizontal (catalogo)');
+
+    await repo.delete('meu-leg');
+    expect((await linha('seed-ex-412'))?.name).toBe('Leg Press Horizontal');
   });
 });
 
@@ -195,6 +199,82 @@ describe('exercício do catálogo que o usuário editou ou excluiu, passando pel
     await atualizar();
 
     expect((await linha('seed-ex-292'))?.name).toBe(original);
+  });
+});
+
+describe('o nome volta ao exercício do catálogo quando o usuário larga o dele', () => {
+  const soONomeVoltou = async () => {
+    expect((await linha('seed-ex-038'))?.name).toBe('Mesa Flexora');
+    expect(await sinonimos('seed-ex-038')).not.toContain('Mesa Flexora');
+    expect(await sinonimos('seed-ex-038')).toContain('Leg Curl');
+    expect((await repo.findByNormalizedName('mesa flexora'))?.toPrimitives().id).toBe('seed-ex-038');
+  };
+  const renomear = (id: string, name: string) => new UpdateExerciseUseCase({ exerciseRepository: repo, now: () => new Date() })
+    .execute({ id, name, groupMuscles: ['Posterior'], category: 'Isolado' });
+
+  beforeEach(async () => {
+    await criarPersonalizado('meu-mesa', 'Mesa Flexora');
+    await atualizar();
+    expect((await linha('seed-ex-038'))?.name).toBe('Mesa Flexora (catálogo)');
+  });
+
+  it('ao excluir o personalizado; o nome fica livre até para ser editado à mão', async () => {
+    await repo.delete('meu-mesa');
+
+    await soONomeVoltou();
+    await renomear('seed-ex-038', 'Mesa Nova');
+    await renomear('seed-ex-038', 'Mesa Flexora');
+    expect((await linha('seed-ex-038'))?.name).toBe('Mesa Flexora');
+  });
+
+  it('ao renomear o personalizado', async () => {
+    await renomear('meu-mesa', 'Minha Mesa');
+
+    await soONomeVoltou();
+    expect((await linha('meu-mesa'))?.name).toBe('Minha Mesa');
+  });
+
+  it('editar o personalizado sem mudar o nome não mexe no do catálogo', async () => {
+    await renomear('meu-mesa', 'Mesa Flexora');
+
+    expect((await linha('seed-ex-038'))?.name).toBe('Mesa Flexora (catálogo)');
+  });
+
+  it.each([
+    ['exclusão', { deletedAt: '2099-01-01T00:00:00.000Z' }],
+    ['renomeação', { name: 'Minha Mesa', normalizedName: 'minha mesa' }],
+  ])('quando a %s veio de outro aparelho', async (_nome, mudanca) => {
+    await repo.applyServerRows([{
+      id: 'meu-mesa', name: 'Mesa Flexora', normalizedName: 'mesa flexora', groupMuscle: 'Posterior', category: 'Isolado',
+      equipment: null, loadUnit: 'kg', isCustom: true, mediaOnline: null, mediaLocal: null, musculoAlvo: null,
+      movementPattern: null, stabilizers: null, executionType: null, nameVariations: null, primaryEquipment: null,
+      secondaryEquipment: null, catalogVersion: 0, trackingType: null, createdAt: T, updatedAt: '2099-01-01T00:00:00.000Z',
+      deletedAt: null, ...mudanca,
+    }]);
+
+    await soONomeVoltou();
+  });
+});
+
+describe('exercício que só existe nas migrations e tem o nome de um dos seeds (007 e 045)', () => {
+  const flexao = () => {
+    const e = seedsAtuais.flatMap((s) => s.exercises).find((x) => x.id === 'seed-ex-045');
+    if (!e) throw new Error('seed-ex-045 sumiu dos seeds');
+    return {
+      id: e.id, name: e.name, normalizedName: normalizeText(e.name), groupMuscle: 'Peito', category: 'Composto',
+      equipment: null, loadUnit: 'kg', isCustom: false, mediaOnline: null, mediaLocal: null, musculoAlvo: null,
+      movementPattern: null, stabilizers: null, executionType: null, nameVariations: null, primaryEquipment: null,
+      secondaryEquipment: null, catalogVersion: 99, trackingType: null, createdAt: T, updatedAt: T, deletedAt: null,
+    };
+  };
+
+  it('o que o usuário já usa fica com o nome e o GIF, com o outro vindo do servidor antes ou depois da carga', async () => {
+    for (const passo of [() => repo.applyServerRows([flexao()]), atualizar, atualizar, () => repo.applyServerRows([flexao()])]) {
+      await passo();
+      expect((await linha('seed-ex-007'))?.name).toBe('Flexao de Braco');
+      expect((await linha('seed-ex-045'))?.name).toBe('Flexao de Braco (catálogo)');
+    }
+    expect((await repo.findById('seed-ex-007'))?.toPrimitives().mediaLocal).toBeTruthy();
   });
 });
 

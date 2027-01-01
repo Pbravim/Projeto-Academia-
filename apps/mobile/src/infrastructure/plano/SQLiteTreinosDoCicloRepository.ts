@@ -1,4 +1,5 @@
 import type { ExercicioEvolucao } from '../../domain/dashboard/repositories/DashboardRepository';
+import { VERSAO_PROVISORIA } from '../../domain/exercises/entities/Exercise';
 import type { TreinosDoCiclo, TreinosDoCicloRepository } from '../../domain/plano/repositories/TreinosDoCicloRepository';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
@@ -31,7 +32,7 @@ export class SQLiteTreinosDoCicloRepository implements TreinosDoCicloRepository 
          sr.repeticoes
        FROM sessao_treinos st
        JOIN sessao_exercicios se ON se.sessao_treino_id = st.id AND se.deleted_at IS NULL
-       LEFT JOIN exercises e ON e.id = se.exercicio_id AND e.deleted_at IS NULL
+       LEFT JOIN exercises e ON e.id = se.exercicio_id AND e.deleted_at IS NULL AND e.catalog_version <> ${VERSAO_PROVISORIA}
        JOIN series_registradas sr ON sr.sessao_exercicio_id = se.id AND sr.deleted_at IS NULL
        WHERE st.status = 'finalizada' AND st.arquivado = 0 AND st.deleted_at IS NULL AND st.data_hora_inicio >= ?
          AND sr.tipo_serie = 'valida'

@@ -21,15 +21,16 @@ interface NomeReservado {
  *
  * - dono excluído: cede o nome (fica com o ID no fim);
  * - dono é um personalizado ativo: fica intacto, e o do catálogo ganha "(catálogo)";
- * - dono é outro exercício do catálogo, ativo (só acontece se o usuário o renomeou ou
- *   se é de um catálogo antigo): na carga, cede o nome a quem já está instalado, e a
- *   própria carga devolve o dele em seguida; se quem chega não está instalado, nada
- *   muda aqui e o upsert reaproveita a linha. Vindo do servidor, quem chega ganha "(catálogo)".
+ * - dono é outro exercício do catálogo, ativo:
+ *   - a mesma carga também o grava (`idsDaCarga`): cede, e recebe o nome dele em seguida;
+ *   - só existe no aparelho (catálogo antigo) e quem chega não está instalado: nada muda
+ *     aqui, e o upsert da carga reaproveita a linha;
+ *   - nos demais casos fica intacto, e quem chega ganha "(catálogo)".
  */
 export async function reservarNomeDoCatalogo(
   database: SQLiteDatabaseClient,
   { id, name, normalizedName }: NomeDeExercicio,
-  origem: 'carga' | 'servidor'
+  origem: 'servidor' | { idsDaCarga: ReadonlySet<string> }
 ): Promise<NomeReservado> {
   const comONomeDele = { name, normalizedName, sinonimo: null };
   const dono = await donoDoNome(database, normalizedName, id);
@@ -39,16 +40,40 @@ export async function reservarNomeDoCatalogo(
     await cederNome(database, dono.id);
     return comONomeDele;
   }
-  if (origem === 'carga' && dono.is_custom === 0) {
-    const instalado = await database.getFirst<{ id: string }>('SELECT id FROM exercises WHERE id = ?', [id]);
-    if (instalado) await cederNome(database, dono.id);
-    return comONomeDele;
+  if (origem !== 'servidor' && dono.is_custom === 0) {
+    if (origem.idsDaCarga.has(dono.id)) {
+      await cederNome(database, dono.id);
+      return comONomeDele;
+    }
+    if (!(await database.getFirst('SELECT id FROM exercises WHERE id = ?', [id]))) return comONomeDele;
   }
 
   const preferido = `${name} (catálogo)`;
   const ocupado = await donoDoNome(database, normalizeText(preferido), id);
   const alternativo = ocupado ? `${name} (catálogo ${id})` : preferido;
   return { name: alternativo, normalizedName: normalizeText(alternativo), sinonimo: name };
+}
+
+/**
+ * O desfazer do "(catálogo)": `normalizedName` acabou de ser largado por quem o usava
+ * (excluído ou renomeado), e o exercício do catálogo que tinha cedido o nome o recebe de volta.
+ */
+export async function devolverNomeAoCatalogo(database: SQLiteDatabaseClient, normalizedName: string): Promise<void> {
+  const semNome = await database.getFirst<{ id: string; name: string; name_variations: string | null }>(
+    `SELECT id, name, name_variations FROM exercises
+     WHERE is_custom = 0 AND normalized_name IN (? || ' (catalogo)', ? || ' (catalogo ' || LOWER(id) || ')')`,
+    [normalizedName, normalizedName]
+  );
+  if (!semNome) return;
+  const dono = await donoDoNome(database, normalizedName, semNome.id);
+  if (dono && dono.deleted_at === null) return;
+  if (dono) await cederNome(database, dono.id);
+
+  const variacoes = (JSON.parse(semNome.name_variations ?? '[]') as string[]).filter((v) => normalizeText(v) !== normalizedName);
+  await database.run(
+    'UPDATE exercises SET name = ?, normalized_name = ?, name_variations = ? WHERE id = ?',
+    [semNome.name.replace(/ \(catálogo[^)]*\)$/, ''), normalizedName, JSON.stringify(variacoes), semNome.id]
+  );
 }
 
 /** Acrescenta o nome de verdade aos sinônimos, sem repetir. */

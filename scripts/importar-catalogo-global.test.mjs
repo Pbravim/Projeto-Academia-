@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { importarCatalogo, lerCatalogoDoRepo, montarLinhas } from './importar-catalogo-global-lib.mjs';
+import { importarCatalogo, lerCatalogoDoRepo, montarLinhas, relogioDoBanco } from './importar-catalogo-global-lib.mjs';
 
 const item = (extra = {}) => ({
   id: 'seed-1', name: 'Extensão  Nova', name_variations: ['Antigo'], group_muscles: ['Peito', 'Triceps'], category: 'Composto',
@@ -92,4 +92,11 @@ test('os seeds do repo montam o catálogo inteiro, com os nomes novos', async ()
   const linhas = await lerCatalogoDoRepo();
   assert.ok(linhas.length >= 530);
   assert.equal(linhas.find((l) => l.id === 'seed-ex-038').name, 'Mesa Flexora');
+});
+
+test('o carimbo segue a hora do banco, mesmo com o relógio da máquina errado', async () => {
+  const doBanco = new Date(Date.now() - 3_600_000);
+  const agora = await relogioDoBanco({ $queryRaw: async () => [{ agora: doBanco }] });
+  const diferenca = agora().getTime() - doBanco.getTime();
+  assert.ok(diferenca >= 0 && diferenca < 5_000, `diferença de ${diferenca} ms`);
 });

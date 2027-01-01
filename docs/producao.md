@@ -116,7 +116,7 @@ docker run -p 3000:3000 --env-file <arquivo-fora-do-repositorio> academia-api
 
 Só na primeira publicação:
 
-1. Importe o catálogo global de exercícios a partir de um checkout com `npm ci` e o cliente Prisma gerado. O script cria o que falta e atualiza o que mudou de versão, sem tocar nos exercícios dos usuários. Repita-o antes de publicar um app com exercícios novos ou renomeados:
+1. Importe o catálogo global de exercícios a partir de um checkout com `npm ci` e o cliente Prisma gerado. O script cria o que falta e atualiza o que mudou de versão, sem tocar nos exercícios dos usuários. Repita-o a cada versão com exercícios novos ou renomeados. Se houver gente com um app antigo, publique o app primeiro: o antigo renomeia o exercício do usuário que tiver o nome de um novo. Ver `docs/exercises/catalog-maintenance.md`, seção 14:
    ```bash
    DATABASE_URL="<url-do-banco>" node scripts/importar-catalogo-global.mjs
    ```

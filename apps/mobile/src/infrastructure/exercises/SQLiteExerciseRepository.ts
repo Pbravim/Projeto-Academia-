@@ -1,10 +1,10 @@
-import { Exercise, type ExercisePrimitives } from '../../domain/exercises/entities/Exercise';
+import { Exercise, type ExercisePrimitives, VERSAO_PROVISORIA } from '../../domain/exercises/entities/Exercise';
 import type { ExerciseRepository, ListExercisesOptions } from '../../domain/exercises/repositories/ExerciseRepository';
 import { normalizeText } from '../../shared/utils/normalizeText';
 import { nowIso } from '../../shared/utils/syncStamp';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
-import { comSinonimo, reservarNomeDoCatalogo } from './reservarNomeDoCatalogo';
+import { comSinonimo, devolverNomeAoCatalogo, reservarNomeDoCatalogo } from './reservarNomeDoCatalogo';
 
 interface ExerciseRow {
   id: string;
@@ -62,6 +62,7 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
 
   private async saveSemCache(exercise: Exercise): Promise<void> {
     const p = exercise.toPrimitives();
+    const nomeAnterior = await this.nomeGravado(p.id);
     // NUNCA usar INSERT OR REPLACE aqui: o REPLACE deleta a linha e o ON DELETE
     // CASCADE das tabelas de alternativas apaga todos os links do exercício.
     await this.database.run(
@@ -109,6 +110,7 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
         p.trackingType,
       ]
     );
+    if (nomeAnterior !== null && nomeAnterior !== p.normalizedName) await devolverNomeAoCatalogo(this.database, nomeAnterior);
   }
 
   async list(options?: ListExercisesOptions): Promise<Exercise[]> {
@@ -180,15 +182,22 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
     return rows.map((row) => Exercise.restore(mapRowToPrimitives(row)));
   }
 
+  private async nomeGravado(id: string): Promise<string | null> {
+    const linha = await this.database.getFirst<{ normalized_name: string }>('SELECT normalized_name FROM exercises WHERE id = ?', [id]);
+    return linha?.normalized_name ?? null;
+  }
+
   async delete(id: string): Promise<void> {
     return this.gravando(() => this.deleteSemCache(id));
   }
 
   private async deleteSemCache(id: string): Promise<void> {
+    const nomeAnterior = await this.nomeGravado(id);
     await this.database.run(
       'UPDATE exercises SET deleted_at = ?, updated_at = ?, dirty = 1 WHERE id = ?',
       [nowIso(), nowIso(), id]
     );
+    if (nomeAnterior !== null) await devolverNomeAoCatalogo(this.database, nomeAnterior);
   }
 
   async listComMidiaPendente(): Promise<{ id: string; mediaOnline: string }[]> {
@@ -285,13 +294,17 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
     );
   }
 
-  async upsertCatalogExercise(exercise: Exercise, equivalentIds: string[], muscleGroupIds: string[]): Promise<void> {
-    return this.gravando(() => this.upsertCatalogExerciseSemCache(exercise, equivalentIds, muscleGroupIds));
+  async upsertCatalogExercise(
+    exercise: Exercise, equivalentIds: string[], muscleGroupIds: string[], idsDaCarga: ReadonlySet<string> = new Set()
+  ): Promise<void> {
+    return this.gravando(() => this.upsertCatalogExerciseSemCache(exercise, equivalentIds, muscleGroupIds, idsDaCarga));
   }
 
-  private async upsertCatalogExerciseSemCache(exercise: Exercise, equivalentIds: string[], muscleGroupIds: string[]): Promise<void> {
+  private async upsertCatalogExerciseSemCache(
+    exercise: Exercise, equivalentIds: string[], muscleGroupIds: string[], idsDaCarga: ReadonlySet<string>
+  ): Promise<void> {
     const p = exercise.toPrimitives();
-    const nome = await reservarNomeDoCatalogo(this.database, p, 'carga');
+    const nome = await reservarNomeDoCatalogo(this.database, p, { idsDaCarga });
     const now = new Date().toISOString();
     // Mídia (#137): o catálogo PREENCHE o que está vazio e nunca substitui valor
     // já gravado (COALESCE com a linha existente primeiro). O schema não guarda a
@@ -323,7 +336,9 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
          tracking_type      = excluded.tracking_type,
          media_online       = COALESCE(exercises.media_online, excluded.media_online),
          media_local        = COALESCE(exercises.media_local, excluded.media_local),
-         updated_at         = excluded.updated_at
+         updated_at         = excluded.updated_at,
+         -- Excluir o provisório não é excluir o exercício, que o usuário ainda não viu.
+         deleted_at         = CASE WHEN exercises.catalog_version = ${VERSAO_PROVISORIA} THEN NULL ELSE exercises.deleted_at END
        WHERE exercises.is_custom = 0
        ON CONFLICT(normalized_name) DO UPDATE SET
          name               = excluded.name,
@@ -453,6 +468,7 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
   }
 
   private async gravarLinhaDoServidor(r: import('@academia/contracts').ExerciseSyncRow): Promise<void> {
+    const nomeAnterior = r.isCustom ? await this.nomeGravado(r.id) : null;
     // UPSERT (não REPLACE): REPLACE dispararia o ON DELETE CASCADE das tabelas
     // de alternativas em cada pull, apagando os links locais.
     // Mídia: no catálogo vale a regra da carga (#137), preenche o vazio e nunca apaga a do aparelho.
@@ -472,8 +488,8 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
          equipment           = excluded.equipment,
          load_unit           = excluded.load_unit,
          is_custom           = excluded.is_custom,
-         media_online        = CASE WHEN excluded.is_custom = 0 THEN COALESCE(exercises.media_online, excluded.media_online) ELSE excluded.media_online END,
-         media_local         = CASE WHEN excluded.is_custom = 0 THEN COALESCE(exercises.media_local, excluded.media_local) ELSE excluded.media_local END,
+         media_online        = CASE WHEN excluded.is_custom = 0 OR exercises.catalog_version = ${VERSAO_PROVISORIA} THEN COALESCE(exercises.media_online, excluded.media_online) ELSE excluded.media_online END,
+         media_local         = CASE WHEN excluded.is_custom = 0 OR exercises.catalog_version = ${VERSAO_PROVISORIA} THEN COALESCE(exercises.media_local, excluded.media_local) ELSE excluded.media_local END,
          musculo_alvo        = excluded.musculo_alvo,
          movement_pattern    = excluded.movement_pattern,
          stabilizers         = excluded.stabilizers,
@@ -488,13 +504,17 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
          deleted_at          = excluded.deleted_at,
          dirty               = 0,
          server_rev          = 1
-       WHERE exercises.dirty = 0 OR excluded.updated_at >= exercises.updated_at`,
+       WHERE exercises.dirty = 0 OR excluded.updated_at >= exercises.updated_at
+          OR exercises.catalog_version = ${VERSAO_PROVISORIA}`,
       [r.id, r.name, r.normalizedName, r.groupMuscle, r.category, r.equipment,
        r.loadUnit, r.isCustom ? 1 : 0, r.mediaOnline, r.mediaLocal, r.musculoAlvo,
        r.movementPattern, r.stabilizers, r.executionType, r.nameVariations,
        r.primaryEquipment, r.secondaryEquipment, r.catalogVersion, r.trackingType,
        r.createdAt, r.updatedAt, r.deletedAt]
     );
+    if (nomeAnterior !== null && (r.deletedAt !== null || nomeAnterior !== r.normalizedName)) {
+      await devolverNomeAoCatalogo(this.database, nomeAnterior);
+    }
   }
 
   /**
@@ -512,7 +532,7 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
         await this.database.run(
           `INSERT INTO exercises
              (id, name, normalized_name, group_muscle, category, load_unit, is_custom, catalog_version, created_at, updated_at, dirty)
-           VALUES (?, ?, ?, 'Outros', 'Isolado', 'kg', 0, 0, ?, ?, 0)`,
+           VALUES (?, ?, ?, 'Outros', 'Isolado', 'kg', 0, ${VERSAO_PROVISORIA}, ?, ?, 0)`,
           [id, nome, normalizeText(nome), agora, agora]
         );
       }

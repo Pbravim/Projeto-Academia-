@@ -54,8 +54,9 @@ export class ExerciseSeedLoader {
       for (const entry of seed.exercises) doCatalogo.set(entry.id, { entry, versao: seed.catalog_version });
     }
 
+    const idsDaCarga = new Set(doCatalogo.keys());
+
     const carregar = async (entry: SeedExerciseEntry, versao: number): Promise<void> => {
-      if (idMap.has(entry.id)) return;
       const existing = await this.repository.findById(entry.id);
       if (existing && existing.toPrimitives().isCustom) {
         idMap.set(entry.id, entry.id);
@@ -63,18 +64,12 @@ export class ExerciseSeedLoader {
         return;
       }
 
-      let donoDoNome = existing ? null : await this.repository.findByNormalizedName(normalizeText(entry.name));
-      const outroDoCatalogo = donoDoNome && doCatalogo.get(donoDoNome.toPrimitives().id);
-      if (outroDoCatalogo && !donoDoNome?.toPrimitives().isCustom) {
-        // O usuário deu a outro exercício do catálogo o nome deste, que é novo:
-        // carregar o outro primeiro devolve o nome dele e libera este.
-        await carregar(outroDoCatalogo.entry, outroDoCatalogo.versao);
-        donoDoNome = await this.repository.findByNormalizedName(normalizeText(entry.name));
-      }
+      const donoDoNome = existing ? null : await this.repository.findByNormalizedName(normalizeText(entry.name));
       const dono = donoDoNome?.toPrimitives();
-      const targetId = dono && !dono.isCustom ? dono.id : entry.id;
+      // Dono que também está nos seeds só tem este nome porque o usuário o renomeou: não é o mesmo exercício.
+      const targetId = dono && !dono.isCustom && !idsDaCarga.has(dono.id) ? dono.id : entry.id;
 
-      await this.repository.upsertCatalogExercise(paraExercicio(entry, targetId, versao), [], []);
+      await this.repository.upsertCatalogExercise(paraExercicio(entry, targetId, versao), [], [], idsDaCarga);
       if (dono?.isCustom && !(await this.repository.findById(entry.id))) {
         idMap.set(entry.id, dono.id);
         customBlocked.add(entry.id);
