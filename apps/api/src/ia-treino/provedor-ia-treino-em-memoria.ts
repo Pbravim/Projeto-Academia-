@@ -38,8 +38,8 @@ class Operacao<P, R> {
 
 /**
  * Adaptador falso da porta de IA: responde o que o teste roteirizou e guarda os pedidos recebidos,
- * para o teste conferir exatamente o que saiu para o provedor. Enquanto o provedor real não é
- * escolhido, é ele que a aplicação usa — sem roteiro ele FALHA, então fora dos testes nenhuma
+ * para o teste conferir exatamente o que saiu para o provedor. Sem provedor real
+ * configurado, é ele que a aplicação usa — sem roteiro ele FALHA, então fora dos testes nenhuma
  * proposta ou relatório inventado chega ao personal e nenhum Crédito de IA é consumido.
  */
 @Injectable()

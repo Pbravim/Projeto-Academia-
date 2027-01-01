@@ -403,10 +403,14 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
 
 ## Geração de treino com IA (#135, 2026-12-20)
 
-- **O provedor de IA é uma porta (`ProvedorIaTreino`, token `PROVEDOR_IA_TREINO`) e ainda não há
-  provedor real.** O módulo liga `ProvedorIaTreinoEmMemoria`, que FALHA sem resposta roteirizada: fora
-  dos testes toda geração devolve 503 `IA_INDISPONIVEL` e nenhum crédito é consumido. Trocar o provedor
-  é trocar o `useExisting` de `PROVEDOR_IA_TREINO` em `ia-treino.module.ts`; SDK, chave e modelo são decisão do usuário.
+- **O provedor de IA é uma porta (`ProvedorIaTreino`, token `PROVEDOR_IA_TREINO`), e o real entra
+  só por configuração.** Com `IA_TREINO_API_URL`, `_API_KEY` e `_MODELO`, o módulo liga
+  `ProvedorIaTreinoChat` ("chat completions" da OpenAI, aceito pelo DeepSeek). Sem elas, ou com
+  `NODE_ENV=test`, liga `ProvedorIaTreinoEmMemoria`, que FALHA sem resposta roteirizada: 503
+  `IA_INDISPONIVEL`, sem crédito. Variáveis em `docs/producao.md`.
+- **Mensagem de erro do adaptador de IA é texto fixo.** Os serviços gravam `falha.message` no log: o erro
+  do `fetch` pode mostrar a chave e o do `JSON.parse` cita a resposta. Campo novo só chega ao provedor se
+  for copiado em `pedido-chat-ia.ts`, e id de exercício vira código curto (`e12`).
 - **A avaliação (#136) reusa a mesma porta.** Acrescente `avaliarTreino` devolvendo o mesmo envelope
   `RespostaIa<T>` e monte o contexto com `contextoDoAluno`; não crie outro recorte de dados.
 - **O que vai ao provedor sai só de `contexto-aluno-ia.ts`.** Sem id, nome ou e-mail do aluno, sem
@@ -442,7 +446,7 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
 - **A avaliação reusa tudo da geração**: porta `ProvedorIaTreino.avaliarTreino` (mesmo envelope
   `RespostaIa<T>`), mesmo recorte de dados (`contextoComFichas`, que devolve o contexto E a versão de
   cada ficha na mesma leitura), mesma ordem gate → reserva → IA → (confirma + grava) numa transação,
-  operação de cota `AVALIACAO_TREINO`. Sem provedor real: fora dos testes é 503 `IA_INDISPONIVEL`.
+  operação de cota `AVALIACAO_TREINO`. Sem provedor configurado é 503 `IA_INDISPONIVEL`.
 - **A IA aponta a ficha pela POSIÇÃO em `contexto.fichas`, nunca por id.** Nenhum id de ficha, vínculo
   ou conta vai ao provedor; `relatorioValido` troca a posição pelo id que o servidor guardou.
 - **Cada proposta toca UM exercício** (`ajustar | substituir | adicionar | remover`) e duas propostas

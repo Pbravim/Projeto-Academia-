@@ -4,9 +4,9 @@ import type {
 } from '@academia/contracts';
 
 /**
- * Porta do provedor de IA de treinos. A aplicação só conhece esta interface: o provedor e o modelo
- * ainda não foram escolhidos, e o adaptador real entra aqui sem tocar nas regras de cota, de
- * autorização ou de revisão.
+ * Porta do provedor de IA de treinos. A aplicação só conhece esta interface: o adaptador real
+ * (`ProvedorIaTreinoChat`) entra por configuração, sem tocar nas regras de cota, de autorização ou
+ * de revisão.
  *
  * A porta serve às duas operações de IA do personal: a Geração de treino com IA (#135),
  * `gerarTreino`, e a Avaliação de treino com IA (#136), `avaliarTreino`. As duas recebem o mesmo

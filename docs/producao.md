@@ -7,7 +7,7 @@ Guia neutro de provedor: um contêiner para a API, um Postgres gerenciado, arqui
 Estes pontos impedem ou limitam o uso real e **não** estão resolvidos:
 
 - **Backup grande exige API e app atualizados:** a API aceita até 5 MB de JSON em `POST /api/v1/sync` e 100 KB nas demais rotas (413 acima disso), e o app envia o backup em lotes de até 200 KB ou 200 alterações. Uma versão antiga do app ainda manda tudo num pedido só, e a gravação de cada pedido tem 5 segundos para terminar: um histórico muito grande pode falhar por tempo mesmo cabendo nos 5 MB. Medido num Postgres real: cada alteração custa cerca de uma ida ao banco, e uma ficha arquivada custa duas. Com lotes de 500, a gravação estourava os 5 segundos quando a ida e volta entre a API e o banco chegava a 9 ms; por isso o lote é de 200, que não foi medido com latência alta. Mantenha o banco na mesma região da API. Um pedido único de 5 MB (13 mil alterações) estoura o tempo mesmo com o banco ao lado.
-- **Provedor de IA:** não há um configurado. A geração e a avaliação de treino respondem 503 `IA_INDISPONIVEL`.
+- **Provedor de IA:** a integração existe, mas nunca foi testada contra um provedor real. Sem as variáveis `IA_TREINO_*`, a geração e a avaliação de treino respondem 503 `IA_INDISPONIVEL`. Antes de ligar, ver [IA de treinos](#ia-de-treinos).
 - **Arquivos dentro do banco:** fotos, anexos do chat, CIP e mídias ficam em colunas `Bytes` do Postgres. O banco e os backups crescem com eles, e cada transferência passa pela memória da API.
 - **Limites por processo:** o limite de pedidos e o semáforo de transferências ficam em memória. Com N instâncias, o limite efetivo é N vezes maior, e reiniciar zera a contagem. Comece com uma instância; para mais, use um armazenamento compartilhado.
 - **Erros só no log:** não há captura remota de erros da API, do painel nem do app.
@@ -38,10 +38,25 @@ Guarde os segredos no cofre do provedor, nunca no repositório nem na imagem.
 | `CADASTRO_PROFISSIONAL_REVISORES` | IDs das contas que revisam cadastros, separados por vírgula. | Não |
 | `PILOTO_PROFISSIONAL_EQUIPE` | IDs das contas que administram o piloto. | Não |
 | `LANCAMENTO_PUBLICO_EM` | Instante do lançamento público, em ISO 8601 com fuso. Sem ela o piloto continua. | Não |
+| `IA_TREINO_API_URL` | Endereço base do provedor de IA, em HTTPS; a API acrescenta `/chat/completions`. DeepSeek: `https://api.deepseek.com`. | Para a IA de treinos |
+| `IA_TREINO_API_KEY` | Chave do provedor de IA. Segredo. | Para a IA de treinos |
+| `IA_TREINO_MODELO` | Nome do modelo, como o provedor o publica. | Para a IA de treinos |
+| `IA_TREINO_TEMPO_LIMITE_MS` | Prazo da chamada inteira, com a nova tentativa, de 1000 a 115000. Padrão: 110000. | Não |
+| `IA_TREINO_MAXIMO_TOKENS` | Teto de tokens da resposta (`max_tokens`). Sem ela vale o padrão do provedor. Baixo demais corta a resposta, e o pedido falha. | Não |
+| `IA_TREINO_ESFORCO_RACIOCINIO` | Enviada como `reasoning_effort`, para modelos que raciocinam antes de responder. Sem ela vale o padrão do provedor. | Não |
 
 Sem as três variáveis de e-mail a API sobe normalmente, mas confirmação de e-mail e convites não são entregues. O código não lê `JWT_REFRESH_SECRET`: o token de renovação é aleatório e fica no banco como hash.
 
 **`TRUST_PROXY`.** Sem ela, atrás de um proxy, todos os clientes parecem ter o mesmo IP e dividem o limite de login. Com um número maior que o real, o cliente consegue forjar o próprio IP. Conte os proxies que acrescentam `X-Forwarded-For` (balanceador = 1; CDN + balanceador = 2) e não deixe a API acessível por fora deles.
+
+#### IA de treinos
+
+Serve qualquer provedor que aceite "chat completions" no formato da OpenAI, com `response_format` em JSON. Trocar de provedor é trocar endereço, modelo e chave e reiniciar a API. Faltando uma das três, ou com valor inválido, a API sobe, a IA responde 503 e o log diz qual variável corrigir, sem mostrar o valor.
+
+- **O que sai para o provedor:** catálogo de exercícios; fichas do vínculo; até 30 sessões (só o dia, sem a hora); até 5 avaliações, com objetivos, experiência, limitações, observações, peso, altura, circunferências e testes; e o que o personal escreveu no pedido. São dados de saúde. Nome, e-mail, identificadores, fotos e anexos não são enviados, mas os textos livres vão como foram escritos e podem conter um nome.
+- **Falha não consome crédito.** Só limite de uso e indisponibilidade são repetidos, uma vez. O provedor pode cobrar por uma chamada que a API descartou.
+- **DeepSeek:** os modelos raciocinam por padrão, o que demora e gasta mais. Se as respostas estourarem o prazo, use `IA_TREINO_ESFORCO_RACIOCINIO=none` ou `low`.
+- **`NODE_ENV=test`** ignora estas variáveis, para os testes nunca chamarem o provedor.
 
 ### Painel (gravada na build)
 
