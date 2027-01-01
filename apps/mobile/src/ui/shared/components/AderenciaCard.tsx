@@ -188,7 +188,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       padding: 2,
       gap: 2,
     },
-    modeBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
+    modeBtn: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
     modeBtnActive: {
       backgroundColor: c.card,
       shadowColor: '#000',

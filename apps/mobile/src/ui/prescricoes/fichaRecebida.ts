@@ -39,11 +39,14 @@ export function periodoDaFicha({ vigenciaInicio, vigenciaFim }: FichaRecebida, l
 
 const contar = (quantidade: number, [um, varios]: readonly string[]) => `${quantidade} ${quantidade === 1 ? um : varios}`;
 
+const MAXIMO_DE_GRUPOS = 3;
+
 /** "Peito, Tríceps · 6 exercícios · 18 séries". As séries só entram quando todos os exercícios as têm. */
 export function resumoDaFicha({ exercicios }: PrescricaoRecebida, grupos: string[], locale: AppLocale, texto: Texto) {
   const series = exercicios.map(({ recomendacao }) => recomendacao?.series ?? 0);
+  const ocultos = grupos.length - MAXIMO_DE_GRUPOS;
   return [
-    muscleGroupsLabel(grupos.slice(0, 3), locale),
+    muscleGroupsLabel(grupos.slice(0, MAXIMO_DE_GRUPOS), locale) + (ocultos > 0 ? ` +${ocultos}` : ''),
     contar(exercicios.length, texto.contagemExercicios),
     series.length && series.every(Boolean) ? contar(series.reduce((total, n) => total + n, 0), texto.contagemSeries) : '',
   ].filter(Boolean).join(' · ');
