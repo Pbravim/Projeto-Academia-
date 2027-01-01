@@ -164,7 +164,7 @@ const pt = {
   enviandoPlano: 'Enviando proposta…',
   propostaEnviada: 'Proposta enviada ao aluno.',
   erroEnviarPlano: 'Não foi possível enviar a proposta. Confira as fichas e o vínculo.',
-  propostasPlano: 'Propostas de plano semanal',
+  propostasPlano: 'Semana sugerida',
   propostasPlanoDica: 'O que seu personal sugere treinar em cada dia da semana. Você escolhe quais dias usar.',
   nenhumaPropostaPlano: 'Seu personal ainda não sugeriu uma semana para você.',
   diaDescanso: 'Descanso',

@@ -224,7 +224,7 @@ describe('Fichas conectadas no app', () => {
       <PrescricoesRecebidas api={api} conta={conta} propostas={propostas} />
       <PlanoNaTela deps={planoDeps} abrirFicha={abrirFicha} />
     </>);
-    await tocar('Propostas de plano semanal');
+    await tocar('Semana sugerida');
     expect(textoVisivel('Marina')).toBe(true);
     expect(textoVisivel('João')).toBe(true);
     await tocar(`Aplicar · treinos.plano.dia.${hoje} · Treino A`);
@@ -240,7 +240,7 @@ describe('Fichas conectadas no app', () => {
     await tocar(`Aplicar · treinos.plano.dia.${hoje} · Treino A`);
     expect(textoVisivel('A ficha está indisponível ou o personal enviou outra proposta. Atualize a lista.')).toBe(true);
     expect(await plano.getDiasConectados()).toEqual({ [hoje]: recebidas[1].dias[0], [outroDia]: descanso });
-    await tocar('Fechar');
+    await tocar('Voltar');
     await tocar('treinos.plano.abrirFichaHoje');
     expect(abrirFicha).toHaveBeenCalledExactlyOnceWith('ficha-2');
     expect(fetchFn).toHaveBeenCalledTimes(4);

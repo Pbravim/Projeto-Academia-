@@ -31,7 +31,7 @@ export function PrescricaoModal({ titulo, onClose, onVoltar, children }: {
           <Pressable accessibilityRole="button" onPress={onClose}
             style={({ pressed }) => [estilos.voltar, pressed ? estilos.pressionado : null]}>
             <Chevron cor={tema.heroSubtext} direcao="esquerda" />
-            <Text style={estilos.voltarTexto}>{texto.fechar}</Text>
+            <Text style={estilos.voltarTexto}>{texto.voltar}</Text>
           </Pressable>
           <Text accessibilityRole="header" style={estilos.cabecalhoTitulo}>{titulo}</Text>
         </View>
