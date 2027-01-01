@@ -92,7 +92,8 @@ export function SeriesRegistradasList({
     if (!input) return;
     // Só fecha o form em sucesso — em erro o usuário não perde o que digitou (achado #12).
     void degrauNovo.enviar(async () => {
-      if (await onRegistrarSegmento({ serieId, ...input })) setDegrauAbertoSerieId(null);
+      // Fecha só o form desta série: a gravação pode terminar depois de a pessoa abrir o de outra.
+      if (await onRegistrarSegmento({ serieId, ...input })) setDegrauAbertoSerieId((atual) => (atual === serieId ? null : atual));
     });
   };
 

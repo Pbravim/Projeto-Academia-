@@ -771,7 +771,10 @@ export function BiSetDetalheScreen({
                                   const input = degrauInline.toInput();
                                   if (!input) return;
                                   void degrauNovo.enviar(async () => {
-                                    if (await onRegistrarSegmento({ serieId: serie.id, ...input })) setDegrauAberto(null);
+                                    // Fecha só o form desta série: a gravação pode terminar depois de a pessoa abrir o de outra.
+                                    if (await onRegistrarSegmento({ serieId: serie.id, ...input })) {
+                                      setDegrauAberto((atual) => (atual?.exIdx === exIdx && atual.setIdx === setIdx ? null : atual));
+                                    }
                                   });
                                 }}
                                 onCancel={() => setDegrauAberto(null)}
