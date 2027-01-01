@@ -7,6 +7,7 @@ import { useLocale } from '../shared/i18n';
 import { formatTime } from '../shared/i18n/formatters';
 import { useTheme } from '../shared/theme';
 
+import { compartilharTexto } from './AcoesDaMensagem';
 import { AnexoMensagem } from './AnexoMensagem';
 import type { LinhaDaConversa } from './linhasDaConversa';
 import { chatText } from './translations';
@@ -42,7 +43,10 @@ export const BolhaMensagem = memo(function BolhaMensagem({ api, id, papel, linha
       ...(mensagem.anexo ? [] : [{ name: 'copiar', label: text.copiar }]),
       ...(removivel ? [{ name: 'remover', label: text.remover }] : []),
     ],
-    onAccessibilityAction: ({ nativeEvent }: AccessibilityActionEvent) => (nativeEvent.actionName === 'remover' ? pedirRemocao : abrirAcoes)(linha),
+    onAccessibilityAction: ({ nativeEvent }: AccessibilityActionEvent) => {
+      if (nativeEvent.actionName === 'remover') pedirRemocao(linha);
+      else compartilharTexto(mensagem);
+    },
   };
   const bolha = [styles.bolha, minha ? styles.minha : styles.outra, fechaGrupo ? (minha ? styles.pontaMinha : styles.pontaOutra) : null];
   const horario = fechaGrupo ? <Text style={[styles.hora, minha ? styles.tintaMinha : null]}>{hora}</Text> : null;

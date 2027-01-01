@@ -1,4 +1,4 @@
-import type { MensagemAcompanhamento, PaginaConversaAcompanhamento } from '@academia/contracts';
+import type { MensagemAcompanhamento, PaginaConversaAcompanhamento, PapelNoVinculo } from '@academia/contracts';
 
 import type { AppLocale } from '../shared/i18n';
 import { formatFullDate, formatShortDate } from '../shared/i18n/formatters';
@@ -69,4 +69,28 @@ export function mesclarPagina(atual: PaginaConversaAcompanhamento, nova: PaginaC
   const temAntigas = emenda && mensagens[0]?.id !== nova.mensagens[0]?.id;
   const pagina = { ...nova, mensagens, anterior: temAntigas ? atual.anterior : nova.anterior };
   return JSON.stringify(pagina) === JSON.stringify(atual) ? atual : pagina;
+}
+
+/** Quando um envio começou: a hora do aparelho e a última mensagem que já estava na conversa. */
+export interface InicioDoEnvio { em: number; ultimaVista: string | null }
+
+/** O relógio do aparelho pode estar um pouco à frente do servidor. */
+const FOLGA_DO_RELOGIO_MS = 5 * 60_000;
+
+export const inicioDoEnvio = (mensagens: readonly MensagemAcompanhamento[]): InicioDoEnvio =>
+  ({ em: Date.now(), ultimaVista: mensagens.at(-1)?.enviadaEm ?? null });
+
+/**
+ * O servidor gravou o envio cuja resposta se perdeu? A API não devolve a `tentativaId`, então vale a mensagem
+ * da própria pessoa com o mesmo conteúdo que só apareceu depois de o envio começar.
+ */
+export function envioGravado(
+  mensagens: readonly MensagemAcompanhamento[], papel: PapelNoVinculo, inicio: InicioDoEnvio,
+  mesmoConteudo: (mensagem: MensagemAcompanhamento) => boolean,
+) {
+  return mensagens.some((mensagem) => {
+    const enviadaEm = Date.parse(mensagem.enviadaEm);
+    return mensagem.autor === papel && !mensagem.removidaEm && mesmoConteudo(mensagem)
+      && enviadaEm >= inicio.em - FOLGA_DO_RELOGIO_MS && (!inicio.ultimaVista || enviadaEm > Date.parse(inicio.ultimaVista));
+  });
 }

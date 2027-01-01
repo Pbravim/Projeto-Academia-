@@ -71,7 +71,7 @@ describe('conversa redesenhada', () => {
     api.consultar.mockResolvedValue(pagina([minha, dele]));
     await esperar();
     expect(textos()).toContain('Muito bom');
-    expect(textos()).not.toContain('Carregando mensagens…');
+    expect(textos()).not.toContain('Consultando conversa…');
     await tocar('Novas mensagens');
     expect(mocks.rolar).toHaveBeenCalledWith({ offset: 0, animated: true });
     expect(botao('Novas mensagens')).toBeUndefined();

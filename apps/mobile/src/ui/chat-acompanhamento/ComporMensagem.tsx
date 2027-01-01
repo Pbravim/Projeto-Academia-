@@ -26,8 +26,10 @@ export function ComporMensagem({ rascunho, editar, enviar, anexo, anexos }: {
   const styles = makeStyles(c);
   const texto = textoDoRascunho(rascunho);
   const podeEnviar = rascunho.estado === 'editando' && Boolean(texto.trim());
+  const espera = rascunho.estado === 'editando' || !texto.trim() ? null : rascunho.estado === 'enviando' ? text.esperaEnvio : text.esperaEscolha;
   return (
     <View style={styles.barra}>
+      {espera ? <Text accessibilityLiveRegion="polite" style={styles.espera}>{espera}</Text> : null}
       <AnexoEmEnvio anexo={anexo} anexos={anexos} />
       <View style={styles.linha}>
         {anexos.disponivel && !anexo ? <BotoesDeAnexo anexos={anexos} recolhidos={Boolean(texto)} /> : null}
@@ -103,11 +105,13 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     // Assentada na faixa `tabBar` da janela: os ícones usam as cores da barra de abas.
     barra: { width: '100%', maxWidth: 640, alignSelf: 'center', gap: 8, paddingBottom: 4 },
+    espera: { color: c.tabBarText, fontSize: 14, lineHeight: 20 },
     linha: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
     anexar: { flexDirection: 'row' },
     entrada: {
       flex: 1, minWidth: 0, minHeight: 48, maxHeight: 132, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16,
-      // `inputBorder` daria 1,3:1: o contorno do campo precisa de pelo menos 3:1.
+      // No claro, quem destaca o campo é o fundo branco sobre a faixa escura (o contorno fica em 2,9:1);
+      // no escuro os dois fundos são próximos, e o contorno passa de 3:1.
       borderWidth: 1, borderColor: c.textSecondary, backgroundColor: c.card, color: c.inputText, fontSize: 16, textAlignVertical: 'top',
     },
     enviar: { backgroundColor: c.accent },

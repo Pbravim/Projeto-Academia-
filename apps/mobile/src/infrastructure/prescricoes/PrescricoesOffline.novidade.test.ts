@@ -2,6 +2,7 @@ import type { PrescricaoRecebida } from '@academia/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createTestDatabase } from '../../test/db-setup';
+import { passosParaEsquecer } from '../persistence/sqlite/passosParaEsquecer';
 
 import { PrescricoesOffline } from './PrescricoesOffline';
 import { SQLitePrescricoesLocais } from './SQLitePrescricoesLocais';
@@ -19,8 +20,9 @@ function criar() {
   const locais = new SQLitePrescricoesLocais(db);
   const remotas: PrescricaoRecebida[] = [];
   const recebidas = vi.fn(async () => remotas);
+  const consultar = vi.fn(async (id: string) => remotas.find((remota) => remota.id === id)!);
   const offline = new PrescricoesOffline(locais, () => 'aluno', () => ({
-    recebidas, consultar: vi.fn(), historico: async () => [], iniciar: vi.fn(), sincronizar: vi.fn(),
+    recebidas, consultar, historico: async () => [], iniciar: vi.fn(), sincronizar: vi.fn(),
   }), () => Date.parse(agora), undefined, async () => new Map([['supino', ['Peito', 'Triceps']], ['remada', ['Costas', 'Triceps']]]));
   const ids = async () => (await offline.avisos()).map(({ id }) => id);
   return { db, locais, remotas, recebidas, offline, ids };
@@ -31,17 +33,57 @@ describe('ficha nova', () => {
     const { remotas, offline, ids } = criar();
     remotas.push(ficha('recente'), ficha('antiga', { ...antiga, versao: 3 }), ficha('arquivada', { arquivada: true }), ficha('retirada', { retiradaEm: agora }));
     await offline.recebidas();
-    expect(await ids()).not.toContain('antiga');
-    expect(await ids()).not.toContain('arquivada');
-    expect(await ids()).toContain('recente');
+    expect(await ids()).toEqual(['recente']);
     await offline.lerAviso(remotas[0]);
-    expect(await ids()).not.toContain('recente');
+    expect(await ids()).toEqual([]);
+  });
+
+  it('abrir uma ficha direto antes da primeira listagem não faz as antigas virarem novas', async () => {
+    const { remotas, offline, ids } = criar();
+    remotas.push(ficha('do-plano', { ...antiga, versao: 3 }), ficha('antiga', antiga));
+    await offline.consultar('do-plano');
+    await offline.recebidas();
+    expect(await ids()).toEqual([]);
+    remotas.push(ficha('chegou-depois', antiga));
+    await offline.recebidas();
+    expect(await ids()).toEqual(['chegou-depois']);
+  });
+
+  it('conta excluída do aparelho volta a ter primeira listagem', async () => {
+    const { db, remotas, offline, ids } = criar();
+    await offline.recebidas();
+    for (const passo of await passosParaEsquecer(db, 'aluno', [])) await db.run(passo);
+    remotas.push(ficha('antiga', antiga));
+    await offline.recebidas();
+    expect(await ids()).toEqual([]);
+  });
+
+  it('depois da primeira listagem, mesmo vazia, toda ficha que chega é novidade, e a retirada é anunciada', async () => {
+    const { remotas, offline, ids } = criar();
+    await offline.recebidas();
+    remotas.push(ficha('a', antiga));
+    await offline.recebidas();
+    await offline.lerAviso(remotas[0]);
+    expect(await ids()).toEqual([]);
+    remotas[0] = ficha('a', { ...antiga, retiradaEm: agora, estadoRev: 1 });
+    await offline.recebidas();
+    expect(await ids()).toEqual(['a']);
+  });
+
+  it('deixa de anunciar a ficha nova que foi arquivada em outro aparelho', async () => {
+    const { remotas, offline, ids } = criar();
+    remotas.push(ficha('a'));
+    await offline.recebidas();
+    expect(await ids()).toEqual(['a']);
+    remotas[0] = ficha('a', { arquivada: true, estadoRev: 1 });
+    await offline.recebidas();
+    expect(await ids()).toEqual([]);
   });
 
   it('não marca como nova a ficha que já estava no aparelho antes da atualização do app', async () => {
     const { locais, remotas, offline, ids } = criar();
     await locais.salvarFicha('aluno', ficha('conhecida'));
-    remotas.push(ficha('conhecida'), ficha('chegou-agora', antiga));
+    remotas.push(ficha('conhecida'), ficha('chegou-agora'));
     await offline.recebidas();
     expect(await ids()).toEqual(['chegou-agora']);
   });

@@ -21,7 +21,7 @@ export interface DetalheLocalDaFicha {
   noPlano: boolean;
 }
 
-/** Num aparelho sem nenhuma ficha guardada, só a publicada há pouco é novidade: as outras já eram conhecidas em outro. */
+/** Na primeira listagem da conta neste aparelho, só a publicada há pouco é novidade: as outras já eram conhecidas em outro. */
 const PRAZO_DA_NOVIDADE_MS = 14 * 24 * 60 * 60_000;
 
 export class PrescricoesOffline {
@@ -43,8 +43,9 @@ export class PrescricoesOffline {
     const contaId = this.conta();
     const fichas = await consultarRede(() => this.apiDaConta(contaId).recebidas());
     if (fichas) {
-      const primeiraCarga = !(await this.locais.recebidas(contaId)).length;
-      for (const ficha of fichas) await this.guardarFicha(contaId, ficha, this.ehNova(ficha, primeiraCarga) ? 0 : ficha.versao);
+      const primeiraCarga = !await this.locais.jaListou(contaId);
+      for (const ficha of fichas) await this.guardarFicha(contaId, ficha, this.ehNova(ficha, primeiraCarga) ? 0 : ficha.versao, primeiraCarga);
+      if (primeiraCarga) await this.locais.marcarListagem(contaId);
       await this.publicarAvisos(contaId);
       return this.locais.recebidas(contaId);
     }
@@ -69,7 +70,8 @@ export class PrescricoesOffline {
   async consultar(id: string) {
     const contaId = this.conta();
     const ficha = await consultarRede(() => this.apiDaConta(contaId).consultar(id));
-    if (ficha) await this.guardarFicha(contaId, ficha);
+    // Quem consulta está abrindo a ficha: a que ainda não estava no aparelho já entra como vista.
+    if (ficha) await this.guardarFicha(contaId, ficha, ficha.versao, true);
     return this.fichaLocal(contaId, id);
   }
 
@@ -123,7 +125,11 @@ export class PrescricoesOffline {
     const contaId = this.conta();
     const api = this.apiDaConta(contaId);
     if (!api.arquivar) throw new PrescricoesApiError(503);
-    await this.guardarFicha(contaId, await api.arquivar(id, arquivada));
+    const resposta = await api.arquivar(id, arquivada);
+    // Quem arquiva aqui já viu a ficha; sem isso, ela contaria como nova arquivada em outro aparelho.
+    const vista = await this.locais.ficha(contaId, id);
+    if (vista) await this.locais.lerAviso(contaId, vista);
+    await this.guardarFicha(contaId, resposta);
     return this.fichaLocal(contaId, id);
   }
 
@@ -253,9 +259,9 @@ export class PrescricoesOffline {
     return !primeiraCarga || this.agora() - Date.parse(publicadaEm) <= PRAZO_DA_NOVIDADE_MS;
   }
 
-  private async guardarFicha(contaId: string, ficha: PrescricaoRecebida, versaoLida?: number) {
+  private async guardarFicha(contaId: string, ficha: PrescricaoRecebida, versaoLida?: number, retiradaLida?: boolean) {
     this.conferirAluno(contaId, ficha);
-    const alterada = await this.locais.salvarFicha(contaId, ficha, versaoLida);
+    const alterada = await this.locais.salvarFicha(contaId, ficha, versaoLida, retiradaLida);
     if (alterada && this.contaAtual() === contaId) for (const ouvinte of this.ouvintesFichas) ouvinte();
   }
 

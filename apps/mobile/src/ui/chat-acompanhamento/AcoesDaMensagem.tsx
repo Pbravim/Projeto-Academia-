@@ -18,6 +18,11 @@ interface Props {
   fechar: () => void;
 }
 
+/** A folha do sistema tem "Copiar"; o app não inclui um pacote de área de transferência. */
+export function compartilharTexto({ texto }: MensagemAcompanhamento) {
+  void Share.share({ message: texto }).catch(() => undefined);
+}
+
 /** Painel de baixo com as ações de uma mensagem e a confirmação de remoção. */
 export function AcoesDaMensagem({ mensagem, removivel, confirmando, pedirConfirmacao, confirmar, fechar }: Props) {
   const text = chatText[useLocale()];
@@ -25,8 +30,7 @@ export function AcoesDaMensagem({ mensagem, removivel, confirmando, pedirConfirm
   const { bottom } = useAreaSegura();
   const copiar = () => {
     fechar();
-    // A folha do sistema tem "Copiar"; o app não inclui um pacote de área de transferência.
-    void Share.share({ message: mensagem.texto }).catch(() => undefined);
+    compartilharTexto(mensagem);
   };
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={fechar}>

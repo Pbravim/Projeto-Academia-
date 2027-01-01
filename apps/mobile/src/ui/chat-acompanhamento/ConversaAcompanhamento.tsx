@@ -75,6 +75,7 @@ function ConversaModal({ api, id, papel, nome, rotuloVoltar, fechar, rascunho, e
         {pagina ? <Mensagens {...{ api, id, papel, rascunho, editar, conversa, pagina }} /> : (
           <EstadoConsulta estado={consulta.estado} repetir={() => { void consultar(); }} />
         )}
+        {conversa.visivel ? null : <View style={styles.cobertura} />}
         {pagina && !pagina.podeEnviar ? (
           <Cartao texto={textoSomenteLeitura(text, papel, pagina.motivoSomenteLeitura, pagina.vinculoEmConsulta)} />
         ) : null}
@@ -100,7 +101,7 @@ function useAgora() {
 const LONGE_DO_FIM = 160;
 const MANTER_POSICAO = { minIndexForVisible: 0, autoscrollToTopThreshold: LONGE_DO_FIM };
 
-function useFimDaConversa(ultima: LinhaDaConversa['mensagem'] | undefined, papel: PapelNoVinculo) {
+function useFimDaConversa(ultima: LinhaDaConversa['mensagem'] | undefined, papel: PapelNoVinculo, tentativa: string | undefined) {
   const lista = useRef<FlatList<ItemDaLista>>(null);
   const longe = useRef(false);
   const [novas, setNovas] = useState(false);
@@ -116,6 +117,12 @@ function useFimDaConversa(ultima: LinhaDaConversa['mensagem'] | undefined, papel
     if (autor === papel) descer();
     else if (longe.current) setNovas(true);
   }, [autor, descer, id, papel]);
+  // A mensagem que acabou de sair, e a falha dela, aparecem no fim.
+  const saida = useRef(tentativa);
+  useEffect(() => {
+    if (tentativa && saida.current !== tentativa) descer();
+    saida.current = tentativa;
+  }, [descer, tentativa]);
   const aoRolar = useCallback(({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
     longe.current = nativeEvent.contentOffset.y > LONGE_DO_FIM;
     if (!longe.current) setNovas(false);
@@ -138,8 +145,8 @@ function Mensagens({ api, id, papel, rascunho, editar, conversa, pagina }: {
   const abrirAcoes = useCallback((linha: LinhaDaConversa) => setAcoes({ linha, confirmando: false }), []);
   const pedirRemocao = useCallback((linha: LinhaDaConversa) => { setErroRemocao(null); setAcoes({ linha, confirmando: true }); }, []);
   const linhas = useMemo(() => linhasDaConversa(pagina.mensagens), [pagina.mensagens]);
-  const { lista, novas, descer, aoRolar } = useFimDaConversa(linhas[0]?.mensagem, papel);
   const pendente = rascunho.estado === 'editando' ? null : rascunho;
+  const { lista, novas, descer, aoRolar } = useFimDaConversa(linhas[0]?.mensagem, papel, pendente?.dados.tentativaId);
   const itens: ItemDaLista[] = pendente ? [{ id: `pendente-${pendente.dados.tentativaId}`, pendente: true }, ...linhas] : linhas;
   const podeRemover = ({ mensagem }: LinhaDaConversa) => pagina.podeEnviar && mensagem.autor === papel && !mensagem.removidaEm
     && agora <= Date.parse(mensagem.enviadaEm) + PRAZO_DE_REMOCAO_MS;
@@ -228,6 +235,8 @@ function Cartao({ titulo, texto, erro = false }: { titulo?: string; texto?: stri
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     area: { flex: 1 },
+    // Fora do primeiro plano, a conversa não aparece na lista de apps recentes.
+    cobertura: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 1, backgroundColor: c.background },
     tela: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center', gap: 8 },
     conteudo: { paddingHorizontal: 20, paddingVertical: 12 },
     anteriores: { gap: 8, paddingVertical: 8 },

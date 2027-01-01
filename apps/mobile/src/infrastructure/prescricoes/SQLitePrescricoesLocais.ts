@@ -15,17 +15,36 @@ function lerSessao({ sessao, estado }: LinhaSessao): SessaoPrescritaLocal {
   return estado === 'sincronizada' ? dados : { ...dados, sincronizacao: estado };
 }
 
+/** `passosParaEsquecer` apaga esta chave com a conta. */
+export const chaveDaListagem = (contaId: string) => `prescricoes.listadas@${contaId}`;
+
 export class SQLitePrescricoesLocais {
   constructor(private readonly db: SQLiteDatabaseClient) {}
 
-  /** `versaoLida` só vale para a ficha que ainda não está no aparelho: 0 é ficha nova, que o aluno ainda não abriu. */
-  async salvarFicha(contaId: string, ficha: PrescricaoRecebida, versaoLida = 1) {
-    return this.db.runWithChanges(`INSERT INTO fichas_recebidas_locais (conta_id, id, versao, estado_rev, retirada, ficha, versao_lida)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+  /**
+   * A conta já teve a lista de fichas carregada neste aparelho? Contar as fichas guardadas não serve: abrir uma
+   * direto do plano da semana guarda só ela, e as antigas da listagem seguinte pareceriam novas.
+   */
+  async jaListou(contaId: string) {
+    return Boolean(await this.db.getFirst('SELECT 1 FROM settings WHERE key = ?', [chaveDaListagem(contaId)]));
+  }
+
+  async marcarListagem(contaId: string) {
+    await this.db.run("INSERT INTO settings (key, value) VALUES (?, '1') ON CONFLICT(key) DO NOTHING", [chaveDaListagem(contaId)]);
+  }
+
+  /**
+   * `versaoLida` e `retiradaLida` só valem para a ficha que ainda não está no aparelho. Versão 0 é ficha nova,
+   * que o aluno ainda não abriu; com `retiradaLida`, a que já chega retirada não é anunciada.
+   */
+  async salvarFicha(contaId: string, ficha: PrescricaoRecebida, versaoLida = 1, retiradaLida = false) {
+    const retirada = Number(Boolean(ficha.retiradaEm));
+    return this.db.runWithChanges(`INSERT INTO fichas_recebidas_locais (conta_id, id, versao, estado_rev, retirada, ficha, versao_lida, retirada_lida)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (conta_id, id) DO UPDATE SET ficha = excluded.ficha, versao = excluded.versao,
         estado_rev = excluded.estado_rev, retirada = excluded.retirada
       WHERE excluded.versao >= versao AND excluded.estado_rev >= estado_rev AND excluded.ficha <> ficha`,
-    [contaId, ficha.id, ficha.versao, ficha.estadoRev ?? 0, Number(Boolean(ficha.retiradaEm)), JSON.stringify(ficha), versaoLida]);
+    [contaId, ficha.id, ficha.versao, ficha.estadoRev ?? 0, retirada, JSON.stringify(ficha), versaoLida, retiradaLida ? retirada : 0]);
   }
 
   async temFichasParaAtualizar(contaId: string) {
@@ -61,10 +80,14 @@ export class SQLitePrescricoesLocais {
     return new Set(linhas.map(({ id }) => id));
   }
 
+  /** Ficha nunca aberta e já arquivada foi resolvida em outro aparelho; a arquivada que ganha versão segue anunciada. */
   async avisos(contaId: string): Promise<PrescricaoRecebida[]> {
-    const linhas = await this.db.getAll<{ ficha: string }>(`SELECT ficha FROM fichas_recebidas_locais
+    const linhas = await this.db.getAll<{ ficha: string; aberta: number }>(`SELECT ficha, versao_lida > 0 AS aberta FROM fichas_recebidas_locais
       WHERE conta_id = ? AND (versao > versao_lida OR retirada > retirada_lida)`, [contaId]);
-    return linhas.map(({ ficha }) => JSON.parse(ficha) as PrescricaoRecebida);
+    return linhas.flatMap(({ ficha, aberta }) => {
+      const recebida = JSON.parse(ficha) as PrescricaoRecebida;
+      return recebida.arquivada && !aberta ? [] : [recebida];
+    });
   }
 
   async lerAviso(contaId: string, ficha: PrescricaoRecebida) {

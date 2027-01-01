@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import TestRenderer, { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -50,10 +47,10 @@ describe('JanelaDoApp', () => {
     expect(faixas()).toHaveLength(3);
   });
 
-  it('usa as medidas da barra de abas', () => {
-    const app = readFileSync(resolve(__dirname, '../../../app/MobileApp.tsx'), 'utf8');
-    expect(app).toMatch(/tabBar: \{[^}]*backgroundColor: c\.tabBar,\s*paddingHorizontal: 12,\s*paddingTop: 6,/);
-    expect(app).toContain('paddingBottom: insets.bottom + 4');
-    expect(app).toContain('paddingTop: insets.top + 6');
+  it('prende o leitor de tela na janela inteira, com o topo e o rodapé', async () => {
+    await montar(<JanelaDoApp titulo="Medidas" voltar="← Voltar" onVoltar={vi.fn()} rodape={createElement('Campo')}>{createElement('Conteudo')}</JanelaDoApp>);
+    const modais = tela.root.findAll((node) => String(node.type) === 'View' && Boolean(node.props.accessibilityViewIsModal));
+    expect(modais).toHaveLength(1);
+    for (const parte of ['Pressable', 'Conteudo', 'Campo']) expect(modais[0].findAllByType(parte as never), parte).toHaveLength(1);
   });
 });

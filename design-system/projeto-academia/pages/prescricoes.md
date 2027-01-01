@@ -6,7 +6,7 @@ Separe a seleção do aluno da montagem da ficha. Mostre aluno, autoria e versã
 
 Abra o resumo pelo vínculo profissional ativo. Exiba o período dos totais no próprio rótulo e apresente a evolução com datas e valores em kg. Use o modal e os estados de consulta das prescrições, com mensagens próprias para ausência de sessão e de carga.
 
-Na lista de fichas recebidas, cada cartão traz, nesta ordem: selo de novidade, nome, para que serve, período, grupos com exercícios e séries, envio (data e personal) e último treino. O que falta não aparece nem ganha texto no lugar. O selo "Ficha nova" ou "Ficha atualizada" some depois que o aluno abre a ficha.
+Na lista de fichas recebidas, cada cartão traz, nesta ordem: selo de novidade, nome, para que serve, período, grupos com exercícios e séries, envio (data e personal) e último treino. O que falta não aparece nem ganha texto no lugar. O selo "Ficha nova" ou "Ficha atualizada" some depois que o aluno abre a ficha. Na primeira listagem da conta no aparelho, só a ficha publicada nos últimos 14 dias é nova e nenhuma retirada é anunciada; ficha nova já arquivada em outro aparelho também não.
 
 No detalhe do aluno: cabeçalho de destaque com os mesmos dados e a versão, iniciar sessão, exercícios em itens, histórico e, por último, arquivar. O nome do próprio aluno não aparece. Só o topo tem "Voltar". Planos do personal e Semana sugerida também mostram a data do envio.
 

@@ -56,6 +56,14 @@ describe('fichas recebidas redesenhadas', () => {
     expect(textos()).not.toContain('Ficha nova');
   });
 
+  it('diz o nome do personal uma vez só ao leitor de tela', async () => {
+    await montar(ficha);
+    const rotulos = tela.root.findAll((node) => String(node.type) === 'Pressable').map(({ props }) => String(props.accessibilityLabel ?? ''));
+    const cartao = rotulos.find((rotulo) => rotulo.includes('Peito'))!;
+    expect(cartao).toMatch(/^Treino A\. /);
+    expect(cartao.split('Marina')).toHaveLength(2);
+  });
+
   it('abre o detalhe com iniciar antes dos exercícios e arquivar no fim, sem o nome do próprio aluno', async () => {
     await montar(ficha);
     await tocar('Treino A · Marina');

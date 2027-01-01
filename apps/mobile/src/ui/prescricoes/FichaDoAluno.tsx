@@ -27,7 +27,7 @@ export function CartaoDaFicha({ ficha, local, naoLida, onPress }: {
   const uso = usoDaFicha(local, locale, texto);
   const nome = [ficha.nome, ficha.autor.nome].filter(Boolean).join(' · ');
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={[nome, selo, ficha.objetivo, periodo, resumo, envio, uso].filter(Boolean).join('. ')}
+    <Pressable accessibilityRole="button" accessibilityLabel={[ficha.nome, selo, ficha.objetivo, periodo, resumo, envio, uso].filter(Boolean).join('. ')}
       onPress={onPress} style={({ pressed }) => [styles.cartao, pressed ? styles.pressionado : null]}>
       <View style={styles.textos}>
         {/* O nome do botão, fora da tela: o personal já aparece na linha do envio. */}

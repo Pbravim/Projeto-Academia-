@@ -33,10 +33,10 @@ export function JanelaDoApp({ visible = true, titulo, voltar, acao, rodape, tecl
   return (
     <Modal visible={visible} animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={onVoltar}>
       {/* A margem dos gestos fica fora da área do teclado: aberto, ele já a cobre. */}
-      <View style={[styles.janela, { paddingTop: top, paddingBottom: bottom + 4 }]}>
+      <View accessibilityViewIsModal style={[styles.janela, { paddingTop: top, paddingBottom: bottom + 4 }]}>
         <Area style={styles.area}>
           <TopoDaJanela titulo={titulo} voltar={voltar} onVoltar={onVoltar} acao={acao} />
-          <View accessibilityViewIsModal style={styles.conteudo}>{children}</View>
+          <View style={styles.conteudo}>{children}</View>
           <View style={styles.rodape}>{rodape}</View>
         </Area>
       </View>
