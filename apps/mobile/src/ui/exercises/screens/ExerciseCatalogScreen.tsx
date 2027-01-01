@@ -665,11 +665,11 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     sortRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     filterRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 2 },
     filterLabel: { color: c.textSecondary, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginRight: 2 },
-    filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder },
+    filterChip: { minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder },
     filterChipActive: { backgroundColor: c.accent, borderColor: c.accent },
     filterChipText: { color: c.textSecondary, fontSize: 13, fontWeight: '600' },
     filterChipTextActive: { color: c.accentText, fontWeight: '700' },
-    clearFiltersBtn: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: c.errorBg, borderWidth: 1, borderColor: c.error },
+    clearFiltersBtn: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: c.errorBg, borderWidth: 1, borderColor: c.error },
     clearFiltersBtnText: { color: c.error, fontSize: 12, fontWeight: '700' },
     // Name suggestions
     suggestionsBlock: {

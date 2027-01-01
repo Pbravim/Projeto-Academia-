@@ -1171,7 +1171,7 @@ export const ptBR = {
     },
     form: {
       pesoKgLabel: 'Peso (kg)',
-      pesoPlaceholder: 'Ex.: 80.5',
+      pesoPlaceholder: 'Ex.: 80,5',
       observacaoLabel: 'Observação (opcional)',
       observacaoPlaceholder: 'Ex.: Em jejum',
       dataHoraLabel: 'Data e hora',

@@ -14,7 +14,7 @@ import { useFecharComVoltar } from '../../shared/voltar';
 import { MidiaDoExercicio } from '../components/ExerciseMediaViewer';
 import { metadataLabel } from '../exerciseMetadataLabels';
 import { exerciseNameLabel } from '../exerciseNameLabel';
-import { muscleGroupsLabel } from '../muscleGroupLabel';
+import { muscleGroupsLabel, musculoLabel } from '../muscleGroupLabel';
 
 interface Props {
   exercicio: ExercisePrimitives;
@@ -27,9 +27,6 @@ interface Props {
   onExcluir: () => void;
 }
 
-/** O catálogo guarda os músculos como "flexores_antebraco". */
-const musculos = (valores: string[]) => valores.map((valor) => exerciseNameLabel(valor.replaceAll('_', ' '))).join(', ');
-
 /** Página de um exercício: o movimento, a ficha dele e o que dá para fazer. Campo sem valor não aparece. */
 export function ExerciseDetailScreen({ exercicio, ultima, excluindo, erro, onVoltar, onHistorico, onEditar, onExcluir }: Props) {
   const c = useTheme();
@@ -39,6 +36,7 @@ export function ExerciseDetailScreen({ exercicio, ultima, excluindo, erro, onVol
   useFecharComVoltar(true, onVoltar);
 
   const grupos = muscleGroupsLabel(exercicio.groupMuscles, locale);
+  const musculos = (valores: string[]) => valores.map((valor) => musculoLabel(valor, locale)).join(', ');
   const campo = (nome: Parameters<typeof metadataLabel>[0], valor: string | null) => (valor ? metadataLabel(nome, valor, locale) : '');
   const ficha = [
     [t('exercises.detail.ultimaCarga'), ultima ? t('exercises.detail.cargaEReps', { carga: formatNumber(ultima.cargaKg, locale), reps: ultima.repeticoes }) : ''],
