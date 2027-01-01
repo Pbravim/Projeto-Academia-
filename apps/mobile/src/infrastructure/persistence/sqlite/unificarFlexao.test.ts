@@ -133,7 +133,7 @@ it('007 excluído pelo usuário: sem o 045, continua excluído mesmo depois da c
   expect((await exercicio(nenhum, 'seed-ex-045'))?.deleted_at).not.toBeNull();
 });
 
-it('personalizado do usuário com o nome do catálogo não é tocado', async () => {
+it('personalizado do usuário com o nome do catálogo continua existindo, renomeado pela carga com "(2)"', async () => {
   const db = createTestDatabaseAtVersion(ANTES);
   await db.run(`UPDATE exercises SET name = 'Minha Flexao', normalized_name = 'minha flexao' WHERE id = 'seed-ex-007'`);
   await criar045(db);
@@ -142,8 +142,8 @@ it('personalizado do usuário com o nome do catálogo não é tocado', async () 
      VALUES ('meu', 'Flexao de Braco', 'flexao de braco', 'Peito', 'Composto', 'kg', 1, ?, ?, 0)`, [T, T]);
   await atualizar(db);
   await carregar(db);
-  expect(await exercicio(db, 'meu')).toMatchObject({ name: 'Flexao de Braco', dirty: 0, deleted_at: null });
-  expect((await exercicio(db, 'seed-ex-045'))?.name).toBe('Flexao de Braco (catálogo)');
+  expect(await exercicio(db, 'meu')).toMatchObject({ name: 'Flexao de Braco (2)', dirty: 1, deleted_at: null });
+  expect((await exercicio(db, 'seed-ex-045'))?.name).toBe('Flexao de Braco');
 });
 
 it('treino com os dois: fica um, e o outro sobe como excluído; item já excluído nunca vence o que está em uso', async () => {

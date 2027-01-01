@@ -96,15 +96,15 @@ describe('atualização do catálogo em aparelho já instalado', () => {
       .toEqual({ exercicio_id: 'seed-ex-038', nome_snapshot: 'Leg Curl' });
   });
 
-  it('personalizado ativo com o nome novo fica intacto; o do catálogo ganha "(catálogo)" e é achado pelo nome', async () => {
+  it('personalizado ativo com o nome novo ganha "(2)"; o do catálogo fica com o nome', async () => {
     await criarPersonalizado('meu-mesa', 'Mesa Flexora');
 
     await atualizar();
     await atualizar(); // repetir a carga não acumula sufixo nem sinônimo
 
-    expect(await linha('meu-mesa')).toMatchObject({ name: 'Mesa Flexora', is_custom: 1, deleted_at: null, dirty: 0 });
-    expect((await linha('seed-ex-038'))?.name).toBe('Mesa Flexora (catálogo)');
-    expect((await sinonimos('seed-ex-038')).filter((n) => n === 'Mesa Flexora')).toHaveLength(1);
+    expect(await linha('meu-mesa')).toMatchObject({ name: 'Mesa Flexora (2)', is_custom: 1, deleted_at: null, dirty: 1 });
+    expect((await linha('seed-ex-038'))?.name).toBe('Mesa Flexora');
+    expect((await sinonimos('seed-ex-038')).filter((n) => n === 'Mesa Flexora')).toHaveLength(0);
     expect(await sinonimos('seed-ex-038')).toContain('Leg Curl');
     // O restante da atualização chega mesmo assim.
     expect((await linha('gif-ex-069'))?.name).toBe('Desenvolvimento Arnold');
@@ -128,21 +128,21 @@ describe('atualização do catálogo em aparelho já instalado', () => {
 
     await atualizar();
 
-    expect(await linha('meu-leg')).toMatchObject({ name: 'Leg Press Horizontal', is_custom: 1, dirty: 0 });
-    expect(await linha('seed-ex-412')).toMatchObject({ name: 'Leg Press Horizontal (catálogo)', is_custom: 0 });
-    expect(await sinonimos('seed-ex-412')).toContain('Leg Press Horizontal');
+    expect(await linha('meu-leg')).toMatchObject({ name: 'Leg Press Horizontal (2)', is_custom: 1, dirty: 1 });
+    expect(await linha('seed-ex-412')).toMatchObject({ name: 'Leg Press Horizontal', is_custom: 0 });
+    expect(await sinonimos('seed-ex-412')).not.toContain('Leg Press Horizontal');
     expect(exerciseNameLabel('Leg Press Horizontal (catálogo)')).toBe('Leg Press Horizontal (catálogo)');
     expect((await repo.listEquivalentAlternativas('seed-ex-412')).length).toBeGreaterThan(0);
     expect(await repo.listEquivalentAlternativas('meu-leg')).toEqual([]);
   });
 
-  it('"(catálogo)" também ocupado: usa o ID e a carga não falha', async () => {
+  it('"(catálogo)" também ocupado: não atrapalha, o do catálogo fica com o nome e a carga não falha', async () => {
     await criarPersonalizado('meu-leg', 'Leg Press Horizontal');
     await criarPersonalizado('meu-leg-2', 'Leg Press Horizontal (catalogo)');
 
     await atualizar();
 
-    expect((await linha('seed-ex-412'))?.name).toBe('Leg Press Horizontal (catálogo seed-ex-412)');
+    expect((await linha('seed-ex-412'))?.name).toBe('Leg Press Horizontal');
     expect((await linha('meu-leg-2'))?.name).toBe('Leg Press Horizontal (catalogo)');
 
     await repo.delete('meu-leg');
@@ -212,9 +212,14 @@ describe('o nome volta ao exercício do catálogo quando o usuário larga o dele
   const renomear = (id: string, name: string) => new UpdateExerciseUseCase({ exerciseRepository: repo, now: () => new Date() })
     .execute({ id, name, groupMuscles: ['Posterior'], category: 'Isolado' });
 
+  // Instalação antiga: até a #277, a carga deixava o nome com o personalizado e gravava o do catálogo assim.
   beforeEach(async () => {
-    await criarPersonalizado('meu-mesa', 'Mesa Flexora');
     await atualizar();
+    await db.run(
+      'UPDATE exercises SET name = ?, normalized_name = ?, name_variations = ? WHERE id = ?',
+      ['Mesa Flexora (catálogo)', 'mesa flexora (catalogo)', JSON.stringify([...await sinonimos('seed-ex-038'), 'Mesa Flexora']), 'seed-ex-038'],
+    );
+    await criarPersonalizado('meu-mesa', 'Mesa Flexora');
     expect((await linha('seed-ex-038'))?.name).toBe('Mesa Flexora (catálogo)');
   });
 
@@ -306,14 +311,14 @@ describe('sincronização com um servidor de catálogo mais antigo', () => {
 
   const mesa = () => ({ ...doServidor(99), name: 'Mesa Flexora', normalizedName: 'mesa flexora', nameVariations: '["Leg Curl"]', updatedAt: '2099-01-01T00:00:00.000Z' });
 
-  it('linha de catálogo com o nome de um personalizado: quem muda é a do catálogo, antes e depois da carga', async () => {
+  it('linha de catálogo com o nome de um personalizado: quem muda é o personalizado, uma vez só, antes e depois da carga', async () => {
     await criarPersonalizado('meu-mesa', 'Mesa Flexora');
 
     for (const passo of [() => repo.applyServerRows([mesa()]), atualizar, () => repo.applyServerRows([mesa()])]) {
       await passo();
-      expect(await linha('meu-mesa')).toMatchObject({ name: 'Mesa Flexora', dirty: 0 });
-      expect((await linha('seed-ex-038'))?.name).toBe('Mesa Flexora (catálogo)');
-      expect(await sinonimos('seed-ex-038')).toEqual(expect.arrayContaining(['Leg Curl', 'Mesa Flexora']));
+      expect(await linha('meu-mesa')).toMatchObject({ name: 'Mesa Flexora (2)', dirty: 1 });
+      expect((await linha('seed-ex-038'))?.name).toBe('Mesa Flexora');
+      expect(await sinonimos('seed-ex-038')).toEqual(expect.arrayContaining(['Leg Curl']));
     }
   });
 

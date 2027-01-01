@@ -1,10 +1,21 @@
+import { VERSAO_PROVISORIA } from '../../domain/exercises/entities/Exercise';
 import { normalizeText } from '../../shared/utils/normalizeText';
+import { nowIso } from '../../shared/utils/syncStamp';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
 interface NomeDeExercicio {
   id: string;
   name: string;
   normalizedName: string;
+  /** Só na linha do servidor: a exclusão que ela traz. */
+  deletedAt?: string | null;
+}
+
+interface DonoDoNome {
+  id: string;
+  name: string;
+  is_custom: number;
+  deleted_at: string | null;
 }
 
 interface NomeReservado {
@@ -20,7 +31,9 @@ interface NomeReservado {
  * transação inteira (carga do catálogo ou sync). Devolve o nome que dá para gravar:
  *
  * - dono excluído: cede o nome (fica com o ID no fim);
- * - dono é um personalizado ativo: fica intacto, e o do catálogo ganha "(catálogo)";
+ * - dono é do usuário (criado ou editado por ele) e ativo: o do catálogo fica com o nome, e o do
+ *   usuário ganha o primeiro "(2)", "(3)"... livre, com aviso pendente (#277). Se quem chega está
+ *   excluído, ninguém o vê: o do usuário fica intacto e o do catálogo ganha "(catálogo)";
  * - dono é outro exercício do catálogo, ativo:
  *   - a mesma carga também o grava (`idsDaCarga`): cede, e recebe o nome dele em seguida;
  *   - só existe no aparelho (catálogo antigo) e quem chega não está instalado: nada muda
@@ -29,9 +42,10 @@ interface NomeReservado {
  */
 export async function reservarNomeDoCatalogo(
   database: SQLiteDatabaseClient,
-  { id, name, normalizedName }: NomeDeExercicio,
+  chegando: NomeDeExercicio,
   origem: 'servidor' | { idsDaCarga: ReadonlySet<string> }
 ): Promise<NomeReservado> {
+  const { id, name, normalizedName } = chegando;
   const comONomeDele = { name, normalizedName, sinonimo: null };
   const dono = await donoDoNome(database, normalizedName, id);
   if (!dono) return comONomeDele;
@@ -40,7 +54,12 @@ export async function reservarNomeDoCatalogo(
     await cederNome(database, dono.id);
     return comONomeDele;
   }
-  if (origem !== 'servidor' && dono.is_custom === 0) {
+  const donoEhDoUsuario = dono.is_custom === 1 || await foiEditadoPeloUsuario(database, dono.id);
+  if (donoEhDoUsuario && !(await chegaExcluido(database, chegando, origem))) {
+    await renomearDoUsuario(database, dono);
+    return comONomeDele;
+  }
+  if (origem !== 'servidor' && !donoEhDoUsuario) {
     if (origem.idsDaCarga.has(dono.id)) {
       await cederNome(database, dono.id);
       return comONomeDele;
@@ -82,9 +101,44 @@ export function comSinonimo(variacoes: string[], sinonimo: string | null): strin
 }
 
 function donoDoNome(database: SQLiteDatabaseClient, normalizedName: string, excetoId: string) {
-  return database.getFirst<{ id: string; is_custom: number; deleted_at: string | null }>(
-    'SELECT id, is_custom, deleted_at FROM exercises WHERE normalized_name = ? AND id <> ?',
+  return database.getFirst<DonoDoNome>(
+    'SELECT id, name, is_custom, deleted_at FROM exercises WHERE normalized_name = ? AND id <> ?',
     [normalizedName, excetoId]
+  );
+}
+
+/** Exercício do catálogo com a marca de edição (#277). */
+export async function foiEditadoPeloUsuario(database: SQLiteDatabaseClient, id: string): Promise<boolean> {
+  return (await database.getFirst('SELECT id FROM exercises WHERE id = ? AND is_custom = 0 AND editado_pelo_usuario = 1', [id])) !== null;
+}
+
+/** A carga não traz de volta o que o usuário excluiu (fora o provisório); o servidor diz na própria linha. */
+async function chegaExcluido(
+  database: SQLiteDatabaseClient, { id, deletedAt }: NomeDeExercicio, origem: 'servidor' | object
+): Promise<boolean> {
+  if (origem === 'servidor') return (deletedAt ?? null) !== null;
+  const linha = await database.getFirst(
+    `SELECT id FROM exercises WHERE id = ? AND deleted_at IS NOT NULL AND catalog_version <> ${VERSAO_PROVISORIA}`, [id]
+  );
+  return linha !== null;
+}
+
+/**
+ * Edição comum, com `dirty`: o nome novo sobe para a conta. Treinos e histórico apontam pelo ID, e o nome
+ * gravado em sessões já feitas não muda. O nome antigo fica guardado até o aviso ser dispensado.
+ */
+async function renomearDoUsuario(database: SQLiteDatabaseClient, { id, name }: DonoDoNome): Promise<void> {
+  let novo = '';
+  for (let n = 2; novo === ''; n += 1) {
+    const candidato = `${name} (${n})`;
+    // Conta também os excluídos: a coluna é UNIQUE para eles.
+    if (!(await donoDoNome(database, normalizeText(candidato), id))) novo = candidato;
+  }
+  // Renomeado de novo antes de o aviso ser visto: vale o nome que o usuário conhecia.
+  await database.run(
+    `UPDATE exercises SET nome_antes_do_catalogo = COALESCE(nome_antes_do_catalogo, name),
+       name = ?, normalized_name = ?, updated_at = ?, dirty = 1 WHERE id = ?`,
+    [novo, normalizeText(novo), nowIso(), id]
   );
 }
 

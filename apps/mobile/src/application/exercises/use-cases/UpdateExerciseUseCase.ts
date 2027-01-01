@@ -1,4 +1,4 @@
-import { Exercise, type ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
+import { ehProvisorio, Exercise, type ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import type { ExerciseRepository } from '../../../domain/exercises/repositories/ExerciseRepository';
 import { DuplicateExerciseError } from '../errors/DuplicateExerciseError';
 import { ExerciseNotFoundError } from '../errors/ExerciseNotFoundError';
@@ -17,6 +17,14 @@ export interface UpdateExerciseInput {
   primaryEquipment?: string;
   secondaryEquipment?: string;
 }
+
+/** O que a tela edita e o catálogo sobrescreveria. Mídia fica de fora: a atualização já nunca a troca. */
+const CAMPOS_EDITAVEIS = [
+  'name', 'groupMuscles', 'category', 'equipment', 'musculoAlvo', 'movementPattern', 'executionType', 'primaryEquipment', 'secondaryEquipment',
+] as const satisfies readonly (keyof ExercisePrimitives)[];
+
+const mudouConteudo = (antes: ExercisePrimitives, depois: ExercisePrimitives): boolean =>
+  CAMPOS_EDITAVEIS.some((campo) => JSON.stringify(antes[campo]) !== JSON.stringify(depois[campo]));
 
 interface UpdateExerciseUseCaseDependencies {
   exerciseRepository: ExerciseRepository;
@@ -54,7 +62,10 @@ export class UpdateExerciseUseCase {
       }
     }
 
-    await this.dependencies.exerciseRepository.save(updated);
+    await this.dependencies.exerciseRepository.save(updated, {
+      // O provisório só guarda o lugar: mesmo editado, recebe o exercício de verdade quando ele chega.
+      editadoPeloUsuario: !currentPrimitives.isCustom && !ehProvisorio(currentPrimitives) && mudouConteudo(currentPrimitives, updatedPrimitives),
+    });
 
     return updatedPrimitives;
   }

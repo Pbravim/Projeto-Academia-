@@ -42,7 +42,8 @@ export class ExerciseSeedLoader {
    *
    * Instalações antigas podem ter o mesmo nome sob OUTRO id. Se for de um catálogo
    * legado, o seed reaproveita essa linha e as alternativas são remapeadas para ela.
-   * Se for um exercício do usuário, o repositório grava o do catálogo com outro nome.
+   * Se for um exercício do usuário (criado ou editado por ele), os dois existem e quem muda de nome é o
+   * do usuário, que ganha "(2)" (ver `reservarNomeDoCatalogo`).
    */
   async loadSeedFiles(seeds: SeedFile[]): Promise<void> {
     // id do seed -> id efetivo no banco (difere quando o nome já existe sob outro id)
@@ -66,11 +67,12 @@ export class ExerciseSeedLoader {
 
       const donoDoNome = existing ? null : await this.repository.findByNormalizedName(normalizeText(entry.name));
       const dono = donoDoNome?.toPrimitives();
+      const donoEhDoUsuario = dono !== undefined && (dono.isCustom || await this.repository.foiEditadoPeloUsuario(dono.id));
       // Dono que também está nos seeds só tem este nome porque o usuário o renomeou: não é o mesmo exercício.
-      const targetId = dono && !dono.isCustom && !idsDaCarga.has(dono.id) ? dono.id : entry.id;
+      const targetId = dono && !donoEhDoUsuario && !idsDaCarga.has(dono.id) ? dono.id : entry.id;
 
       await this.repository.upsertCatalogExercise(paraExercicio(entry, targetId, versao), [], [], idsDaCarga);
-      if (dono?.isCustom && !(await this.repository.findById(entry.id))) {
+      if (donoEhDoUsuario && !(await this.repository.findById(entry.id))) {
         idMap.set(entry.id, dono.id);
         customBlocked.add(entry.id);
         return;

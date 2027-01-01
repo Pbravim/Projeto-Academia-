@@ -806,6 +806,12 @@ export const migrations: string[] = [
 
   // A flexão de braço tinha dois IDs (seed-ex-007 e seed-ex-045): fica o do catálogo.
   migracaoUnificarFlexao,
+
+  // #277: marca do exercício do catálogo que o usuário editou (a carga e o pull não passam por cima;
+  // `dirty` não serve, baixar a mídia também o liga) e o nome que um exercício do usuário tinha antes de o
+  // catálogo ganhar um igual, guardado só até o aviso ser dispensado.
+  `ALTER TABLE exercises ADD COLUMN editado_pelo_usuario INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE exercises ADD COLUMN nome_antes_do_catalogo TEXT;`,
 ];
 
 /**
