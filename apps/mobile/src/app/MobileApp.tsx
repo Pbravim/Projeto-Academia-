@@ -13,10 +13,13 @@ import { ExerciseCatalogFeature } from '../ui/exercises/ExerciseCatalogFeature';
 import { HistoricoExercicioView } from '../ui/historico/HistoricoExercicioView';
 import { PERFIL_FOTO_KEY,PERFIL_NOME_KEY } from '../ui/perfil/hooks/usePerfilController';
 import { PerfilFeature } from '../ui/perfil/PerfilFeature';
+import { PersonalCard } from '../ui/personal/PersonalCard';
+import { useSituacaoDoPersonal } from '../ui/personal/useSituacaoDoPersonal';
 import { CicloDaSemanaProvider } from '../ui/plano/CicloDaSemanaProvider';
 import { useCicloDosTreinos } from '../ui/plano/useCicloDosTreinos';
 import { PrescricoesRecebidas } from '../ui/prescricoes/PrescricoesRecebidas';
 import { SessaoFeature } from '../ui/sessao/SessaoFeature';
+import { AreaSeguraContext } from '../ui/shared/areaSegura';
 import { LocaleProvider, useT } from '../ui/shared/i18n';
 import { TabActivityContext } from '../ui/shared/tabActivity';
 import { ThemeContext, useTheme, useThemeProvider } from '../ui/shared/theme';
@@ -73,20 +76,31 @@ const renderExercicio: RenderEvolucaoExercicio = (exercicioId, nome, onBack) => 
   />
 );
 
+/** Convite aceito: o personal novo aparece sem esperar a próxima conferência. */
+function conferirPersonal() {
+  void mobileDependencies.backup.situacaoDoPersonal?.atualizar(true);
+}
+
 export function MobileApp() {
   const themeValue = useThemeProvider();
   return (
     <ThemeContext.Provider value={themeValue}>
       <LocaleProvider>
         <SafeAreaProvider>
-          <AppContent />
+          <ComAreaSegura><AppContent /></ComAreaSegura>
           {mobileDependencies.backup.convites ? (
-            <EntradaConvite backup={mobileDependencies.backup} api={mobileDependencies.backup.convites} />
+            <EntradaConvite backup={mobileDependencies.backup} api={mobileDependencies.backup.convites}
+              aoVincular={conferirPersonal} />
           ) : null}
         </SafeAreaProvider>
       </LocaleProvider>
     </ThemeContext.Provider>
   );
+}
+
+/** Entrega as margens da área segura às janelas que ocupam a tela inteira. */
+function ComAreaSegura({ children }: { children: React.ReactNode }) {
+  return <AreaSeguraContext.Provider value={useSafeAreaInsets()}>{children}</AreaSeguraContext.Provider>;
 }
 
 function AppContent() {
@@ -98,6 +112,7 @@ function AppContent() {
   const [linkDeTreino, setLinkDeTreino] = useState<LinkDeTreino>();
   const consumirLinkDeTreino = useCallback(() => setLinkDeTreino(undefined), []);
   const codigosDeTreino = useMemo(codigosDaAbaTreinos, []);
+  const personal = useSituacaoDoPersonal(mobileDependencies.backup.situacaoDoPersonal, activeModule);
   const lastTabRef = useRef<TabModule>('sessao');
   const insets = useSafeAreaInsets();
   const c = useTheme();
@@ -237,6 +252,10 @@ function AppContent() {
               <SessaoFeature
                 dependencies={mobileDependencies.sessao}
                 onGoToTreinos={() => handleTabPress('treinos')}
+                cartaoDoPersonal={(mostrarSessaoIniciada) => (
+                  <PersonalCard personais={personal.ativos} chat={mobileDependencies.backup.chat} fichas={mobileDependencies.backup.prescricoesRecebidas}
+                    sessaoNormal={{ ...mobileDependencies.backup.sessaoNormalDaFicha, abrir: mostrarSessaoIniciada }} />
+                )}
               />
             </CicloDaSemanaProvider>
           </VerEvolucaoExercicioContext.Provider>
@@ -259,7 +278,7 @@ function AppContent() {
             }}
             fichasRecebidas={mobileDependencies.backup.prescricoesRecebidas ? (
               <PrescricoesRecebidas api={mobileDependencies.backup.prescricoesRecebidas} conta={mobileDependencies.backup.session}
-                sessaoNormal={sessaoNormalDaFicha}
+                sessaoNormal={sessaoNormalDaFicha} visivel={personal.temOuTeve}
                 propostas={mobileDependencies.backup.propostasPlano} planos={mobileDependencies.backup.planosPrescritos} abertura={fichaPlanejada} consumirAbertura={consumirFichaPlanejada} />
             ) : null}
           />

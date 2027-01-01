@@ -1,0 +1,108 @@
+import type { RegistroVinculoAcompanhamento } from '@academia/contracts';
+
+export interface PersonalDoAluno { vinculoId: string; nome: string | null }
+export interface SituacaoDoPersonal {
+  /** Vínculos ativos em que a conta é o aluno. */
+  ativos: PersonalDoAluno[];
+  /** A conta tem ou já teve personal, ou recebeu alguma ficha: as entradas do personal fazem sentido. */
+  temOuTeve: boolean;
+}
+
+export const SEM_PERSONAL: SituacaoDoPersonal = { ativos: [], temOuTeve: false };
+
+interface Dependencias {
+  contaAtual: () => string | null;
+  aoMudarConta: (ouvinte: () => void) => () => void;
+  vinculos: () => Promise<RegistroVinculoAcompanhamento[]>;
+  /** Há ficha recebida guardada neste aparelho? */
+  temFichas: () => Promise<boolean>;
+  /** Última resposta conhecida: a tela já abre certa, sem esperar a rede. */
+  guardado: { ler(): Promise<string | null>; gravar(valor: string): Promise<void> };
+  registrarErro?: (erro: unknown) => void;
+}
+
+/**
+ * Diz se quem usa o app tem personal. Só consulta a API ao conectar uma conta e quando
+ * alguém pede `atualizar`, no máximo uma vez por intervalo (ou sempre, com `forcar`).
+ */
+export function criarSituacaoDoPersonal(
+  { contaAtual, aoMudarConta, vinculos, temFichas, guardado, registrarErro = () => undefined }: Dependencias,
+  intervaloMs = 30_000, agora: () => number = Date.now,
+) {
+  const ouvintes = new Set<() => void>();
+  let conta: string | null = null;
+  let situacao = SEM_PERSONAL;
+  let ultimaConsulta: number | null = null;
+  let consulta = 0;
+  let cancelarConta: (() => void) | undefined;
+
+  const publicar = (nova: SituacaoDoPersonal) => {
+    if (JSON.stringify(nova) === JSON.stringify(situacao)) return;
+    situacao = nova;
+    for (const ouvinte of ouvintes) ouvinte();
+  };
+
+  async function lerDoAparelho(contaId: string, daConsulta: number) {
+    const salvo = await guardado.ler();
+    const lido = salvo ? JSON.parse(salvo) as { conta: string; situacao: SituacaoDoPersonal } : null;
+    const conhecida = lido?.conta === contaId ? lido.situacao : SEM_PERSONAL;
+    const temOuTeve = conhecida.temOuTeve || await temFichas();
+    // A resposta da rede, se já chegou, vale mais.
+    if (conta === contaId && consulta === daConsulta && situacao === SEM_PERSONAL) publicar({ ...conhecida, temOuTeve });
+  }
+
+  async function atualizar(forcar = false): Promise<void> {
+    const contaId = conta;
+    if (!contaId || contaId !== contaAtual()) return;
+    if (!forcar && ultimaConsulta !== null && agora() - ultimaConsulta < intervaloMs) return;
+    ultimaConsulta = agora();
+    const atual = ++consulta;
+    try {
+      const registros = (await vinculos()).filter(({ papel }) => papel === 'aluno');
+      const nova: SituacaoDoPersonal = {
+        ativos: registros.filter(({ estado }) => estado === 'ativo').map(({ id, nome }) => ({ vinculoId: id, nome })),
+        temOuTeve: registros.length > 0 || await temFichas(),
+      };
+      if (conta !== contaId || consulta !== atual) return;
+      publicar(nova);
+      await guardado.gravar(JSON.stringify({ conta: contaId, situacao: nova }));
+    } catch (erro) {
+      // Sem conexão vale o que já se sabia.
+      if (!(erro instanceof TypeError)) registrarErro(erro);
+    }
+  }
+
+  function conferirConta() {
+    const nova = contaAtual();
+    if (nova === conta) return;
+    const saiu = conta !== null;
+    conta = nova;
+    ultimaConsulta = null;
+    consulta += 1;
+    publicar(SEM_PERSONAL);
+    if (!nova) {
+      if (saiu) void guardado.gravar('').catch(registrarErro);
+      return;
+    }
+    const daConsulta = consulta;
+    void lerDoAparelho(nova, daConsulta).catch(registrarErro).then(() => atualizar());
+  }
+
+  return {
+    atual: () => situacao,
+    acompanhar(ouvinte: () => void) {
+      ouvintes.add(ouvinte);
+      cancelarConta ??= aoMudarConta(conferirConta);
+      conferirConta();
+      return () => {
+        ouvintes.delete(ouvinte);
+        if (ouvintes.size) return;
+        cancelarConta?.();
+        cancelarConta = undefined;
+      };
+    },
+    atualizar,
+  };
+}
+
+export type FonteDaSituacaoDoPersonal = ReturnType<typeof criarSituacaoDoPersonal>;

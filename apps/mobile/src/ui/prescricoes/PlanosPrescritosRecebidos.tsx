@@ -7,7 +7,7 @@ import { ContentCard } from '../shared/components/ContentCard';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 
-import { CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, usePrescricaoUi } from './PrescricaoUi';
+import { CarregandoPrescricao, EntradaDoPersonal, FalhaPrescricao, PrescricaoModal, usePrescricaoUi, VazioPrescricao } from './PrescricaoUi';
 import { ResumoDoPlanoPrescrito } from './PublicarPlanoPrescrito';
 import { useConsultaPrescricao } from './useConsultaPrescricao';
 
@@ -31,7 +31,7 @@ export function PlanosPrescritosRecebidos({ api, hoje = () => new Date() }: { ap
   const { texto } = usePrescricaoUi();
   const [aberto, setAberto] = useState(false);
   return <>
-    <SecondaryButton label={texto.planosDoPersonal} onPress={() => setAberto(true)} />
+    <EntradaDoPersonal rotulo={texto.planosDoPersonal} descricao={texto.planosDoPersonalDica} onPress={() => setAberto(true)} />
     {aberto ? <PrescricaoModal titulo={texto.planosDoPersonal} onClose={() => setAberto(false)}>
       <ListaDePlanos api={api} hoje={hoje} />
     </PrescricaoModal> : null}
@@ -122,7 +122,7 @@ function ListaDePlanos({ api, hoje }: { api: AcoesPlanosPrescritos; hoje: () => 
     {estado === 'feito' ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.planoTrocado}</Text> : null}
     {estado === 'feito' && continuouEm ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{fraseDaPosicao(texto.personalDefiniuPosicao, continuouEm)}</Text> : null}
     {estado === 'erro' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroTrocarPlano}</Text> : null}
-    {!planos.length ? <Text style={estilos.texto}>{texto.nenhumPlanoRecebido}</Text> : null}
+    {!planos.length ? <VazioPrescricao titulo={texto.nenhumPlanoRecebido} dica={texto.planosDoPersonalDica} /> : null}
     {planos.map((plano) => (
       <ContentCard key={plano.id}>
         <Text style={estilos.texto}>{`${texto.autor} · ${plano.nomePersonal}`}</Text>

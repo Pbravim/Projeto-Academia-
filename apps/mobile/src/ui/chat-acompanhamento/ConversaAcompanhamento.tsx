@@ -20,10 +20,13 @@ interface Props {
   papel: PapelNoVinculo;
   nome: string;
   historico: boolean;
+  /** Texto do botão que fecha a conversa; o padrão fala dos vínculos, de onde ela costuma abrir. */
+  rotuloVoltar?: string;
 }
 
 export function ConversaAcompanhamento(props: Props) {
   const text = chatText[useLocale()];
+  const styles = makeStyles(useTheme());
   const [aberta, setAberta] = useState(false);
   const [avisoNotificacao, setAvisoNotificacao] = useState(false);
   const [rascunhoAtual, editar] = useState<Rascunho>(rascunhoVazio);
@@ -35,7 +38,7 @@ export function ConversaAcompanhamento(props: Props) {
         setAberta(true);
         void props.api.habilitarNotificacoes().then((habilitada) => setAvisoNotificacao(!habilitada)).catch(() => setAvisoNotificacao(true));
       }} />
-      {avisoNotificacao ? <Text accessibilityLiveRegion="polite">{text.notificacoesDesativadas}</Text> : null}
+      {avisoNotificacao ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{text.notificacoesDesativadas}</Text> : null}
       {aberta ? (
         <ConversaModal {...props} rascunho={rascunhoAtual} editar={editar} anexo={anexoPendente} editarAnexo={editarAnexo} fechar={() => setAberta(false)} />
       ) : null}
@@ -43,7 +46,7 @@ export function ConversaAcompanhamento(props: Props) {
   );
 }
 
-function ConversaModal({ api, id, papel, nome, fechar, rascunho, editar, anexo, editarAnexo }: Props & {
+function ConversaModal({ api, id, papel, nome, rotuloVoltar, fechar, rascunho, editar, anexo, editarAnexo }: Props & {
   fechar: () => void;
   rascunho: Rascunho;
   editar: (rascunho: Rascunho) => void;
@@ -73,7 +76,7 @@ function ConversaModal({ api, id, papel, nome, fechar, rascunho, editar, anexo, 
         <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View accessibilityViewIsModal style={styles.tela}>
             <View style={styles.acoes}>
-              <View style={styles.acao}><SecondaryButton label={text.fechar} onPress={fechar} /></View>
+              <View style={styles.acao}><SecondaryButton label={rotuloVoltar ?? text.fechar} onPress={fechar} /></View>
               <View style={styles.acao}>
                 <SecondaryButton label={text.atualizar} disabled={consulta.estado === 'carregando' || rascunho.estado === 'enviando'} onPress={() => { void consultar(); }} />
               </View>

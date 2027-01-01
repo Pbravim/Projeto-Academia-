@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { SugestaoTreino } from '../../../application/sessoes/use-cases/SugerirTreinoUseCase';
@@ -16,6 +16,8 @@ interface Props {
   onIniciar: (treinoId: string) => Promise<void>;
   onIniciarLivre: () => Promise<void>;
   onGoToTreinos?: () => void;
+  /** Atalhos para o personal, para quem tem um. */
+  cartaoDoPersonal?: ReactNode;
 }
 
 function labelUltimaSessao(ultimaSessao: string | null, t: ReturnType<typeof useT>): string {
@@ -29,7 +31,7 @@ function labelUltimaSessao(ultimaSessao: string | null, t: ReturnType<typeof use
   return t('sessao.inicio.haDias', { count: dias });
 }
 
-export function SessaoInicioScreen({ treinos, treinosComExercicios, sugestao, errorMessage, isIniciando, onIniciar, onIniciarLivre, onGoToTreinos }: Props) {
+export function SessaoInicioScreen({ treinos, treinosComExercicios, sugestao, errorMessage, isIniciando, onIniciar, onIniciarLivre, onGoToTreinos, cartaoDoPersonal }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -45,6 +47,7 @@ export function SessaoInicioScreen({ treinos, treinosComExercicios, sugestao, er
       </View>
 
       <CicloSemanaCard />
+      {cartaoDoPersonal}
 
       <View style={styles.livreCard}>
         <Text style={styles.livreTitulo}>{t('sessao.inicio.sessaoLivreTitulo')}</Text>
