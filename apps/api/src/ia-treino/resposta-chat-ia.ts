@@ -16,10 +16,25 @@ import { CAMPOS_DA_RECOMENDACAO, CATEGORIAS_PROBLEMA, TIPOS_ALTERACAO } from './
 
 type Objeto = Record<string, unknown>;
 
-/** Caracteres de controle e pares substitutos soltos: o Postgres recusa parte deles em JSON. */
-const CARACTERE_INVALIDO = /(?![\n\r\t])[\p{Cc}\p{Cs}]/u;
-/** Há provedor que embrulha o JSON num bloco de código mesmo com a saída pedida em JSON. */
-const BLOCO_DE_CODIGO = /^```(?:json)?\s*([\s\S]*?)\s*```$/;
+/**
+ * Controle e pares substitutos soltos (o Postgres recusa parte deles em JSON), separadores de linha e
+ * caracteres invisíveis ou de direção do texto, que fariam o personal ler algo diferente do que está
+ * gravado. O U+200D fica: ele só junta emojis.
+ */
+const CARACTERE_INVALIDO = /(?![\n\r\t\u200D])[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\u115F\u1160\u3164\uFFA0]/u;
+const CERCA = '```';
+
+/**
+ * Há provedor que embrulha o JSON num bloco de código mesmo com a saída pedida em JSON. Sem regex de
+ * propósito: o texto chega a 1 MB e uma busca com retrocesso travaria o processo inteiro. O espaço
+ * que sobra nas pontas o `JSON.parse` aceita.
+ */
+function semCerca(conteudo: string): string {
+  const limpo = conteudo.trim();
+  if (limpo.length < 2 * CERCA.length || !limpo.startsWith(CERCA) || !limpo.endsWith(CERCA)) return limpo;
+  const miolo = limpo.slice(CERCA.length, -CERCA.length);
+  return miolo.startsWith('json') ? miolo.slice('json'.length) : miolo;
+}
 
 function objeto(valor: unknown, campo: string): Objeto {
   exigir(typeof valor === 'object' && valor !== null && !Array.isArray(valor), `${campo} não é um objeto`);
@@ -60,10 +75,9 @@ function parametros(gerado: Objeto): ParametrosPrescricao {
 
 /** Abre o envelope comum: as perguntas, ou o resultado lido por `ler`. */
 function envelope<T>(conteudo: string, maximoPerguntas: number, ler: (resultado: Objeto) => T): RespostaIa<T> {
-  const limpo = conteudo.trim();
   let bruto: unknown;
   try {
-    bruto = JSON.parse(BLOCO_DE_CODIGO.exec(limpo)?.[1] ?? limpo);
+    bruto = JSON.parse(semCerca(conteudo));
   } catch {
     // O erro do JSON.parse cita um trecho do texto: não segue adiante.
     bruto = undefined;

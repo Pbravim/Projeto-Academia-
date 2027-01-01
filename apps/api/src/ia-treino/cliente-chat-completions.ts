@@ -7,6 +7,7 @@ const MENSAGENS = {
   'sem-saldo': 'a conta no provedor de IA está sem saldo',
   limite: 'o provedor de IA recusou por limite de uso',
   indisponivel: 'o provedor de IA está indisponível',
+  redirecionado: 'o endereço do provedor de IA redireciona para outro; corrija IA_TREINO_API_URL',
   'pedido-recusado': 'o provedor de IA recusou o pedido',
   'tempo-esgotado': 'o provedor de IA não respondeu no prazo',
   'resposta-ilegivel': 'o provedor de IA devolveu uma resposta ilegível',
@@ -35,6 +36,7 @@ const ESPERA_MAXIMA_MS = 10_000;
 const MAXIMO_BYTES_RESPOSTA = 1_000_000;
 
 function motivoDoStatus(status: number): MotivoFalhaIa {
+  if (status >= 300 && status < 400) return 'redirecionado';
   if (status === 401 || status === 403) return 'chave-recusada';
   if (status === 402) return 'sem-saldo';
   if (status === 429) return 'limite';
@@ -106,7 +108,7 @@ export class ClienteChatCompletions {
       return await this.comNovaTentativa(corpo, prazo);
     } catch (falha) {
       if (prazo.aborted) throw new FalhaProvedorIaError('tempo-esgotado');
-      // O erro original (rede, redirecionamento) pode citar o endereço ou os cabeçalhos: não segue adiante.
+      // O erro original (de rede) pode citar o endereço ou os cabeçalhos: não segue adiante.
       throw falha instanceof FalhaProvedorIaError ? falha : new FalhaProvedorIaError('indisponivel');
     }
   }
@@ -134,8 +136,8 @@ export class ClienteChatCompletions {
       method: 'POST',
       headers: { Authorization: `Bearer ${chave}`, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: corpo,
-      // Um redirecionamento levaria a chave e os dados do aluno para outro endereço.
-      redirect: 'error',
+      // Seguir levaria os dados do aluno para outro endereço: o 3xx volta como resposta e vira erro de configuração.
+      redirect: 'manual',
       signal: prazo,
     });
   }

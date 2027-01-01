@@ -6,7 +6,7 @@ import type {
 } from '@academia/contracts';
 import {
   BadRequestException, ConflictException, ForbiddenException, HttpException, Inject, Injectable, Logger, NotFoundException,
-  ServiceUnavailableException,
+  ServiceUnavailableException, UnprocessableEntityException,
 } from '@nestjs/common';
 import { type AvaliacaoTreinoIa, Prisma } from '@prisma/client';
 
@@ -19,7 +19,7 @@ import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-
 import { catalogoParaIa, contextoComFichas, type FichaAvaliada } from './contexto-aluno-ia';
 import { comTempoLimite, TEMPO_LIMITE_IA } from './geracao-treino-ia.service';
 import { MAXIMO_RESPOSTAS_DO_PEDIDO, perguntasValidas } from './proposta-treino-ia';
-import { type PedidoAvaliacaoTreinoIa, PROVEDOR_IA_TREINO, type ProvedorIaTreino } from './provedor-ia-treino';
+import { type PedidoAvaliacaoTreinoIa, PedidoIaGrandeDemaisError, PROVEDOR_IA_TREINO, type ProvedorIaTreino } from './provedor-ia-treino';
 import { type RelatorioAvaliacaoIa, relatorioValido } from './relatorio-avaliacao-ia';
 
 /** Avaliações concluídas mais recentes que o personal pode reabrir num vínculo. */
@@ -32,15 +32,17 @@ const MENSAGENS: Record<CodigoErroAvaliacaoTreinoIa, string> = {
   AVALIACAO_IA_EM_ANDAMENTO: 'Este pedido já está sendo processado. Aguarde a resposta.',
   AVALIACAO_IA_ID_REUTILIZADO: 'Use um novo identificador para fazer outro pedido.',
   AVALIACAO_IA_SEM_FICHA: 'Este acompanhamento não tem ficha vigente para avaliar.',
+  IA_PEDIDO_GRANDE_DEMAIS: 'Este acompanhamento tem dados demais para a IA analisar de uma vez. Nenhum crédito foi consumido.',
   IA_INDISPONIVEL: 'A IA não conseguiu avaliar o treino agora. Nenhum crédito foi consumido; tente de novo.',
   FICHA_ALTERADA_DESDE_A_AVALIACAO: 'A ficha mudou depois da avaliação. A proposta não foi aplicada.',
   PROPOSTA_IA_JA_DECIDIDA: 'Esta proposta já tem outra decisão registrada.',
   PROPOSTA_IA_NAO_APLICAVEL: 'O exercício proposto não está mais no seu catálogo. A proposta não foi aplicada.',
 };
 
-function erro(status: 403 | 409 | 503, code: CodigoErroAvaliacaoTreinoIa): HttpException {
+function erro(status: 403 | 409 | 422 | 503, code: CodigoErroAvaliacaoTreinoIa): HttpException {
   const corpo = { statusCode: status, code, message: MENSAGENS[code] };
   if (status === 403) return new ForbiddenException(corpo);
+  if (status === 422) return new UnprocessableEntityException(corpo);
   return status === 409 ? new ConflictException(corpo) : new ServiceUnavailableException(corpo);
 }
 
@@ -203,6 +205,7 @@ export class AvaliacaoTreinoIaService {
       await this.cota.liberar(personalId, dados.id, 'FALHA');
       // O motivo fica no log do servidor; o personal recebe só o código, sem detalhe do provedor.
       this.logger.warn(`Avaliação de treino com IA falhou: ${falha instanceof Error ? falha.message : String(falha)}`);
+      if (falha instanceof PedidoIaGrandeDemaisError) throw erro(422, 'IA_PEDIDO_GRANDE_DEMAIS');
       throw erro(503, 'IA_INDISPONIVEL');
     }
   }

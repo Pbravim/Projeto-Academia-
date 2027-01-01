@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 import type {
   CodigoErroGeracaoTreinoIa, GeracaoTreinoIaConcluida, GerarTreinoIa, PropostaTreinoIa, ResultadoGeracaoTreinoIa, TipoGeracaoTreinoIa,
 } from '@academia/contracts';
-import { ConflictException, ForbiddenException, HttpException, Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  ConflictException, ForbiddenException, HttpException, Inject, Injectable, Logger, ServiceUnavailableException, UnprocessableEntityException,
+} from '@nestjs/common';
 import { type GeracaoTreinoIa, Prisma } from '@prisma/client';
 
 import { CotaProfissionalIaService } from '../cota-profissional-ia/cota-profissional-ia.service';
@@ -12,7 +14,7 @@ import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-
 
 import { catalogoParaIa, contextoDoAluno } from './contexto-aluno-ia';
 import { MAXIMO_RESPOSTAS_DO_PEDIDO, perguntasValidas, propostaValida } from './proposta-treino-ia';
-import { type PedidoGeracaoTreinoIa, PROVEDOR_IA_TREINO, type ProvedorIaTreino } from './provedor-ia-treino';
+import { type PedidoGeracaoTreinoIa, PedidoIaGrandeDemaisError, PROVEDOR_IA_TREINO, type ProvedorIaTreino } from './provedor-ia-treino';
 
 /** Quanto a aplicação espera pela IA. Fica bem abaixo da validade da reserva do crédito. */
 export const TEMPO_LIMITE_IA_MS = 120_000;
@@ -25,12 +27,14 @@ const MENSAGENS: Record<CodigoErroGeracaoTreinoIa, string> = {
   COTA_IA_SEM_CREDITO: 'Os Créditos de IA deste período acabaram. A cota renova com a assinatura.',
   GERACAO_IA_EM_ANDAMENTO: 'Este pedido já está sendo processado. Aguarde a resposta.',
   GERACAO_IA_ID_REUTILIZADO: 'Use um novo identificador para fazer outro pedido.',
+  IA_PEDIDO_GRANDE_DEMAIS: 'Este acompanhamento tem dados demais para a IA analisar de uma vez. Nenhum crédito foi consumido.',
   IA_INDISPONIVEL: 'A IA não conseguiu gerar a proposta agora. Nenhum crédito foi consumido; tente de novo.',
 };
 
-function erro(status: 403 | 409 | 503, code: CodigoErroGeracaoTreinoIa): HttpException {
+function erro(status: 403 | 409 | 422 | 503, code: CodigoErroGeracaoTreinoIa): HttpException {
   const corpo = { statusCode: status, code, message: MENSAGENS[code] };
   if (status === 403) return new ForbiddenException(corpo);
+  if (status === 422) return new UnprocessableEntityException(corpo);
   return status === 409 ? new ConflictException(corpo) : new ServiceUnavailableException(corpo);
 }
 
@@ -155,6 +159,7 @@ export class GeracaoTreinoIaService {
       await this.cota.liberar(personalId, dados.id, 'FALHA');
       // O motivo fica no log do servidor; o personal recebe só o código, sem detalhe do provedor.
       this.logger.warn(`Geração de treino com IA falhou: ${falha instanceof Error ? falha.message : String(falha)}`);
+      if (falha instanceof PedidoIaGrandeDemaisError) throw erro(422, 'IA_PEDIDO_GRANDE_DEMAIS');
       throw erro(503, 'IA_INDISPONIVEL');
     }
   }

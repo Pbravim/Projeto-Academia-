@@ -30,7 +30,7 @@ const contexto: PedidoGeracaoTreinoIa['contexto'] = {
     concluidaEm: '2026-12-10T21:47:13.000Z', nomeFicha: 'Ficha atual', exercicios: [{ exercicioId: 'id-supino', nome: 'Supino reto' }],
     registros: [{ exercicioId: 'id-supino', repeticoes: 10, cargaKg: 40 }],
   }],
-  avaliacoes: [{ data: '2026-12-01', objetivos: 'Hipertrofia', observacoes: INJECAO, circunferencias: [{ nome: 'Braço', valorCm: 33 }], testes: [] }],
+  avaliacoes: [{ data: '2026-12-01', objetivos: 'Hipertrofia', limitacoes: INJECAO, observacoes: INJECAO, circunferencias: [{ nome: 'Braço', valorCm: 33 }], testes: [] }],
 };
 const catalogo: PedidoGeracaoTreinoIa['catalogo'] = [
   { id: 'id-supino', nome: 'Supino reto', tipo: 'reps_load', grupoMuscular: 'peito', equipamento: 'barra' },
@@ -124,7 +124,7 @@ describe('provedor de IA por "chat completions"', () => {
             data: '2026-12-10', nomeFicha: 'Ficha atual', exercicios: [{ codigo: 'e1', nome: 'Supino reto' }],
             registros: [{ codigo: 'e1', repeticoes: 10, cargaKg: 40 }],
           }],
-          avaliacoes: [{ data: '2026-12-01', objetivos: 'Hipertrofia', observacoes: INJECAO, circunferencias: [{ nome: 'Braço', valorCm: 33 }], testes: [] }],
+          avaliacoes: [{ data: '2026-12-01', objetivos: 'Hipertrofia', limitacoes: INJECAO, circunferencias: [{ nome: 'Braço', valorCm: 33 }], testes: [] }],
         },
       });
     });

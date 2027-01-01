@@ -45,15 +45,16 @@ function inteiro(texto: string, minimo: number, maximo: number): number | null {
  * IA fica indisponível (503) e o resto da API sobe normalmente. Os problemas citam só o NOME da
  * variável: o valor pode ser a chave colada no lugar errado.
  *
- * Em `NODE_ENV=test` nunca há provedor: um `.env` local preenchido não pode fazer a suíte mandar
- * dados para fora.
+ * Nos testes nunca há provedor: um `.env` local preenchido não pode fazer a suíte mandar dados para
+ * fora. O `JEST_WORKER_ID` cobre o shell que já traz outro `NODE_ENV`, que o jest não troca.
  */
 export function configuracaoIaDoAmbiente(ambiente: NodeJS.ProcessEnv): LeituraConfiguracaoIa {
   const ler = (nome: string) => ambiente[nome]?.trim() ?? '';
   const endereco = ler('IA_TREINO_API_URL');
   const chave = ler('IA_TREINO_API_KEY');
   const modelo = ler('IA_TREINO_MODELO');
-  if (ambiente.NODE_ENV === 'test' || (!endereco && !chave && !modelo)) return { estado: 'ausente' };
+  const emTeste = ambiente.NODE_ENV === 'test' || ambiente.JEST_WORKER_ID !== undefined;
+  if (emTeste || (!endereco && !chave && !modelo)) return { estado: 'ausente' };
 
   const problemas: string[] = [];
   const url = rotaDoProvedor(endereco, ambiente.NODE_ENV === 'production');

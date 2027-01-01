@@ -405,12 +405,13 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
 
 - **O provedor de IA é uma porta (`ProvedorIaTreino`, token `PROVEDOR_IA_TREINO`), e o real entra
   só por configuração.** Com `IA_TREINO_API_URL`, `_API_KEY` e `_MODELO`, o módulo liga
-  `ProvedorIaTreinoChat` ("chat completions" da OpenAI, aceito pelo DeepSeek). Sem elas, ou com
-  `NODE_ENV=test`, liga `ProvedorIaTreinoEmMemoria`, que FALHA sem resposta roteirizada: 503
+  `ProvedorIaTreinoChat` ("chat completions" da OpenAI, aceito pelo DeepSeek). Sem elas, ou nos
+  testes, liga `ProvedorIaTreinoEmMemoria`, que FALHA sem resposta roteirizada: 503
   `IA_INDISPONIVEL`, sem crédito. Variáveis em `docs/producao.md`.
 - **Mensagem de erro do adaptador de IA é texto fixo.** Os serviços gravam `falha.message` no log: o erro
   do `fetch` pode mostrar a chave e o do `JSON.parse` cita a resposta. Campo novo só chega ao provedor se
   for copiado em `pedido-chat-ia.ts`, e id de exercício vira código curto (`e12`).
+  As `observacoes` da avaliação estão na porta, mas não saem para o provedor (decisão do dono, 2027-01-01).
 - **A avaliação (#136) reusa a mesma porta.** Acrescente `avaliarTreino` devolvendo o mesmo envelope
   `RespostaIa<T>` e monte o contexto com `contextoDoAluno`; não crie outro recorte de dados.
 - **O que vai ao provedor sai só de `contexto-aluno-ia.ts`.** Sem id, nome ou e-mail do aluno, sem

@@ -34,7 +34,7 @@ describe('ClienteChatCompletions', () => {
     await expect(criar().completar('instruções', DADOS)).resolves.toBe('{"a":1}');
     const [[url, init]] = fetchFn.mock.calls;
     expect(url).toBe(configuracao.url);
-    expect(init).toMatchObject({ method: 'POST', redirect: 'error', headers: { Authorization: `Bearer ${CHAVE}` } });
+    expect(init).toMatchObject({ method: 'POST', redirect: 'manual', headers: { Authorization: `Bearer ${CHAVE}` } });
     expect(JSON.parse(init.body as string)).toEqual({
       model: 'modelo-x', stream: false, response_format: { type: 'json_object' },
       messages: [{ role: 'system', content: 'instruções' }, { role: 'user', content: DADOS }],

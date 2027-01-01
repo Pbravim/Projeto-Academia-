@@ -88,6 +88,8 @@ export type CodigoErroAvaliacaoTreinoIa =
   | 'AVALIACAO_IA_SEM_FICHA'
   /** A IA falhou ou devolveu um relatório inutilizável; nenhum crédito foi consumido. */
   | 'IA_INDISPONIVEL'
+  /** O pedido passa do tamanho que vai à IA, mesmo sem as sessões antigas; nada foi enviado nem consumido. */
+  | 'IA_PEDIDO_GRANDE_DEMAIS'
   /** A ficha mudou (ou foi retirada) depois da avaliação: a proposta não é aplicada por cima. */
   | 'FICHA_ALTERADA_DESDE_A_AVALIACAO'
   /** A proposta já tem a decisão contrária registrada. */
