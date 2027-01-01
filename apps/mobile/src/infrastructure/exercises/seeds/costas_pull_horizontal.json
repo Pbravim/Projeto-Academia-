@@ -1,5 +1,5 @@
 {
-  "catalog_version": 3,
+  "catalog_version": 4,
   "exercises": [
     {
       "id": "seed-ex-011",
@@ -506,7 +506,7 @@
         "seed-ex-012",
         "gif-ex-045",
         "seed-ex-013"
-      ],
+      , "seed-ex-417"],
       "muscle_group_alternatives": [
         "seed-ex-010",
         "seed-ex-009"
@@ -935,7 +935,7 @@
         "gif-ex-044",
         "seed-ex-012",
         "gif-ex-045"
-      ],
+      , "gif-ex-060"],
       "muscle_group_alternatives": [
         "seed-ex-010",
         "seed-ex-418"

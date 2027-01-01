@@ -42,6 +42,7 @@ import { SetDiaPlanoUseCase } from '../application/plano/use-cases/SetDiaPlanoUs
 import { EnviarSessaoPrescritaUseCase } from '../application/prescricoes/EnviarSessaoPrescritaUseCase';
 import { IniciarSessaoPrescritaUseCase } from '../application/prescricoes/IniciarSessaoPrescritaUseCase';
 import { ModelosPrescricao } from '../application/prescricoes/ModelosPrescricao';
+import { criarSituacaoDoPersonal } from '../application/prescricoes/SituacaoDoPersonal';
 import { AddExercicioASessaoUseCase } from '../application/sessoes/use-cases/AddExercicioASessaoUseCase';
 import { AdicionarExerciciosAoTreinoUseCase } from '../application/sessoes/use-cases/AdicionarExerciciosAoTreinoUseCase';
 import { CancelarSessaoUseCase } from '../application/sessoes/use-cases/CancelarSessaoUseCase';
@@ -424,7 +425,7 @@ function iniciarSyncPrescricoes() {
   const atualizar = () => {
     if (AppState.currentState === 'active') void prescricoesRecebidas.verificarAvisos();
   };
-  const retomar = () => { sincronizar(); atualizar(); };
+  const retomar = () => { sincronizar(); atualizar(); void situacaoDoPersonal.atualizar(); };
   retomar();
   const cancelarConta = authSession.subscribe(retomar);
   const cancelarPlano = planoSemanalRepository.acompanharAplicacoes(atualizar);
@@ -509,6 +510,18 @@ function acompanharDiasConectados(ouvinte: (contaMudou?: boolean) => void) {
 }
 
 const vinculosApi = new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), buscar);
+/** Se a conta tem (ou teve) personal: decide o que do personal aparece nas abas Sessão e Treinos. */
+const situacaoDoPersonal = criarSituacaoDoPersonal({
+  contaAtual,
+  aoMudarConta: (ouvinte) => authSession.subscribe(ouvinte),
+  vinculos: () => vinculosApi.consultar('aluno'),
+  temFichas: () => prescricoesRecebidas.temLocais(),
+  guardado: {
+    ler: () => syncStorage.getItem('personal.situacao'),
+    gravar: (valor) => syncStorage.setItem('personal.situacao', valor),
+  },
+  registrarErro: (erro) => logger.error('personal.situacao_failed', erro instanceof Error ? erro : new Error(String(erro))),
+});
 const avaliacoesApi = new AvaliacoesApi(API_BASE_URL, () => authSession.getAccessToken(), buscar);
 /** Avaliações publicadas pelos personais da conta: entram nos gráficos do aluno, só para leitura. */
 const avaliacoesDoPersonal = criarAvaliacoesDoPersonal({
@@ -587,6 +600,7 @@ export const mobileDependencies = {
     reducaoCapacidade: new ReducaoCapacidadeApi(API_BASE_URL, () => authSession.getAccessToken(), buscar),
     conta: contaNaNuvem,
     vinculos: vinculosApi,
+    situacaoDoPersonal,
     avaliacoes: avaliacoesApi,
     relatoriosCiclo: { api: relatoriosCicloApi, aoLigar: enviarRelatorioDoCicloSemEsperar },
     chat: new ChatAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), buscar, chatPushRef.current, anexosChat, authSession),

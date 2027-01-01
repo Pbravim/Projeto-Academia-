@@ -48,6 +48,8 @@ export interface SessaoFeatureControllerState {
   onSessaoCancelada: () => void;
   onFecharResumo: () => void;
   onDecisaoConcluida: () => void;
+  /** Uma sessão começou por outro caminho (ficha do personal) com esta aba já aberta. */
+  onSessaoIniciadaFora?: () => void;
 }
 
 export function useSessaoFeatureController(
@@ -219,5 +221,6 @@ export function useSessaoFeatureController(
     onSessaoCancelada,
     onFecharResumo,
     onDecisaoConcluida,
+    onSessaoIniciadaFora: () => { void checkSessaoAtiva(); },
   };
 }

@@ -1,5 +1,5 @@
 {
-  "catalog_version": 4,
+  "catalog_version": 5,
   "exercises": [
     {
       "id": "seed-ex-001",
@@ -1428,7 +1428,7 @@
         "Lever Chest Press",
         "Supino Articulado",
         "Supino Reto na Maquina Articulada"
-      ],
+      , "Iso-Lateral Bench Press"],
       "group_muscles": [
         "Peito",
         "Triceps"
@@ -1444,7 +1444,7 @@
       ],
       "stabilizers": [
         "serratus_anterior"
-      ],
+      , "deltoide_anterior"],
       "execution_type": "Bilateral",
       "equivalent_alternatives": [
         "gif-ex-018",
@@ -1465,7 +1465,7 @@
         "Incline Hammer Strength Press",
         "Lever Incline Chest Press",
         "Supino Inclinado na Maquina Articulada"
-      ],
+      , "Iso-Lateral Incline Press"],
       "group_muscles": [
         "Peito",
         "Ombros",
@@ -1482,7 +1482,7 @@
       ],
       "stabilizers": [
         "serratus_anterior"
-      ],
+      , "deltoide_anterior"],
       "execution_type": "Bilateral",
       "equivalent_alternatives": [
         "seed-ex-049",

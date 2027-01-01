@@ -1,5 +1,5 @@
 {
-  "catalog_version": 2,
+  "catalog_version": 3,
   "exercises": [
     {
       "id": "seed-ex-034",
@@ -404,7 +404,7 @@
     {
       "id": "seed-ex-412",
       "name": "Leg Press Horizontal",
-      "name_variations": ["Horizontal Leg Press", "Seated Leg Press", "Leg Press Sentado", "Leg Press na Maquina Horizontal"],
+      "name_variations": ["Horizontal Leg Press", "Seated Leg Press", "Leg Press Sentado", "Leg Press na Maquina Horizontal", "Leg Press 180"],
       "group_muscles": ["Quadriceps", "Gluteos"],
       "category": "Composto",
       "equipment": "Maquina",
@@ -412,7 +412,7 @@
       "secondary_equipment": null,
       "movement_pattern": "Squat",
       "musculo_alvo": ["quadriceps"],
-      "stabilizers": ["gluteos", "isquiotibiais"],
+      "stabilizers": ["gluteos", "isquiotibiais", "adutores"],
       "execution_type": "Bilateral",
       "equivalent_alternatives": ["seed-ex-035", "gif-ex-159", "seed-ex-413"],
       "muscle_group_alternatives": ["seed-ex-034", "seed-ex-112", "seed-ex-036"]

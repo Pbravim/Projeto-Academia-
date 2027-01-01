@@ -20,6 +20,8 @@ interface Props {
   papel: PapelNoVinculo;
   nome: string;
   historico: boolean;
+  /** Texto do botão que fecha a conversa; o padrão fala dos vínculos, de onde ela costuma abrir. */
+  rotuloVoltar?: string;
 }
 
 export function ConversaAcompanhamento(props: Props) {
@@ -44,7 +46,7 @@ export function ConversaAcompanhamento(props: Props) {
   );
 }
 
-function ConversaModal({ api, id, papel, nome, fechar, rascunho, editar, anexo, editarAnexo }: Props & {
+function ConversaModal({ api, id, papel, nome, rotuloVoltar, fechar, rascunho, editar, anexo, editarAnexo }: Props & {
   fechar: () => void;
   rascunho: Rascunho;
   editar: (rascunho: Rascunho) => void;
@@ -75,7 +77,7 @@ function ConversaModal({ api, id, papel, nome, fechar, rascunho, editar, anexo, 
         <KeyboardAvoidingView style={styles.safe} behavior="padding">
           <View accessibilityViewIsModal style={styles.tela}>
             <View style={styles.acoes}>
-              <View style={styles.acao}><SecondaryButton label={text.fechar} onPress={fechar} /></View>
+              <View style={styles.acao}><SecondaryButton label={rotuloVoltar ?? text.fechar} onPress={fechar} /></View>
               <View style={styles.acao}>
                 <SecondaryButton label={text.atualizar} disabled={consulta.estado === 'carregando' || rascunho.estado === 'enviando'} onPress={() => { void consultar(); }} />
               </View>

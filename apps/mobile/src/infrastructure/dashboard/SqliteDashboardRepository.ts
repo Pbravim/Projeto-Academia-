@@ -9,6 +9,7 @@ import type {
   SessaoExercicioEvolucao,
   TreinoComUltimaSessao,
 } from '../../domain/dashboard/repositories/DashboardRepository';
+import { VERSAO_PROVISORIA } from '../../domain/exercises/entities/Exercise';
 import { calcularEstimativa1rm, estimativa1rmSql } from '../../shared/utils/estimativa1rm';
 import { nowIso } from '../../shared/utils/syncStamp';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
@@ -100,7 +101,7 @@ export class SqliteDashboardRepository implements DashboardRepository {
          ORDER BY st.data_hora_inicio DESC`
       ),
       this.database.getAll<{ exercicio_nome: string; melhor_orm: number }>(
-        `SELECT e.name AS exercicio_nome,
+        `SELECT CASE WHEN e.catalog_version = ${VERSAO_PROVISORIA} THEN se.nome_snapshot ELSE e.name END AS exercicio_nome,
                 MAX(${estimativa1rmSql()}) AS melhor_orm
          FROM series_registradas sr
          JOIN sessao_exercicios se ON sr.sessao_exercicio_id = se.id AND se.deleted_at IS NULL
@@ -237,7 +238,7 @@ export class SqliteDashboardRepository implements DashboardRepository {
        JOIN sessao_exercicios se ON se.sessao_treino_id = st.id AND se.deleted_at IS NULL
        JOIN series_registradas sr
          ON sr.sessao_exercicio_id = se.id AND sr.deleted_at IS NULL
-       LEFT JOIN exercises e ON e.id = se.exercicio_id AND e.deleted_at IS NULL
+       LEFT JOIN exercises e ON e.id = se.exercicio_id AND e.deleted_at IS NULL AND e.catalog_version <> ${VERSAO_PROVISORIA}
        WHERE (? IS NULL OR st.treino_id = ?) AND st.status = 'finalizada' AND st.arquivado = 0 AND st.deleted_at IS NULL
          AND sr.tipo_serie = 'valida'
          AND sr.carga_kg IS NOT NULL AND sr.repeticoes IS NOT NULL

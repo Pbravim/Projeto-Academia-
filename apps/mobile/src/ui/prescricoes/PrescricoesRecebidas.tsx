@@ -16,13 +16,16 @@ import { formatFullDate, formatTime } from '../shared/i18n/formatters';
 
 import { FichaComMidia } from './FichaComMidia';
 import { type AcoesPlanosPrescritos, PlanosPrescritosRecebidos } from './PlanosPrescritosRecebidos';
-import { CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, usePrescricaoUi } from './PrescricaoUi';
+import {
+  CarregandoPrescricao, EntradaDoPersonal, FalhaPrescricao, LinhaPrescricao, PrescricaoModal, usePrescricaoUi, VazioPrescricao,
+} from './PrescricaoUi';
 import { type AcoesPropostasPlano, PropostasPlanoRecebidas } from './PropostasPlanoRecebidas';
 import { RegistrarSessaoPrescrita } from './RegistrarSessaoPrescrita';
 import { useConsultaPrescricao } from './useConsultaPrescricao';
 
-type Api = Pick<PrescricoesOffline, 'recebidas' | 'consultar' | 'historico' | 'iniciar' | 'concluir'> &
+export type ApiDasFichas = Pick<PrescricoesOffline, 'recebidas' | 'consultar' | 'historico' | 'iniciar' | 'concluir'> &
   Partial<Pick<PrescricoesOffline, 'acompanharSincronizacao' | 'arquivar' | 'avisos' | 'acompanharAvisos' | 'lerAviso' | 'midia'>>;
+type Api = ApiDasFichas;
 type Conta = Pick<AuthSession, 'email' | 'subscribe'> & Partial<Pick<AuthSession, 'accountId'>>;
 
 /**
@@ -48,28 +51,20 @@ interface Props {
   planos?: AcoesPlanosPrescritos;
   abertura?: { contaId: string; fichaId: string };
   consumirAbertura?: () => void;
+  /** `false` para quem não tem nem teve personal: as entradas somem. */
+  visivel?: boolean;
 }
 
-export function PrescricoesRecebidas({ api, conta, sessaoNormal, propostas, planos, abertura, consumirAbertura }: Props) {
+export function PrescricoesRecebidas({ api, conta, sessaoNormal, propostas, planos, abertura, consumirAbertura, visivel = true }: Props) {
   const subscribe = useCallback((listener: () => void) => conta.subscribe(listener), [conta]);
   const contaId = useSyncExternalStore(subscribe, () => 'accountId' in conta ? conta.accountId : conta.email);
-  return contaId ? <EntradaRecebidas key={contaId} api={api} sessaoNormal={sessaoNormal} propostas={propostas} planos={planos} consumirAbertura={consumirAbertura}
+  return contaId ? <EntradaRecebidas key={contaId} api={api} sessaoNormal={sessaoNormal} propostas={propostas} planos={planos} consumirAbertura={consumirAbertura} visivel={visivel}
     fichaSolicitada={abertura?.contaId === contaId ? abertura.fichaId : undefined} /> : null;
 }
 
-function EntradaRecebidas({ api, sessaoNormal, propostas, planos, fichaSolicitada, consumirAbertura }: {
-  api: Api; sessaoNormal?: SessaoNormalDaFicha; propostas?: AcoesPropostasPlano; planos?: AcoesPlanosPrescritos; fichaSolicitada?: string; consumirAbertura?: () => void;
-}) {
-  const { texto } = usePrescricaoUi();
-  const [aberto, setAberto] = useState(false);
-  const [fichaInicial, setFichaInicial] = useState<string>();
+/** Fichas com versão nova ou retiradas que o aluno ainda não abriu. */
+export function useAvisosDasFichas(api: Api): PrescricaoRecebida[] {
   const [avisos, setAvisos] = useState<PrescricaoRecebida[]>([]);
-  useEffect(() => {
-    if (!fichaSolicitada) return;
-    setFichaInicial(fichaSolicitada);
-    setAberto(true);
-    consumirAbertura?.();
-  }, [fichaSolicitada, consumirAbertura]);
   useEffect(() => {
     let montada = true;
     const atualizar = (fichas: PrescricaoRecebida[]) => { if (montada) setAvisos(fichas); };
@@ -77,59 +72,93 @@ function EntradaRecebidas({ api, sessaoNormal, propostas, planos, fichaSolicitad
     void api.avisos?.().then(atualizar, () => atualizar([]));
     return () => { montada = false; cancelar?.(); };
   }, [api]);
-  const abrir = (id?: string) => { setFichaInicial(id); setAberto(true); };
+  return avisos;
+}
+
+/** A tela de fichas recebidas, aberta pela aba Treinos ou pelo cartão do personal. */
+export function FichasRecebidasModal({ api, sessaoNormal, fichaInicial, onClose }: {
+  api: Api; sessaoNormal?: SessaoNormalDaFicha; fichaInicial?: string; onClose: () => void;
+}) {
+  const { texto } = usePrescricaoUi();
+  const [fichaId, setFichaId] = useState(fichaInicial);
+  const [mostrarArquivadas, setMostrarArquivadas] = useState(false);
+  // Quem chegou direto numa ficha (plano da semana, histórico) sai da janela; quem veio da lista volta para ela.
+  const voltarParaLista = () => setFichaId(undefined);
   // Ir para a aba Sessão fecha esta janela: a sessão continua lá.
-  const naSessao = useMemo(() => sessaoNormal && {
-    ...sessaoNormal, abrir: () => { setAberto(false); sessaoNormal.abrir(); },
-  }, [sessaoNormal]);
+  const naSessao = sessaoNormal && { ...sessaoNormal, abrir: () => { onClose(); sessaoNormal.abrir(); } };
+  const acoes = useRef(naSessao);
+  useEffect(() => { acoes.current = naSessao; });
+  const temSessaoNormal = Boolean(sessaoNormal);
+  const estavel = useMemo<SessaoNormalDaFicha | undefined>(() => temSessaoNormal ? {
+    iniciar: (id) => acoes.current!.iniciar(id), ativaId: () => acoes.current!.ativaId(), abrir: () => acoes.current!.abrir(),
+  } : undefined, [temSessaoNormal]);
+  return (
+    <PrescricaoModal titulo={texto.recebidas} topo="voltar" onClose={onClose}
+      onVoltar={fichaId && fichaId !== fichaInicial ? voltarParaLista : undefined}>
+      <SessaoNormalContext.Provider value={estavel}>
+        {fichaId ? (
+          <>
+            <SecondaryButton label={texto.voltarParaFichas} onPress={voltarParaLista} />
+            <DetalheRecebida api={api} id={fichaId} />
+          </>
+        ) : <ListaRecebidas api={api} abrir={setFichaId} mostrarArquivadas={mostrarArquivadas} setMostrarArquivadas={setMostrarArquivadas} />}
+      </SessaoNormalContext.Provider>
+    </PrescricaoModal>
+  );
+}
+
+function EntradaRecebidas({ api, sessaoNormal, propostas, planos, fichaSolicitada, consumirAbertura, visivel }: {
+  visivel: boolean; api: Api; sessaoNormal?: SessaoNormalDaFicha; propostas?: AcoesPropostasPlano; planos?: AcoesPlanosPrescritos; fichaSolicitada?: string; consumirAbertura?: () => void;
+}) {
+  const { texto, estilos } = usePrescricaoUi();
+  const [aberto, setAberto] = useState(false);
+  const [fichaInicial, setFichaInicial] = useState<string>();
+  const avisos = useAvisosDasFichas(api);
+  useEffect(() => {
+    if (!fichaSolicitada) return;
+    setFichaInicial(fichaSolicitada);
+    setAberto(true);
+    consumirAbertura?.();
+  }, [fichaSolicitada, consumirAbertura]);
+  const abrir = (id?: string) => { setFichaInicial(id); setAberto(true); };
   return (
     <>
-      <SecondaryButton label={texto.recebidas} onPress={() => abrir()} />
-      {propostas ? <PropostasPlanoRecebidas api={propostas} /> : null}
-      {planos ? <PlanosPrescritosRecebidos api={planos} /> : null}
-      {avisos.map((ficha) => <SecondaryButton key={ficha.id}
-        label={`${ficha.retiradaEm ? texto.fichaRetirada : texto.fichaAtualizada} · ${ficha.nome}`}
-        onPress={() => abrir(ficha.id)} />)}
-      {aberto ? (
-        <PrescricaoModal titulo={texto.recebidas} onClose={() => setAberto(false)}>
-          <SessaoNormalContext.Provider value={naSessao}>
-            <ListaRecebidas api={api} fichaInicial={fichaInicial} />
-          </SessaoNormalContext.Provider>
-        </PrescricaoModal>
+      {visivel || avisos.length ? (
+        <ContentCard gap={8}>
+          <Text accessibilityRole="header" style={estilos.titulo}>{texto.doPersonal}</Text>
+          {avisos.map((ficha) => <SecondaryButton key={ficha.id}
+            label={`${ficha.retiradaEm ? texto.fichaRetirada : texto.fichaAtualizada} · ${ficha.nome}`}
+            onPress={() => abrir(ficha.id)} />)}
+          <EntradaDoPersonal rotulo={texto.recebidas} descricao={texto.recebidasDica} onPress={() => abrir()} />
+          {propostas ? <PropostasPlanoRecebidas api={propostas} /> : null}
+          {planos ? <PlanosPrescritosRecebidos api={planos} /> : null}
+        </ContentCard>
       ) : null}
+      {aberto ? <FichasRecebidasModal api={api} sessaoNormal={sessaoNormal} fichaInicial={fichaInicial} onClose={() => setAberto(false)} /> : null}
     </>
   );
 }
 
-function ListaRecebidas({ api, fichaInicial }: { api: Api; fichaInicial?: string }) {
-  const { texto, estilos } = usePrescricaoUi();
+function ListaRecebidas({ api, abrir, mostrarArquivadas, setMostrarArquivadas }: {
+  api: Api; abrir: (id: string) => void; mostrarArquivadas: boolean; setMostrarArquivadas: (mostrar: boolean) => void;
+}) {
+  const { texto } = usePrescricaoUi();
   const consultar = useCallback(() => api.recebidas(), [api]);
   const { resultado, recarregar } = useConsultaPrescricao(consultar);
-  const [fichaId, setFichaId] = useState(fichaInicial);
-  const [mostrarArquivadas, setMostrarArquivadas] = useState(false);
-  if (fichaId) {
-    return (
-      <>
-        <SecondaryButton label={texto.voltarParaFichas} onPress={() => { setFichaId(undefined); recarregar(); }} />
-        <DetalheRecebida api={api} id={fichaId} />
-      </>
-    );
-  }
   if (resultado.estado === 'carregando') return <CarregandoPrescricao />;
   if (resultado.estado === 'erro') return <FalhaPrescricao repetir={recarregar} />;
-  if (!resultado.dados.length) return <Text style={estilos.texto}>{texto.nenhumaFicha}</Text>;
+  if (!resultado.dados.length) return <VazioPrescricao titulo={texto.nenhumaFicha} dica={texto.nenhumaFichaDica} />;
   const inativas = resultado.dados.filter((ficha) => ficha.arquivada || ficha.retiradaEm);
   const lista = mostrarArquivadas ? inativas : resultado.dados.filter((ficha) => !ficha.arquivada && !ficha.retiradaEm);
   return (
     <>
       {inativas.length ? <SecondaryButton label={mostrarArquivadas ? texto.fichasAtivas : texto.fichasInativas}
         onPress={() => setMostrarArquivadas(!mostrarArquivadas)} /> : null}
-      {!lista.length ? <Text style={estilos.texto}>{texto.nenhumaFichaAtiva}</Text> : null}
+      {!lista.length ? <VazioPrescricao titulo={texto.nenhumaFichaAtiva} dica={texto.nenhumaFichaDica} /> : null}
       {lista.map((ficha) => {
         const aviso = ficha.retiradaEm ? texto.fichaRetirada : ficha.arquivada ? texto.fichaArquivada :
           ficha.versao > 1 ? texto.fichaAtualizada : '';
-        const label = [ficha.nome, ficha.autor.nome, aviso].filter(Boolean).join(' · ');
-        return <SecondaryButton key={ficha.id} label={label} onPress={() => setFichaId(ficha.id)} />;
+        return <LinhaPrescricao key={ficha.id} rotulo={[ficha.nome, ficha.autor.nome].filter(Boolean).join(' · ')} aviso={aviso} onPress={() => abrir(ficha.id)} />;
       })}
     </>
   );

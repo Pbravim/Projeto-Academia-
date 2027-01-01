@@ -401,6 +401,29 @@ aguardam ali. ~~**Nenhum seed de `new_categories` foi criado.**~~ → ver atuali
 - **Renomear:** o ID não muda, o nome antigo entra em `name_variations` e o `catalog_version` do arquivo
   sobe. A soma das versões e o total de exercícios formam a assinatura que faz o aparelho já instalado
   recarregar o catálogo no próximo início. O histórico guarda o nome da época; as demais telas leem o atual.
-- **Nome já usado por um exercício do usuário:** o dele fica intacto. Ver `reservarNomeDoCatalogo.ts`.
-- **Servidor:** `scripts/importar-catalogo-global.mjs` só acrescenta exercícios. Rode-o antes de publicar um
-  app com exercícios novos; os renomeados continuam com o nome antigo no banco do servidor.
+- **Nome já usado por um exercício do usuário:** o que já está no aparelho fica intacto quando o do catálogo
+  chega, na carga ou no sync. O do catálogo entra como "<nome> (catálogo)", com o nome de verdade nos sinônimos,
+  e o recebe de volta quando o do usuário é excluído ou renomeado. Ver `reservarNomeDoCatalogo.ts`.
+  **Exceção:** um personalizado que CHEGA pelo sync a um aparelho onde o catálogo já ocupa o nome ganha ali um
+  sufixo com o fim do ID. É só naquele aparelho, mas, se o usuário editar o exercício nele, o nome com sufixo
+  sobe ao servidor e vale para todos.
+- **Exercício do catálogo editado pelo usuário:** a recarga devolve nome e textos do catálogo; a mídia fica. A
+  exclusão também resiste à recarga, mas não à troca de conta: ela zera a marca de pendência (`dirty`), e o pull
+  completo seguinte traz o exercício de volta.
+- **Servidor:** `scripts/importar-catalogo-global.mjs` cria os exercícios que faltam e atualiza os que estão numa
+  versão menor, sem tocar nos de usuários; rodar de novo não muda nada. Mudou um exercício sem subir o
+  `catalog_version` do arquivo, o servidor não recebe a mudança.
+- **Renomeação só chega com o app:** as linhas criadas pelas migrations têm `dirty = 1` e data mais nova que a do
+  servidor, então recusam a linha dele. O nome muda no aparelho quando o app atualizado recarrega o catálogo.
+- **Ordem de publicação:** app anterior a esta seção, ao receber do servidor um exercício novo, renomeia o
+  personalizado de mesmo nome e envia a mudança. Com app antigo em uso, publique o app ANTES de rodar o import;
+  sem app antigo em uso, a ordem é indiferente.
+  O custo dessa ordem: quem tem dois aparelhos e atualizou só um pode montar um treino com exercício novo, e o
+  sync do outro falha até ele ser atualizado ou o import rodar. O provisório abaixo só existe no app novo.
+- **Treino recebido com exercício que o app não conhece:** entra com um provisório, "Exercício indisponível (ID)",
+  reconhecido por `catalog_version = -1`. O servidor ou a próxima carga do catálogo o preenche, mesmo que o usuário
+  o tenha editado ou excluído. Relatórios usam o nome gravado na sessão, e a ficha do personal o trata como ausente.
+- **Flexão de braço com dois IDs:** seed-ex-007 (só nas migrations, com GIF e histórico) e seed-ex-045 (seeds e
+  servidor) são o mesmo exercício. A carga reaproveita a linha do 007; quem sincroniza recebe também o 045, como
+  "Flexao de Braco (catálogo)". Juntar os dois mexe em treinos e histórico e depende de decisão do dono.
+  `seeds/homonimosLegados.test.ts` impede um novo caso.

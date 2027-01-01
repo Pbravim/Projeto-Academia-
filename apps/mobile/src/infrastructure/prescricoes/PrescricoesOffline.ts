@@ -55,6 +55,12 @@ export class PrescricoesOffline {
     return this.locais.historico(contaId, id);
   }
 
+  /** Há ficha recebida por esta conta guardada no aparelho? Não usa a rede. */
+  async temLocais() {
+    const contaId = this.contaAtual();
+    return contaId ? this.locais.temFichasParaAtualizar(contaId) : false;
+  }
+
   async verificarAvisos() {
     const contaId = this.contaAtual();
     if (!contaId) return;

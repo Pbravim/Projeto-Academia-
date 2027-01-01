@@ -6,7 +6,7 @@ O personal habilitado abre **Perfil → Configurações → Cadastro profissiona
 
 O personal pode escrever instruções para exercícios próprios. A publicação inclui imagens JPEG, PNG, GIF e WebP ou vídeos MP4 e MOV de até 20 MiB selecionados no aparelho, ou usa a URL já cadastrada. As instruções ficam na versão recebida e podem ser consultadas offline. **Abrir mídia** consulta a versão com conexão e exige acesso à ficha. Após o fim do vínculo, o aluno continua com acesso à mídia da versão recebida.
 
-Em **Propor plano semanal**, o personal pode sugerir fichas do vínculo e dias de descanso. Em **Treinos → Propostas de plano semanal**, o aluno escolhe um dia de qualquer proposta ativa e aplica ao seu plano. Só o dia escolhido muda. O plano continua salvo no aparelho, com os dias aplicados separados por conta. A ficha prescrita de hoje pode ser aberta pelo plano em **Treinos**.
+Em **Propor plano semanal**, o personal pode sugerir fichas do vínculo e dias de descanso. Em **Treinos → Semana sugerida**, o aluno escolhe um dia de qualquer proposta ativa e aplica ao seu plano. Só o dia escolhido muda. O plano continua salvo no aparelho, com os dias aplicados separados por conta. A ficha prescrita de hoje pode ser aberta pelo plano em **Treinos**.
 
 Quando uma ficha planejada é arquivada ou retirada, o dia fica **Aguardando troca** assim que o aparelho recebe a mudança. Toque no dia para confirmar a sugestão do personal, escolher outra ficha recebida ou uma ficha própria disponível, ou marcar descanso. Se você arquivou a ficha, pode resolver a troca sem esperar uma sugestão. A escolha de uma ficha já carregada ou de descanso funciona offline. Restaurar a ficha na lista de recebidas mantém a pendência do plano até a escolha do aluno.
 
@@ -18,7 +18,7 @@ Com a conta do aluno conectada, abra **Treinos → Fichas recebidas** para carre
 
 O personal pode editar uma ficha publicada e publicar outra versão, ou retirar a ficha. Os avisos aparecem em **Treinos** quando o app recebe a mudança. O aluno pode arquivar uma ficha recebida e restaurá-la em **Fichas arquivadas e retiradas** enquanto continuar disponível. Uma versão nova mantém o arquivamento; uma retirada conserva o histórico e permite concluir sessões já iniciadas. Depois de receber a retirada, o aparelho bloqueia novos inícios mesmo offline.
 
-Em um PostgreSQL sem catálogo global, aplique as migrações e execute `node scripts/importar-catalogo-global.mjs` na raiz do checkout, com `DATABASE_URL` apontando para a base e o Prisma Client gerado. O script importa os IDs dos seeds canônicos do app e preserva os registros já existentes.
+Em um PostgreSQL sem catálogo global, aplique as migrações e execute `node scripts/importar-catalogo-global.mjs` na raiz do checkout, com `DATABASE_URL` apontando para a base e o Prisma Client gerado. O script importa os IDs dos seeds canônicos do app, atualiza os que estão numa versão menor e preserva os exercícios dos usuários.
 
 ## Integração
 
