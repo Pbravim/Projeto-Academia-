@@ -51,7 +51,21 @@ export interface DetalhesExercicioPrescrito {
   midiaId?: string;
 }
 
-export interface PublicarPrescricao {
+/**
+ * O que a ficha é e quando vale, gravado em cada versão. Ao publicar: ausente numa versão nova mantém o
+ * valor da versão anterior (app antigo não apaga o que não conhece); `null` deixa sem valor.
+ * Texto vazio vale como `null` só no objetivo; numa data é recusado.
+ */
+export interface DadosDaFicha {
+  /** Para que serve a ficha, nas palavras do personal. Até 300 caracteres. */
+  objetivo?: string | null;
+  /** Primeiro dia da ficha, `AAAA-MM-DD`. Independente do fim. */
+  vigenciaInicio?: string | null;
+  /** Último dia da ficha, `AAAA-MM-DD`; nunca antes do início. */
+  vigenciaFim?: string | null;
+}
+
+export interface PublicarPrescricao extends DadosDaFicha {
   id: string;
   vinculoId: string;
   nome: string;
@@ -60,7 +74,7 @@ export interface PublicarPrescricao {
   detalhesExercicios?: DetalhesExercicioPrescrito[];
 }
 
-export interface AtualizarPrescricao {
+export interface AtualizarPrescricao extends DadosDaFicha {
   versaoBase: number;
   nome: string;
   exercicioIds: string[];
@@ -80,6 +94,10 @@ export interface PrescricaoRecebida {
   nome: string;
   versao: number;
   publicadaEm: string;
+  objetivo?: string;
+  /** Período da ficha, em datas `AAAA-MM-DD`. */
+  vigenciaInicio?: string;
+  vigenciaFim?: string;
   exercicios: ExercicioDePrescricao[];
   arquivada?: boolean;
   estadoRev?: number;

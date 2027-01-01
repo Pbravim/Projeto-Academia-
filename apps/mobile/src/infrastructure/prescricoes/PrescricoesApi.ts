@@ -147,7 +147,7 @@ export class PrescricoesApi {
       ...opcoes, headers: { ...opcoes.headers, Authorization: authorization }, signal,
     });
     if (response.status === 401) throw new NotAuthenticatedError();
-    if (response.status === 400 && await semPosicaoDoAluno(response)) throw new PosicaoDoAlunoObrigatoriaError();
+    if (response.status === 400) throw await recusaDoConteudo(response);
     if (!response.ok) throw new PrescricoesApiError(response.status, response.status === 403 ? await codigoDaRecusa(response) : undefined);
     return response;
   }
@@ -168,12 +168,21 @@ export class PosicaoDoAlunoObrigatoriaError extends PrescricoesApiError {
   }
 }
 
-async function semPosicaoDoAluno(response: Response): Promise<boolean> {
-  try {
-    return (await response.json() as { code?: unknown }).code === 'POSICAO_DO_ALUNO_OBRIGATORIA';
-  } catch {
-    return false;
+/** O servidor é de antes do objetivo e do período da ficha, e recusou só por causa deles. */
+export class DadosDaFichaNaoAceitosError extends PrescricoesApiError {
+  constructor() {
+    super(400);
   }
+}
+
+const CAMPO_DESCONHECIDO = /^property (objetivo|vigenciaInicio|vigenciaFim) should not exist$/;
+
+async function recusaDoConteudo(response: Response): Promise<PrescricoesApiError> {
+  const corpo = await response.json().catch(() => null) as { code?: unknown; message?: unknown } | null;
+  if (corpo?.code === 'POSICAO_DO_ALUNO_OBRIGATORIA') return new PosicaoDoAlunoObrigatoriaError();
+  const motivos = Array.isArray(corpo?.message) ? corpo.message : [];
+  const soOsCampos = motivos.length > 0 && motivos.every((motivo) => CAMPO_DESCONHECIDO.test(String(motivo)));
+  return soOsCampos ? new DadosDaFichaNaoAceitosError() : new PrescricoesApiError(400);
 }
 
 export class FormatoMidiaPrescritaError extends Error {}

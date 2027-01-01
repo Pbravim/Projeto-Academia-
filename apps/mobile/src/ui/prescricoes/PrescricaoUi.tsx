@@ -11,6 +11,7 @@ import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
 
+import { periodoDaFicha } from './fichaRecebida';
 import { prescricaoText } from './prescricaoText';
 
 export function usePrescricaoUi() {
@@ -98,12 +99,15 @@ export function ResumoFicha({ ficha, abrirMidia, paraAluno = false }: {
 }) {
   const { texto, estilos } = usePrescricaoUi();
   const grupos = gruposDaFicha(ficha.exercicios);
+  const periodo = periodoDaFicha(ficha, useLocale(), texto);
   return (
     <View style={estilos.grupo}>
       <Text accessibilityRole="header" style={estilos.titulo}>{ficha.nome}</Text>
       <Text style={estilos.texto}>{texto.autor} · {ficha.autor.nome}</Text>
       {paraAluno ? null : <Text style={estilos.texto}>{texto.aluno} · {ficha.aluno.nome}</Text>}
       <Text style={estilos.texto}>{texto.versao} {ficha.versao}</Text>
+      {ficha.objetivo ? <Text style={estilos.texto}>{`${texto.paraQueServe} · ${ficha.objetivo}`}</Text> : null}
+      {periodo ? <Text style={estilos.texto}>{periodo}</Text> : null}
       {ficha.exercicios.map((item, indice) => (
         <View key={item.id} style={estilos.grupo}>
           <Text style={estilos.texto}>{item.nome}{item.proprio ? ` · ${texto.exercicioProprio}` : ''}</Text>

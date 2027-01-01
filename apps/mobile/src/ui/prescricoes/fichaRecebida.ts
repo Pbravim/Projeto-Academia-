@@ -9,14 +9,7 @@ import type { prescricaoText } from './prescricaoText';
 
 type Texto = (typeof prescricaoText)[AppLocale];
 
-/** Campos que a API ainda não manda: a tela já os mostra quando chegarem. */
-export type FichaRecebida = PrescricaoRecebida & {
-  /** Para que serve a ficha, nas palavras do personal. */
-  objetivo?: string;
-  /** Período da ficha, em datas `AAAA-MM-DD`. */
-  vigenciaInicio?: string;
-  vigenciaFim?: string;
-};
+export type FichaRecebida = PrescricaoRecebida;
 
 /** A novidade que o aluno ainda não abriu. */
 export const novidadeDaFicha = (ficha: PrescricaoRecebida, texto: Texto) =>

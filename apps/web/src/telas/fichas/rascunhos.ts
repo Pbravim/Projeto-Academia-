@@ -100,6 +100,7 @@ function ehLinha(linha: unknown): boolean {
 
 function ehRascunho(valor: unknown): valor is Rascunho {
   return ehObjeto(valor) && typeof valor.nome === 'string' && opcional(valor.tentativaId, 'string') && opcional(valor.falha, 'string') &&
+    opcional(valor.objetivo, 'string') && opcional(valor.vigenciaInicio, 'string') && opcional(valor.vigenciaFim, 'string') &&
     (valor.versaoBase === undefined || Number.isInteger(valor.versaoBase)) &&
     Array.isArray(valor.exercicios) && valor.exercicios.every(ehLinha);
 }

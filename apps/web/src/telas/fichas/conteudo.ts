@@ -1,5 +1,6 @@
 import type { AtualizarPrescricao, ParametrosPrescricao, RecomendacaoPrescrita } from '@academia/contracts';
 
+import { errosDosDados, montarDados } from './dados';
 import { type Campo, camposDoTipo, type Linha, MAXIMO_DE_EXERCICIOS, metodosDoTipo, podeAgrupar, type Rascunho } from './rascunho';
 
 export type ConteudoDaFicha = Omit<AtualizarPrescricao, 'versaoBase'>;
@@ -29,10 +30,11 @@ export function lerNumero(campo: Campo, entrada: string | undefined): number | n
  * O formato dos campos e a faixa de repetições (a recusa da API não diz o exercício). As demais
  * regras da ficha são da API, e a recusa dela aparece na tela.
  */
-export function errosDoRascunho({ nome, exercicios }: Rascunho): string[] {
+export function errosDoRascunho({ nome, exercicios, ...dados }: Rascunho): string[] {
   const erros: string[] = [];
   if (!nome.trim()) erros.push('Dê um nome à ficha.');
   if (nome.trim().length > 120) erros.push('O nome da ficha tem no máximo 120 caracteres.');
+  erros.push(...Object.values(errosDosDados(dados)));
   if (!exercicios.length) erros.push('Adicione pelo menos um exercício.');
   if (exercicios.length > MAXIMO_DE_EXERCICIOS) erros.push(`A ficha tem no máximo ${MAXIMO_DE_EXERCICIOS} exercícios.`);
   for (const linha of exercicios) {
@@ -69,7 +71,7 @@ function gruposDasLinhas(linhas: readonly Linha[]): (number | undefined)[] {
 }
 
 /** O corpo enviado à API. Chame só quando `errosDoRascunho` não apontar nada. */
-export function montarConteudo({ nome, exercicios }: Rascunho): ConteudoDaFicha {
+export function montarConteudo({ nome, exercicios, ...dados }: Rascunho): ConteudoDaFicha {
   const grupos = gruposDasLinhas(exercicios);
   const recomendacoes = exercicios.flatMap((linha, indice): RecomendacaoPrescrita[] => {
     const valores: ParametrosPrescricao = {};
@@ -85,6 +87,7 @@ export function montarConteudo({ nome, exercicios }: Rascunho): ConteudoDaFicha 
     (linha.instrucoes.trim() ? [{ exercicioId: linha.id, instrucoes: linha.instrucoes.trim() }] : []));
   return {
     nome: nome.trim(),
+    ...montarDados(dados),
     exercicioIds: exercicios.map(({ id }) => id),
     ...(recomendacoes.length ? { recomendacoes } : {}),
     ...(detalhesExercicios.length ? { detalhesExercicios } : {}),

@@ -30,11 +30,17 @@ const TEXTOS = {
   },
 };
 
+/** Como uma API de antes dos campos os recusa. */
+const RECUSA_DOS_DADOS = /^property (objetivo|vigenciaInicio|vigenciaFim) should not exist$/;
+const SERVIDOR_SEM_DADOS =
+  'O servidor ainda não aceita objetivo e período. Apague esses campos para publicar agora, ou tente de novo quando ele for atualizado.';
+
 export function mensagemDaRecusa(erro: unknown, o: keyof typeof TEXTOS = 'ficha'): string {
   if (erro instanceof ErroDaApi) {
     // Sem resposta, ou um intermediário desistiu dela: o pedido pode ter chegado.
     if ([0, 502, 503, 504].includes(erro.status)) return `Sem resposta do servidor. ${TEXTOS[o].conferir}`;
     if (erro.status === 401) return 'Sua sessão acabou. Entre de novo.';
+    if (erro.status === 400 && RECUSA_DOS_DADOS.test(erro.message)) return SERVIDOR_SEM_DADOS;
     if (erro.status >= 400 && erro.status < 500) return erro.message;
   }
   return TEXTOS[o].falha;
@@ -47,6 +53,8 @@ interface Opcoes<T> {
   /** Só quando se publica uma versão nova sobre o que já está publicado. */
   publicadoId?: string;
   inicial: () => T;
+  /** Ajusta o rascunho guardado ao que a tela sabe hoje. */
+  retomar?: (salvo: T) => T;
   enviar: (rascunho: T) => Promise<unknown>;
   novoId: () => string;
   aoEnviar?: (enviando: boolean) => void;
@@ -61,7 +69,7 @@ export abstract class PublicacaoDe<T extends RascunhoPublicavel> {
 
   constructor(private readonly opcoes: Opcoes<T>) {
     const salvo = opcoes.rascunhos.ler(opcoes.vinculoId, opcoes.publicadoId);
-    const { falha, ...rascunho } = salvo ?? opcoes.inicial();
+    const { falha, ...rascunho } = salvo ? opcoes.retomar?.(salvo) ?? salvo : opcoes.inicial();
     this.estadoAtual = { rascunho: rascunho as T, fase: 'editando', falha: falha ?? null, guardado: salvo ? 'guardado' : 'intacto' };
   }
 

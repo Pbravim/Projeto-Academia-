@@ -3,6 +3,7 @@ import { useState, useSyncExternalStore } from 'react';
 
 import { Catalogo } from './Catalogo';
 import { errosDoRascunho } from './conteudo';
+import { DadosDaFicha } from './DadosDaFicha';
 import { Descartar } from './Descartar';
 import { LinhaDaFicha } from './LinhaDaFicha';
 import type { Montagem } from './montagem';
@@ -57,6 +58,8 @@ export function EditorDeFicha({ montagem, vinculoId, aluno, ficha, lerFichas, on
           <input id="ficha-nome" value={rascunho.nome} maxLength={120} disabled={bloqueado} aria-invalid={!rascunho.nome.trim()} aria-describedby="ficha-nome-erro"
             onChange={(evento) => nomear(evento.target.value)} />
           <span id="ficha-nome-erro" className="erro-campo">{!rascunho.nome.trim() && 'Dê um nome à ficha.'}</span>
+          <DadosDaFicha dados={rascunho} bloqueado={bloqueado}
+            onMudar={(campo, valor) => publicacao.alterar((atual) => ({ ...atual, [campo]: valor }))} />
           <h3>Exercícios da ficha ({rascunho.exercicios.length}/{MAXIMO_DE_EXERCICIOS})</h3>
           {rascunho.exercicios.length === 0 && <p className="vazio">Adicione exercícios pelo catálogo.</p>}
           {rascunho.exercicios.some((linha) => linha.agrupado) && (

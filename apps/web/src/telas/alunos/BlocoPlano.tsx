@@ -6,7 +6,7 @@ import type { ApiDeAlunos } from '../../api/alunos';
 import { fichasDisponiveis } from '../planos/publicacao';
 
 import { type EstadoDaConsulta, useConsulta } from './consulta';
-import { DIAS, formatarData, linhaDeRecomendacao, OBJETIVOS, REGRAS } from './formato';
+import { DIAS, formatarData, linhaDeRecomendacao, OBJETIVOS, periodoDaFicha, REGRAS } from './formato';
 import { Bloco, Situacao } from './Situacao';
 
 /** Montagem de planos; ausente = bloco só de leitura. */
@@ -118,11 +118,14 @@ export function FichasPublicadas({ estado, onTentar, acoes }: {
 }
 
 function Ficha({ ficha, acoes }: { ficha: PrescricaoRecebida; acoes?: AcoesDeFicha }) {
+  const periodo = periodoDaFicha(ficha);
   const situacao = ficha.retiradaEm ? ' · Ficha retirada' : ficha.arquivada ? ' · Ficha arquivada' : '';
   return (
     <li className="linha linha-parada">
       <span className="linha-nome">{ficha.nome}</span>
       <span className="linha-apoio">Versão {ficha.versao} · publicada em {formatarData(ficha.publicadaEm)}{situacao}</span>
+      {ficha.objetivo && <span className="texto-livre">Para que serve: {ficha.objetivo}</span>}
+      {periodo && <span className="linha-apoio">{periodo}</span>}
       <details>
         <summary>Ver exercícios</summary>
         <ul className="compacta">

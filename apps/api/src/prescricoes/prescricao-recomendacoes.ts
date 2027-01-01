@@ -1,7 +1,7 @@
-import type { MetodoPrescrito, PublicarPrescricao, TipoExercicioPrescrito } from '@academia/contracts';
+import type { DadosDaFicha, MetodoPrescrito, PublicarPrescricao, TipoExercicioPrescrito } from '@academia/contracts';
 import { BadRequestException } from '@nestjs/common';
 
-export type ConteudoFicha = Pick<PublicarPrescricao, 'nome' | 'exercicioIds' | 'recomendacoes' | 'detalhesExercicios'>;
+export type ConteudoFicha = Pick<PublicarPrescricao, 'nome' | 'exercicioIds' | 'recomendacoes' | 'detalhesExercicios'> & DadosDaFicha;
 
 /** Valores de uma recomendação como ficam guardados: números, e o método como texto. */
 export type ValoresDaRecomendacao = Record<string, number | string>;

@@ -1,6 +1,6 @@
 import type {
   Avaliacao, ItemCompartilhado, ObjetivoBlocoPrescrito, PaginaItensCompartilhados, PaginaSessoesCompartilhadas,
-  ParametrosPrescricao, RegistroVinculoAcompanhamento, RegraBlocoPrescrito,
+  ParametrosPrescricao, PrescricaoRecebida, RegistroVinculoAcompanhamento, RegraBlocoPrescrito,
 } from '@academia/contracts';
 
 import { formatarDia } from '../cadastros/decisao';
@@ -9,6 +9,13 @@ export { formatarDia };
 
 /** Instante da API no fuso de quem está olhando, em DD/MM/AAAA. */
 export const formatarData = (instante: string): string => new Date(instante).toLocaleDateString('pt-BR');
+
+/** O período de uma ficha, com as datas que ela tiver. */
+export function periodoDaFicha({ vigenciaInicio, vigenciaFim }: Pick<PrescricaoRecebida, 'vigenciaInicio' | 'vigenciaFim'>): string {
+  if (vigenciaInicio && vigenciaFim) return `De ${formatarDia(vigenciaInicio)} a ${formatarDia(vigenciaFim)}`;
+  if (vigenciaInicio) return `A partir de ${formatarDia(vigenciaInicio)}`;
+  return vigenciaFim ? `Até ${formatarDia(vigenciaFim)}` : '';
+}
 
 export const formatarDataHora = (instante: string): string =>
   new Date(instante).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });

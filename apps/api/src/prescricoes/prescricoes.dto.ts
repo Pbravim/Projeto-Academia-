@@ -20,10 +20,11 @@ import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsNumber, IsString,
-  IsUUID, Length, Max, MaxLength, Min, ValidateIf, ValidateNested,
+  IsUUID, Length, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 
 import { tiposPrescritos } from './prescricao-catalogo';
+import { dataDaFicha } from './prescricao-dados';
 import { metodosPrescritos } from './prescricao-recomendacoes';
 
 export class IdentidadePrescricaoDto implements IdentidadePrescricao {
@@ -145,6 +146,10 @@ export class DetalhesExercicioPrescritoDto implements DetalhesExercicioPrescrito
   midiaId?: string;
 }
 
+const mantemAnterior = 'Numa versão nova, ausente mantém o valor da versão anterior; `null` tira o valor.';
+const comValor = ValidateIf((_, value: unknown) => value !== undefined && value !== null);
+const dataOpcional = { type: String, format: 'date', pattern: dataDaFicha.source, nullable: true };
+
 export class PublicarPrescricaoDto implements PublicarPrescricao {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
@@ -183,6 +188,25 @@ export class PublicarPrescricaoDto implements PublicarPrescricao {
   @Type(() => DetalhesExercicioPrescritoDto)
   @ValidateNested({ each: true })
   detalhesExercicios?: DetalhesExercicioPrescritoDto[];
+
+  @ApiPropertyOptional({ type: String, maxLength: 300, nullable: true, description: `Para que serve a ficha. ${mantemAnterior}` })
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() || null : value)
+  @comValor
+  @IsString()
+  @MaxLength(300)
+  objetivo?: string | null;
+
+  @ApiPropertyOptional({ ...dataOpcional, description: `Primeiro dia da ficha. ${mantemAnterior}` })
+  @comValor
+  @Matches(dataDaFicha)
+  @IsISO8601({ strict: true })
+  vigenciaInicio?: string | null;
+
+  @ApiPropertyOptional({ ...dataOpcional, description: `Último dia da ficha, nunca antes do início. ${mantemAnterior}` })
+  @comValor
+  @Matches(dataDaFicha)
+  @IsISO8601({ strict: true })
+  vigenciaFim?: string | null;
 }
 
 export class PrescricaoRecebidaDto implements PrescricaoRecebida {
@@ -206,6 +230,15 @@ export class PrescricaoRecebidaDto implements PrescricaoRecebida {
 
   @ApiProperty({ format: 'date-time' })
   publicadaEm!: string;
+
+  @ApiPropertyOptional({ type: String, maxLength: 300 })
+  objetivo?: string;
+
+  @ApiPropertyOptional({ type: String, format: 'date' })
+  vigenciaInicio?: string;
+
+  @ApiPropertyOptional({ type: String, format: 'date' })
+  vigenciaFim?: string;
 
   @ApiProperty({ type: [ExercicioDePrescricaoDto] })
   exercicios!: ExercicioDePrescricaoDto[];

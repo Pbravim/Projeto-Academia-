@@ -2,6 +2,8 @@ import type {
   ExercicioDePrescricao, MetodoPrescrito, PrescricaoRecebida, TipoExercicioPrescrito,
 } from '@academia/contracts';
 
+import { dadosDaFichaPublicada, type DadosEmRascunho } from './dados';
+
 export type Campo = 'series' | 'repeticoes' | 'repeticoesMax' | 'cargaKg' | 'duracaoSegundos' | 'descansoSegundos';
 
 /** Um exercício da ficha em montagem. Os números ficam como o personal digitou. */
@@ -19,7 +21,7 @@ export interface Linha {
   agrupado: boolean;
 }
 
-export interface Rascunho {
+export interface Rascunho extends DadosEmRascunho {
   nome: string;
   exercicios: Linha[];
   /** Só na edição: a versão publicada sobre a qual o rascunho começou. */
@@ -68,7 +70,7 @@ export function rascunhoDaFicha(ficha: PrescricaoRecebida): Rascunho {
         anterior?.recomendacao?.grupo === recomendacao.grupo,
     };
   });
-  return { nome: ficha.nome, exercicios, versaoBase: ficha.versao };
+  return { nome: ficha.nome, ...dadosDaFichaPublicada(ficha), exercicios, versaoBase: ficha.versao };
 }
 
 /** Depois de mudar a lista, ninguém fica marcado onde não há com quem agrupar. */
