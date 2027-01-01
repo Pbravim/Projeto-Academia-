@@ -1,6 +1,7 @@
 import type { SyncRequest, TreinoSyncRow } from '@academia/contracts';
 
 import { lwwUpdate, skip } from '../lww';
+import { travarTabela } from '../trava';
 
 import type { ApplyCtx } from './types';
 
@@ -9,6 +10,7 @@ export async function applyTreinos(
   rows: SyncRequest['changes']['treinos'],
 ) {
   const { tx, userId, now, log } = ctx;
+  if (rows.length > 0) await travarTabela(ctx, 'treinos');
   // Fetch only rows owned by this user
   const existing: TreinoSyncRow[] = rows.length === 0 ? [] : await tx.treino.findMany({
     where: { id: { in: rows.map((r) => r.id) }, userId },

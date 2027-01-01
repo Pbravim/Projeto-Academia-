@@ -1,6 +1,7 @@
 import type { SyncRequest } from '@academia/contracts';
 
 import { guardadaVence, type Relogio, skip } from '../lww';
+import { travarTabela } from '../trava';
 
 import type { ApplyCtx } from './types';
 
@@ -9,6 +10,7 @@ export async function applySeriesRegistradas(
   rows: SyncRequest['changes']['seriesRegistradas'],
 ) {
   const { tx, userId, now, log } = ctx;
+  if (rows.length > 0) await travarTabela(ctx, 'series_registradas');
   // Validate grandparent ownership via sessaoExercicio -> sessaoTreino
   const sessaoExercicioIds = [...new Set(rows.map((r) => r.sessaoExercicioId))];
   const ownedSessaoExercicios = sessaoExercicioIds.length === 0 ? [] : await tx.sessaoExercicio.findMany({

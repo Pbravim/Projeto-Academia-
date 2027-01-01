@@ -1,6 +1,7 @@
 import type { SyncRequest } from '@academia/contracts';
 
 import { guardadaVence, type Relogio, skip } from '../lww';
+import { travarTabela } from '../trava';
 
 import type { ApplyCtx } from './types';
 
@@ -9,9 +10,13 @@ export async function applyRegistrosPeso(
   rows: SyncRequest['changes']['registrosPeso'],
 ) {
   const { tx, userId, now, log } = ctx;
+  const ids = rows.map((r) => r.id);
+  const allInDb = rows.length === 0 ? [] : await tx.registroPeso.findMany({ where: { id: { in: ids } }, select: { id: true } });
+  // Entre a checagem de posse, que não muda, e a leitura do relógio, que decide quem vence.
+  if (rows.length > 0) await travarTabela(ctx, 'registros_peso');
   // Fetch only rows owned by this user
   const existing = rows.length === 0 ? [] : await tx.registroPeso.findMany({
-    where: { id: { in: rows.map((r) => r.id) }, userId },
+    where: { id: { in: ids }, userId },
     select: { id: true, updatedAt: true, deletedAt: true },
   });
   const existingMap = new Map<string, Relogio>(
@@ -19,10 +24,6 @@ export async function applyRegistrosPeso(
   );
 
   // Skip incoming ids that belong to a different user
-  const allInDb = rows.length === 0 ? [] : await tx.registroPeso.findMany({
-    where: { id: { in: rows.map((r) => r.id) } },
-    select: { id: true },
-  });
   const ownedIds = new Set(existing.map((r: any) => r.id));
   const rejected = new Set<string>(
     allInDb.map((r: any) => r.id).filter((id: string) => !ownedIds.has(id)),

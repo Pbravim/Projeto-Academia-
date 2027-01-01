@@ -1,6 +1,7 @@
 import type { SyncRequest } from '@academia/contracts';
 
 import { lwwTime } from '../lww';
+import { travarTabela } from '../trava';
 
 import type { ApplyCtx } from './types';
 
@@ -9,6 +10,7 @@ export async function applyUserSettings(
   rows: SyncRequest['changes']['userSettings'],
 ) {
   const { tx, userId, now } = ctx;
+  if (rows.length > 0) await travarTabela(ctx, 'user_settings');
   const existing = rows.length === 0 ? [] : await tx.userSetting.findMany({
     where: { userId, key: { in: rows.map((r) => r.key) } },
     select: { key: true, value: true, updatedAt: true, deletedAt: true },
@@ -34,6 +36,7 @@ export async function applyUserSettings(
         deletedAt: winner.deletedAt, dirty: false, serverUpdatedAt: now,
       },
     });
+    existingMap.set(row.key, winner);
   }
 }
 

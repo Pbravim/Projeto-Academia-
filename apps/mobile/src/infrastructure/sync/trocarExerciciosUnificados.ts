@@ -3,8 +3,9 @@ import type { ExerciseAlternativeSyncRow, SyncChanges } from '@academia/contract
 import { FLEXAO_ID_ANTIGO, idAtualDoExercicio } from '../../domain/exercises/exercicioUnificado';
 
 /**
- * O que veio do servidor, com o ID antigo da flexão trocado pelo atual. O servidor não muda o
- * exercício de um item já gravado, então as linhas antigas citam o ID antigo para sempre.
+ * O que veio do servidor, com o ID antigo da flexão trocado pelo atual. As linhas antigas
+ * do servidor citam o ID antigo até subirem por outra edição, e as de ficha para sempre: nelas ele não
+ * muda o exercício de um item já gravado.
  */
 export function trocarExerciciosUnificados(mudancas: SyncChanges): SyncChanges {
   return {

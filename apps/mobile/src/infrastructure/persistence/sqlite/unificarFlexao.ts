@@ -14,8 +14,8 @@ const DADOS = ['group_muscle', 'category', 'equipment', 'load_unit', 'musculo_al
   'name_variations', 'primary_equipment', 'secondary_equipment', 'catalog_version', 'tracking_type'];
 
 /**
- * O histórico passa para o exercício atual. Não marca para envio: numa linha já gravada o servidor
- * ignora `exercicioId`, embora grave `substituidoPorExercicioId` quando ela sobe por outra edição.
+ * O histórico passa para o exercício atual. Não marca para envio: o servidor recebe o ID atual quando a
+ * linha subir por outra edição (#268), e mandar o histórico inteiro só por isso não compensa.
  * A que voltar dele com o ID antigo é trocada de novo na entrada.
  */
 export const PASSOS_DAS_SESSOES = ['exercicio_id', 'substituido_por_exercicio_id']

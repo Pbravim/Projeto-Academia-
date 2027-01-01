@@ -1,6 +1,7 @@
 import type { SyncRequest } from '@academia/contracts';
 
 import { lwwUpdate, skip } from '../lww';
+import { travarTabela } from '../trava';
 
 import type { ApplyCtx } from './types';
 
@@ -12,11 +13,12 @@ export async function applyMedidasCorporais(
 ) {
   if (rows.length === 0) return;
   const { tx, userId, now, log } = ctx;
+  await travarTabela(ctx, 'medidas_corporais');
   const ids = rows.map((r) => r.id);
   // A linha inteira, não só os carimbos: quando a versão guardada vence, é ela
   // que volta para o upsert, e o Prisma valida o `create` mesmo ao atualizar.
   const noBanco: (Linha & { userId: string })[] = await tx.medidaCorporal.findMany({ where: { id: { in: ids } } });
-  const daConta = new Map(noBanco.filter((r) => r.userId === userId).map((r) => [r.id, r]));
+  const daConta = new Map<string, Linha>(noBanco.filter((r) => r.userId === userId).map((r) => [r.id, r]));
   // Id que já pertence a outra conta nunca é sobrescrito.
   const rejeitadas = new Set(noBanco.filter((r) => r.userId !== userId).map((r) => r.id));
   skip(log, 'medidaCorporal', userId, rejeitadas);
@@ -38,6 +40,7 @@ export async function applyMedidasCorporais(
         deletedAt: winner.deletedAt, dirty: false, serverUpdatedAt: now,
       },
     });
+    daConta.set(row.id, winner);
   }
 }
 
