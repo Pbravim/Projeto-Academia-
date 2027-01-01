@@ -1,3 +1,4 @@
+import { VERSAO_PROVISORIA } from '../../../domain/exercises/entities/Exercise';
 import { FLEXAO_ID, FLEXAO_ID_ANTIGO } from '../../../domain/exercises/exercicioUnificado';
 
 const ANTIGO = `'${FLEXAO_ID_ANTIGO}'`;
@@ -8,9 +9,14 @@ const trocado = (coluna: string) => `CASE ${coluna} WHEN ${ANTIGO} THEN ${ATUAL}
 const PARES = `(exercicio_id = ${ANTIGO} OR alternativa_id = ${ANTIGO}) AND ${trocado('exercicio_id')} <> ${trocado('alternativa_id')}`;
 const ALTERNATIVAS_DO_CATALOGO = ['exercise_equivalent_alternatives', 'exercise_muscle_group_alternatives'];
 
+/** O que o 045 provisório recebe do 007, além do nome. A mídia fica de fora: a que ele já tem vale. */
+const DADOS = ['group_muscle', 'category', 'equipment', 'load_unit', 'musculo_alvo', 'movement_pattern', 'stabilizers', 'execution_type',
+  'name_variations', 'primary_equipment', 'secondary_equipment', 'catalog_version', 'tracking_type'];
+
 /**
- * O histórico passa para o exercício atual. Não marca para envio: o servidor não troca o exercício
- * de uma linha já gravada, e a que voltar dele é trocada de novo na entrada.
+ * O histórico passa para o exercício atual. Não marca para envio: numa linha já gravada o servidor
+ * ignora `exercicioId`, embora grave `substituidoPorExercicioId` quando ela sobe por outra edição.
+ * A que voltar dele com o ID antigo é trocada de novo na entrada.
  */
 export const PASSOS_DAS_SESSOES = ['exercicio_id', 'substituido_por_exercicio_id']
   .map((coluna) => `UPDATE sessao_exercicios SET ${coluna} = ${ATUAL} WHERE ${coluna} = ${ANTIGO}`);
@@ -21,13 +27,11 @@ export const PASSOS_DAS_SESSOES = ['exercicio_id', 'substituido_por_exercicio_id
  */
 export const migracaoUnificarFlexao = [
   // O atual nasce da linha antiga quando não existe, inclusive excluído, se o usuário a excluiu.
-  `INSERT INTO exercises (id, name, normalized_name, group_muscle, category, equipment, load_unit, is_custom, created_at, updated_at,
-     media_online, media_local, musculo_alvo, deleted_at, dirty, movement_pattern, stabilizers, execution_type, name_variations,
-     primary_equipment, secondary_equipment, catalog_version, tracking_type)
-   SELECT ${ATUAL}, name || ' (${FLEXAO_ID})', normalized_name || ' (${FLEXAO_ID})', group_muscle, category, equipment, load_unit, is_custom, created_at, updated_at,
-     media_online, media_local, musculo_alvo, deleted_at, dirty, movement_pattern, stabilizers, execution_type, name_variations,
-     primary_equipment, secondary_equipment, catalog_version, tracking_type
-   FROM exercises WHERE id = ${ANTIGO} AND NOT EXISTS (SELECT 1 FROM exercises WHERE id = ${ATUAL})`,
+  // Se existe só como provisório ("Exercício indisponível"), recebe os dados dela.
+  `INSERT INTO exercises (id, name, normalized_name, is_custom, created_at, updated_at, media_online, media_local, deleted_at, dirty, ${DADOS.join(', ')})
+   SELECT ${ATUAL}, name || ' (${FLEXAO_ID})', normalized_name || ' (${FLEXAO_ID})', is_custom, created_at, updated_at, media_online, media_local, deleted_at, dirty, ${DADOS.join(', ')}
+   FROM exercises WHERE id = ${ANTIGO} AND NOT EXISTS (SELECT 1 FROM exercises WHERE id = ${ATUAL} AND catalog_version <> ${VERSAO_PROVISORIA})
+   ON CONFLICT(id) DO UPDATE SET ${['name', 'normalized_name', ...DADOS].map((c) => `${c} = excluded.${c}`).join(', ')}`,
   // Mídia preenche só o que falta. Quem excluiu um dos dois repetidos continua usando a flexão.
   `UPDATE exercises SET
      media_online = COALESCE(media_online, (SELECT media_online FROM exercises WHERE id = ${ANTIGO})),
@@ -43,16 +47,26 @@ export const migracaoUnificarFlexao = [
    WHERE id = ${ATUAL} AND normalized_name LIKE 'flexao de braco (%'
      AND NOT EXISTS (SELECT 1 FROM exercises WHERE normalized_name = 'flexao de braco')`,
 
-  // Treino com os dois: UNIQUE(treino_id, exercicio_id) só deixa um. Fica o que está em uso; entre dois
-  // em uso, o de menor ID, que é o mesmo em todos os aparelhos. O outro sobe como excluído.
+  // Treino com os dois: UNIQUE(treino_id, exercicio_id) só deixa um, e o outro sobe como excluído. Fica,
+  // nesta ordem, o que está em uso, em grupo (o bi-set que o usuário montou), com mais de séries,
+  // repetições e carga preenchidas, alterado por último, de menor ID. O sync usa o mesmo desempate
+  // (`itemRepetidoDaFlexao.ts`), para todo aparelho escolher o mesmo item; muda um, muda o outro.
   `CREATE TABLE _itens_da_flexao AS SELECT * FROM treino_exercicios
    WHERE exercicio_id IN (${ANTIGO}, ${ATUAL}) AND treino_id IN (SELECT treino_id FROM treino_exercicios WHERE exercicio_id = ${ANTIGO})`,
   'DELETE FROM treino_exercicios WHERE id IN (SELECT id FROM _itens_da_flexao)',
   `UPDATE _itens_da_flexao SET exercicio_id = CASE WHEN id = (
-     SELECT i.id FROM _itens_da_flexao i WHERE i.treino_id = _itens_da_flexao.treino_id ORDER BY i.deleted_at IS NOT NULL, i.id LIMIT 1
+     SELECT i.id FROM _itens_da_flexao i WHERE i.treino_id = _itens_da_flexao.treino_id
+     ORDER BY i.deleted_at IS NOT NULL, i.grupo_id IS NULL,
+       (i.series_recomendadas IS NULL) + (i.execucoes_recomendadas IS NULL) + (i.carga_padrao IS NULL),
+       COALESCE(i.updated_at, '') DESC, i.id LIMIT 1
    ) THEN ${ATUAL} ELSE ${ANTIGO} END`,
   `UPDATE _itens_da_flexao SET deleted_at = ${AGORA}, updated_at = ${AGORA}, dirty = 1 WHERE exercicio_id = ${ANTIGO} AND deleted_at IS NULL`,
   'INSERT INTO treino_exercicios SELECT * FROM _itens_da_flexao',
+  // Como o app ao remover um exercício: grupo de um só não existe. O método do que ficou é mantido.
+  `UPDATE treino_exercicios SET grupo_id = NULL, updated_at = ${AGORA}, dirty = 1
+   WHERE deleted_at IS NULL
+     AND EXISTS (SELECT 1 FROM _itens_da_flexao i WHERE i.exercicio_id = ${ANTIGO} AND i.treino_id = treino_exercicios.treino_id AND i.grupo_id = treino_exercicios.grupo_id)
+     AND (SELECT COUNT(*) FROM treino_exercicios o WHERE o.treino_id = treino_exercicios.treino_id AND o.grupo_id = treino_exercicios.grupo_id AND o.deleted_at IS NULL) = 1`,
   'DROP TABLE _itens_da_flexao',
 
   ...PASSOS_DAS_SESSOES,

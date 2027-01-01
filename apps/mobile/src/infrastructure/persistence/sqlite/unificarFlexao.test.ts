@@ -166,6 +166,86 @@ it('treino com os dois: fica um, e o outro sobe como excluído; item já excluí
   expect(await itens(db, 'd')).toEqual([fora('d1', null, 0), vivo('d2', 4)]);
 });
 
+interface Config { grupo?: string; series?: number; reps?: number; carga?: number; em?: string }
+const configurado = (db: SQLiteDatabaseClient, id: string, treinoId: string, exercicioId: string, c: Config = {}) => db.run(
+  `INSERT INTO treino_exercicios (id, treino_id, exercicio_id, ordem, grupo_id, series_recomendadas, execucoes_recomendadas, carga_padrao, updated_at, dirty)
+   VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, 0)`,
+  [id, treinoId, exercicioId, c.grupo ?? null, c.series ?? null, c.reps ?? null, c.carga ?? null, c.em ?? T],
+);
+const MAIS_NOVO = '2026-12-20T10:00:00.000Z';
+
+it.each<[string, Config, Config, string]>([
+  ['o que está em grupo vence o avulso, mesmo mais preenchido', { series: 3, reps: 12, carga: 20 }, { grupo: 'g' }, 'b'],
+  ['o de prescrição preenchida vence o vazio, mesmo mais antigo', { em: MAIS_NOVO }, { series: 3, reps: 12, carga: 20 }, 'b'],
+  ['entre iguais, vence o alterado mais recentemente', { series: 3 }, { series: 4, em: MAIS_NOVO }, 'b'],
+  ['no empate total, o de menor ID', { series: 3 }, { series: 4 }, 'a'],
+])('treino com os dois: %s', async (_caso, do007, do045, vencedor) => {
+  const db = createTestDatabaseAtVersion(ANTES);
+  await criar045(db);
+  await treino(db, 'tr');
+  await configurado(db, 'a', 'tr', 'seed-ex-007', do007);
+  await configurado(db, 'b', 'tr', 'seed-ex-045', do045);
+  await configurado(db, 'c', 'tr', 'seed-ex-001', { grupo: 'g' });
+  await configurado(db, 'd', 'tr', 'seed-ex-002', { grupo: 'g' });
+
+  await atualizar(db);
+
+  expect(await db.getAll(`SELECT id FROM treino_exercicios WHERE treino_id = 'tr' AND exercicio_id = 'seed-ex-045' AND deleted_at IS NULL`)).toEqual([{ id: vencedor }]);
+});
+
+it('grupo que fica com um exercício só é desfeito e sobe; o bi-set que continua inteiro não muda', async () => {
+  const db = createTestDatabaseAtVersion(ANTES);
+  await criar045(db);
+  for (const id of ['avulso', 'dois-grupos', 'mesmo', 'sem-007']) await treino(db, id);
+  // 007 avulso e bi-set 045 + supino: fica o bi-set.
+  await configurado(db, 'a1', 'avulso', 'seed-ex-007');
+  await configurado(db, 'a2', 'avulso', 'seed-ex-045', { grupo: 'g1' });
+  await configurado(db, 'a3', 'avulso', 'seed-ex-001', { grupo: 'g1' });
+  // Um bi-set com cada: o do item que sai fica com um só.
+  await configurado(db, 'b1', 'dois-grupos', 'seed-ex-007', { grupo: 'g2' });
+  await configurado(db, 'b2', 'dois-grupos', 'seed-ex-001', { grupo: 'g2' });
+  await configurado(db, 'b3', 'dois-grupos', 'seed-ex-045', { grupo: 'g3' });
+  await configurado(db, 'b4', 'dois-grupos', 'seed-ex-002', { grupo: 'g3' });
+  // Os dois no mesmo bi-set.
+  await configurado(db, 'c1', 'mesmo', 'seed-ex-007', { grupo: 'g4' });
+  await configurado(db, 'c2', 'mesmo', 'seed-ex-045', { grupo: 'g4' });
+  await configurado(db, 'd1', 'sem-007', 'seed-ex-001', { grupo: 'g5' });
+
+  await atualizar(db);
+
+  const vivos = await db.getAll<{ id: string; grupo_id: string | null; dirty: number; mudou: number }>(
+    `SELECT id, grupo_id, dirty, updated_at > ? AS mudou FROM treino_exercicios WHERE deleted_at IS NULL ORDER BY id`, [T]);
+  const igual = (id: string, grupo: string) => ({ id, grupo_id: grupo, dirty: 0, mudou: 0 });
+  const desfeito = (id: string) => ({ id, grupo_id: null, dirty: 1, mudou: 1 });
+  expect(vivos).toEqual([igual('a2', 'g1'), igual('a3', 'g1'), igual('b1', 'g2'), igual('b2', 'g2'), desfeito('b4'), desfeito('c1'), igual('d1', 'g5')]);
+});
+
+it('sessão com os dois exercícios: as duas linhas e todas as séries ficam', async () => {
+  const db = createTestDatabaseAtVersion(ANTES);
+  await criar045(db);
+  await historico(db);
+  await db.run(`UPDATE sessao_exercicios SET exercicio_id = 'seed-ex-045', substituido_por_exercicio_id = NULL WHERE id = 'se-2'`);
+  await db.run(`INSERT INTO series_registradas (id, sessao_exercicio_id, ordem, repeticoes, updated_at, dirty) VALUES ('sr-2', 'se-2', 1, 15, ?, 0), ('sr-3', 'se-2', 2, 12, ?, 0)`, [T, T]);
+
+  await atualizar(db);
+
+  expect(await db.getAll(
+    `SELECT se.id, se.exercicio_id, sr.repeticoes FROM sessao_exercicios se JOIN series_registradas sr ON sr.sessao_exercicio_id = se.id ORDER BY sr.id`,
+  )).toEqual([['se-1', 20], ['se-2', 15], ['se-2', 12]].map(([id, repeticoes]) => ({ id, exercicio_id: 'seed-ex-045', repeticoes })));
+});
+
+it('045 provisório recebe os dados do 007, e a mídia que o usuário pôs nele fica', async () => {
+  const db = createTestDatabaseAtVersion(ANTES);
+  await new SQLiteExerciseRepository(db).criarProvisoriosSeFaltarem(['seed-ex-045']);
+  await db.run(`UPDATE exercises SET media_local = 'file://minha.gif' WHERE id = 'seed-ex-045'`);
+
+  await atualizar(db);
+
+  expect(await db.getFirst(
+    `SELECT name, group_muscle, equipment, media_local, catalog_version, deleted_at FROM exercises WHERE id = 'seed-ex-045'`,
+  )).toEqual({ name: 'Flexao de Braco', group_muscle: 'Peito, Triceps, Ombros', equipment: 'Peso corporal', media_local: 'file://minha.gif', catalog_version: 0, deleted_at: null });
+});
+
 it('alternativas: passam para o 045 sem repetir par nem apontar para si; entre duas vale a mais recente', async () => {
   const db = createTestDatabaseAtVersion(ANTES);
   await criar045(db);
@@ -225,7 +305,16 @@ it('histórico guardado de outra conta do aparelho volta apontando para o 045', 
 });
 
 it('nenhuma coluna de exercício do banco fica fora: o 007 só sobra na própria linha e no item repetido', async () => {
-  const db = createTestDatabase();
+  const db = createTestDatabaseAtVersion(ANTES);
+  await criar045(db);
+  await treino(db, 'tr');
+  await item(db, 'a', 'tr', 'seed-ex-007');
+  await item(db, 'b', 'tr', 'seed-ex-045');
+  await historico(db);
+  for (const tabela of ['exercise_alternatives', 'exercise_equivalent_alternatives', 'exercise_muscle_group_alternatives']) {
+    await db.run(`INSERT INTO ${tabela} (exercicio_id, alternativa_id) VALUES ('seed-ex-007', 'seed-ex-001'), ('seed-ex-002', 'seed-ex-007')`);
+  }
+  await atualizar(db);
   const colunas = await db.getAll<{ t: string; c: string }>(
     `SELECT m.name AS t, p.name AS c FROM sqlite_master m JOIN pragma_table_info(m.name) p
      WHERE m.type = 'table' AND (p.name LIKE '%exercicio_id' OR p.name LIKE '%exercise_id' OR p.name = 'alternativa_id') AND p.name <> 'sessao_exercicio_id' ORDER BY 1, 2`);
@@ -236,6 +325,16 @@ it('nenhuma coluna de exercício do banco fica fora: o 007 só sobra na própria
     'sessao_exercicios.exercicio_id', 'sessao_exercicios.substituido_por_exercicio_id',
     'treino_exercicios.exercicio_id',
   ]);
+
+  // Qualquer coluna de qualquer tabela, e não só as de exercício: um ID dentro de um JSON também apareceria.
+  const todas = await db.getAll<{ t: string; c: string }>(
+    `SELECT m.name AS t, p.name AS c FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table'`);
+  const comExclusao = new Set(todas.filter(({ c }) => c === 'deleted_at').map(({ t }) => t));
+  for (const { t, c } of todas) {
+    const ativas = comExclusao.has(t) ? 'AND deleted_at IS NULL' : '';
+    expect([t, c, await db.getFirst(`SELECT COUNT(*) AS n FROM "${t}" WHERE "${c}" LIKE '%seed-ex-007%' ${ativas}`)]).toEqual([t, c, { n: 0 }]);
+  }
+  expect(await db.getAll(`SELECT id, dirty FROM treino_exercicios WHERE exercicio_id = 'seed-ex-007'`)).toEqual([{ id: 'b', dirty: 1 }]);
 });
 
 it('ficha do personal guardada no aparelho que cite o 007 usa o 045', async () => {

@@ -35,11 +35,12 @@ const sessao = (id: string, exercicioId: string, por: string | null): SessaoExer
 let db: SQLiteDatabaseClient;
 let enviados: TreinoExercicioSyncRow[];
 
-async function receber(mudancas: Partial<SyncChanges>): Promise<void> {
+async function receber(resposta: Partial<SyncChanges> | ((enviado: SyncChanges) => Partial<SyncChanges>)): Promise<void> {
   const vazio = () => ({ getDirty: async () => [], applyServerRows: async () => undefined });
   await new SyncEngine(
     { sync: async ({ changes }) => {
       enviados = changes.treinoExercicios;
+      const mudancas = typeof resposta === 'function' ? resposta(changes) : resposta;
       return { newCursor: 'c', serverChanges: {
         exercises: [], treinos: [], treinoExercicios: [], sessaoTreinos: [], sessaoExercicios: [], seriesRegistradas: [],
         serieSegmentos: [], registrosPeso: [], userSettings: [], exerciseAlternatives: [], ...mudancas,
@@ -105,6 +106,80 @@ it.each([['antes', 0], ['depois', 1]])('item excluído que chega %s não derruba
   linhas.splice(posicao, 0, linha('a', 'seed-ex-007', { deletedAt: T }));
   await receber({ treinoExercicios: linhas });
   expect((await itens()).filter((i) => !i.excluido)).toEqual([vivo('b')]);
+});
+
+const ANTES = '2026-12-01T10:00:00.000Z';
+const editar = (id: string, carga: number) => db.run('UPDATE treino_exercicios SET carga_padrao = ?, updated_at = ?, dirty = 1 WHERE id = ?', [carga, DEPOIS, id]);
+const excluir = (id: string) => db.run('UPDATE treino_exercicios SET deleted_at = ?, updated_at = ?, dirty = 1 WHERE id = ?', [DEPOIS, DEPOIS, id]);
+
+it('edição local por enviar vence o item mais antigo do servidor, mesmo que ele ganhasse no desempate', async () => {
+  await receber({ treinoExercicios: [linha('b', 'seed-ex-045')] });
+  await editar('b', 50);
+
+  await receber({ treinoExercicios: [linha('a', 'seed-ex-007', { cargaPadrao: 10, grupoId: 'g', updatedAt: ANTES })] });
+
+  expect(await itens()).toEqual([repetido('a', 1), { ...vivo('b'), dirty: 1 }]);
+  expect(await db.getFirst(`SELECT carga_padrao FROM treino_exercicios WHERE id = 'b'`)).toEqual({ carga_padrao: 50 });
+});
+
+it.each([[['a', 'b']], [['b', 'a']]])('flexão tirada do treino e ainda por enviar não volta num pull completo (%s)', async (ordem) => {
+  const doServidor = { a: linha('a', 'seed-ex-007'), b: linha('b', 'seed-ex-045') };
+  await receber({ treinoExercicios: [doServidor.a, doServidor.b] });
+  await excluir('a');
+
+  await receber({ treinoExercicios: ordem.map((id) => doServidor[id as 'a' | 'b']) });
+
+  expect((await itens()).map((i) => [i.id, i.excluido, i.dirty])).toEqual([['a', 1, 1], ['b', 1, 1]]);
+});
+
+it('a exclusão por enviar de outro item do treino não se perde', async () => {
+  await receber({ treinoExercicios: [linha('m', 'seed-ex-045'), linha('z', 'seed-ex-007')] });
+  expect(await itens()).toEqual([vivo('m'), repetido('z', 1)]);
+
+  for (const terceiro of ['a', 'x']) {
+    await receber({ treinoExercicios: [linha(terceiro, 'seed-ex-007')] });
+    expect((await itens()).find((i) => i.id === 'z')).toEqual(repetido('z', 1));
+    expect((await itens()).filter((i) => !i.excluido).map((i) => i.id)).toEqual(['a']);
+  }
+});
+
+it('os critérios do desempate são os da migração, em qualquer ordem de chegada', async () => {
+  const casos = [
+    [linha('a', 'seed-ex-007'), linha('b', 'seed-ex-045', { grupoId: 'g', seriesRecomendadas: null, execucoesRecomendadas: null })],
+    [linha('a', 'seed-ex-007', { seriesRecomendadas: null, execucoesRecomendadas: null, updatedAt: DEPOIS }), linha('b', 'seed-ex-045', { cargaPadrao: 20 })],
+    [linha('a', 'seed-ex-007', { updatedAt: ANTES }), linha('b', 'seed-ex-045')],
+  ];
+  const biset = [linha('c', 'seed-ex-001', { grupoId: 'g' }), linha('d', 'seed-ex-002', { grupoId: 'g' })];
+  for (const caso of casos) {
+    for (const lista of [caso, [...caso].reverse()]) {
+      await db.run('DELETE FROM treino_exercicios');
+      await receber({ treinoExercicios: [...lista, ...biset] });
+      expect(await itens()).toEqual([repetido('a', 1), vivo('b'), { ...vivo('c'), exercicio_id: 'seed-ex-001' }, { ...vivo('d'), exercicio_id: 'seed-ex-002' }]);
+    }
+  }
+});
+
+it('bi-set que perde a flexão repetida no pull é desfeito, e isso sobe', async () => {
+  await receber({ treinoExercicios: [
+    linha('a', 'seed-ex-007', { grupoId: 'g1' }), linha('b', 'seed-ex-045', { grupoId: 'g2' }),
+    linha('c', 'seed-ex-001', { grupoId: 'g1' }), linha('d', 'seed-ex-002', { grupoId: 'g2' }),
+  ] });
+
+  expect(await db.getAll('SELECT id, grupo_id, dirty FROM treino_exercicios WHERE deleted_at IS NULL ORDER BY id'))
+    .toEqual([{ id: 'a', grupo_id: 'g1', dirty: 0 }, { id: 'c', grupo_id: 'g1', dirty: 0 }, { id: 'd', grupo_id: null, dirty: 1 }]);
+  await receber({});
+  expect(enviados.map((e) => [e.id, e.grupoId]).sort()).toEqual([['b', 'g2'], ['d', null]]);
+});
+
+it('sessão antiga editada depois da junção: a edição sobe, e o eco com o 007 não a desfaz', async () => {
+  await receber({ sessaoExercicios: [sessao('se-1', 'seed-ex-007', null)] });
+  await db.run(`UPDATE sessao_exercicios SET realizado = 0, updated_at = ?, dirty = 1 WHERE id = 'se-1'`, [DEPOIS]);
+
+  // O servidor grava a edição, mas mantém o exercício que a linha já tinha.
+  await receber((enviado) => ({ sessaoExercicios: enviado.sessaoExercicios.map((s) => ({ ...s, exercicioId: 'seed-ex-007' })) }));
+
+  expect(await db.getAll('SELECT id, exercicio_id, realizado, dirty FROM sessao_exercicios'))
+    .toEqual([{ id: 'se-1', exercicio_id: 'seed-ex-045', realizado: 0, dirty: 0 }]);
 });
 
 it('alternativas que citam o 007 entram no 045; entre a antiga e a atual vale a mais recente, em qualquer ordem', async () => {
