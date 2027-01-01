@@ -40,7 +40,10 @@ describe('Perfil > Estatísticas: "Este mês"', () => {
     expect(await esteMes()).toBe(0);
   });
 
-  it('vira o mês à meia-noite LOCAL: 31/12 às 23:30 fica em dezembro, 01/01 às 00:00 entra em janeiro', async () => {
+  // Limite deste teste: a suíte roda com TZ=UTC (src/test/setup.ts), então local e UTC coincidem
+  // aqui e tirar o 'localtime' da consulta NÃO o derruba. O fuso diferente de UTC foi conferido
+  // fora da suíte (SQLite em UTC-3), não por este teste.
+  it('vira o mês à meia-noite: 31/12 às 23:30 fica em dezembro, 01/01 às 00:00 entra em janeiro', async () => {
     await sessao('reveillon', local(2026, 12, 31, 23, 30));
     await sessao('meia-noite', local(2027, 1, 1, 0, 0));
     await sessao('madrugada', local(2027, 1, 1, 0, 30));
