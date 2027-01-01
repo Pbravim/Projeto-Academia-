@@ -53,8 +53,9 @@ export interface TreinoDetailControllerState {
   onMoveDown: (treinoExercicioId: string) => Promise<void>;
   onMoveUpInGroup: (treinoExercicioId: string) => Promise<void>;
   onMoveDownInGroup: (treinoExercicioId: string) => Promise<void>;
-  onUpdateRecomendacoes: (treinoExercicioId: string, series: number | null, execucoes: number | null, cargaPadrao: number | null, tempoDescansoSegundos: number | null) => Promise<void>;
-  onUpdateFaixa?: (treinoExercicioId: string, execucoesMaximas: number | null, rirAlvo: number | null) => Promise<void>;
+  /** `false` = não salvou (o erro já está em `errorMessage`). */
+  onUpdateRecomendacoes: (treinoExercicioId: string, series: number | null, execucoes: number | null, cargaPadrao: number | null, tempoDescansoSegundos: number | null) => Promise<boolean | void>;
+  onUpdateFaixa?: (treinoExercicioId: string, execucoesMaximas: number | null, rirAlvo: number | null) => Promise<boolean>;
   onUpdateMetodoGrupo: (treinoExercicioId: string, metodo: MetodoExercicio, grupoId: string | null) => Promise<void>;
   onUpdateNome: (novoNome: string) => Promise<void>;
   onUpdateObjetivo: (novoObjetivo: string | null) => Promise<void>;
@@ -312,9 +313,11 @@ export function useTreinoDetailController(
     try {
       await updateFaixa(treinoExercicioId, execucoesMaximas, rirAlvo);
       setTreinoExercicios((prev) => prev.map((te) => (te.id === treinoExercicioId ? { ...te, execucoesMaximas, rirAlvo } : te)));
+      return true;
     } catch (error) {
       dependencies.logger.error('treino_detail.update_faixa_failed', error);
       setErrorMessage(translate(locale, 'treinos.detail.errors.updateRecomendacoes'));
+      return false;
     }
   } : undefined;
 
@@ -328,9 +331,11 @@ export function useTreinoDetailController(
             : te
         )
       );
+      return true;
     } catch (error) {
       dependencies.logger.error('treino_detail.update_recomendacoes_failed', error);
       setErrorMessage(translate(locale, 'treinos.detail.errors.updateRecomendacoes'));
+      return false;
     }
   };
 

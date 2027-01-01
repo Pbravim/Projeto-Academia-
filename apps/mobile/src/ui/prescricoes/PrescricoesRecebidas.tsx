@@ -8,6 +8,7 @@ import { PrescricoesApiError } from '../../infrastructure/prescricoes/Prescricoe
 import type { DetalheLocalDaFicha, PrescricoesOffline } from '../../infrastructure/prescricoes/PrescricoesOffline';
 import type { SessaoPrescritaLocal } from '../../infrastructure/prescricoes/SQLitePrescricoesLocais';
 import { generateId } from '../../shared/utils/generateId';
+import { AvisoPerguntaPendente, PerguntaPendenteContext } from '../sessao/perguntaPendente';
 import { ContentCard } from '../shared/components/ContentCard';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
@@ -188,6 +189,8 @@ function SessoesDaFicha({ api, ficha, historico, local, naoLida, recarregar }: {
   const [aberta, setAberta] = useState<SessaoPrescritaLocal>();
   const [estado, setEstado] = useState<'iniciando' | 'erro' | 'registrada' | 'sessaoAtiva'>();
   const sessaoNormal = useContext(SessaoNormalContext);
+  const temPerguntaPendente = useContext(PerguntaPendenteContext);
+  const [avisarPergunta, setAvisarPergunta] = useState(false);
   const [ativaNoAppId, setAtivaNoAppId] = useState<string | null>(null);
   useEffect(() => {
     let montada = true;
@@ -222,8 +225,9 @@ function SessoesDaFicha({ api, ficha, historico, local, naoLida, recarregar }: {
     setAberta(sessao);
   };
 
-  const iniciar = async () => {
+  const iniciar = async (semPerguntar = false) => {
     if (iniciando.current) return;
+    if (sessaoNormal && !semPerguntar && temPerguntaPendente()) { setAvisarPergunta(true); return; }
     iniciando.current = true;
     requestId.current ??= generateId();
     setEstado('iniciando');
@@ -273,6 +277,12 @@ function SessoesDaFicha({ api, ficha, historico, local, naoLida, recarregar }: {
       )}
       {estado === 'erro' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erro}</Text> : null}
       {estado === 'sessaoAtiva' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.sessaoJaAtiva}</Text> : null}
+      {avisarPergunta ? (
+        <AvisoPerguntaPendente
+          onResponder={() => { setAvisarPergunta(false); sessaoNormal?.abrir(); }}
+          onComecar={() => { setAvisarPergunta(false); void iniciar(true); }}
+        />
+      ) : null}
       <FichaComMidia itens ficha={fichaAtual} api={api} />
       <HistoricoPrescricao sessoes={sessoes} onAbrir={setAberta} />
       <ArquivarFicha api={api} ficha={fichaAtual} alterar={setFichaAtual} />

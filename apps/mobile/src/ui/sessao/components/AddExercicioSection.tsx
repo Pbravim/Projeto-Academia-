@@ -30,6 +30,7 @@ export function AddExercicioSection({ availableExercises, carregando = false, on
   const grupos = useMemo(
     () => groupExercisesByMuscle(
       buscaAtiva ? availableExercises.filter((ex) => matchesExerciseQuery(busca, ex)) : availableExercises,
+      { todosOsGrupos: !buscaAtiva },
     ),
     [availableExercises, busca, buscaAtiva],
   );

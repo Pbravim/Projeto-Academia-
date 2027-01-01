@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 
 import type { GetHistoricoAnteriorDaSessaoUseCase } from '../../application/historico/use-cases/GetHistoricoAnteriorDaSessaoUseCase';
 import type { DecisaoFinalizacao } from '../../application/sessoes/use-cases/GetDecisaoFinalizacaoUseCase';
@@ -30,10 +30,24 @@ interface Props {
   onGoToTreinos?: () => void;
   /** Cartão do personal; recebe como mostrar a sessão que ele acabou de iniciar. */
   cartaoDoPersonal?: (mostrarSessaoIniciada: () => void) => ReactNode;
+  /** Uma sessão começou (`true`) ou não há nenhuma em andamento (`false`). */
+  onSessaoAtivaMudou?: (emAndamento: boolean) => void;
+  /** O treino que terminou espera resposta (`true`): salvar como treino, adicionar os avulsos. */
+  onPerguntaPendenteMudou?: (pendente: boolean) => void;
+  /** Entrega como reler qual sessão está aberta, para quem começa ou cancela uma fora desta aba. */
+  registrarReleitura?: (reler: (() => Promise<void>) | null) => void;
 }
 
-export function SessaoFeature({ dependencies, onGoToTreinos, cartaoDoPersonal }: Props) {
+export function SessaoFeature({ dependencies, onGoToTreinos, cartaoDoPersonal, onSessaoAtivaMudou, onPerguntaPendenteMudou, registrarReleitura }: Props) {
   const controller = useSessaoFeatureController(dependencies.feature);
+  const emAndamento = controller.view === 'ativa';
+  useEffect(() => { onSessaoAtivaMudou?.(emAndamento); }, [emAndamento, onSessaoAtivaMudou]);
+  const perguntaPendente = controller.view === 'decisao';
+  useEffect(() => { onPerguntaPendenteMudou?.(perguntaPendente); }, [perguntaPendente, onPerguntaPendenteMudou]);
+  useEffect(() => {
+    registrarReleitura?.(async () => { await controller.onSessaoIniciadaFora?.(); });
+    return () => registrarReleitura?.(null);
+  });
 
   if (controller.view === 'loading') {
     return <LoadingScreen />;
@@ -63,6 +77,7 @@ export function SessaoFeature({ dependencies, onGoToTreinos, cartaoDoPersonal }:
   if (controller.view === 'ativa' && controller.sessaoAtiva) {
     return (
       <SessaoAtivaView
+        key={controller.sessaoAtiva.id}
         sessao={controller.sessaoAtiva}
         dependencies={dependencies.ativa}
         getHistoricoAnterior={dependencies.getHistoricoAnterior}
@@ -77,12 +92,13 @@ export function SessaoFeature({ dependencies, onGoToTreinos, cartaoDoPersonal }:
       treinos={controller.treinos}
       treinosComExercicios={controller.treinosComExercicios}
       sugestao={controller.sugestao}
+      hojeEhDescanso={controller.hojeEhDescanso}
       errorMessage={controller.errorMessage}
       isIniciando={controller.isIniciando}
       onIniciar={controller.onIniciarSessao}
       onIniciarLivre={controller.onIniciarLivre}
       onGoToTreinos={onGoToTreinos}
-      cartaoDoPersonal={cartaoDoPersonal?.(() => controller.onSessaoIniciadaFora?.())}
+      cartaoDoPersonal={cartaoDoPersonal?.(() => { void controller.onSessaoIniciadaFora?.(); })}
     />
   );
 }

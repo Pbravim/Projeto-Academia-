@@ -29,6 +29,8 @@ export interface TreinoFeatureDependencies {
 interface Props {
   dependencies: TreinoFeatureDependencies;
   onGoToSessao: () => void;
+  /** Inicia a sessão do treino aberto e mostra a aba Sessão. */
+  onComecarTreino?: (treinoId: string) => Promise<void>;
   fichasRecebidas?: ReactNode;
   onAbrirFichaPlanejada?: (id: string) => void;
   /** Hook do plano em blocos (periodização), injetado por quem monta o app. */
@@ -41,7 +43,7 @@ interface Props {
 }
 
 export function TreinoFeature({
-  dependencies, onGoToSessao, fichasRecebidas, onAbrirFichaPlanejada, useCiclo = semCiclo,
+  dependencies, onGoToSessao, onComecarTreino, fichasRecebidas, onAbrirFichaPlanejada, useCiclo = semCiclo,
   codigos, linkDeTreino, consumirLinkDeTreino,
 }: Props) {
   const [selectedTreino, setSelectedTreino] = useState<TreinoPrimitives | null>(null);
@@ -148,6 +150,7 @@ export function TreinoFeature({
           dependencies={dependencies.detail}
           onBack={closeDetail}
           onGoToSessao={onGoToSessao}
+          onComecarTreino={onComecarTreino}
           codigos={codigos}
           registrarPendencias={registrarPendencias}
           temPendencias={temPendencias}
@@ -203,13 +206,14 @@ interface TreinoDetailViewProps {
   dependencies: TreinoDetailControllerDependencies;
   onBack: () => void;
   onGoToSessao: () => void;
+  onComecarTreino?: (treinoId: string) => Promise<void>;
   codigos?: CodigosTreinoDaAba;
   registrarPendencias: RegistrarPendencias;
   temPendencias: () => boolean;
 }
 
 function TreinoDetailView({
-  treino, dependencies, onBack, onGoToSessao, codigos, registrarPendencias, temPendencias,
+  treino, dependencies, onBack, onGoToSessao, onComecarTreino, codigos, registrarPendencias, temPendencias,
 }: TreinoDetailViewProps) {
   const controller = useTreinoDetailController(treino, dependencies, onBack, onGoToSessao);
   return (
@@ -217,6 +221,7 @@ function TreinoDetailView({
       {...controller}
       acaoDeCompartilhar={codigos?.compartilhar(treino.id, temPendencias)}
       registrarPendencias={registrarPendencias}
+      onComecar={onComecarTreino && !treino.arquivado ? () => onComecarTreino(treino.id) : undefined}
     />
   );
 }

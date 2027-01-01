@@ -310,9 +310,9 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     chartContainer: { gap: 10 },
     segmented: { flexDirection: 'row', backgroundColor: c.cardAlt, borderRadius: 10, padding: 3, alignSelf: 'flex-start' },
     segment: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 8 },
-    segmentActive: { backgroundColor: c.hero },
+    segmentActive: { backgroundColor: c.accent },
     segmentText: { color: c.textSecondary, fontSize: 13, fontWeight: '700' },
-    segmentTextActive: { color: c.heroText },
+    segmentTextActive: { color: c.accentText },
     flex1: { flex: 1 },
   });
 }

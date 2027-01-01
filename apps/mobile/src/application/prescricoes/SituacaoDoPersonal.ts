@@ -19,14 +19,16 @@ interface Dependencias {
   /** Última resposta conhecida: a tela já abre certa, sem esperar a rede. */
   guardado: { ler(): Promise<string | null>; gravar(valor: string): Promise<void> };
   registrarErro?: (erro: unknown) => void;
+  /** Chama de novo enquanto há tela aberta (volta ao primeiro plano, de tempos em tempos); devolve como parar. */
+  repetir?: (consultar: () => void) => () => void;
 }
 
 /**
  * Diz se quem usa o app tem personal. Só consulta a API ao conectar uma conta e quando
- * alguém pede `atualizar`, no máximo uma vez por intervalo (ou sempre, com `forcar`).
+ * alguém pede `atualizar` (uma tela ou `repetir`), no máximo uma vez por intervalo (ou sempre, com `forcar`).
  */
 export function criarSituacaoDoPersonal(
-  { contaAtual, aoMudarConta, vinculos, temFichas, guardado, registrarErro = () => undefined }: Dependencias,
+  { contaAtual, aoMudarConta, vinculos, temFichas, guardado, registrarErro = () => undefined, repetir }: Dependencias,
   intervaloMs = 30_000, agora: () => number = Date.now,
 ) {
   const ouvintes = new Set<() => void>();
@@ -37,6 +39,7 @@ export function criarSituacaoDoPersonal(
   /** A API já respondeu para a conta atual: o que está guardado no aparelho deixa de valer. */
   let respondeu = false;
   let cancelarConta: (() => void) | undefined;
+  let pararDeRepetir: (() => void) | undefined;
 
   const publicar = (nova: SituacaoDoPersonal) => {
     if (JSON.stringify(nova) === JSON.stringify(situacao)) return;
@@ -97,12 +100,15 @@ export function criarSituacaoDoPersonal(
     acompanhar(ouvinte: () => void) {
       ouvintes.add(ouvinte);
       cancelarConta ??= aoMudarConta(conferirConta);
+      pararDeRepetir ??= repetir?.(() => { void atualizar(); });
       conferirConta();
       return () => {
         ouvintes.delete(ouvinte);
         if (ouvintes.size) return;
         cancelarConta?.();
         cancelarConta = undefined;
+        pararDeRepetir?.();
+        pararDeRepetir = undefined;
       };
     },
     atualizar,

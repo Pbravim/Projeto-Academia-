@@ -64,6 +64,18 @@ interface Props {
   onViewMedia: () => void;
 }
 
+/**
+ * Os botões são pequenos para sobrar largura para o nome (ver `row`); a folga completa 44 dp
+ * de toque sem que dois vizinhos disputem o mesmo ponto.
+ */
+const FOLGA = {
+  subir: { top: 8, bottom: 8, left: 14, right: 2 },
+  descer: { top: 8, bottom: 8, left: 2, right: 14 },
+  remover: { top: 8, bottom: 8, left: 2, right: 14 },
+  subirNoGrupo: { top: 8, bottom: 1, left: 10, right: 6 },
+  descerNoGrupo: { top: 1, bottom: 8, left: 10, right: 6 },
+};
+
 export function ExercicioCardTreino({
   item,
   seriesRecomendadas,
@@ -113,6 +125,7 @@ export function ExercicioCardTreino({
 
   const tecnicaAtiva = TECNICAS.find((tec) => tec.value === item.metodo);
   const isNormal = item.metodo === 'normal';
+  const nome = exerciseNameLabel(item.name);
   const gifSource = resolveThumbSource(item.mediaLocal, item.exercicioId);
 
   function toggleTecnica(value: Exclude<MetodoExercicio, 'normal'>) {
@@ -127,11 +140,13 @@ export function ExercicioCardTreino({
         {/* Within-group reorder arrows (left side) */}
         {inGroup ? (
           <View style={styles.groupArrows}>
-            <Pressable onPress={onMoveUpInGroup} disabled={isFirstInGroup}
+            <Pressable onPress={onMoveUpInGroup} disabled={isFirstInGroup} hitSlop={FOLGA.subirNoGrupo}
+              accessibilityRole="button" accessibilityLabel={t('treinos.card.moverCima', { nome })}
               style={[styles.groupArrowBtn, isFirstInGroup ? styles.dimmed : null]}>
               <Text style={styles.groupArrowText}>↑</Text>
             </Pressable>
-            <Pressable onPress={onMoveDownInGroup} disabled={isLastInGroup}
+            <Pressable onPress={onMoveDownInGroup} disabled={isLastInGroup} hitSlop={FOLGA.descerNoGrupo}
+              accessibilityRole="button" accessibilityLabel={t('treinos.card.moverBaixo', { nome })}
               style={[styles.groupArrowBtn, isLastInGroup ? styles.dimmed : null]}>
               <Text style={styles.groupArrowText}>↓</Text>
             </Pressable>
@@ -152,7 +167,7 @@ export function ExercicioCardTreino({
         </Pressable>
 
         <View style={styles.nameBlock}>
-          <Text style={styles.name}>{exerciseNameLabel(item.name)}</Text>
+          <Text style={styles.name}>{nome}</Text>
           <Text style={styles.meta} numberOfLines={1}>
             {muscleGroupLabel(item.groupMuscle, locale)}{item.category ? ` · ${item.category}` : ''}
           </Text>
@@ -162,17 +177,20 @@ export function ExercicioCardTreino({
         <View style={styles.actions}>
           {!inGroup ? (
             <>
-              <Pressable onPress={onMoveUp} disabled={item.isFirst}
+              <Pressable onPress={onMoveUp} disabled={item.isFirst} hitSlop={FOLGA.subir}
+                accessibilityRole="button" accessibilityLabel={t('treinos.card.moverCima', { nome })}
                 style={[styles.iconBtn, item.isFirst ? styles.dimmed : null]}>
                 <Text style={styles.iconBtnText}>↑</Text>
               </Pressable>
-              <Pressable onPress={onMoveDown} disabled={item.isLast}
+              <Pressable onPress={onMoveDown} disabled={item.isLast} hitSlop={FOLGA.descer}
+                accessibilityRole="button" accessibilityLabel={t('treinos.card.moverBaixo', { nome })}
                 style={[styles.iconBtn, item.isLast ? styles.dimmed : null]}>
                 <Text style={styles.iconBtnText}>↓</Text>
               </Pressable>
             </>
           ) : null}
-          <Pressable onPress={onDesvincular}
+          <Pressable onPress={onDesvincular} hitSlop={FOLGA.remover}
+            accessibilityRole="button" accessibilityLabel={t('treinos.card.remover', { nome })}
             style={({ pressed }) => [styles.removeBtn, pressed ? { opacity: 0.5 } : null]}>
             <Text style={styles.removeBtnText}>✕</Text>
           </Pressable>
@@ -424,16 +442,16 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     thumbnailOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.30)', alignItems: 'center', justifyContent: 'center' },
     thumbnailPlayIcon: { color: '#fff', fontSize: 11, fontWeight: '800' },
     groupArrows: { flexDirection: 'column', gap: 2 },
-    groupArrowBtn: { width: 22, height: 22, borderRadius: 5, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' },
+    groupArrowBtn: { width: 28, height: 36, borderRadius: 5, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' },
     groupArrowText: { color: c.textSecondary, fontSize: 11, fontWeight: '700' },
     ordem: { color: c.accentInk, fontSize: 14, fontWeight: '800', minWidth: 14 },
     nameBlock: { flex: 1, minWidth: 0 },
     name: { color: c.textPrimary, fontSize: 14, fontWeight: '800' },
     meta: { color: c.textSecondary, fontSize: 11, marginTop: 1 },
     actions: { flexDirection: 'row', flexShrink: 0, gap: 4 },
-    iconBtn: { width: 26, height: 26, borderRadius: 6, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' },
+    iconBtn: { width: 28, height: 28, borderRadius: 6, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' },
     iconBtnText: { color: c.textPrimary, fontSize: 13, fontWeight: '700' },
-    removeBtn: { marginLeft: 12, width: 26, height: 26, borderRadius: 6, backgroundColor: c.errorBg, alignItems: 'center', justifyContent: 'center' },
+    removeBtn: { marginLeft: 12, width: 28, height: 28, borderRadius: 6, backgroundColor: c.errorBg, alignItems: 'center', justifyContent: 'center' },
     removeBtnText: { color: c.error, fontSize: 13, fontWeight: '800' },
 
     resumoRow: {

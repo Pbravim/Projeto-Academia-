@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 
@@ -57,11 +58,12 @@ export function ObjetivoInlineField({ value, onChange }: ObjetivoInlineFieldProp
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+        <AreaComTecladoSoAndroid style={styles.janela}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
         <View style={styles.sheet}>
           <View style={styles.sheetHandle} />
           <Text style={styles.sheetTitle}>{t('treinos.detail.objetivoField.sheetTitle')}</Text>
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
             <Pressable
               onPress={clear}
               style={({ pressed }) => [styles.sheetRow, pressed ? { backgroundColor: c.cardAlt } : null]}
@@ -107,6 +109,7 @@ export function ObjetivoInlineField({ value, onChange }: ObjetivoInlineFieldProp
             </View>
           </ScrollView>
         </View>
+        </AreaComTecladoSoAndroid>
       </Modal>
     </>
   );
@@ -118,6 +121,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     objetivoTrigger: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     objetivoPlaceholder: { opacity: 0.5 },
     objetivoEditIcon: { color: c.heroSubtext, fontSize: 16 },
+    janela: { flex: 1 },
     backdrop: { flex: 1, backgroundColor: c.overlay },
     sheet: { backgroundColor: c.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 32, maxHeight: '60%' },
     sheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: c.cardBorder, alignSelf: 'center', marginTop: 10, marginBottom: 4 },

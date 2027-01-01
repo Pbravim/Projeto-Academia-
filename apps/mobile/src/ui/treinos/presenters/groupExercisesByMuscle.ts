@@ -7,17 +7,25 @@ const GROUP_ORDER = [
   'Abdomen', 'Trapezio', 'Antebraco',
 ];
 
-function primaryGroup(groupMuscles: string[]): string {
-  return groupMuscles[0] ?? 'Outros';
+interface Opcoes {
+  /**
+   * Conta o exercício em cada músculo que ele trabalha, como a aba Exercícios. Sem isto
+   * (resultado de busca), ele aparece uma vez só, no músculo principal.
+   */
+  todosOsGrupos?: boolean;
 }
 
-export function groupExercisesByMuscle(exercises: ExercisePrimitives[]): { group: string; items: ExercisePrimitives[] }[] {
+export function groupExercisesByMuscle(
+  exercises: ExercisePrimitives[], { todosOsGrupos = false }: Opcoes = {},
+): { group: string; items: ExercisePrimitives[] }[] {
   const byGroup = new Map<string, ExercisePrimitives[]>();
   for (const ex of exercises) {
-    const group = primaryGroup(ex.groupMuscles);
-    const list = byGroup.get(group) ?? [];
-    list.push(ex);
-    byGroup.set(group, list);
+    const [principal = 'Outros', ...outros] = ex.groupMuscles;
+    for (const group of new Set(todosOsGrupos ? [principal, ...outros] : [principal])) {
+      const list = byGroup.get(group) ?? [];
+      list.push(ex);
+      byGroup.set(group, list);
+    }
   }
   return Array.from(byGroup.entries())
     .sort(([a], [b]) => {

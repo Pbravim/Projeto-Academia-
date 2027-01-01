@@ -550,10 +550,10 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       borderWidth: 1,
       borderColor: c.cardBorder,
     },
-    chartToggleBtnActive: { backgroundColor: c.hero, borderColor: c.hero },
+    chartToggleBtnActive: { backgroundColor: c.accent, borderColor: c.accent },
     chartToggleBtnActiveVolume: { backgroundColor: c.successBg, borderColor: c.success },
     chartToggleBtnText: { color: c.textSecondary, fontSize: 13, fontWeight: '700' },
-    chartToggleBtnTextActive: { color: c.heroText },
+    chartToggleBtnTextActive: { color: c.accentText },
     // Placeholder shown while the treino has a single session (no chart yet)
     chartPlaceholder: {
       backgroundColor: c.cardAlt,
