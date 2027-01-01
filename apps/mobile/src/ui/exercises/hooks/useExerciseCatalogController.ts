@@ -98,6 +98,7 @@ export function useExerciseCatalogController(
   const [editingExerciseId, setEditingExerciseId] = useState<string | null>(null);
   // O que o formulário carregou: a lista pode ser relida, e o catálogo atualizado, com ele aberto.
   const abertoRef = useRef<ExercisePrimitives | null>(null);
+  const midiaLocalEscolhidaRef = useRef(false);
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => { if (feedbackTimer.current) clearTimeout(feedbackTimer.current); }, []);
@@ -162,6 +163,7 @@ export function useExerciseCatalogController(
   // identidade nova a cada render derrubaria o memo das linhas a cada tecla da busca.
   const onSelectEdit = useCallback((exercise: ExercisePrimitives) => {
     abertoRef.current = exercise;
+    midiaLocalEscolhidaRef.current = false;
     setEditingExerciseId(exercise.id);
     setDraft({
       name: exerciseNameLabel(exercise.name),
@@ -244,7 +246,7 @@ export function useExerciseCatalogController(
         const updated = await dependencies.updateExercise.execute({
           id: editingExerciseId,
           ...cleanDraft,
-          ...(aberto ? { aberto } : {}),
+          ...(aberto ? { aberto, midiaLocalEscolhida: midiaLocalEscolhidaRef.current } : {}),
         });
         // Mídia custom (galeria) já no caminho canônico: regenera a thumb estática.
         if (cleanDraft.mediaLocal?.startsWith('file:')) {
@@ -338,7 +340,10 @@ export function useExerciseCatalogController(
     deletingId,
     editingExerciseId,
     onChangeField,
-    onChangeMediaLocal: (value: string | null) => setDraft((d) => ({ ...d, mediaLocal: value })),
+    onChangeMediaLocal: (value: string | null) => {
+      midiaLocalEscolhidaRef.current = value !== null;
+      setDraft((d) => ({ ...d, mediaLocal: value }));
+    },
     onSubmit,
     onSelectEdit,
     onCancelEdit,

@@ -29,7 +29,7 @@ beforeEach(async () => {
   await repo.save(doCatalogo('Flexao Velha', 'flexao velha'));
 });
 
-it('salvar só a mídia não liga a marca nem desfaz o nome que o catálogo acabou de trazer', async () => {
+async function abrirFormulario() {
   const dependencies = {
     updateExercise: new UpdateExerciseUseCase({ exerciseRepository: repo, now: () => new Date() }),
     listExercises: new ListExercisesUseCase(repo), getUltimasExecucoesValidas: { execute: async () => new Map() },
@@ -38,6 +38,27 @@ it('salvar só a mídia não liga a marca nem desfaz o nome que o catálogo acab
   const { result } = await renderHook(() => useExerciseCatalogController(dependencies, vi.fn()));
   await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0); }); });
   await act(async () => { result.current.onSelectEdit(result.current.exercises[0]); });
+  return result;
+}
+
+it.each([
+  ['trocada por outra de mesmo caminho: fica a do usuário', true, '/cat_local.mp4'],
+  ['não mexida: vale o que o sync gravou', false, null],
+])('mídia %s', async (_caso, escolheu, esperada) => {
+  const comMidia = (mediaLocal: string | null) => Exercise.restore({ ...doCatalogo('Flexao Velha', 'flexao velha').toPrimitives(), mediaLocal });
+  await repo.save(comMidia('/cat_local.mp4'));
+  const result = await abrirFormulario();
+
+  await repo.save(comMidia(null)); // um sync com o formulário aberto
+  if (escolheu) await act(async () => { result.current.onChangeMediaLocal('/cat_local.mp4'); });
+  await act(async () => { await result.current.onSubmit(); });
+
+  expect(result.current.errorMessage).toBeNull();
+  expect((await repo.findById('cat'))?.toPrimitives().mediaLocal).toBe(esperada);
+});
+
+it('salvar só a mídia não liga a marca nem desfaz o nome que o catálogo acabou de trazer', async () => {
+  const result = await abrirFormulario();
 
   await repo.upsertCatalogExercise(doCatalogo('Flexao Nova', 'flexao nova'), [], []);
   await act(async () => { result.current.onChangeMediaLocal('/minha.mp4'); });

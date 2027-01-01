@@ -126,18 +126,21 @@ async function chegaExcluido(
   return linha !== null;
 }
 
+/** O nome com o sufixo inteiro; no limite da API, quem perde o fim é o nome. */
+export function comSufixo(name: string, sufixo: string): { name: string; normalizedName: string } {
+  // O corte não pode deixar meio par substituto (emoji) no fim.
+  const novo = name.slice(0, MAXIMO_NOME - sufixo.length).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + sufixo;
+  return { name: novo, normalizedName: normalizeText(novo) };
+}
+
 /**
  * O primeiro "(2)", "(3)"... livre. Conta também os excluídos, porque a coluna é UNIQUE para eles, e ignora
- * `excetoId`, o próprio exercício. Nome no limite da API perde o fim, nunca o sufixo.
+ * `excetoId`, o próprio exercício.
  */
 export async function comSufixoLivre(database: SQLiteDatabaseClient, name: string, excetoId: string): Promise<{ name: string; normalizedName: string }> {
   for (let n = 2; ; n += 1) {
-    const sufixo = ` (${n})`;
-    // O corte não pode deixar meio par substituto (emoji) no fim.
-    const base = name.slice(0, MAXIMO_NOME - sufixo.length).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
-    const candidato = base + sufixo;
-    const normalizedName = normalizeText(candidato);
-    if (!(await donoDoNome(database, normalizedName, excetoId))) return { name: candidato, normalizedName };
+    const candidato = comSufixo(name, ` (${n})`);
+    if (!(await donoDoNome(database, candidato.normalizedName, excetoId))) return candidato;
   }
 }
 
@@ -146,10 +149,19 @@ export async function comSufixoLivre(database: SQLiteDatabaseClient, name: strin
  * inteira pela data; com a hora atual, um aparelho atrasado venceria uma edição (ou exclusão) mais nova feita
  * em outro. Assim ela vence só a própria base, e dois aparelhos que renomeiam sozinhos chegam à mesma linha.
  * Data ilegível vira a mais antiga possível: perde para qualquer edição de verdade.
+ *
+ * O app e o servidor comparam as datas como TEXTO. O app grava sempre com milissegundos, mas a API aceita outros
+ * formatos ISO, e "10:00:00.001Z" é menor que "10:00:00Z": nesses, vale o segundo seguinte ao que está escrito.
  */
 export function logoDepoisDe(updatedAt: string | null): string {
-  const base = Date.parse(updatedAt ?? '');
-  return new Date(Number.isNaN(base) ? 0 : base + 1).toISOString();
+  const escrita = updatedAt ?? '';
+  const base = Date.parse(escrita);
+  if (Number.isNaN(base)) return new Date(0).toISOString();
+  const proxima = new Date(base + 1).toISOString();
+  if (proxima > escrita) return proxima;
+  const segundo = Date.parse(`${escrita.slice(0, 19)}Z`);
+  // Sem os segundos ("10:00Z"), o minuto seguinte.
+  return new Date(Number.isNaN(segundo) ? Date.parse(`${escrita.slice(0, 16)}:00Z`) + 60_000 : segundo + 1000).toISOString();
 }
 
 /**
@@ -169,7 +181,9 @@ async function renomearDoUsuario(database: SQLiteDatabaseClient, { id, name, upd
 export async function cederNome(database: SQLiteDatabaseClient, id: string): Promise<void> {
   const sufixo = ` (${id})`;
   await database.run(
-    'UPDATE exercises SET name = name || ?, normalized_name = normalized_name || ? WHERE id = ?',
+    // Um excluído com a exclusão ainda por enviar também passa pelo limite de nome da API.
+    `UPDATE exercises SET name = substr(name, 1, ${MAXIMO_NOME - sufixo.length}) || ?,
+       normalized_name = substr(normalized_name, 1, ${MAXIMO_NOME - sufixo.length}) || ? WHERE id = ?`,
     [sufixo, sufixo, id]
   );
 }

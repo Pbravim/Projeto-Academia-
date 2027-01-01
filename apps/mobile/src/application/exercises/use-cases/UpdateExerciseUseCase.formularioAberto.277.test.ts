@@ -40,6 +40,15 @@ describe('salvar um formulário aberto antes de a carga terminar', () => {
     expect(await repo.foiEditadoPeloUsuario('cat')).toBe(false);
   });
 
+  it.each([null, 'file:///cat_local.gif'])('mídia trocada por outra de mesmo caminho fica, ainda que um sync tenha gravado %s', async (doSync) => {
+    const caminho = 'file:///cat_local.mp4';
+    await repo.save(Exercise.restore({ ...gravado, mediaLocal: doSync }));
+    const comMidia = { mediaLocal: caminho, aberto: { ...aberto, mediaLocal: caminho } };
+
+    expect((await salvar(comMidia)).mediaLocal).toBe(doSync); // não mexeu na mídia: vale o gravado
+    expect((await salvar({ ...comMidia, midiaLocalEscolhida: true })).mediaLocal).toBe(caminho);
+  });
+
   it('só um texto: liga a marca, e o que não foi mexido fica como o catálogo gravou', async () => {
     expect(await salvar({ category: 'Meu Jeito' })).toMatchObject({
       name: 'Mesa Flexora', groupMuscles: ['Posterior', 'Panturrilha'], category: 'Meu Jeito', mediaLocal: 'catalogo.gif',

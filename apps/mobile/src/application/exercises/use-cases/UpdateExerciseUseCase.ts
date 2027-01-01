@@ -22,6 +22,8 @@ export interface UpdateExerciseInput {
    * catálogo pode ter terminado com o formulário aberto.
    */
   aberto?: ExercisePrimitives;
+  /** O usuário escolheu um arquivo neste formulário. O caminho não basta: trocar um mp4 por outro mantém o mesmo. */
+  midiaLocalEscolhida?: boolean;
 }
 
 /** O que a tela edita e o catálogo sobrescreveria. Mídia fica de fora: a atualização já nunca a troca. */
@@ -36,13 +38,13 @@ const mudouConteudo = (antes: ExercisePrimitives, depois: ExercisePrimitives): b
   CAMPOS_EDITAVEIS.some((campo) => mudou(campo, antes, depois));
 
 /** Só o que o usuário mudou desde que abriu o formulário entra por cima do que está gravado. */
-function aplicarEdicao(atual: ExercisePrimitives, { aberto, ...input }: UpdateExerciseInput, agora: Date): Exercise {
+function aplicarEdicao(atual: ExercisePrimitives, { aberto, midiaLocalEscolhida, ...input }: UpdateExerciseInput, agora: Date): Exercise {
   const pedido = Exercise.update(aberto ?? atual, input, agora);
   if (!aberto) return pedido;
   const depois = pedido.toPrimitives();
   const mudancas = Object.fromEntries(
     [...CAMPOS_EDITAVEIS, 'mediaOnline' as const, 'mediaLocal' as const]
-      .filter((campo) => mudou(campo, aberto, depois))
+      .filter((campo) => mudou(campo, aberto, depois) || (campo === 'mediaLocal' && midiaLocalEscolhida && depois.mediaLocal !== null))
       .map((campo) => [campo, depois[campo]])
   ) as Partial<ExercisePrimitives>;
   const name = mudancas.name ?? atual.name;

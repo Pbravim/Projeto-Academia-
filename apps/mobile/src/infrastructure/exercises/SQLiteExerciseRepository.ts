@@ -5,7 +5,7 @@ import { nowIso } from '../../shared/utils/syncStamp';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
 import {
-  cederNome, comSinonimo, comSufixoLivre, devolverNomeAoCatalogo, foiEditadoPeloUsuario, logoDepoisDe, reservarNomeDoCatalogo,
+  cederNome, comSinonimo, comSufixo, comSufixoLivre, devolverNomeAoCatalogo, foiEditadoPeloUsuario, logoDepoisDe, reservarNomeDoCatalogo,
 } from './reservarNomeDoCatalogo';
 
 interface ExerciseRow {
@@ -36,6 +36,9 @@ const EXERCISE_COLUMNS = `id, name, normalized_name, group_muscle, category, equ
        load_unit, is_custom, created_at, updated_at, media_online, media_local,
        musculo_alvo, movement_pattern, stabilizers, execution_type,
        name_variations, primary_equipment, secondary_equipment, catalog_version, tracking_type`;
+
+/** A data que decide o conflito, como no servidor (`lwwTime`): a maior entre a da edição e a da exclusão. */
+const relogio = (tabela: 'excluded' | 'exercises') => `MAX(${tabela}.updated_at, COALESCE(${tabela}.deleted_at, ''))`;
 
 export class SQLiteExerciseRepository implements ExerciseRepository {
   constructor(
@@ -469,8 +472,8 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
   /** A mesma condição do upsert em `gravarLinhaDoServidor`: linha que não seria gravada não pode tirar o nome de ninguém. */
   private async servidorPerdeParaLocal(row: import('@academia/contracts').ExerciseSyncRow): Promise<boolean> {
     return (await this.database.getFirst(
-      `SELECT id FROM exercises WHERE id = ? AND dirty <> 0 AND updated_at > ? AND catalog_version <> ${VERSAO_PROVISORIA}`,
-      [row.id, row.updatedAt]
+      `SELECT id FROM exercises WHERE id = ? AND dirty <> 0 AND ${relogio('exercises')} > MAX(?, ?) AND catalog_version <> ${VERSAO_PROVISORIA}`,
+      [row.id, row.updatedAt, row.deletedAt ?? '']
     )) !== null;
   }
 
@@ -492,23 +495,26 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
         });
         continue;
       }
+      if (await this.servidorPerdeParaLocal(incoming)) continue;
       // UNIQUE(normalized_name): dois devices podem criar customs homônimos com
       // ids distintos. Sem tratamento, o INSERT estoura e aborta o pull inteiro
       // (e o antigo REPLACE apagava o custom local em silêncio).
-      const clash = await this.database.getFirst<{ id: string; is_custom: number; deleted_at: string | null }>(
-        'SELECT id, is_custom, deleted_at FROM exercises WHERE normalized_name = ? AND id <> ?',
+      const clash = await this.database.getFirst<{ id: string; name: string; is_custom: number; updated_at: string; deleted_at: string | null }>(
+        'SELECT id, name, is_custom, updated_at, deleted_at FROM exercises WHERE normalized_name = ? AND id <> ?',
         [incoming.normalizedName, incoming.id]
       );
-      if (clash && clash.is_custom === 1) {
-        // Renomeia o custom local (dirty=1: o rename sinca) e deixa a linha do
-        // servidor com o nome canônico. Nada é perdido em nenhum device.
-        const suffix = ` (${clash.id.slice(-4)})`;
-        await this.database.run(
-          'UPDATE exercises SET name = name || ?, normalized_name = normalized_name || ?, updated_at = ?, dirty = 1 WHERE id = ?',
-          [suffix, suffix, nowIso(), clash.id]
-        );
-      } else if (clash?.deleted_at) {
+      if (clash?.deleted_at) {
+        // Sem `dirty` nem data nova: reenviada como recente, a exclusão venceria uma edição feita depois dela.
         await cederNome(this.database, clash.id);
+      } else if (clash?.is_custom === 1) {
+        // Renomeia o custom local (dirty=1: o rename sinca) e deixa a linha do
+        // servidor com o nome canônico. Nada é perdido em nenhum device. A versão mais nova
+        // dele pode estar adiante neste mesmo pull: a data não pode ser a de agora.
+        const novo = comSufixo(clash.name, ` (${clash.id.slice(-4)})`);
+        await this.database.run(
+          'UPDATE exercises SET name = ?, normalized_name = ?, updated_at = ?, dirty = 1 WHERE id = ?',
+          [novo.name, novo.normalizedName, logoDepoisDe(clash.updated_at), clash.id]
+        );
       } else if (clash) {
         await this.receberComNomeDoCatalogo(incoming);
         continue;
@@ -523,7 +529,6 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
    * para qualquer edição mais nova; quem a receber já a recebe com o sufixo, e ninguém renomeia de novo.
    */
   private async receberComNomeDoCatalogo(row: import('@academia/contracts').ExerciseSyncRow): Promise<void> {
-    if (await this.servidorPerdeParaLocal(row)) return;
     const novo = await comSufixoLivre(this.database, row.name, row.id);
     if (row.deletedAt !== null) {
       await this.gravarLinhaDoServidor({ ...row, ...novo });
@@ -575,7 +580,7 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
          nome_antes_do_catalogo = CASE WHEN excluded.name = exercises.name THEN exercises.nome_antes_do_catalogo END,
          dirty               = 0,
          server_rev          = 1
-       WHERE exercises.dirty = 0 OR excluded.updated_at >= exercises.updated_at
+       WHERE exercises.dirty = 0 OR ${relogio('excluded')} >= ${relogio('exercises')}
           OR exercises.catalog_version = ${VERSAO_PROVISORIA}`,
       [r.id, r.name, r.normalizedName, r.groupMuscle, r.category, r.equipment,
        r.loadUnit, r.isCustom ? 1 : 0, r.mediaOnline, r.mediaLocal, r.musculoAlvo,
