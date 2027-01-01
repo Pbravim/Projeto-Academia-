@@ -104,6 +104,7 @@ import { SqliteHistoricoExportRepository } from '../infrastructure/dashboard/Sql
 import { ExerciseSeedLoader, type SeedFile } from '../infrastructure/exercises/ExerciseSeedLoader';
 import { ExpoMediaFileCleanup } from '../infrastructure/exercises/ExpoMediaFileCleanup';
 import { gerarThumbMidia } from '../infrastructure/exercises/gerarThumbMidia';
+import { discoDeMidias } from '../infrastructure/exercises/midiaProvisoria';
 import abdomeJson from '../infrastructure/exercises/seeds/abdome.json';
 import alongamentoEstaticoJson from '../infrastructure/exercises/seeds/alongamento_estatico.json';
 import aquecimentoDinamicoJson from '../infrastructure/exercises/seeds/aquecimento_dinamico.json';
@@ -203,7 +204,7 @@ const forcaElasticoFuncional = forcaElasticoFuncionalJson as SeedFile;
 const logger = new ConsoleAppLogger();
 
 const avisosExercicioRenomeado = new SQLiteAvisosExercicioRenomeado(databaseClient);
-const exerciseRepository = new SQLiteExerciseRepository(databaseClient, () => avisosExercicioRenomeado.notificar());
+const exerciseRepository = new SQLiteExerciseRepository(databaseClient, () => avisosExercicioRenomeado.notificar(), discoDeMidias);
 
 const seedFiles: SeedFile[] = [
   peitoPress, peitoFly, costasPullVertical, costasPullHorizontal,
@@ -659,6 +660,7 @@ export const mobileDependencies = {
     getUltimasExecucoesValidas: new GetUltimasExecucoesValidasUseCase({ historicoRepository }),
     getHistoricoExercicio: new GetHistoricoExercicioUseCase({ historicoRepository }),
     exerciseRepository,
+    repararMidias: () => exerciseRepository.repararArquivosLocais(),
     logger,
   },
 

@@ -55,6 +55,9 @@ export function ExerciseCatalogScreen({
   onCancelEdit,
   onDelete,
   onChangeMediaLocal,
+  midiaEmPreparo = false,
+  onIniciarPreparoDaMidia,
+  onEncerrarPreparoDaMidia,
   onAddAlternativa,
   onRemoveAlternativa,
   onViewHistorico,
@@ -93,6 +96,7 @@ export function ExerciseCatalogScreen({
     setFormAberto(false);
     setErroFechado(errorMessage);
     if (isEditing) onCancelEdit();
+    else onEncerrarPreparoDaMidia?.();
   };
   // Como o exercício estava ao abrir a edição: só o que mudou desde então se perde
   // ao sair ("Novo exercício" guarda o rascunho, então não precisa perguntar).
@@ -119,7 +123,7 @@ export function ExerciseCatalogScreen({
   }, [editingExerciseId]);
   useFecharComVoltar(buscando, busca.sair);
   useFecharComVoltar(mostrarFormulario && detalheId === null, sairDoFormulario);
-  const canSubmit = draft.name.trim().length > 0 && draft.groupMuscle.trim().length > 0 && !isSubmitting;
+  const canSubmit = draft.name.trim().length > 0 && draft.groupMuscle.trim().length > 0 && !isSubmitting && !midiaEmPreparo;
 
   // Opções únicas derivadas do catálogo real
   const availableCategories = useMemo(
@@ -369,7 +373,7 @@ export function ExerciseCatalogScreen({
 
         <MaisDetalhesDoExercicio
           key={editingExerciseId ?? 'novo'}
-          {...{ draft, editingExerciseId, onChangeField, onChangeMediaLocal }}
+          {...{ draft, editingExerciseId, onChangeField, onChangeMediaLocal, midiaEmPreparo, onIniciarPreparoDaMidia }}
           musculosDoCatalogo={musculoAlvoOptions}
         />
 
@@ -455,13 +459,16 @@ export function ExerciseCatalogScreen({
             !canSubmit ? styles.primaryButtonDisabled : null,
           ]}
           disabled={!canSubmit}
+          accessibilityState={{ disabled: !canSubmit, busy: isSubmitting || midiaEmPreparo }}
         >
           <Text style={styles.primaryButtonText}>
             {isSubmitting
               ? t('exercises.catalog.saving')
-              : isEditing
-                ? t('exercises.catalog.saveEdit')
-                : t('exercises.catalog.saveNew')}
+              : midiaEmPreparo
+                ? t('exercises.media.preparando')
+                : isEditing
+                  ? t('exercises.catalog.saveEdit')
+                  : t('exercises.catalog.saveNew')}
           </Text>
         </Pressable>
       </View>

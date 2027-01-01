@@ -9,12 +9,17 @@ import type { ExerciseCatalogControllerState } from '../hooks/useExerciseCatalog
 
 import { ChipPicker, EXECUTION_TYPES, MediaFields, MOVEMENT_PATTERNS, MultiChipPicker, PRIMARY_EQUIPMENTS } from './ExerciseFormFields';
 
-type Props = Pick<ExerciseCatalogControllerState, 'draft' | 'editingExerciseId' | 'onChangeField' | 'onChangeMediaLocal'> & {
+type Props = Pick<
+  ExerciseCatalogControllerState,
+  'draft' | 'editingExerciseId' | 'onChangeField' | 'onChangeMediaLocal' | 'midiaEmPreparo' | 'onIniciarPreparoDaMidia'
+> & {
   musculosDoCatalogo: string[];
 };
 
 /** O que quase ninguém preenche ao criar um exercício: fica recolhido para o formulário caber na tela. */
-export function MaisDetalhesDoExercicio({ draft, editingExerciseId, onChangeField, onChangeMediaLocal, musculosDoCatalogo }: Props) {
+export function MaisDetalhesDoExercicio({
+  draft, editingExerciseId, onChangeField, onChangeMediaLocal, midiaEmPreparo, onIniciarPreparoDaMidia, musculosDoCatalogo,
+}: Props) {
   const c = useTheme();
   const t = useT();
   const locale = useLocale();
@@ -82,6 +87,8 @@ export function MaisDetalhesDoExercicio({ draft, editingExerciseId, onChangeFiel
             mediaLocal={draft.mediaLocal}
             onChangeOnline={(v) => onChangeField('mediaOnline', v)}
             onChangeLocal={onChangeMediaLocal}
+            emPreparo={midiaEmPreparo}
+            onIniciarPreparo={onIniciarPreparoDaMidia}
           />
           <Text style={styles.ajuda}>{t('exercises.form.cargaHelper')}</Text>
         </>

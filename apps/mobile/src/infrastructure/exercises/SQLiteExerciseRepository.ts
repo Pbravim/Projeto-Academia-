@@ -32,19 +32,46 @@ interface ExerciseRow {
   tracking_type: string | null;
 }
 
+/**
+ * O baixado de outra URL não é exibido, mas continua no disco até um download novo dar certo: o link novo pode estar morto
+ * ou não ser baixável, e o antigo pode voltar. Sem link não há o que pôr no lugar, e o baixado continua valendo.
+ */
+const arquivoValido = (t: string) => `(${t}.arquivo_local IS NOT NULL AND (${t}.arquivo_local_origem IS NULL OR ${t}.media_online IS NULL OR ${t}.arquivo_local_origem = ${t}.media_online))`;
+/**
+ * A mídia que este aparelho mostra: o arquivo dele ou, na falta, a embutida no app. Em `media_local`, um `file://` é só o
+ * que a conta guarda, e volta para ela como veio (#297).
+ */
+const midiaExibida = (t = 'exercises') =>
+  `CASE WHEN ${arquivoValido(t)} THEN ${t}.arquivo_local WHEN ${t}.media_local NOT LIKE 'file://%' THEN ${t}.media_local END`;
+
 const EXERCISE_COLUMNS = `id, name, normalized_name, group_muscle, category, equipment,
-       load_unit, is_custom, created_at, updated_at, media_online, media_local,
+       load_unit, is_custom, created_at, updated_at, media_online, ${midiaExibida()} AS media_local,
        musculo_alvo, movement_pattern, stabilizers, execution_type,
        name_variations, primary_equipment, secondary_equipment, catalog_version, tracking_type`;
 
 /** A data que decide o conflito, como no servidor (`lwwTime`): a maior entre a da edição e a da exclusão. */
 const relogio = (tabela: 'excluded' | 'exercises') => `MAX(${tabela}.updated_at, COALESCE(${tabela}.deleted_at, ''))`;
 
+/** O disco deste aparelho. As regras estão em `midiaProvisoria.ts`. */
+export interface DiscoDeMidias {
+  reencontrar(
+    exercicios: { id: string; arquivoLocal: string | null; daConta: string | null }[], religarTodos: boolean,
+  ): { id: string; de: string | null; para: string | null }[] | null;
+}
+
+const SEM_DISCO: DiscoDeMidias = { reencontrar: () => null };
+
+/** Ligada pela migração que criou `arquivo_local`. */
+const CHAVE_RELIGAR = 'midia.religar';
+
+const ehArquivo = (midia: string | null | undefined): midia is string => midia?.startsWith('file://') ?? false;
+
 export class SQLiteExerciseRepository implements ExerciseRepository {
   constructor(
     private readonly database: SQLiteDatabaseClient,
     /** Salvar ou excluir um exercício pode encerrar um aviso de renomeação que está na tela. */
     private readonly aoSalvarOuExcluir: () => void = () => undefined,
+    private readonly disco: DiscoDeMidias = SEM_DISCO,
   ) {}
 
   // Catálogo inteiro já lido (500+ linhas, três JSON.parse cada). Toda tela que
@@ -66,13 +93,16 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
   }
 
   async save(exercise: Exercise, options?: SaveExerciseOptions): Promise<void> {
-    await this.gravando(() => this.saveSemCache(exercise, options?.editadoPeloUsuario ?? false));
+    await this.gravando(() => this.saveSemCache(exercise, options?.editadoPeloUsuario ?? false, options?.midiaLocalMudou));
     this.aoSalvarOuExcluir();
   }
 
-  private async saveSemCache(exercise: Exercise, editadoPeloUsuario: boolean): Promise<void> {
+  private async saveSemCache(exercise: Exercise, editadoPeloUsuario: boolean, midiaLocalMudou?: boolean): Promise<void> {
     const p = exercise.toPrimitives();
     const nomeAnterior = await this.nomeGravado(p.id);
+    // O caminho escolhido também vai para `media_local`: é o que a conta guarda e o que um app anterior lê.
+    const arquivoLocal = ehArquivo(p.mediaLocal) ? p.mediaLocal : null;
+    const midiaMudou = midiaLocalMudou === undefined ? `excluded.media_local IS NOT ${midiaExibida()}` : String(Number(midiaLocalMudou));
     // NUNCA usar INSERT OR REPLACE aqui: o REPLACE deleta a linha e o ON DELETE
     // CASCADE das tabelas de alternativas apaga todos os links do exercício.
     await this.database.run(
@@ -81,8 +111,8 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
          load_unit, is_custom, created_at, updated_at, media_online, media_local,
          musculo_alvo, movement_pattern, stabilizers, execution_type,
          name_variations, primary_equipment, secondary_equipment, catalog_version,
-         tracking_type, editado_pelo_usuario, deleted_at, dirty
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1)
+         tracking_type, editado_pelo_usuario, arquivo_local, deleted_at, dirty
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1)
        ON CONFLICT(id) DO UPDATE SET
          name                = excluded.name,
          normalized_name     = excluded.normalized_name,
@@ -93,7 +123,9 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
          is_custom           = excluded.is_custom,
          updated_at          = excluded.updated_at,
          media_online        = excluded.media_online,
-         media_local         = excluded.media_local,
+         media_local         = CASE WHEN ${midiaMudou} THEN excluded.media_local ELSE exercises.media_local END,
+         arquivo_local       = CASE WHEN ${midiaMudou} THEN excluded.arquivo_local ELSE exercises.arquivo_local END,
+         arquivo_local_origem = CASE WHEN ${midiaMudou} THEN NULL ELSE exercises.arquivo_local_origem END,
          musculo_alvo        = excluded.musculo_alvo,
          movement_pattern    = excluded.movement_pattern,
          stabilizers         = excluded.stabilizers,
@@ -121,6 +153,7 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
         p.catalogVersion,
         p.trackingType,
         editadoPeloUsuario ? 1 : 0,
+        arquivoLocal,
       ]
     );
     if (nomeAnterior !== null && nomeAnterior !== p.normalizedName) await devolverNomeAoCatalogo(this.database, nomeAnterior);
@@ -221,7 +254,7 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
   async listComMidiaPendente(): Promise<{ id: string; mediaOnline: string }[]> {
     const rows = await this.database.getAll<{ id: string; media_online: string }>(
       `SELECT id, media_online FROM exercises
-       WHERE media_online IS NOT NULL AND media_local IS NULL AND deleted_at IS NULL`
+       WHERE media_online IS NOT NULL AND deleted_at IS NULL AND (${midiaExibida()}) IS NULL`
     );
     return rows.map((r) => ({ id: r.id, mediaOnline: r.media_online }));
   }
@@ -232,15 +265,76 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
 
   private async updateMediaSemCache(id: string, mediaOnline: string | null, mediaLocal: string | null): Promise<void> {
     await this.database.run(
-      'UPDATE exercises SET media_online = ?, media_local = ?, updated_at = ?, dirty = 1 WHERE id = ?',
-      [mediaOnline, mediaLocal, nowIso(), id]
+      `UPDATE exercises SET media_online = ?, media_local = ?, arquivo_local = ?, arquivo_local_origem = NULL, updated_at = ?, dirty = 1
+       WHERE id = ?`,
+      [mediaOnline, mediaLocal, ehArquivo(mediaLocal) ? mediaLocal : null, nowIso(), id]
     );
+  }
+
+  async gravarMidiaBaixada(id: string, mediaOnline: string, arquivo: string): Promise<{ gravada: boolean; descartar: string | null }> {
+    const anterior = await this.arquivoLocal(id);
+    const gravada = await this.gravando(() => this.database.runWithChanges(
+      `UPDATE exercises SET arquivo_local = ?, arquivo_local_origem = ?
+       WHERE id = ? AND media_online = ? AND deleted_at IS NULL AND arquivo_local IS ? AND NOT ${arquivoValido('exercises')}`,
+      [arquivo, mediaOnline, id, mediaOnline, anterior],
+    )) > 0;
+    const sobra = gravada ? anterior : arquivo;
+    return { gravada, descartar: sobra !== null && !await this.arquivoEmUso(sobra, id) ? sobra : null };
+  }
+
+  private async arquivoLocal(id: string): Promise<string | null> {
+    return (await this.database.getFirst<{ arquivo_local: string | null }>('SELECT arquivo_local FROM exercises WHERE id = ?', [id]))?.arquivo_local ?? null;
+  }
+
+  /** Compara pelo nome. Em outro exercício ainda sem arquivo, conta também o caminho pelo qual ele pode ser religado. */
+  private async arquivoEmUso(uri: string, id: string): Promise<boolean> {
+    const nome = `/${uri.split('/').pop() ?? ''}`;
+    return (await this.database.getFirst(
+      `SELECT 1 FROM exercises WHERE deleted_at IS NULL
+         AND substr(CASE WHEN id = ? THEN arquivo_local ELSE COALESCE(arquivo_local, media_local) END, -length(?)) = ? LIMIT 1`,
+      [id, nome, nome],
+    )) !== null;
+  }
+
+  async repararArquivosLocais(): Promise<string[]> {
+    const religarTodos = (await this.database.getFirst('SELECT 1 FROM settings WHERE key = ?', [CHAVE_RELIGAR])) !== null;
+    const linhas = await this.database.getAll<{ id: string; arquivo_local: string | null; media_local: string | null }>(
+      `SELECT id, arquivo_local, media_local FROM exercises
+       WHERE deleted_at IS NULL AND (? OR arquivo_local IS NOT NULL OR media_local LIKE 'file://%')`,
+      [Number(religarTodos)],
+    );
+
+    const trocas = this.disco.reencontrar(
+      linhas.map((l) => ({ id: l.id, arquivoLocal: l.arquivo_local, daConta: l.media_local })),
+      religarTodos,
+    );
+    if (!trocas) throw new Error('A pasta de mídias não pôde ser lida.'); // a procura única fica para a próxima
+    const religados: string[] = [];
+    for (const troca of trocas) {
+      const daConta = linhas.find((l) => l.id === troca.id)?.media_local ?? null;
+      if (await this.trocarArquivoLocal(troca, daConta) && troca.para) religados.push(troca.para);
+    }
+    if (religarTodos) await this.database.run('DELETE FROM settings WHERE key = ?', [CHAVE_RELIGAR]);
+    return religados;
+  }
+
+  /** Sem efeito se a pessoa trocou ou removeu a mídia, ou se um download terminou, desde a leitura. Não é edição. */
+  private async trocarArquivoLocal(
+    { id, de, para }: { id: string; de: string | null; para: string | null }, daConta: string | null,
+  ): Promise<boolean> {
+    // O da galeria não tem origem: a troca da URL não o descarta.
+    const mantemOrigem = para !== null && !para.includes(`/${id}_local`);
+    return await this.gravando(() => this.database.runWithChanges(
+      `UPDATE exercises SET arquivo_local = ?, arquivo_local_origem = ${mantemOrigem ? 'arquivo_local_origem' : 'NULL'}
+       WHERE id = ? AND arquivo_local IS ? AND media_local IS ?`,
+      [para, id, de, daConta],
+    )) > 0;
   }
 
   async listAlternativas(exercicioId: string): Promise<Exercise[]> {
     const rows = await this.database.getAll<ExerciseRow>(
       `SELECT e.id, e.name, e.normalized_name, e.group_muscle, e.category, e.equipment,
-              e.load_unit, e.is_custom, e.created_at, e.updated_at, e.media_online, e.media_local,
+              e.load_unit, e.is_custom, e.created_at, e.updated_at, e.media_online, ${midiaExibida('e')} AS media_local,
               e.musculo_alvo, e.movement_pattern, e.stabilizers, e.execution_type,
               e.name_variations, e.primary_equipment, e.secondary_equipment, e.catalog_version
        FROM exercises e
@@ -269,7 +363,7 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
   async listEquivalentAlternativas(exercicioId: string): Promise<Exercise[]> {
     const rows = await this.database.getAll<ExerciseRow>(
       `SELECT e.id, e.name, e.normalized_name, e.group_muscle, e.category, e.equipment,
-              e.load_unit, e.is_custom, e.created_at, e.updated_at, e.media_online, e.media_local,
+              e.load_unit, e.is_custom, e.created_at, e.updated_at, e.media_online, ${midiaExibida('e')} AS media_local,
               e.musculo_alvo, e.movement_pattern, e.stabilizers, e.execution_type,
               e.name_variations, e.primary_equipment, e.secondary_equipment, e.catalog_version
        FROM exercises e
@@ -292,7 +386,7 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
   async listMuscleGroupAlternativas(exercicioId: string): Promise<Exercise[]> {
     const rows = await this.database.getAll<ExerciseRow>(
       `SELECT e.id, e.name, e.normalized_name, e.group_muscle, e.category, e.equipment,
-              e.load_unit, e.is_custom, e.created_at, e.updated_at, e.media_online, e.media_local,
+              e.load_unit, e.is_custom, e.created_at, e.updated_at, e.media_online, ${midiaExibida('e')} AS media_local,
               e.musculo_alvo, e.movement_pattern, e.stabilizers, e.execution_type,
               e.name_variations, e.primary_equipment, e.secondary_equipment, e.catalog_version
        FROM exercises e
@@ -506,6 +600,11 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
       if (clash?.deleted_at) {
         // Sem `dirty` nem data nova: reenviada como recente, a exclusão venceria uma edição feita depois dela.
         await cederNome(this.database, clash.id);
+      } else if (clash?.is_custom === 1 && incoming.deletedAt !== null) {
+        // Quem chega está excluído, e ninguém o vê (#297): o sufixo fica nele, só neste aparelho, e o exercício em
+        // uso não muda. Com o ID, e não "(2)", para não ocupar um nome que a pessoa possa querer.
+        await this.gravarLinhaDoServidor({ ...incoming, ...comSufixo(incoming.name, ` (${incoming.id})`) });
+        continue;
       } else if (clash?.is_custom === 1) {
         // Renomeia o custom local (dirty=1: o rename sinca) e deixa a linha do
         // servidor com o nome canônico. Nada é perdido em nenhum device. A versão mais nova
@@ -546,7 +645,8 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
     const nomeAnterior = r.isCustom ? await this.nomeGravado(r.id) : null;
     // UPSERT (não REPLACE): REPLACE dispararia o ON DELETE CASCADE das tabelas
     // de alternativas em cada pull, apagando os links locais.
-    // Mídia: no catálogo vale a regra da carga (#137), preenche o vazio e nunca apaga a do aparelho.
+    // Mídia: no catálogo vale a regra da carga (#137), preenche o vazio e nunca apaga a do aparelho. No do usuário,
+    // `media_local` é guardado como veio, mesmo que o arquivo só exista em outro aparelho; o daqui é `arquivo_local`.
     await this.database.run(
       `INSERT INTO exercises
          (id, name, normalized_name, group_muscle, category, equipment, load_unit,

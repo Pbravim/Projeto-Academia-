@@ -801,6 +801,7 @@ export const enUS = {
       arquivoFallback: 'file',
       remover: 'Remove',
       selecionando: 'Selecting...',
+      preparando: 'Preparing media...',
       selecionarGaleria: 'Select from gallery',
       permTitle: 'Permission required',
       permMessage: 'Allow gallery access in your device settings.',

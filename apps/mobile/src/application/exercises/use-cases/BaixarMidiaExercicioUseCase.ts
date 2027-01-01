@@ -21,7 +21,7 @@ export class BaixarMidiaExercicioUseCase {
   constructor(private readonly deps: BaixarMidiaExercicioDependencies) {}
 
   /**
-   * @throws se o exercício não tiver media_online, for YouTube ou o download falhar
+   * @throws se o exercício não tiver media_online, for YouTube, o download falhar ou o exercício mudar durante ele
    * @returns URI local do arquivo baixado
    */
   async execute(exercicioId: string): Promise<string> {
@@ -50,7 +50,11 @@ export class BaixarMidiaExercicioUseCase {
     const ext = dotIndex > 0 ? lastSegment.slice(dotIndex + 1).toLowerCase() : null;
     if (!ext || ext.length > 5) throw new Error('Não foi possível determinar a extensão do arquivo de mídia.');
 
-    const localFile = new File(exercisesDir, `${exercicioId}.${ext}`);
+    let localFile = new File(exercisesDir, `${exercicioId}.${ext}`);
+    // O nome pode ser o da mídia de uma URL anterior, que ainda vale até esta ser gravada.
+    if (localFile.exists) {
+      localFile = new File(exercisesDir, `${exercicioId}_baixada-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`);
+    }
 
     // Download using the new API
     const downloadedFile = await File.downloadFileAsync(mediaOnline, exercisesDir, {
@@ -72,7 +76,13 @@ export class BaixarMidiaExercicioUseCase {
       }
     }
 
-    await this.deps.exerciseRepository.updateMedia(exercicioId, mediaOnline, finalLocalUri);
+    const { gravada, descartar } = await this.deps.exerciseRepository.gravarMidiaBaixada(exercicioId, mediaOnline, finalLocalUri);
+    if (descartar) {
+      try {
+        new File(descartar).delete();
+      } catch { /* um arquivo que sobra não impede o uso */ }
+    }
+    if (!gravada) throw new Error('A mídia do exercício mudou durante o download.');
     if (this.deps.gerarThumb) void this.deps.gerarThumb(exercicioId, finalLocalUri);
     return finalLocalUri;
   }
