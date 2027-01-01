@@ -1,10 +1,10 @@
-import { Directory, File, Paths } from 'expo-file-system';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { isYouTubeUrl } from '../../../application/exercises/use-cases/BaixarMidiaExercicioUseCase';
+import { guardarMidiaProvisoria, nomeVisivelDaMidia } from '../../../infrastructure/exercises/midiaProvisoria';
 import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useT } from '../../shared/i18n';
@@ -482,21 +482,7 @@ export function MediaFields({ exercicioId, mediaOnline, mediaLocal, onChangeOnli
   const [picking, setPicking] = useState(false);
   const [permDialogVisible, setPermDialogVisible] = useState(false);
 
-  const currentLocalRef = React.useRef(mediaLocal);
-  React.useEffect(() => { currentLocalRef.current = mediaLocal; }, [mediaLocal]);
-
-  const deleteFileIfLocal = (uri: string | null) => {
-    if (!uri) return;
-    if (!uri.startsWith('file://')) return;
-    try {
-      const f = new File(uri);
-      if (f.exists) f.delete();
-    } catch {
-      // best-effort
-    }
-  };
-
-  const localFileName = mediaLocal ? mediaLocal.split('/').pop() ?? t('exercises.media.arquivoFallback') : null;
+  const localFileName = mediaLocal ? nomeVisivelDaMidia(mediaLocal) || t('exercises.media.arquivoFallback') : null;
 
   const handlePickFile = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -513,16 +499,8 @@ export function MediaFields({ exercicioId, mediaOnline, mediaLocal, onChangeOnli
       });
       if (result.canceled || !result.assets[0]) return;
 
-      const asset = result.assets[0];
-      const ext = asset.uri.split('.').pop()?.toLowerCase() ?? 'mp4';
-      const exercisesDir = new Directory(Paths.document, 'exercises');
-      if (!exercisesDir.exists) { try { exercisesDir.create(); } catch {} }
-      const id = exercicioId ?? ('tmp_' + Date.now());
-      const destFile = new File(exercisesDir, `${id}_local.${ext}`);
-      deleteFileIfLocal(currentLocalRef.current);
-      const sourceFile = new File(asset.uri);
-      await sourceFile.copy(destFile);
-      onChangeLocal(destFile.uri);
+      // Nada do arquivo gravado é tocado aqui: a troca só acontece ao salvar (#297).
+      onChangeLocal(await guardarMidiaProvisoria(exercicioId, result.assets[0].uri));
     } finally {
       setPicking(false);
     }
@@ -571,7 +549,7 @@ export function MediaFields({ exercicioId, mediaOnline, mediaLocal, onChangeOnli
         {localFileName ? (
           <View style={styles.localRow}>
             <Text style={styles.localFile} numberOfLines={1}>📁 {localFileName}</Text>
-            <Pressable onPress={() => { deleteFileIfLocal(currentLocalRef.current); onChangeLocal(null); }} style={styles.removeBtn}>
+            <Pressable onPress={() => onChangeLocal(null)} style={styles.removeBtn}>
               <Text style={styles.removeBtnText}>{t('exercises.media.remover')}</Text>
             </Pressable>
           </View>

@@ -22,7 +22,7 @@ export interface UpdateExerciseInput {
    * catálogo pode ter terminado com o formulário aberto.
    */
   aberto?: ExercisePrimitives;
-  /** O usuário escolheu um arquivo neste formulário. O caminho não basta: trocar um mp4 por outro mantém o mesmo. */
+  /** O usuário escolheu um arquivo neste formulário. Vale mesmo que o caminho seja igual ao de quando ele abriu. */
   midiaLocalEscolhida?: boolean;
 }
 

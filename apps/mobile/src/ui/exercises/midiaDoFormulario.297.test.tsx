@@ -1,0 +1,315 @@
+import { createElement, type ReactNode } from 'react';
+import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CreateExerciseUseCase } from '../../application/exercises/use-cases/CreateExerciseUseCase';
+import { DeleteExerciseUseCase } from '../../application/exercises/use-cases/DeleteExerciseUseCase';
+import { ListExercisesUseCase } from '../../application/exercises/use-cases/ListExercisesUseCase';
+import { UpdateExerciseUseCase } from '../../application/exercises/use-cases/UpdateExerciseUseCase';
+import { Exercise } from '../../domain/exercises/entities/Exercise';
+import { InMemoryExerciseRepository } from '../../infrastructure/exercises/InMemoryExerciseRepository';
+
+import { MediaFields } from './components/ExerciseFormFields';
+import {
+  type ExerciseCatalogControllerDependencies, type ExerciseCatalogControllerState, useExerciseCatalogController,
+} from './hooks/useExerciseCatalogController';
+
+/**
+ * #297: escolher outra mídia ou tocar em "Remover" não mexe no arquivo gravado antes de salvar.
+ * O formulário, o controller e os casos de uso são os de verdade; só o disco é falso.
+ */
+
+const host = vi.hoisted(
+  () => (name: string) => (props: Record<string, unknown>) => createElement(name, props, props.children as ReactNode),
+);
+
+const disco = vi.hoisted(() => {
+  const arquivos = new Map<string, string>();
+  const falhas = { copy: false, move: false };
+  const juntar = (partes: unknown[]) => partes
+    .map((p) => (typeof p === 'string' ? p : (p as { uri: string }).uri).replace(/\/+$/, '')).join('/');
+  class File {
+    uri: string;
+    constructor(...partes: unknown[]) { this.uri = juntar(partes); }
+    get exists() { return arquivos.has(this.uri); }
+    delete() { if (!arquivos.delete(this.uri)) throw new Error('não existe'); }
+    async copy(destino: File) {
+      await Promise.resolve();
+      arquivos.set(destino.uri, falhas.copy ? 'pela metade' : arquivos.get(this.uri)!);
+      if (falhas.copy) throw new Error('disco cheio');
+    }
+    async move(destino: File) {
+      await Promise.resolve();
+      if (falhas.move) throw new Error('sem permissão');
+      if (!arquivos.has(this.uri)) throw new Error('não existe');
+      arquivos.set(destino.uri, arquivos.get(this.uri)!);
+      arquivos.delete(this.uri);
+    }
+  }
+  class Directory {
+    uri: string;
+    exists = true;
+    constructor(...partes: unknown[]) { this.uri = juntar(partes); }
+    create() { /* já existe */ }
+    list() { return [...arquivos.keys()].filter((uri) => uri.startsWith(`${this.uri}/`)).map((uri) => new File(uri)); }
+  }
+  return { arquivos, falhas, File, Directory };
+});
+
+const galeria = vi.hoisted(() => ({
+  requestMediaLibraryPermissionsAsync: async () => ({ granted: true }),
+  launchImageLibraryAsync: vi.fn(),
+  UIImagePickerControllerQualityType: { Medium: 1 },
+}));
+
+vi.mock('react-native', () => ({
+  View: host('View'), Text: host('Text'), Pressable: host('Pressable'), Modal: host('Modal'), ScrollView: host('ScrollView'),
+  TextInput: host('TextInput'), StyleSheet: { create: (s: unknown) => s },
+}));
+vi.mock('expo-file-system', () => ({ File: disco.File, Directory: disco.Directory, Paths: { document: 'file:///documents' } }));
+vi.mock('expo-image', () => ({ Image: host('Image') }));
+vi.mock('expo-image-picker', () => galeria);
+vi.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'pt-BR' }] }));
+vi.mock('expo-sqlite', () => ({}));
+vi.mock('expo-image-manipulator', () => ({ ImageManipulator: { manipulate: vi.fn() }, SaveFormat: { JPEG: 'jpeg' } }));
+vi.mock('expo-video', () => ({ createVideoPlayer: vi.fn() }));
+vi.mock('../shared/exerciseMedia', () => ({ invalidateMediaCache: vi.fn(), customThumbUri: vi.fn() }));
+vi.mock('../shared/theme', async () => {
+  const react = await import('react');
+  const cores = new Proxy({}, { get: (_t, prop) => String(prop) });
+  return { ThemeContext: react.createContext(cores), useTheme: () => cores };
+});
+vi.mock('../shared/i18n', () => ({ useT: () => (k: string) => k, translate: (_l: string, k: string) => k, useLocale: () => 'pt-BR' }));
+
+const PASTA = 'file:///documents/exercises';
+const ANTIGA = `${PASTA}/meu_local.mp4`;
+const GALERIA = 'file:///cache/ImagePicker/nova.mp4';
+
+let repo: InMemoryExerciseRepository;
+let logger: { error: ReturnType<typeof vi.fn> };
+let tela: ReactTestRenderer;
+let estado: ExerciseCatalogControllerState;
+
+const exercicio = (id: string, name: string, mediaLocal: string | null) => Exercise.restore({
+  ...Exercise.create({ id, name, groupMuscles: ['Peito'], category: 'Composto', createdAt: new Date('2026-12-01') }).toPrimitives(), mediaLocal,
+});
+const midiaGravada = async (id = 'meu') => (await repo.findById(id))?.toPrimitives().mediaLocal ?? null;
+const naPasta = () => [...disco.arquivos].filter(([uri]) => uri.startsWith(PASTA));
+const conteudoGravado = async (id = 'meu') => disco.arquivos.get((await midiaGravada(id)) ?? '');
+const esperar = () => act(async () => { await new Promise((r) => { setTimeout(r, 5); }); });
+
+function Formulario({ dependencies }: { dependencies: ExerciseCatalogControllerDependencies }) {
+  estado = useExerciseCatalogController(dependencies, vi.fn());
+  return createElement(MediaFields, {
+    key: estado.editingExerciseId ?? 'novo',
+    exercicioId: estado.editingExerciseId, mediaOnline: estado.draft.mediaOnline, mediaLocal: estado.draft.mediaLocal,
+    onChangeOnline: (v: string) => estado.onChangeField('mediaOnline', v), onChangeLocal: estado.onChangeMediaLocal,
+  });
+}
+
+async function abrirApp() {
+  const base = { exerciseRepository: repo, now: () => new Date() };
+  const vazio = { deleteByExercicioId: async () => undefined } as never;
+  const dependencies = {
+    createExercise: new CreateExerciseUseCase({ ...base, idGenerator: () => 'criado' }),
+    updateExercise: new UpdateExerciseUseCase(base),
+    deleteExercise: new DeleteExerciseUseCase({
+      ...base, treinoExercicioRepository: vazio, sessaoExercicioRepository: vazio, serieRegistradaRepository: vazio,
+    }),
+    listExercises: new ListExercisesUseCase(repo), getUltimasExecucoesValidas: { execute: async () => new Map() },
+    exerciseRepository: repo, logger,
+  } as unknown as ExerciseCatalogControllerDependencies;
+  await act(async () => { tela = TestRenderer.create(createElement(Formulario, { dependencies })); });
+  await esperar();
+}
+
+const abrirEdicao = (id = 'meu') => act(async () => { estado.onSelectEdit(estado.exercises.find((e) => e.id === id)!); });
+const tocar = async (rotulo: string) => {
+  const botao = tela.root.findAllByType('Pressable' as never)
+    .find((p) => p.findAllByType('Text' as never).some((t) => t.props.children === rotulo))!;
+  await act(async () => { (botao.props as { onPress: () => void }).onPress(); });
+  await esperar();
+};
+const remover = () => tocar('exercises.media.remover');
+const escolher = () => tocar('exercises.media.selecionarGaleria');
+const cancelar = async () => { await act(async () => { estado.onCancelEdit(); }); await esperar(); };
+const salvar = async () => { await act(async () => { await estado.onSubmit(); }); await esperar(); };
+
+beforeEach(async () => {
+  disco.arquivos.clear();
+  Object.assign(disco.falhas, { copy: false, move: false });
+  disco.arquivos.set(ANTIGA, 'antiga');
+  disco.arquivos.set(GALERIA, 'nova');
+  galeria.launchImageLibraryAsync.mockResolvedValue({ canceled: false, assets: [{ uri: GALERIA }] });
+  logger = { error: vi.fn() };
+  repo = new InMemoryExerciseRepository();
+  await repo.save(exercicio('meu', 'Supino Meu', ANTIGA));
+  await repo.save(exercicio('outro', 'Outro', null));
+});
+afterEach(async () => { await act(async () => { tela.unmount(); }); });
+
+describe('editar', () => {
+  beforeEach(async () => { await abrirApp(); await abrirEdicao(); });
+
+  it('remover e cancelar: o arquivo continua lá', async () => {
+    await remover();
+    await cancelar();
+    expect(naPasta()).toEqual([[ANTIGA, 'antiga']]);
+    expect(await midiaGravada()).toBe(ANTIGA);
+  });
+
+  it('trocar por outra de mesma extensão e cancelar: o antigo não é sobrescrito e o provisório some', async () => {
+    await remover();
+    await escolher();
+    expect(disco.arquivos.get(ANTIGA)).toBe('antiga');
+    expect(naPasta()).toHaveLength(2);
+    await cancelar();
+    expect(naPasta()).toEqual([[ANTIGA, 'antiga']]);
+    expect(await conteudoGravado()).toBe('antiga');
+  });
+
+  it('passar direto para outro exercício também descarta só o provisório', async () => {
+    await remover();
+    await escolher();
+    await abrirEdicao('outro');
+    await esperar();
+    expect(naPasta()).toEqual([[ANTIGA, 'antiga']]);
+  });
+
+  it('trocar e salvar: fica só o novo, já sem nome de provisório', async () => {
+    await remover();
+    await escolher();
+    await salvar();
+    expect(estado.errorMessage).toBeNull();
+    expect(naPasta().map(([, conteudo]) => conteudo)).toEqual(['nova']);
+    expect(await conteudoGravado()).toBe('nova');
+    expect(await midiaGravada()).not.toContain('provisorio');
+  });
+
+  it('remover e salvar: o arquivo antigo é apagado', async () => {
+    await remover();
+    await salvar();
+    expect(await midiaGravada()).toBeNull();
+    expect(naPasta()).toEqual([]);
+  });
+
+  it('salvar sem mexer na mídia não toca no arquivo', async () => {
+    await act(async () => { estado.onChangeField('name', 'Supino Novo'); });
+    await salvar();
+    expect(await midiaGravada()).toBe(ANTIGA);
+    expect(naPasta()).toEqual([[ANTIGA, 'antiga']]);
+  });
+
+  it('o arquivo antigo que outro exercício também usa não é apagado', async () => {
+    await repo.save(exercicio('outro', 'Outro', ANTIGA));
+    await remover();
+    await salvar();
+    expect(disco.arquivos.get(ANTIGA)).toBe('antiga');
+  });
+
+  it.each([
+    ['o banco recusa', () => vi.spyOn(repo, 'save').mockRejectedValueOnce(new Error('banco ocupado')).mockName('save')],
+    ['o arquivo não muda de nome', () => { disco.falhas.move = true; }],
+  ])('falha no meio do salvar (%s): os dois arquivos continuam, e salvar de novo funciona', async (_caso, quebrar) => {
+    await remover();
+    await escolher();
+    quebrar();
+    await salvar();
+    expect(estado.errorMessage).toBe('exercises.errors.save');
+    expect(await conteudoGravado()).toBe('antiga');
+    expect(disco.arquivos.get(estado.draft.mediaLocal!)).toBe('nova');
+
+    disco.falhas.move = false;
+    await salvar();
+    expect(await conteudoGravado()).toBe('nova');
+    expect(naPasta()).toHaveLength(1);
+  });
+
+  it('o banco grava e só depois dá erro: o arquivo que ele cita não é tirado do lugar', async () => {
+    const gravar = repo.save.bind(repo);
+    vi.spyOn(repo, 'save').mockImplementationOnce(async (e) => { await gravar(e); throw new Error('depois de gravar'); });
+    await remover();
+    await escolher();
+    await salvar();
+    await cancelar();
+    expect(await conteudoGravado()).toBe('nova');
+  });
+
+  it('a cópia que termina depois de o formulário fechar não entra no próximo', async () => {
+    await remover();
+    let responder!: (r: unknown) => void;
+    galeria.launchImageLibraryAsync.mockReturnValue(new Promise((r) => { responder = r; }));
+    await escolher();
+    await cancelar();
+    responder({ canceled: false, assets: [{ uri: GALERIA }] });
+    await esperar();
+    expect(estado.draft.mediaLocal).toBeNull();
+    expect(naPasta()).toEqual([[ANTIGA, 'antiga']]);
+  });
+});
+
+describe('criar', () => {
+  beforeEach(async () => {
+    await abrirApp();
+    await act(async () => { estado.onChangeField('name', 'Novo'); estado.onChangeField('groupMuscle', 'Peito'); estado.onChangeField('category', 'Isolado'); });
+    await escolher();
+  });
+
+  it('a mídia ganha o nome do exercício, e a lista já aponta para ela', async () => {
+    await salvar();
+    expect(await midiaGravada('criado')).toBe(`${PASTA}/criado.mp4`);
+    expect(await conteudoGravado('criado')).toBe('nova');
+    expect(estado.exercises.find((e) => e.id === 'criado')?.mediaLocal).toBe(`${PASTA}/criado.mp4`);
+  });
+
+  it('nome repetido: o arquivo escolhido espera a correção', async () => {
+    await act(async () => { estado.onChangeField('name', 'Outro'); });
+    await salvar();
+    expect(disco.arquivos.get(estado.draft.mediaLocal!)).toBe('nova');
+    await act(async () => { estado.onChangeField('name', 'Novo'); });
+    await salvar();
+    expect(await conteudoGravado('criado')).toBe('nova');
+  });
+
+  it('o caminho definitivo não pôde ser gravado: o exercício continua com a mídia', async () => {
+    vi.spyOn(repo, 'updateMedia').mockRejectedValueOnce(new Error('banco ocupado'));
+    await salvar();
+    expect(await conteudoGravado('criado')).toBe('nova');
+  });
+});
+
+describe('app fechado com o formulário aberto', () => {
+  const ORFA = `${PASTA}/meu_local.mp4.provisorio-1-a.mp4`;
+  const ORFA_ANTIGA = `${PASTA}/tmp_123_local.mp4`;
+
+  it('a próxima abertura apaga só os provisórios que ninguém usa', async () => {
+    const emUso = `${PASTA}/tmp_456_local.mp4`;
+    const semDono = `${PASTA}/baixada.mp4`;
+    for (const uri of [ORFA, ORFA_ANTIGA, emUso, semDono]) disco.arquivos.set(uri, 'x');
+    await repo.save(exercicio('outro', 'Outro', emUso));
+    await abrirApp();
+    expect(naPasta().map(([uri]) => uri).sort()).toEqual([ANTIGA, emUso, semDono].sort());
+  });
+
+  it('não apaga nada se o catálogo não pôde ser lido', async () => {
+    disco.arquivos.set(ORFA, 'x');
+    vi.spyOn(repo, 'list').mockRejectedValue(new Error('banco ocupado'));
+    await abrirApp();
+    expect(disco.arquivos.has(ORFA)).toBe(true);
+  });
+
+  it('fechado entre mover a mídia do exercício novo e gravar o caminho: o caminho é corrigido', async () => {
+    await repo.save(exercicio('outro', 'Outro', ORFA_ANTIGA));
+    disco.arquivos.set(`${PASTA}/outro.mp4`, 'nova');
+    await abrirApp();
+    expect(await conteudoGravado('outro')).toBe('nova');
+  });
+});
+
+it('cópia interrompida: nada entra no formulário e o pedaço é apagado', async () => {
+  const { guardarMidiaProvisoria } = await import('../../infrastructure/exercises/midiaProvisoria');
+  await abrirApp();
+  disco.falhas.copy = true;
+  await expect(guardarMidiaProvisoria('meu', GALERIA)).rejects.toThrow('disco cheio');
+  expect(naPasta()).toEqual([[ANTIGA, 'antiga']]);
+});

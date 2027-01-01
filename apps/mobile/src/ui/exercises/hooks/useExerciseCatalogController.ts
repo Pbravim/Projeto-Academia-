@@ -1,4 +1,3 @@
-import { File, Paths } from 'expo-file-system';
 import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 
 import { DuplicateExerciseError } from '../../../application/exercises/errors/DuplicateExerciseError';
@@ -18,6 +17,8 @@ import { invalidateMediaCache } from '../../shared/exerciseMedia';
 import { translate, useLocale } from '../../shared/i18n';
 import { useTabActive } from '../../shared/tabActivity';
 import { exerciseNameLabel } from '../exerciseNameLabel';
+
+import { useMidiaDoFormulario } from './useMidiaDoFormulario';
 
 const semEspacosAMais = (nome: string) => nome.trim().replace(/\s+/g, ' ');
 
@@ -100,6 +101,7 @@ export function useExerciseCatalogController(
   const abertoRef = useRef<ExercisePrimitives | null>(null);
   const midiaLocalEscolhidaRef = useRef(false);
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { escolher: escolherMidia, encerrarFormulario, limparOrfas, salvarEdicao, salvarNovo } = useMidiaDoFormulario(dependencies);
 
   useEffect(() => () => { if (feedbackTimer.current) clearTimeout(feedbackTimer.current); }, []);
 
@@ -125,6 +127,7 @@ export function useExerciseCatalogController(
         applyExercises(currentExercises);
         setUltimosPesos(pesosMap);
       });
+      void limparOrfas(currentExercises);
     } catch (error) {
       dependencies.logger.error('exercise_catalog.load_failed', error);
       setErrorMessage(translate(locale, 'exercises.errors.load'));
@@ -162,6 +165,7 @@ export function useExerciseCatalogController(
   // useCallback: são props do ExerciseCardRow (memoizado, via SectionList) —
   // identidade nova a cada render derrubaria o memo das linhas a cada tecla da busca.
   const onSelectEdit = useCallback((exercise: ExercisePrimitives) => {
+    encerrarFormulario();
     abertoRef.current = exercise;
     midiaLocalEscolhidaRef.current = false;
     setEditingExerciseId(exercise.id);
@@ -183,9 +187,10 @@ export function useExerciseCatalogController(
     void dependencies.exerciseRepository.listAlternativas(exercise.id).then((exs) => {
       setAlternativas(exs.map((e) => e.toPrimitives()));
     });
-  }, [dependencies.exerciseRepository]);
+  }, [dependencies.exerciseRepository, encerrarFormulario]);
 
   const onCancelEdit = () => {
+    encerrarFormulario();
     setEditingExerciseId(null);
     setDraft(initialDraft);
     setAlternativas([]);
@@ -243,14 +248,22 @@ export function useExerciseCatalogController(
 
     try {
       if (editingExerciseId) {
-        const updated = await dependencies.updateExercise.execute({
+        const updated = await salvarEdicao({
           id: editingExerciseId,
-          ...cleanDraft,
-          ...(aberto ? { aberto, midiaLocalEscolhida: midiaLocalEscolhidaRef.current } : {}),
+          midia: cleanDraft.mediaLocal,
+          midiaAoAbrir: aberto?.mediaLocal ?? null,
+          gravar: (mediaLocal) => dependencies.updateExercise.execute({
+            id: editingExerciseId,
+            ...cleanDraft,
+            mediaLocal,
+            ...(aberto ? { aberto, midiaLocalEscolhida: midiaLocalEscolhidaRef.current } : {}),
+          }),
+          aoRealocar: (mediaLocal) => setDraft((d) => ({ ...d, mediaLocal })),
         });
-        // Mídia custom (galeria) já no caminho canônico: regenera a thumb estática.
-        if (cleanDraft.mediaLocal?.startsWith('file:')) {
-          void gerarThumbMidia(editingExerciseId, cleanDraft.mediaLocal).then((u) => { if (u) invalidateMediaCache(u); });
+        encerrarFormulario();
+        // Mídia custom (galeria) já no caminho definitivo: regenera a thumb estática.
+        if (updated.mediaLocal?.startsWith('file:')) {
+          void gerarThumbMidia(editingExerciseId, updated.mediaLocal).then((u) => { if (u) invalidateMediaCache(u); });
         }
         startTransition(() => {
           setExercises((prev) => prev.map((e) => e.id === updated.id ? updated : e));
@@ -259,24 +272,10 @@ export function useExerciseCatalogController(
         setDraft(initialDraft);
         showFeedback(translate(locale, 'exercises.feedback.updated', { nome: exerciseNameLabel(updated.name) }));
       } else {
-        const created = await dependencies.createExercise.execute(cleanDraft);
-
-        // Se o usuário selecionou um arquivo local antes de criar o exercício,
-        // ele foi salvo com caminho temporário (tmp_). Agora que temos o ID real,
-        // movemos para o caminho canônico e atualizamos o banco.
-        if (cleanDraft.mediaLocal && cleanDraft.mediaLocal.includes('tmp_')) {
-          try {
-            const ext = cleanDraft.mediaLocal.split('.').pop() ?? 'mp4';
-            const srcFile = new File(cleanDraft.mediaLocal);
-            const destFile = new File(Paths.document, 'exercises', `${created.id}.${ext}`);
-            await srcFile.move(destFile);
-            await dependencies.exerciseRepository.updateMedia(created.id, created.mediaOnline, destFile.uri);
-            void gerarThumbMidia(created.id, destFile.uri).then((u) => { if (u) invalidateMediaCache(u); });
-          } catch (error) {
-            // Não bloqueia a criação, mas o caminho tmp_ pode ser limpo pelo SO
-            // e a mídia sumir — precisa ficar visível no log.
-            dependencies.logger.error('exercise_catalog.move_media_failed', error, { id: created.id });
-          }
+        const created = await salvarNovo(() => dependencies.createExercise.execute(cleanDraft));
+        encerrarFormulario();
+        if (created.mediaLocal?.startsWith('file:')) {
+          void gerarThumbMidia(created.id, created.mediaLocal).then((u) => { if (u) invalidateMediaCache(u); });
         }
 
         startTransition(() => {
@@ -317,6 +316,7 @@ export function useExerciseCatalogController(
       });
 
       if (editingExerciseId === id) {
+        encerrarFormulario();
         setEditingExerciseId(null);
         setDraft(initialDraft);
       }
@@ -326,7 +326,7 @@ export function useExerciseCatalogController(
     } finally {
       setDeletingId(null);
     }
-  }, [deletingId, editingExerciseId, locale, showFeedback, dependencies.deleteExercise, dependencies.logger]);
+  }, [deletingId, editingExerciseId, locale, showFeedback, encerrarFormulario, dependencies.deleteExercise, dependencies.logger]);
 
   return {
     draft,
@@ -341,6 +341,7 @@ export function useExerciseCatalogController(
     editingExerciseId,
     onChangeField,
     onChangeMediaLocal: (value: string | null) => {
+      if (!escolherMidia(value)) return;
       midiaLocalEscolhidaRef.current = value !== null;
       setDraft((d) => ({ ...d, mediaLocal: value }));
     },

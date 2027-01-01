@@ -506,6 +506,11 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
       if (clash?.deleted_at) {
         // Sem `dirty` nem data nova: reenviada como recente, a exclusão venceria uma edição feita depois dela.
         await cederNome(this.database, clash.id);
+      } else if (clash?.is_custom === 1 && incoming.deletedAt !== null) {
+        // Quem chega está excluído, e ninguém o vê (#297): o sufixo fica nele, só neste aparelho, e o exercício em
+        // uso não muda. Com o ID, e não "(2)", para não ocupar um nome que a pessoa possa querer.
+        await this.gravarLinhaDoServidor({ ...incoming, ...comSufixo(incoming.name, ` (${incoming.id})`) });
+        continue;
       } else if (clash?.is_custom === 1) {
         // Renomeia o custom local (dirty=1: o rename sinca) e deixa a linha do
         // servidor com o nome canônico. Nada é perdido em nenhum device. A versão mais nova

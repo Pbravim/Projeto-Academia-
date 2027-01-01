@@ -18,6 +18,7 @@ import type {
 
 import { falhaDeRede } from '../../shared/utils/falhaDeRede';
 
+import { confirmarEnviadas, type LinhaDoSync, type TabelaDoSync } from './confirmarEnviadas';
 import { dividirEmLotes } from './lotesDoPush';
 import { trocarExerciciosUnificados } from './trocarExerciciosUnificados';
 
@@ -191,7 +192,7 @@ export class SyncEngine {
         });
         if (!resposta) return 'sem-rede';
         const { serverChanges, newCursor } = resposta;
-        await this.aplicar(serverChanges, lote.treinos);
+        await this.aplicar(serverChanges, lote);
         await this.storage.setItem(SYNC_CURSOR_KEY, newCursor);
         if (account) await this.storage.setItem(SYNC_ACCOUNT_KEY, account);
         since = newCursor;
@@ -234,9 +235,26 @@ export class SyncEngine {
     }
   }
 
-  /** Grava a resposta de um lote; `enviados` são só as fichas que foram nele. */
-  private async aplicar(recebido: SyncChanges, enviados: TreinoSyncRow[]): Promise<void> {
-    const serverChanges = trocarExerciciosUnificados(recebido);
+  /** O que está por enviar agora numa tabela, já com o que foi editado durante o envio. */
+  private async pendentesDe(tabela: TabelaDoSync): Promise<LinhaDoSync[]> {
+    if (tabela === 'planos' || tabela === 'planoBlocos') return (await this.planoRepo?.getDirty())?.[tabela] ?? [];
+    const repos: Record<Exclude<TabelaDoSync, 'planos' | 'planoBlocos'>, { getDirty(): Promise<LinhaDoSync[]> } | undefined> = {
+      exercises: this.exerciseRepo,
+      treinos: this.treinoRepo,
+      treinoExercicios: this.treinoExercicioRepo,
+      sessaoTreinos: this.sessaoTreinoRepo,
+      sessaoExercicios: this.sessaoExercicioRepo,
+      seriesRegistradas: this.serieRepo,
+      serieSegmentos: this.serieSegmentoRepo,
+      registrosPeso: this.pesoRepo,
+      exerciseAlternatives: this.exerciseAlternativeRepo,
+      medidasCorporais: this.medidaRepo,
+    };
+    return (await repos[tabela]?.getDirty()) ?? [];
+  }
+
+  /** Grava a resposta de um lote; `enviado` é o que foi nele. */
+  private async aplicar(recebido: SyncChanges, enviado: SyncChanges): Promise<void> {
     const applyIfAny = <T>(rows: T[], repo: { applyServerRows(r: T[]): Promise<void> }) =>
       rows.length > 0 ? repo.applyServerRows(rows) : Promise.resolve();
 
@@ -246,11 +264,12 @@ export class SyncEngine {
     // device novo, o filho chega no mesmo pull que o pai — aplicar em paralelo
     // (Promise.all) violava a FK e o restore nunca completava.
     const applyAll = async () => {
+      const serverChanges = await confirmarEnviadas(trocarExerciciosUnificados(recebido), enviado, (tabela) => this.pendentesDe(tabela));
       await applyIfAny(serverChanges.exercises, this.exerciseRepo);
       // Depois de exercises (FK para exercises com ON DELETE CASCADE):
       await applyIfAny(serverChanges.exerciseAlternatives ?? [], this.exerciseAlternativeRepo);
       if (serverChanges.treinos.length > 0) {
-        await this.treinoRepo.applyServerRows(serverChanges.treinos, enviados);
+        await this.treinoRepo.applyServerRows(serverChanges.treinos, enviado.treinos);
       }
       if (serverChanges.treinoExercicios.length > 0) {
         await this.exerciseRepo.criarProvisoriosSeFaltarem?.(serverChanges.treinoExercicios.map((t) => t.exercicioId));
