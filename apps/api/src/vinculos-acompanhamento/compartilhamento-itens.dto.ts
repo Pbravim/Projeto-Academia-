@@ -80,8 +80,11 @@ export class AvaliacaoCompartilhadaDto implements AvaliacaoCompartilhada {
   @ApiPropertyOptional() alturaCm?: number;
   @ApiProperty({ type: [CircunferenciaAvaliacaoDto] }) circunferencias!: CircunferenciaAvaliacaoDto[];
   @ApiProperty({ type: [TesteAvaliacaoDto] }) testes!: TesteAvaliacaoDto[];
-  @ApiPropertyOptional({ type: ComposicaoAvaliacaoDto, description: 'Só `dobrasMm`: sexo e nascimento não são compartilhados.' })
-  composicao?: Pick<ComposicaoAvaliacaoDto, 'dobrasMm'>;
+  @ApiPropertyOptional({
+    type: ComposicaoAvaliacaoDto, description: 'Dobras, sexo e data de nascimento como estavam na revisão concedida; só o que foi informado nela.',
+    example: { dobrasMm: { triceps: 18, supra_iliaca: 16, coxa: 25 }, sexo: 'feminino', nascimento: '1990-05-17' },
+  })
+  composicao?: ComposicaoAvaliacaoDto;
   @ApiPropertyOptional({ type: GorduraAvaliacaoDto }) gordura?: GorduraAvaliacaoDto;
   @ApiProperty({ format: 'date-time' }) publicadaEm!: string;
 }

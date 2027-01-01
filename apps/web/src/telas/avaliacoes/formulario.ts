@@ -105,7 +105,7 @@ export function numeroDobra(valor: string) {
 }
 
 /** Idade em anos completos no dia da avaliação; `null` fora de 0 a 120. A mesma regra do servidor. */
-function idadeNaData(nascimento: string, data: string): number | null {
+export function idadeNaData(nascimento: string, data: string): number | null {
   const [anoN, mesN, diaN] = nascimento.split('-').map(Number);
   const [anoD, mesD, diaD] = data.split('-').map(Number);
   const idade = anoD - anoN - (mesD < mesN || (mesD === mesN && diaD < diaN) ? 1 : 0);

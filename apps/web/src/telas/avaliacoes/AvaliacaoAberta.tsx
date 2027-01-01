@@ -6,11 +6,24 @@ import { type EstadoDaConsulta, useConsulta } from '../alunos/consulta';
 import { formatarData, formatarDia, numero } from '../alunos/formato';
 import { Situacao } from '../alunos/Situacao';
 
-import { camposMedida, camposTexto, dobras, ROTULOS, ROTULOS_DAS_DOBRAS } from './formulario';
+import { camposMedida, camposTexto, dobras, idadeNaData, ROTULOS, ROTULOS_DAS_DOBRAS } from './formulario';
 import { type LerFoto, leitorDaAvaliacao, ListaDeFotos } from './Fotos';
 
-type Dados = Pick<Avaliacao, 'objetivos' | 'experiencia' | 'limitacoes' | 'observacoes' | 'pesoKg' | 'alturaCm' | 'circunferencias'
+type Dados = Pick<Avaliacao, 'data' | 'objetivos' | 'experiencia' | 'limitacoes' | 'observacoes' | 'pesoKg' | 'alturaCm' | 'circunferencias'
   | 'testes' | 'composicao' | 'gordura'>;
+
+/** Sexo e nascimento gravados na avaliação, com a idade no dia dela (não a de hoje). */
+export function linhasDaPessoa({ data, composicao }: Pick<Avaliacao, 'data' | 'composicao'>): { nome: string; valor: string }[] {
+  const { sexo, nascimento } = composicao ?? {};
+  const linhas: { nome: string; valor: string }[] = [];
+  if (sexo) linhas.push({ nome: 'Sexo', valor: sexo === 'masculino' ? 'Masculino' : 'Feminino' });
+  if (nascimento) {
+    const idade = idadeNaData(nascimento, data);
+    const anos = idade === null ? '' : ` · ${idade} ${idade === 1 ? 'ano' : 'anos'} na data da avaliação`;
+    linhas.push({ nome: ROTULOS.nascimento, valor: `${formatarDia(nascimento)}${anos}` });
+  }
+  return linhas;
+}
 
 /** Portado de `apps/mobile/src/ui/avaliacoes/DadosAvaliacao.tsx`. */
 export function linhasDaAvaliacao(avaliacao: Dados): { nome: string; valor: string }[] {
@@ -31,9 +44,7 @@ export function linhasDaAvaliacao(avaliacao: Dados): { nome: string; valor: stri
     const valor = avaliacao.composicao?.dobrasMm?.[dobra];
     if (valor !== undefined) incluir(`Dobra: ${ROTULOS_DAS_DOBRAS[dobra].toLowerCase()}`, `${numero(valor)} mm`);
   }
-  const { sexo, nascimento } = avaliacao.composicao ?? {};
-  if (sexo) incluir('Sexo', sexo === 'masculino' ? 'Masculino' : 'Feminino');
-  if (nascimento) incluir(ROTULOS.nascimento, formatarDia(nascimento));
+  linhas.push(...linhasDaPessoa(avaliacao));
   for (const { nome, resultado, unidade } of avaliacao.testes ?? []) incluir(nome, `${resultado} ${unidade}`);
   return linhas;
 }

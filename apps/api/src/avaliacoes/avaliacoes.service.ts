@@ -162,9 +162,8 @@ type FonteRevisao = Pick<LinhaAvaliacao, 'data' | 'objetivos' | 'experiencia' | 
 
 const semNulo = <T>(valor: T | null): T | undefined => valor ?? undefined;
 
-/** Mapeamento puro da linha viva ou do snapshot para o contrato compartilhado, sem fotos, sexo nem nascimento. */
+/** Mapeamento puro da linha viva ou do snapshot para o contrato compartilhado, sem fotos. */
 function revisaoCompartilhada(id: string, revisao: number, fonte: FonteRevisao): AvaliacaoCompartilhada {
-  const { composicao, gordura } = composicaoDaLinha(fonte);
   return {
     id, revisao, data: fonte.data.toISOString().slice(0, 10),
     objetivos: semNulo(fonte.objetivos), experiencia: semNulo(fonte.experiencia),
@@ -172,8 +171,7 @@ function revisaoCompartilhada(id: string, revisao: number, fonte: FonteRevisao):
     pesoKg: semNulo(fonte.pesoKg), alturaCm: semNulo(fonte.alturaCm),
     circunferencias: fonte.circunferencias as unknown as AvaliacaoCompartilhada['circunferencias'],
     testes: fonte.testes as unknown as AvaliacaoCompartilhada['testes'],
-    ...(composicao?.dobrasMm ? { composicao: { dobrasMm: composicao.dobrasMm } } : {}),
-    ...(gordura ? { gordura } : {}),
+    ...composicaoDaLinha(fonte),
     publicadaEm: fonte.publicadaEm.toISOString(),
   };
 }
