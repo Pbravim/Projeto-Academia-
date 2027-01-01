@@ -105,6 +105,7 @@ export const ptBR = {
       sugeridoParaHoje: 'Sugerido para hoje',
       descansoTitulo: 'Hoje é descanso',
       descansoDesc: 'Sua semana não tem treino para hoje. Se quiser treinar mesmo assim, escolha um treino abaixo.',
+      descansoDescSemTreinos: 'Sua semana não tem treino para hoje. Se quiser treinar mesmo assim, comece uma sessão livre.',
       comecar: 'Começar',
       nenhumTreino: 'Nenhum treino cadastrado',
       nenhumTreinoDesc: 'Crie um treino primeiro para poder iniciar uma sessão.',
@@ -232,6 +233,12 @@ export const ptBR = {
     },
     decisao: {
       salvarTitulo: 'Salvar como novo treino?',
+      pendente: {
+        titulo: 'Falta uma resposta',
+        mensagem: 'Você ainda não decidiu se guarda os exercícios do treino que terminou. Se começar outro agora, não dá mais para salvá-los em um treino.',
+        responder: 'Responder agora',
+        comecar: 'Começar sem salvar',
+      },
       salvarDesc: { one: '%{count} exercício registrado nesta sessão livre.', other: '%{count} exercícios registrados nesta sessão livre.' },
       nomeLabel: 'Nome do treino',
       nomeDuplicado: 'Já existe um treino com esse nome.',

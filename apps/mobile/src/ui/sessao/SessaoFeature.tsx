@@ -32,14 +32,18 @@ interface Props {
   cartaoDoPersonal?: (mostrarSessaoIniciada: () => void) => ReactNode;
   /** Uma sessão começou (`true`) ou não há nenhuma em andamento (`false`). */
   onSessaoAtivaMudou?: (emAndamento: boolean) => void;
+  /** O treino que terminou espera resposta (`true`): salvar como treino, adicionar os avulsos. */
+  onPerguntaPendenteMudou?: (pendente: boolean) => void;
   /** Entrega como reler qual sessão está aberta, para quem começa ou cancela uma fora desta aba. */
   registrarReleitura?: (reler: (() => Promise<void>) | null) => void;
 }
 
-export function SessaoFeature({ dependencies, onGoToTreinos, cartaoDoPersonal, onSessaoAtivaMudou, registrarReleitura }: Props) {
+export function SessaoFeature({ dependencies, onGoToTreinos, cartaoDoPersonal, onSessaoAtivaMudou, onPerguntaPendenteMudou, registrarReleitura }: Props) {
   const controller = useSessaoFeatureController(dependencies.feature);
   const emAndamento = controller.view === 'ativa';
   useEffect(() => { onSessaoAtivaMudou?.(emAndamento); }, [emAndamento, onSessaoAtivaMudou]);
+  const perguntaPendente = controller.view === 'decisao';
+  useEffect(() => { onPerguntaPendenteMudou?.(perguntaPendente); }, [perguntaPendente, onPerguntaPendenteMudou]);
   useEffect(() => {
     registrarReleitura?.(async () => { await controller.onSessaoIniciadaFora?.(); });
     return () => registrarReleitura?.(null);

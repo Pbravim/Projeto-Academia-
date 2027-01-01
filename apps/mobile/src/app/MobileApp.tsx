@@ -18,6 +18,7 @@ import { useSituacaoDoPersonal } from '../ui/personal/useSituacaoDoPersonal';
 import { CicloDaSemanaProvider } from '../ui/plano/CicloDaSemanaProvider';
 import { useCicloDosTreinos } from '../ui/plano/useCicloDosTreinos';
 import { PrescricoesRecebidas } from '../ui/prescricoes/PrescricoesRecebidas';
+import { PerguntaPendenteContext } from '../ui/sessao/perguntaPendente';
 import { SessaoFeature } from '../ui/sessao/SessaoFeature';
 import { AreaSeguraContext } from '../ui/shared/areaSegura';
 import { LocaleProvider, useT } from '../ui/shared/i18n';
@@ -182,6 +183,9 @@ function AppContent() {
   // uma sessão em outra aba manda reler antes de mostrá-la.
   const relerSessaoRef = useRef<(() => Promise<void>) | null>(null);
   const registrarReleitura = useCallback((reler: (() => Promise<void>) | null) => { relerSessaoRef.current = reler; }, []);
+  const perguntaPendenteRef = useRef(false);
+  const registrarPerguntaPendente = useCallback((pendente: boolean) => { perguntaPendenteRef.current = pendente; }, []);
+  const temPerguntaPendente = useCallback(() => perguntaPendenteRef.current, []);
   const comecarTreino = async (treinoId: string) => {
     await mobileDependencies.sessao.feature.iniciarSessao.execute(treinoId);
     await relerSessaoRef.current?.();
@@ -284,6 +288,7 @@ function AppContent() {
                 dependencies={mobileDependencies.sessao}
                 onGoToTreinos={() => handleTabPress('treinos')}
                 onSessaoAtivaMudou={setSessaoEmAndamento}
+                onPerguntaPendenteMudou={registrarPerguntaPendente}
                 registrarReleitura={registrarReleitura}
                 cartaoDoPersonal={(mostrarSessaoIniciada) => (
                   <PersonalCard personais={personal.ativos} chat={mobileDependencies.backup.chat} fichas={mobileDependencies.backup.prescricoesRecebidas}
@@ -294,6 +299,7 @@ function AppContent() {
           </VerEvolucaoExercicioContext.Provider>
         ))}
         {tabPage('treinos', (
+          <PerguntaPendenteContext.Provider value={temPerguntaPendente}>
           <TreinoFeature
             dependencies={{
               list: mobileDependencies.treinos.list,
@@ -316,6 +322,7 @@ function AppContent() {
                 propostas={mobileDependencies.backup.propostasPlano} planos={mobileDependencies.backup.planosPrescritos} abertura={fichaPlanejada} consumirAbertura={consumirFichaPlanejada} />
             ) : null}
           />
+          </PerguntaPendenteContext.Provider>
         ))}
         {tabPage('exercicios', (
           <ExerciseCatalogFeature dependencies={mobileDependencies.exerciseCatalog} />

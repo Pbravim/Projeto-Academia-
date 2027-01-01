@@ -34,6 +34,19 @@ describe('início da sessão em dia de descanso', () => {
     expect(textos).toContain('sessao.inicio.comecar');
   });
 
+  it.each([[[treino], 'sessao.inicio.descansoDesc'], [[], 'sessao.inicio.descansoDescSemTreinos']])('só manda escolher um treino se houver algum (%#)', async (treinos, esperado) => {
+    let r!: ReactTestRenderer;
+    await act(async () => {
+      r = TestRenderer.create(
+        <SessaoInicioScreen treinos={treinos} treinosComExercicios={new Set()} sugestao={null} hojeEhDescanso
+          errorMessage={null} isIniciando={false} onIniciar={vi.fn()} onIniciarLivre={vi.fn()} />,
+      );
+    });
+    const descricoes = r.root.findAll((n) => (n.type as unknown) === 'Text').map((n) => String(n.props.children))
+      .filter((texto) => texto.startsWith('sessao.inicio.descansoDesc'));
+    expect(descricoes).toEqual([esperado]);
+  });
+
   it('o controlador lê se hoje é descanso junto com a sugestão', async () => {
     const deps = {
       getSessaoAtiva: { execute: async () => null }, sugerirTreino: { execute: async () => null }, hojeEhDescanso: async () => true,

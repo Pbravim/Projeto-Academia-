@@ -104,6 +104,7 @@ export const enUS = {
       sugeridoParaHoje: 'Suggested for today',
       descansoTitulo: 'Today is a rest day',
       descansoDesc: 'Your week has no workout for today. If you want to train anyway, pick a workout below.',
+      descansoDescSemTreinos: 'Your week has no workout for today. If you want to train anyway, start a free session.',
       comecar: 'Start',
       nenhumTreino: 'No workouts yet',
       nenhumTreinoDesc: 'Create a workout first to start a session.',
@@ -230,6 +231,12 @@ export const enUS = {
       carregando: 'Loading exercises…',
     },
     decisao: {
+      pendente: {
+        titulo: 'One answer missing',
+        mensagem: 'You have not decided whether to keep the exercises from the workout you finished. If you start another one now, you can no longer save them to a workout.',
+        responder: 'Answer now',
+        comecar: 'Start without saving',
+      },
       salvarTitulo: 'Save as a new workout?',
       salvarDesc: { one: '%{count} exercise recorded in this free session.', other: '%{count} exercises recorded in this free session.' },
       nomeLabel: 'Workout name',

@@ -186,7 +186,8 @@ export function TreinoDetailScreen({
     return tudoSalvo;
   };
   const performSave = async (aoVoltar: boolean) => {
-    if (await salvarRecomendacoes()) onBack();
+    const mudou = temAlteracoes();
+    if (await salvarRecomendacoes() || (aoVoltar && !mudou)) onBack();
     else if (aoVoltar) setAvisarSaida(true); // Quem quer sair não fica preso a um salvamento que falha.
   };
   const comecar = async () => {

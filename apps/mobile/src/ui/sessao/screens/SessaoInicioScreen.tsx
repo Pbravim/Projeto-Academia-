@@ -96,7 +96,7 @@ export function SessaoInicioScreen({ treinos, treinosComExercicios, sugestao, ho
       {hojeEhDescanso && !sugestao ? (
         <View style={styles.livreCard}>
           <Text style={styles.livreTitulo}>{t('sessao.inicio.descansoTitulo')}</Text>
-          <Text style={styles.livreDesc}>{t('sessao.inicio.descansoDesc')}</Text>
+          <Text style={styles.livreDesc}>{t(treinos.length ? 'sessao.inicio.descansoDesc' : 'sessao.inicio.descansoDescSemTreinos')}</Text>
         </View>
       ) : null}
 

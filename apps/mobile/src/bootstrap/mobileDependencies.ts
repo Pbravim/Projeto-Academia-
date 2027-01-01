@@ -511,8 +511,8 @@ function acompanharDiasConectados(ouvinte: (contaMudou?: boolean) => void) {
 }
 
 const vinculosApi = new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), buscar);
-/** Se a conta tem (ou teve) personal: decide o que do personal aparece nas abas Sessão e Treinos. */
 const sugerirTreino = new SugerirTreinoUseCase({ dashboardRepository, planoRepository: planoSemanalRepository });
+/** Se a conta tem (ou teve) personal: decide o que do personal aparece nas abas Sessão e Treinos. */
 const situacaoDoPersonal = criarSituacaoDoPersonal({
   contaAtual,
   aoMudarConta: (ouvinte) => authSession.subscribe(ouvinte),

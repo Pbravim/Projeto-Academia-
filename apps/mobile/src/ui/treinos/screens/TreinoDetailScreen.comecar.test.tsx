@@ -2,6 +2,8 @@ import { createElement, type ReactNode } from 'react';
 import TestRenderer, { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { describe, expect, it, vi } from 'vitest';
 
+import { PerguntaPendenteContext } from '../../sessao/perguntaPendente';
+
 import { TreinoDetailScreen } from './TreinoDetailScreen';
 
 const host = vi.hoisted(
@@ -36,7 +38,7 @@ const tipo = (nome: string) => (n: ReactTestInstance) => (n.type as unknown) ===
 
 async function montar({
   sessaoAtiva = null as { id: string; treinoNomeSnapshot: string } | null, comecar = vi.fn(async () => {}), semComecar = false,
-  salvarFaixa = undefined as (() => Promise<boolean>) | undefined,
+  salvarFaixa = undefined as (() => Promise<boolean>) | undefined, perguntaPendente = false,
 } = {}) {
   const ordem: string[] = [];
   const acoes = {
@@ -52,7 +54,11 @@ async function montar({
     onComecar: semComecar ? undefined : async () => { ordem.push('começar'); await comecar(); },
   } as unknown as Parameters<typeof TreinoDetailScreen>[0];
   let r!: ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(createElement(TreinoDetailScreen, props)); });
+  await act(async () => {
+    r = TestRenderer.create(
+      <PerguntaPendenteContext.Provider value={() => perguntaPendente}><TreinoDetailScreen {...props} /></PerguntaPendenteContext.Provider>,
+    );
+  });
   const botao = (rotulo: string) => r.root.findAll(tipo('Pressable')).find((n) => n.findAll(tipo('Text')).some((f) => f.props.children === rotulo));
   return {
     r, ordem, acoes, botao,
@@ -143,6 +149,30 @@ describe('TreinoDetailScreen: barra de ações', () => {
     const aviso = r.root.findAll(tipo('ConfirmDialog')).find((n) => n.props.message === 'treinos.naoSalvo.sair')!;
     await act(async () => { aviso.props.onConfirm(); });
     expect(ordem).toEqual(['fechar']);
+  });
+
+  it('voltar sem ter mudado nada não fala em alterações perdidas, mesmo se a gravação falhar', async () => {
+    const { r, ordem, acoes } = await montar();
+    acoes.onUpdateRecomendacoes.mockResolvedValueOnce(false);
+    await act(async () => { voltar.cb!(); });
+    expect(ordem).toEqual(['fechar']);
+    expect(r.root.findAll(tipo('ConfirmDialog')).some((n) => n.props.message === 'treinos.naoSalvo.sair')).toBe(false);
+  });
+
+  it('com a pergunta do treino anterior sem resposta, avisa antes: responder leva à Sessão sem começar', async () => {
+    const { r, ordem, tocar, acoes } = await montar({ perguntaPendente: true });
+    const aviso = () => r.root.findAll(tipo('ConfirmDialog')).find((n) => n.props.title === 'sessao.decisao.pendente.titulo');
+    await tocar('treinos.detail.comecarTreino');
+    expect(ordem).toEqual([]);
+    expect(aviso()!.props).toMatchObject({ cancelLabel: 'sessao.decisao.pendente.responder', confirmLabel: 'sessao.decisao.pendente.comecar' });
+    await act(async () => { aviso()!.props.onCancel(); });
+    expect(acoes.onGoToSessao).toHaveBeenCalledTimes(1);
+    expect(ordem).toEqual([]);
+
+    await tocar('treinos.detail.comecarTreino');
+    await act(async () => { aviso()!.props.onConfirm(); });
+    expect(ordem).toEqual(['começar', 'fechar']);
+    expect(aviso()).toBeUndefined();
   });
 
   it('dois toques seguidos em "Começar treino" iniciam uma sessão só', async () => {

@@ -134,18 +134,20 @@ export function useSessaoFeatureController(
   const conferirSessaoNaTela = async () => {
     const atual = ++conferencia.current;
     try {
-      const sessao = await dependencies.getSessaoAtiva.execute();
-      if (atual !== conferencia.current) return;
-      if (sessao) mostrarSessao(sessao);
-      else onSessaoCancelada();
+      // Pergunta por esta sessão, não pela mais recente: a sincronização pode trazer outra, e trocar
+      // de tela perderia o que está sendo digitado.
+      const aberta = sessaoAtiva !== null && await dependencies.getSessaoAtiva.continuaAberta(sessaoAtiva.id);
+      if (atual === conferencia.current && !aberta) void checkSessaoAtiva();
     } catch (error) {
       // Sem conseguir conferir, o treino em andamento continua na tela.
       dependencies.logger.error('sessao_feature.check_failed', error);
     }
   };
 
-  const checkSessaoAtiva = async () => {
+  /** `manterResumo`: sem sessão aberta, o resumo e a pergunta do treino que terminou ficam na tela. */
+  const checkSessaoAtiva = async (manterResumo = false) => {
     const atual = ++conferencia.current;
+    const irParaInicio = () => setView((v) => (manterResumo && (v === 'resumo' || v === 'decisao') ? v : 'inicio'));
     try {
       const [sessao] = await Promise.all([
         dependencies.getSessaoAtiva.execute(),
@@ -157,11 +159,11 @@ export function useSessaoFeatureController(
         mostrarSessao(sessao);
       } else {
         setSessaoAtiva(null);
-        setView('inicio');
+        irParaInicio();
       }
     } catch (error) {
       dependencies.logger.error('sessao_feature.check_failed', error);
-      if (atual === conferencia.current) setView('inicio');
+      if (atual === conferencia.current) irParaInicio();
     }
   };
 
@@ -220,7 +222,8 @@ export function useSessaoFeatureController(
 
   const onDecisaoConcluida = () => {
     setDecisaoPendente(null);
-    setView('resumo');
+    // A gravação pode terminar depois de outro treino já ter começado: a tela dele fica.
+    setView((v) => (v === 'decisao' ? 'resumo' : v));
   };
 
   const onSessaoCancelada = () => {
@@ -253,6 +256,6 @@ export function useSessaoFeatureController(
     onSessaoCancelada,
     onFecharResumo,
     onDecisaoConcluida,
-    onSessaoIniciadaFora: checkSessaoAtiva,
+    onSessaoIniciadaFora: () => checkSessaoAtiva(true),
   };
 }

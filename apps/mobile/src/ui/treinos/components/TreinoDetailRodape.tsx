@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useContext, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { AvisoPerguntaPendente, PerguntaPendenteContext } from '../../sessao/perguntaPendente';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
@@ -24,11 +25,13 @@ export function TreinoDetailRodape({ salvando, naoSalvou, onSalvar, onComecar, g
   const [comecando, setComecando] = useState(false);
   const [falhou, setFalhou] = useState(false);
   const [emAndamento, setEmAndamento] = useState<string | null>(null);
+  const temPerguntaPendente = useContext(PerguntaPendenteContext);
+  const [avisarPergunta, setAvisarPergunta] = useState(false);
   const ocupado = salvando || comecando;
   // Trava na hora: o estado só muda no próximo desenho, e dois toques rápidos criariam duas sessões.
   const emCurso = useRef(false);
 
-  const comecar = async () => {
+  const comecar = async (semPerguntar = false) => {
     if (!onComecar || ocupado || emCurso.current) return;
     emCurso.current = true;
     setComecando(true);
@@ -36,6 +39,7 @@ export function TreinoDetailRodape({ salvando, naoSalvou, onSalvar, onComecar, g
     try {
       const sessao = await getSessaoAtiva();
       if (sessao) setEmAndamento(sessao.treinoNomeSnapshot);
+      else if (!semPerguntar && temPerguntaPendente()) setAvisarPergunta(true);
       else await onComecar();
     } catch {
       setFalhou(true);
@@ -60,7 +64,7 @@ export function TreinoDetailRodape({ salvando, naoSalvou, onSalvar, onComecar, g
           </Text>
         </Pressable>
         {onComecar ? (
-          <Pressable accessibilityRole="button" onPress={comecar} disabled={ocupado}
+          <Pressable accessibilityRole="button" onPress={() => comecar()} disabled={ocupado}
             style={({ pressed }) => [styles.botao, styles.primario, pressed ? styles.pressionado : null, ocupado ? styles.inativo : null]}>
             <Text style={styles.texto}>{t('treinos.detail.comecarTreino')}</Text>
           </Pressable>
@@ -74,6 +78,12 @@ export function TreinoDetailRodape({ salvando, naoSalvou, onSalvar, onComecar, g
           confirmLabel={t('treinos.detail.jaEmAndamento.confirmLabel')}
           onConfirm={() => { setEmAndamento(null); onGoToSessao(); }}
           onCancel={() => setEmAndamento(null)}
+        />
+      ) : null}
+      {avisarPergunta ? (
+        <AvisoPerguntaPendente
+          onResponder={() => { setAvisarPergunta(false); onGoToSessao(); }}
+          onComecar={() => { setAvisarPergunta(false); void comecar(true); }}
         />
       ) : null}
     </View>
