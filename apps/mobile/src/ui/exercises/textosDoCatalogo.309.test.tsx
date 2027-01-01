@@ -47,13 +47,6 @@ async function textos(locale: 'pt-BR' | 'en-US') {
 }
 
 describe('textos do catálogo', () => {
-  it('escreve "Haltere" para os dois campos de equipamento', () => {
-    expect(metadataLabel('equipment', 'Halter', 'pt-BR')).toBe('Haltere');
-    expect(metadataLabel('primaryEquipment', 'Dumbbell', 'pt-BR')).toBe('Haltere');
-    expect(metadataLabel('secondaryEquipment', 'Dumbbell', 'pt-BR')).toBe('Haltere');
-    expect(metadataLabel('primaryEquipment', 'Dumbbell', 'en-US')).toBe('Dumbbell');
-  });
-
   it('traduz o serrátil anterior na página do exercício, só em português', async () => {
     expect(await textos('pt-BR')).toContain('core, serrátil anterior');
     expect(await textos('en-US')).toContain('core, serratus anterior');

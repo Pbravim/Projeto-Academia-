@@ -23,7 +23,7 @@ const LABELS: Record<Exclude<MetadataField, 'secondaryEquipment'>, Record<string
     'Barra olimpica':        { 'pt-BR': 'Barra olímpica',        'en-US': 'Olympic barbell' },
     'Barra W':               { 'pt-BR': 'Barra W',               'en-US': 'EZ bar' },
     'Haltere':               { 'pt-BR': 'Haltere',               'en-US': 'Dumbbell' },
-    'Halter':                { 'pt-BR': 'Haltere',               'en-US': 'Dumbbell' },
+    'Halter':                { 'pt-BR': 'Halter',                'en-US': 'Dumbbell' },
     'Cabo':                  { 'pt-BR': 'Cabo',                  'en-US': 'Cable' },
     'Cabo/Polia':            { 'pt-BR': 'Cabo/Polia',            'en-US': 'Cable/Pulley' },
     'Maquina':               { 'pt-BR': 'Máquina',               'en-US': 'Machine' },
@@ -106,7 +106,7 @@ const LABELS: Record<Exclude<MetadataField, 'secondaryEquipment'>, Record<string
   },
   primaryEquipment: {
     'Barbell':              { 'pt-BR': 'Barra',                     'en-US': 'Barbell' },
-    'Dumbbell':             { 'pt-BR': 'Haltere',                   'en-US': 'Dumbbell' },
+    'Dumbbell':             { 'pt-BR': 'Halter',                    'en-US': 'Dumbbell' },
     'Cable':                { 'pt-BR': 'Cabo (polia)',              'en-US': 'Cable' },
     'Smith Machine':        { 'pt-BR': 'Máquina Smith',             'en-US': 'Smith machine' },
     'Hack Squat Machine':   { 'pt-BR': 'Máquina hack',              'en-US': 'Hack squat machine' },
