@@ -4,6 +4,7 @@ import type { PecaDivulgacao } from '@academia/contracts';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { type CanalPecaDivulgacao, type PecaDivulgacao as PecaDb, Prisma } from '@prisma/client';
 
+import { exigirAcompanhamentoAtivoParaAluno } from '../assinatura-profissional/acompanhamento-somente-leitura';
 import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
@@ -173,6 +174,8 @@ export class PecasDivulgacaoService {
       if (!vinculo) throw new NotFoundException('Peça não encontrada.');
       const [travada] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM pecas_divulgacao WHERE id = ${pecaId} AND revogada_em IS NULL FOR UPDATE`;
       if (!travada) throw new NotFoundException('Peça não encontrada.');
+      // Aceite novo é conteúdo novo para o personal: recusado no Modo de consulta (#150). Revogar segue aberto.
+      await exigirAcompanhamentoAtivoParaAluno(tx, pecaRef.vinculoId);
       const pendentes = await tx.canalPecaDivulgacao.findMany({ where: { pecaId }, select: { id: true, chave: true, aceitoEm: true } });
       const porChave = new Map(pendentes.map((canal) => [canal.chave, canal]));
       const ids = selecionados.map(({ chave }) => porChave.get(chave));

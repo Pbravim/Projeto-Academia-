@@ -31,6 +31,7 @@ import { RegistrarPesoUseCase } from '../application/peso/use-cases/RegistrarPes
 import { UpdateRegistroPesoUseCase } from '../application/peso/use-cases/UpdateRegistroPesoUseCase';
 import { PlanosPrescritos } from '../application/plano/PlanosPrescritos';
 import { PropostasPlano } from '../application/plano/PropostasPlano';
+import { RecusasDoEnvioDoRelatorio } from '../application/plano/RecusasDoEnvioDoRelatorio';
 import { umPorVez } from '../application/plano/umPorVez';
 import { AplicarBlocoDoDiaUseCase } from '../application/plano/use-cases/AplicarBlocoDoDiaUseCase';
 import { EnviarRelatorioDoCicloUseCase } from '../application/plano/use-cases/EnviarRelatorioDoCicloUseCase';
@@ -548,6 +549,7 @@ const gerarRelatorioDoCiclo = new GerarRelatorioDoCicloUseCase({
     perfil: perfilCorporal, fotos: fotosDeProgresso, now: () => new Date(),
 });
 const relatoriosCicloApi = new RelatoriosCicloApi(API_BASE_URL, () => authSession.getAccessToken(), buscar);
+const recusasDoRelatorio = new RecusasDoEnvioDoRelatorio();
 /** P5: a cópia do relatório vai ao personal que publicou o plano em uso, se o aluno ligou o compartilhamento. */
 const enviarRelatorioDoCiclo = new EnviarRelatorioDoCicloUseCase({
   relatorio: gerarRelatorioDoCiclo,
@@ -564,6 +566,7 @@ const enviarRelatorioDoCiclo = new EnviarRelatorioDoCicloUseCase({
     return contaId ? prescricoesDaConta(contaId).planosRecebidos() : [];
   },
   api: relatoriosCicloApi,
+  recusas: recusasDoRelatorio,
 });
 /**
  * Sem conexão ou sem conta, o envio fica para a próxima vez; nunca atrapalha a tela. Um envio por
@@ -608,7 +611,7 @@ export const mobileDependencies = {
     vinculos: vinculosApi,
     situacaoDoPersonal,
     avaliacoes: avaliacoesApi,
-    relatoriosCiclo: { api: relatoriosCicloApi, aoLigar: enviarRelatorioDoCicloSemEsperar },
+    relatoriosCiclo: { api: relatoriosCicloApi, aoLigar: enviarRelatorioDoCicloSemEsperar, recusas: recusasDoRelatorio },
     chat: new ChatAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), buscar, chatPushRef.current, anexosChat, authSession),
     prescricoes: new PrescricoesApi(API_BASE_URL, () => authSession.getAccessToken(), buscar, async (exercicioId) => {
       const exercicio = (await exerciseRepository.findById(exercicioId))?.toPrimitives();

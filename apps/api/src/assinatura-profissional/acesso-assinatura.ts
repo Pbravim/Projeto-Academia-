@@ -34,7 +34,7 @@ export class AssinaturaSuspensaException extends ForbiddenException {
 }
 
 /** A linha traz o relógio do BANCO, a mesma fonte dos demais prazos dos gates (convite, espera, remoção). */
-type AssinaturaLida = VigenciaAssinatura & { agora: Date };
+export type AssinaturaLida = VigenciaAssinatura & { agora: Date };
 
 /** Sem linha de assinatura não há prazo a contar; com ela, vale o relógio lido na mesma consulta. */
 function acessoLido(assinatura: AssinaturaLida | undefined): AcessoAssinatura {
@@ -72,6 +72,11 @@ export async function acessoDaAssinaturaDoVinculo(db: Leitor, vinculoId: string)
     FROM vinculos_acompanhamento v
     JOIN assinaturas_profissionais a ON a.user_id = v.personal_id
     WHERE v.id = ${vinculoId}`;
+  return acessoDoVinculoPelaAssinatura(db, vinculoId, assinatura);
+}
+
+/** O mesmo acesso para quem já leu a assinatura na consulta do vínculo; só a transição do piloto pode consultar o banco. */
+export async function acessoDoVinculoPelaAssinatura(db: Leitor, vinculoId: string, assinatura: AssinaturaLida | undefined): Promise<AcessoAssinatura> {
   return (await comTransicaoDoPiloto(acessoLido(assinatura), () => transicaoPilotoDoVinculo(db, vinculoId))).acesso;
 }
 

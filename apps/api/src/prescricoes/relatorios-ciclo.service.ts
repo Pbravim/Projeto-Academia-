@@ -4,6 +4,7 @@ import type {
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
+import { exigirAcompanhamentoAtivoPelaSituacao, type SituacaoLidaDoVinculo } from '../assinatura-profissional/acompanhamento-somente-leitura';
 import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
@@ -48,7 +49,9 @@ export class RelatoriosCicloService {
     const atualizadoEm = new Date();
     try {
       await this.prisma.$transaction(async (tx) => {
-        await this.vinculoDoAluno(tx, alunoId, vinculoId, 'ativo');
+        const situacao = await this.vinculoDoAluno(tx, alunoId, vinculoId, 'ativo');
+        // A cópia é conteúdo novo para o personal: recusada no Modo de consulta (#150). Consultar e desligar seguem abertos.
+        await exigirAcompanhamentoAtivoPelaSituacao(tx, vinculoId, situacao);
         if (!await tx.compartilhamentoRelatorioCiclo.findUnique({ where: { vinculoId } })) throw new ForbiddenException(DESLIGADO);
         // Só o ciclo de um plano que este personal publicou para este aluno.
         const plano = await tx.planoPrescrito.findUnique({ where: { id_versao: { id: dados.planoId, versao: dados.versao } }, select: { vinculoId: true } });
@@ -95,16 +98,22 @@ export class RelatoriosCicloService {
   /**
    * Vínculo de outro aluno responde igual a vínculo que não existe. Quem vai gravar (`ativo` ou
    * `qualquer`) trava a linha do vínculo: ligar duas vezes ao mesmo tempo entra em fila, e ligar ou
-   * enviar espera um encerramento em curso terminar antes de decidir.
+   * enviar espera um encerramento em curso terminar antes de decidir. A mesma consulta traz o que
+   * o envio precisa saber do Modo de consulta.
    */
-  private async vinculoDoAluno(tx: Prisma.TransactionClient, alunoId: string, vinculoId: string, modo: 'consulta' | 'qualquer' | 'ativo') {
+  private async vinculoDoAluno(tx: Prisma.TransactionClient, alunoId: string, vinculoId: string, modo: 'consulta' | 'qualquer' | 'ativo'): Promise<SituacaoLidaDoVinculo> {
     if (modo === 'consulta') {
       if (!await tx.vinculoAcompanhamento.findFirst({ where: { id: vinculoId, alunoId }, select: { id: true } })) throw new NotFoundException('Vínculo não encontrado.');
-      return;
+      return {};
     }
     const soAtivo = modo === 'ativo' ? Prisma.sql`AND encerrado_em IS NULL` : Prisma.empty;
-    const [vinculo] = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM vinculos_acompanhamento WHERE id = ${vinculoId} AND aluno_id = ${alunoId} ${soAtivo} FOR NO KEY UPDATE`;
+    const [vinculo] = await tx.$queryRaw<({ id: string } & SituacaoLidaDoVinculo)[]>`
+      SELECT id, clock_timestamp() AS agora,
+        EXISTS (SELECT 1 FROM vinculos_em_consulta q WHERE q.vinculo_id = vinculos_acompanhamento.id) AS "emConsulta",
+        (SELECT a.vigencia_inicio FROM assinaturas_profissionais a WHERE a.user_id = vinculos_acompanhamento.personal_id) AS "vigenciaInicio",
+        (SELECT a.vigencia_fim FROM assinaturas_profissionais a WHERE a.user_id = vinculos_acompanhamento.personal_id) AS "vigenciaFim"
+      FROM vinculos_acompanhamento WHERE id = ${vinculoId} AND aluno_id = ${alunoId} ${soAtivo} FOR NO KEY UPDATE`;
     if (!vinculo) throw new NotFoundException(modo === 'ativo' ? 'Vínculo ativo não encontrado.' : 'Vínculo não encontrado.');
+    return vinculo;
   }
 }

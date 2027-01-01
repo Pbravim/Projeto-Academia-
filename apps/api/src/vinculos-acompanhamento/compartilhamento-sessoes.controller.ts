@@ -39,6 +39,7 @@ export class CompartilhamentoSessoesController {
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: ConfiguracaoCompartilhamentoResponseDto })
   @ApiBadRequestResponse({ type: ErroCompartilhamentoDto })
+  @ApiForbiddenResponse({ type: ErroCompartilhamentoDto, description: 'Vínculo só para leitura no momento: `code` `ACOMPANHAMENTO_SOMENTE_LEITURA`, sem revelar o motivo ao aluno.' })
   @ApiNotFoundResponse({ type: ErroCompartilhamentoDto })
   conceder(@CurrentUser() conta: Conta, @Param('id', ParseUUIDPipe) id: string, @Body() body: ConfiguracaoCompartilhamentoDto) {
     return this.service.conceder(conta.id, id, body);

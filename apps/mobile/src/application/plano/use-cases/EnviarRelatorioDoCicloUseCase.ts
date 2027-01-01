@@ -1,7 +1,9 @@
 import type { CompartilhamentoRelatorioCiclo, EnviarRelatorioCiclo } from '@academia/contracts';
 
 import type { RelatorioDoCiclo } from '../../../domain/plano/relatorioDoCiclo';
+import { acompanhamentoSomenteLeitura } from '../../../infrastructure/vinculos-acompanhamento/recusaVinculoEmConsulta';
 import { copiaDoRelatorioDoCiclo } from '../copiaDoRelatorioDoCiclo';
+import type { RecusasDoEnvioDoRelatorio } from '../RecusasDoEnvioDoRelatorio';
 
 export interface EnviarRelatorioDoCicloDependencies {
   relatorio: { execute(): Promise<RelatorioDoCiclo | null> };
@@ -15,9 +17,11 @@ export interface EnviarRelatorioDoCicloDependencies {
     compartilhamento(vinculoId: string): Promise<CompartilhamentoRelatorioCiclo>;
     enviar(vinculoId: string, copia: EnviarRelatorioCiclo): Promise<{ atualizadoEm: string }>;
   };
+  /** Guarda se o vínculo está só para leitura, para o cartão dele avisar o aluno. */
+  recusas?: Pick<RecusasDoEnvioDoRelatorio, 'registrar'>;
 }
 
-export type ResultadoDoEnvio = 'enviado' | 'sem-plano-do-personal' | 'desligado' | 'sem-relatorio' | 'nao-cabe' | 'mudou';
+export type ResultadoDoEnvio = 'enviado' | 'sem-plano-do-personal' | 'desligado' | 'sem-relatorio' | 'nao-cabe' | 'mudou' | 'somente-leitura';
 
 /**
  * Manda ao personal a cópia do relatório do ciclo em uso. Só vai o ciclo de um plano que esse
@@ -43,7 +47,14 @@ export class EnviarRelatorioDoCicloUseCase {
     if (!relatorio) return 'sem-relatorio';
     const copia = copiaDoRelatorioDoCiclo(relatorio, emUso.prescritoId, emUso.versao);
     if (!copia) return 'nao-cabe';
-    await this.deps.api.enviar(publicado.vinculoId, copia);
+    try {
+      await this.deps.api.enviar(publicado.vinculoId, copia);
+    } catch (erro) {
+      if (!acompanhamentoSomenteLeitura(erro)) throw erro;
+      this.deps.recusas?.registrar(publicado.vinculoId, true);
+      return 'somente-leitura';
+    }
+    this.deps.recusas?.registrar(publicado.vinculoId, false);
     return 'enviado';
   }
 }

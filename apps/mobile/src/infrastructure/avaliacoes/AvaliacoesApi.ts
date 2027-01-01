@@ -1,9 +1,9 @@
 import type {
-  Avaliacao, CodigoVinculoEmConsulta, CorrigirAvaliacao, PapelNoVinculo, PoseFotoAvaliacao, RevisaoAvaliacao, SalvarAvaliacao,
+  Avaliacao, CorrigirAvaliacao, PapelNoVinculo, PoseFotoAvaliacao, RevisaoAvaliacao, SalvarAvaliacao,
 } from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
-import { codigoDaRecusa, RecusaApiError } from '../vinculos-acompanhamento/recusaVinculoEmConsulta';
+import { codigoDaRecusa, type CodigoRecusa, RecusaApiError } from '../vinculos-acompanhamento/recusaVinculoEmConsulta';
 
 export class AvaliacoesApi {
   constructor(
@@ -76,7 +76,7 @@ export class AvaliacoesApi {
 }
 
 export class AvaliacoesApiError extends RecusaApiError {
-  constructor(status: number, code?: CodigoVinculoEmConsulta) {
+  constructor(status: number, code?: CodigoRecusa) {
     super('Avaliação indisponível', status, code);
   }
 }

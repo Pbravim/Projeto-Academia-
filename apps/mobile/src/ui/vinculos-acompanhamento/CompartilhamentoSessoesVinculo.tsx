@@ -6,6 +6,7 @@ import * as Network from 'expo-network';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 
+import { acompanhamentoSomenteLeitura } from '../../infrastructure/vinculos-acompanhamento/recusaVinculoEmConsulta';
 import type { VinculoAcompanhamentoApi } from '../../infrastructure/vinculos-acompanhamento/VinculoAcompanhamentoApi';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
@@ -20,6 +21,7 @@ const textos = {
     salvar: 'Atualizar período', revogar: 'Revogar acesso', confirmarRevogar: 'Confirmar revogação', cancelar: 'Cancelar',
     carregando: 'Consultando autorização…', processando: 'Salvando autorização…', semAutorizacao: 'Este vínculo não tem um período autorizado.', vazio: 'Nenhuma sessão concluída no período.',
     offline: 'Sem conexão. Os dados compartilhados foram removidos desta tela.', erro: 'Não foi possível consultar ou salvar. Tente novamente com conexão.',
+    somenteLeitura: 'Este acompanhamento está somente para leitura no momento. Não é possível compartilhar um novo período.',
     erroAcesso: 'A autorização ou o vínculo não estão mais ativos. Os resultados foram removidos.', sessao: 'Concluída em', ficha: 'Ficha', atualizar: 'Atualizar lista', mais: 'Carregar mais',
     retorno: (n: number) => `Sessões de acompanhamentos anteriores autorizadas no aceite: ${n}`, retornoRevogado: 'As sessões anteriores não estão mais compartilhadas.',
     revogarRetorno: 'Revogar sessões anteriores', confirmarRevogarRetorno: 'Confirmar revogação das sessões anteriores',
@@ -31,6 +33,7 @@ const textos = {
     salvar: 'Update period', revogar: 'Revoke access', confirmarRevogar: 'Confirm revocation', cancelar: 'Cancel',
     carregando: 'Checking authorization…', processando: 'Saving authorization…', semAutorizacao: 'This relationship has no authorized period.', vazio: 'No completed sessions in this period.',
     offline: 'Offline. Shared data was cleared from this screen.', erro: 'Could not load or save. Try again while connected.',
+    somenteLeitura: 'This coaching relationship is read-only right now. A new period cannot be shared.',
     erroAcesso: 'Authorization or relationship is no longer active. Results were cleared.', sessao: 'Completed', ficha: 'Plan', atualizar: 'Refresh list', mais: 'Load more',
     retorno: (n: number) => `Sessions from previous coaching authorized on acceptance: ${n}`, retornoRevogado: 'Previous sessions are no longer shared.',
     revogarRetorno: 'Revoke previous sessions', confirmarRevogarRetorno: 'Confirm revoking previous sessions',
@@ -40,7 +43,7 @@ const textos = {
 interface Texto {
   titulo: string; descricao: string; inicio: string; fim: string; fuso: string; conceder: string; salvar: string;
   revogar: string; confirmarRevogar: string; cancelar: string; carregando: string; processando: string;
-  semAutorizacao: string; vazio: string; offline: string; erro: string; erroAcesso: string; sessao: string;
+  semAutorizacao: string; vazio: string; offline: string; erro: string; somenteLeitura: string; erroAcesso: string; sessao: string;
   ficha: string; atualizar: string; mais: string; retorno: (n: number) => string; retornoRevogado: string;
   revogarRetorno: string; confirmarRevogarRetorno: string;
 }
@@ -87,7 +90,7 @@ function EditorAluno({ api, vinculoId, nome, text }: Props & { text: Texto }) {
   const [inicio, setInicio] = useState(today()); const [fim, setFim] = useState(today());
   const [config, setConfig] = useState<ConfiguracaoCompartilhamentoSessoes | null>(null);
   const [loaded, setLoaded] = useState(false); const [busy, setBusy] = useState(false);
-  const [erro, setErro] = useState(false); const [confirmar, setConfirmar] = useState(false);
+  const [erro, setErro] = useState<boolean | 'somenteLeitura'>(false); const [confirmar, setConfirmar] = useState(false);
   const generation = useRef(0);
 
   const consultar = useCallback(async () => {
@@ -101,7 +104,7 @@ function EditorAluno({ api, vinculoId, nome, text }: Props & { text: Texto }) {
   async function conceder() {
     setBusy(true); setErro(false);
     try { const saved = await api.concederCompartilhamento(vinculoId, { inicio, fim, fuso: zone }); setConfig(saved); }
-    catch { setErro(true); }
+    catch (falha) { setErro(acompanhamentoSomenteLeitura(falha) ? 'somenteLeitura' : true); }
     finally { setBusy(false); }
   }
   async function revogar() {
@@ -117,9 +120,10 @@ function EditorAluno({ api, vinculoId, nome, text }: Props & { text: Texto }) {
     {busy ? <Text accessibilityLiveRegion="polite" style={styles.muted}>{loaded ? text.processando : text.carregando}</Text> : null}
     <PeriodoConcedido config={config} locale={locale} text={text} styles={styles} />
     <CamposPeriodo {...{ inicio, fim, setInicio, setFim, busy, locale, zone, text, styles }} />
-    {erro ? <Text accessibilityRole="alert" style={styles.error}>{text.erro}</Text> : null}
-    {erro ? <SecondaryButton disabled={busy} label={text.atualizar} onPress={() => { void consultar(); }} /> : null}
-    <SecondaryButton disabled={busy || !loaded} label={vigente ? text.salvar : text.conceder} onPress={() => { void conceder(); }} />
+    {erro ? <Text accessibilityRole="alert" style={styles.error}>{erro === 'somenteLeitura' ? text.somenteLeitura : text.erro}</Text> : null}
+    {/* Só para leitura: repetir não muda a resposta, então não há "atualizar" e conceder fica desabilitado; revogar segue disponível. */}
+    {erro === true ? <SecondaryButton disabled={busy} label={text.atualizar} onPress={() => { void consultar(); }} /> : null}
+    <SecondaryButton disabled={busy || !loaded || erro === 'somenteLeitura'} label={vigente ? text.salvar : text.conceder} onPress={() => { void conceder(); }} />
     {vigente ? <RevogarPeriodo {...{ nome, busy, confirmar, setConfirmar, text }} onRevogar={() => { void revogar(); }} /> : null}
   </View>;
 }

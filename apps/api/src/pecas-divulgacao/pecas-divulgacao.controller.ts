@@ -58,6 +58,7 @@ export class PecasDivulgacaoController {
   @Header('Cache-Control', 'private, no-store')
   @ApiOkResponse({ type: PecaDivulgacaoDto, description: 'Aceite idempotente; registros anteriores preservam sua data.' })
   @ApiBadRequestResponse(erro)
+  @ApiForbiddenResponse({ ...erro, description: 'Vínculo só para leitura no momento: `code` `ACOMPANHAMENTO_SOMENTE_LEITURA`, sem revelar o motivo ao aluno.' })
   @ApiNotFoundResponse(erro)
   aprovar(@CurrentUser() conta: { id: string }, @Param('id', new ParseUUIDPipe()) id: string, @Body() dados: CanaisPecaDivulgacaoDto) {
     return this.pecas.aprovar(conta.id, id, dados);

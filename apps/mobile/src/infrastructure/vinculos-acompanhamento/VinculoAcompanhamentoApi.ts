@@ -5,6 +5,8 @@ import type {
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
 
+import { codigoDaRecusa,type CodigoRecusa } from './recusaVinculoEmConsulta';
+
 export class VinculoAcompanhamentoApi {
   constructor(
     private readonly baseUrl: string,
@@ -94,7 +96,7 @@ export class VinculoAcompanhamentoApi {
       body: body ? JSON.stringify(body) : undefined,
     });
     if (response.status === 401) throw new NotAuthenticatedError();
-    if (!response.ok) throw new VinculoAcompanhamentoApiError(response.status);
+    if (!response.ok) throw new VinculoAcompanhamentoApiError(response.status, response.status === 403 ? await codigoDaRecusa(response) : undefined);
     return response;
   }
 }
@@ -103,9 +105,9 @@ function sufixoCursor(cursor?: string) {
   return cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
 }
 
-/** Falha HTTP com o status, para a UI distinguir perda de acesso (403/404/409) de falha de rede. */
+/** Falha HTTP com o status, para a UI distinguir perda de acesso (403/404/409) de falha de rede; no 403, o código da recusa. */
 export class VinculoAcompanhamentoApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly code?: CodigoRecusa) {
     super('Vínculo de acompanhamento indisponível');
   }
 }

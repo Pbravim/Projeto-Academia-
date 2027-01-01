@@ -1,9 +1,17 @@
 /**
  * Campo `code` do 403 que o PERSONAL recebe ao tentar atender (mensagem, ficha, avaliação) um
  * vínculo que está em Modo de consulta pela redução do limite de alunos ativos. O aluno nunca
- * recebe este código: na conversa ele recebe o neutro `CONVERSA_SOMENTE_LEITURA`.
+ * recebe este código: na conversa ele recebe o neutro `CONVERSA_SOMENTE_LEITURA` e, nas demais
+ * ações recusadas, o neutro `ACOMPANHAMENTO_SOMENTE_LEITURA`.
  */
 export type CodigoVinculoEmConsulta = 'VINCULO_EM_CONSULTA';
+
+/**
+ * Campo `code` do 403 que o ALUNO recebe ao aplicar dia de proposta, compartilhar sessões, aprovar
+ * canal de peça ou enviar o relatório de ciclo num vínculo em Modo de consulta (limite de alunos reduzido, assinatura do personal
+ * vencida além da tolerância ou transição do piloto). É neutro: não revela a conta do personal.
+ */
+export type CodigoAcompanhamentoSomenteLeitura = 'ACOMPANHAMENTO_SOMENTE_LEITURA';
 
 /** Campo `code` do 400 da escolha prévia recusada. */
 export type CodigoEscolhaVinculosAtivos = 'ESCOLHA_ACIMA_DO_LIMITE' | 'ESCOLHA_COM_VINCULO_INVALIDO' | 'ESCOLHA_SEM_REDUCAO_PROGRAMADA';

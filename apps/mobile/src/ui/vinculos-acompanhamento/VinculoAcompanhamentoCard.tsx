@@ -48,7 +48,7 @@ export function VinculoAcompanhamentoCard({ registro, resumo, avaliacoes, chat, 
         <FerramentasDoVinculoAtivo {...{ registro, nome, resumo, compartilhamento, itens, pecasDivulgacao, suspenso }} />
       ) : null}
       {relatoriosCiclo ? (
-        <RelatorioCicloVinculo api={relatoriosCiclo.api} aoLigar={relatoriosCiclo.aoLigar} vinculoId={registro.id} papel={registro.papel}
+        <RelatorioCicloVinculo api={relatoriosCiclo.api} aoLigar={relatoriosCiclo.aoLigar} recusas={relatoriosCiclo.recusas} vinculoId={registro.id} papel={registro.papel}
           ativo={registro.estado === 'ativo'} />
       ) : null}
       {avaliacoes && (registro.papel === 'aluno' || registro.estado === 'ativo') ? (
