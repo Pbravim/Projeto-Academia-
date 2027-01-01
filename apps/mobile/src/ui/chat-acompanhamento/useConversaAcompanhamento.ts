@@ -164,9 +164,8 @@ export function useConversaAcompanhamento({ api, id, papel, rascunho, editar }: 
     const assinatura = AppState.addEventListener('change', (estado) => {
       setVisivel(estado === 'active');
       if (estado !== 'active') return;
-      // A busca interrompida pela saída pode nunca responder; a da volta não espera por ela.
-      emSilencio.current = false;
-      void (abertaAgora.current ? atualizar() : consultar());
+      // Como pedida: não espera a busca interrompida pela saída e avisa se a conversa pode estar desatualizada.
+      void (abertaAgora.current ? atualizar(true) : consultar());
     });
     return () => { requisicao.current += 1; assinatura.remove(); };
   }, [atualizar, consultar]);

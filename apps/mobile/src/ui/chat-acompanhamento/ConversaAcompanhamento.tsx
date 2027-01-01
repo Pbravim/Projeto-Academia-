@@ -29,7 +29,6 @@ interface Props {
 
 export function ConversaAcompanhamento(props: Props) {
   const text = chatText[useLocale()];
-  const styles = makeStyles(useTheme());
   const [aberta, setAberta] = useState(false);
   const [avisoNotificacao, setAvisoNotificacao] = useState(false);
   const [rascunhoAtual, editar] = useState<Rascunho>(rascunhoVazio);
@@ -41,15 +40,15 @@ export function ConversaAcompanhamento(props: Props) {
         setAberta(true);
         void props.api.habilitarNotificacoes().then((habilitada) => setAvisoNotificacao(!habilitada)).catch(() => setAvisoNotificacao(true));
       }} />
-      {avisoNotificacao ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{text.notificacoesDesativadas}</Text> : null}
       {aberta ? (
-        <ConversaModal {...props} rascunho={rascunhoAtual} editar={editar} anexo={anexoPendente} editarAnexo={editarAnexo} fechar={() => setAberta(false)} />
+        <ConversaModal {...props} avisoNotificacao={avisoNotificacao} rascunho={rascunhoAtual} editar={editar} anexo={anexoPendente} editarAnexo={editarAnexo} fechar={() => setAberta(false)} />
       ) : null}
     </>
   );
 }
 
-function ConversaModal({ api, id, papel, nome, rotuloVoltar, fechar, rascunho, editar, anexo, editarAnexo }: Props & {
+function ConversaModal({ api, id, papel, nome, rotuloVoltar, avisoNotificacao, fechar, rascunho, editar, anexo, editarAnexo }: Props & {
+  avisoNotificacao: boolean;
   fechar: () => void;
   rascunho: Rascunho;
   editar: EditarRascunho;
@@ -66,16 +65,16 @@ function ConversaModal({ api, id, papel, nome, rotuloVoltar, fechar, rascunho, e
   const ocupada = consulta.estado === 'carregando' || atualizacao === 'carregando';
 
   return (
-    <JanelaDoApp teclado="sempre" titulo={nome} voltar={rotuloVoltar ?? text.fechar} onVoltar={fechar}
+    <JanelaDoApp teclado="sempre" coberta={!conversa.visivel} titulo={nome} voltar={rotuloVoltar ?? text.fechar} onVoltar={fechar}
       acao={<BotaoIcone icone="refresh" rotulo={text.atualizar} cor={ocupada ? c.tabText : c.tabBarText} disabled={ocupada}
         onPress={() => { void (pagina ? atualizar(true) : consultar()); }} />}
       rodape={pagina?.podeEnviar ? <ComporMensagem {...{ rascunho, editar, anexo, anexos }} enviar={() => { void conversa.enviar(); }} /> : null}>
       <View style={styles.tela}>
+        {avisoNotificacao ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{text.notificacoesDesativadas}</Text> : null}
         {atualizacao === 'falhou' ? <Cartao erro texto={text.erroAtualizar} /> : null}
         {pagina ? <Mensagens {...{ api, id, papel, rascunho, editar, conversa, pagina }} /> : (
           <EstadoConsulta estado={consulta.estado} repetir={() => { void consultar(); }} />
         )}
-        {conversa.visivel ? null : <View style={styles.cobertura} />}
         {pagina && !pagina.podeEnviar ? (
           <Cartao texto={textoSomenteLeitura(text, papel, pagina.motivoSomenteLeitura, pagina.vinculoEmConsulta)} />
         ) : null}
@@ -199,7 +198,7 @@ function Mensagens({ api, id, papel, rascunho, editar, conversa, pagina }: {
       ) : null}
       {erroRemocao ? <Cartao erro texto={erroRemocao === 'vencido' ? text.prazoRemocaoVencido : text.erroRemocao} /> : null}
       {acoes ? (
-        <AcoesDaMensagem mensagem={acoes.linha.mensagem} removivel={podeRemover(acoes.linha)} confirmando={acoes.confirmando}
+        <AcoesDaMensagem coberta={!conversa.visivel} mensagem={acoes.linha.mensagem} removivel={podeRemover(acoes.linha)} confirmando={acoes.confirmando}
           pedirConfirmacao={() => pedirRemocao(acoes.linha)} confirmar={() => remover(acoes.linha)} fechar={() => setAcoes(null)} />
       ) : null}
     </View>
@@ -235,8 +234,6 @@ function Cartao({ titulo, texto, erro = false }: { titulo?: string; texto?: stri
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     area: { flex: 1 },
-    // Fora do primeiro plano, a conversa não aparece na lista de apps recentes.
-    cobertura: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 1, backgroundColor: c.background },
     tela: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center', gap: 8 },
     conteudo: { paddingHorizontal: 20, paddingVertical: 12 },
     anteriores: { gap: 8, paddingVertical: 8 },
@@ -254,6 +251,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     },
     novasTexto: { color: c.accentText, fontSize: 14, fontWeight: '800' },
     pressionado: { opacity: c.pressedOpacity },
-    meta: { color: c.textMeta, fontSize: 14, fontWeight: '600' },
+    meta: { paddingHorizontal: 20, paddingTop: 8, color: c.textMeta, fontSize: 14, fontWeight: '600' },
   });
 }

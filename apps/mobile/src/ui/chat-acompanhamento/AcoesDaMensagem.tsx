@@ -9,6 +9,8 @@ import { useTheme } from '../shared/theme';
 import { chatText } from './translations';
 
 interface Props {
+  /** O app saiu do primeiro plano: o painel também traz o texto da mensagem. */
+  coberta: boolean;
   mensagem: MensagemAcompanhamento;
   removivel: boolean;
   /** Mostra só a confirmação de remoção. */
@@ -24,7 +26,7 @@ export function compartilharTexto({ texto }: MensagemAcompanhamento) {
 }
 
 /** Painel de baixo com as ações de uma mensagem e a confirmação de remoção. */
-export function AcoesDaMensagem({ mensagem, removivel, confirmando, pedirConfirmacao, confirmar, fechar }: Props) {
+export function AcoesDaMensagem({ coberta, mensagem, removivel, confirmando, pedirConfirmacao, confirmar, fechar }: Props) {
   const text = chatText[useLocale()];
   const styles = makeStyles(useTheme());
   const { bottom } = useAreaSegura();
@@ -63,6 +65,7 @@ export function AcoesDaMensagem({ mensagem, removivel, confirmando, pedirConfirm
             </>
           )}
         </View>
+        {coberta ? <View style={styles.cobertura} /> : null}
       </View>
     </Modal>
   );
@@ -71,6 +74,7 @@ export function AcoesDaMensagem({ mensagem, removivel, confirmando, pedirConfirm
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     tela: { flex: 1, justifyContent: 'flex-end' },
+    cobertura: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: c.background },
     fundo: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: c.overlay },
     painel: {
       gap: 12, padding: 20, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.card,

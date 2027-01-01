@@ -8,7 +8,7 @@
 - A mensagem enviada aparece na hora, com "Enviando" embaixo. Após falha, fica na conversa com reenviar e descartar, e o campo continua livre. O reenvio mantém o identificador da tentativa.
 - A primeira falha de confirmação tenta de novo sozinha, uma vez, depois de 3 segundos. Se a busca trouxer a mensagem já gravada, a pendente some. Sem resposta em 20 segundos, o pedido conta como falha.
 - Com uma mensagem ainda não resolvida e texto novo no campo, "Enviar" espera e um aviso acima do campo diz o motivo. Quem envia lendo mensagens antigas é levado ao fim.
-- Em segundo plano a conversa fica coberta. Na volta, atualiza sem recarregar: o lugar e as páginas antigas ficam. O texto do campo só se perde com o acesso.
+- Em segundo plano a janela inteira fica coberta, com a composição e o painel de ações. Na volta, atualiza sem recarregar: o lugar e as páginas antigas ficam, e um cartão avisa se a atualização falhar. O texto do campo só se perde com o acesso.
 - Toque longo abre as ações: copiar ou enviar, e remover para todos nos primeiros 15 minutos, com confirmação. As mesmas ações existem como ações de acessibilidade, e a remoção também tem botão ao lado da bolha.
 - Com a conversa aberta e em primeiro plano, mensagens novas chegam sozinhas a cada 15 segundos, sem apagar o que está na tela. Quem está lendo mensagens antigas não é puxado: aparece o botão "Novas mensagens".
 - Carregamento, vazio, erro e somente leitura aparecem em cartão. Falha ao atualizar mantém as mensagens já carregadas.

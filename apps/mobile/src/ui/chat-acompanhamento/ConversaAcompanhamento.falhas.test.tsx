@@ -1,6 +1,6 @@
 import type { EnviarMensagemAcompanhamento, MensagemAcompanhamento, PaginaConversaAcompanhamento, PapelNoVinculo } from '@academia/contracts';
 import { createElement, type ReactNode, type Ref, useImperativeHandle } from 'react';
-import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
+import TestRenderer, { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConversaAcompanhamento } from './ConversaAcompanhamento';
@@ -199,12 +199,50 @@ describe('segundo plano', () => {
     expect(api.consultar).toHaveBeenCalledTimes(3);
   });
 
+  it('cobre também a composição e o painel de ações, sem fechar nenhum dos dois', async () => {
+    await abrir();
+    await escrever('Rascunho reservado');
+    await act(async () => { bolha().onLongPress(); });
+    await mudarEstado('background');
+    const [janela, painel] = tela.root.findAllByType('Modal');
+    for (const moldura of [janela, painel]) {
+      const ultima = moldura.findAllByType('View')[0].children.at(-1) as ReactTestInstance;
+      expect(ultima.props.style).toMatchObject({ position: 'absolute', top: 0, bottom: 0, backgroundColor: 'background' });
+    }
+    await mudarEstado('active');
+    expect(cobertura()).toHaveLength(0);
+    expect(textos()).toContain('Ações da mensagem');
+    expect(campo().value).toBe('Rascunho reservado');
+  });
+
+  it('avisa na volta sem rede que a conversa pode estar desatualizada, até a próxima busca', async () => {
+    const aviso = 'Não foi possível atualizar a conversa. As mensagens já carregadas continuam aqui.';
+    const api = await abrir();
+    await mudarEstado('background');
+    api.consultar.mockRejectedValueOnce(new Error('sem rede'));
+    await mudarEstado('active');
+    expect(textos()).toEqual(expect.arrayContaining([aviso, 'Treinei hoje']));
+    await esperar(INTERVALO_DE_ATUALIZACAO_MS);
+    expect(textos()).not.toContain(aviso);
+  });
+
   it('recarrega na volta quando a conversa ainda não tinha aberto', async () => {
     const api = await abrir((a) => { a.consultar.mockRejectedValueOnce(new Error('sem rede')); });
     await mudarEstado('background');
     await mudarEstado('active');
     expect(api.consultar).toHaveBeenCalledTimes(2);
     expect(textos()).toContain('Treinei hoje');
+  });
+});
+
+describe('aviso de notificações desativadas', () => {
+  it('aparece só dentro da conversa, e não empurra a tela de onde ela abriu', async () => {
+    const aviso = 'Notificações não ativadas neste dispositivo.';
+    await abrir((a) => { a.habilitarNotificacoes.mockResolvedValue(false); });
+    const noModal = tela.root.findByType('Modal').findAllByType('Text').map(({ props }) => props.children);
+    expect(noModal.filter((item) => item === aviso)).toHaveLength(1);
+    await tocar('Voltar aos vínculos');
+    expect(textos()).not.toContain(aviso);
   });
 });
 
