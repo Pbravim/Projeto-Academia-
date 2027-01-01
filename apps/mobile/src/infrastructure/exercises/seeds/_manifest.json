@@ -397,9 +397,9 @@
     },
     "ombros_press": {
       "status": "complete",
-      "exercise_count": 18,
+      "exercise_count": 19,
       "researched_at": "2026-06-10",
-      "catalog_version": 2,
+      "catalog_version": 3,
       "completed_at": "2026-06-10",
       "research_notes": "Sessão criada sob a regra de ≥10 bases. O catálogo já tinha 9 presses de ombro (seed-ex-015/016 + gif-ex-026 pike + gif-ex-068 elástico + gif-ex-069 Arnold + gif-ex-070/071 nuca smith/barra + gif-ex-072/073 sentado smith/barra) — enriquecidos aqui com movement_pattern 'Vertical Push', musculo_alvo por array (deltoide_anterior + deltoide_lateral), primary_equipment do vocabulário e alternativas. gif-ex-026 (pike push-up) estava sem sessão (não coberto por peito_press) e é vertical push de ombro — recolhido aqui. Pullover/elevações/upright row NÃO entram (raises e remada alta = ombros_lateral).",
       "completion_notes": "Universo de press vertical de ombro auditado contra 12 bases. Curva de retornos decrescentes: rodada 1 (ExRx + M&S + ISSA + BarBend) → +7 distintos; rodada 2 (Fitness Volt, SetForSet, Major Fitness, fitliferegime, Fitbod, PowerliftingTechnique, Peloton, Swolverine) → +2 (Z press, push press já marginais); rodada 3 → +0 (só variantes de técnica/tempo/posição). +9 registros novos (seed-ex-082..090): desenvolvimento na máquina (selectorized), desenvolvimento iso-lateral na máquina articulada (plate-loaded), desenvolvimento unilateral com haltere, desenvolvimento com halteres pegada neutra (Apolo), desenvolvimento unilateral no cabo, desenvolvimento bilateral no cabo (cable bar), push press com barra, flexão pino (handstand push-up), Z press (desenvolvimento sentado no chão). ExRx foi decisivo para separar iso-lateral/plate-loaded de selectorized e unilateral de bilateral (cabo e máquina). gif_path null (mídia é assunto separado).",
@@ -445,7 +445,6 @@
         "excluded_as_non_distinct": {
           "_comment": "Variações de técnica/ROM/tempo/posição/pegada cobertas por registros existentes via Layer 1 (mesmo movement_pattern + musculo_alvo).",
           "stability_position_variants": [
-            "Standing Dumbbell Shoulder Press (variante de estabilidade do sentado seed-ex-016)",
             "Standing Arnold Press (variante de estabilidade do Arnold gif-ex-069)",
             "Seated Cable Shoulder Press",
             "Half-Kneeling Cable Shoulder Press (variantes de base do cabo seed-ex-086/087)",
@@ -479,6 +478,7 @@
         "pike_handstand": "Pike push-up (gif-ex-026) e flexão pino/handstand (seed-ex-089) são os press verticais de peso corporal; group_muscles inclui 'Peito' (envolvimento real do bodyweight), mas musculo_alvo é deltoide para agrupar com os outros presses."
       },
       "review_flags_open": "3 flags abertos nesta sessão: gif-ex-069 (Arnold — ênfase lateral), seed-ex-088 (push press — category Power ausente do enum), seed-ex-090 (Z press — proximidade do desenvolvimento sentado). Ver `--list-flags`.",
+      "variant_additions_2027_01_01": "2027-01-01: por decisao do dono (#301), o desenvolvimento com halteres em pe tem registro proprio; antes era tratado como variante do sentado. Novo: seed-ex-424. Pesquisa em docs/exercises/research-desenvolvimento-halteres-em-pe.md.",
       "covers": [
         "seed-ex-015",
         "seed-ex-016",
@@ -497,7 +497,8 @@
         "gif-ex-070",
         "gif-ex-071",
         "gif-ex-072",
-        "gif-ex-073"
+        "gif-ex-073",
+        "seed-ex-424"
       ]
     },
     "ombros_lateral": {
