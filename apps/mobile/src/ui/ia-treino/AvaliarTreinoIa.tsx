@@ -11,7 +11,8 @@ import { useConsultaPrescricao } from '../prescricoes/useConsultaPrescricao';
 import { ContentCard } from '../shared/components/ContentCard';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
-import { useLocale } from '../shared/i18n';
+import { type AppLocale, useLocale } from '../shared/i18n';
+import { formatNumber } from '../shared/i18n/formatters';
 
 import { avaliacaoIaText, type MotivoErroAvaliacaoIa, type MotivoErroDecisaoIa } from './avaliacaoIaText';
 
@@ -227,9 +228,10 @@ function RelatorioAvaliacao({ ia, avaliacao, atualizar, aoAlterarFicha }: {
 function PropostaDeAlteracao({ proposta, bloqueado, decidindo, erro, decidir }: {
   proposta: PropostaAlteracaoIa; bloqueado: boolean; decidindo: boolean; erro?: MotivoErroDecisaoIa; decidir: (decisao: Decisao) => void;
 }) {
-  const texto = avaliacaoIaText[useLocale()];
+  const locale = useLocale();
+  const texto = avaliacaoIaText[locale];
   const { estilos } = usePrescricaoUi();
-  const recomendacao = resumoDaRecomendacao(texto, proposta.recomendacao);
+  const recomendacao = resumoDaRecomendacao(texto, locale, proposta.recomendacao);
   return (
     <ContentCard>
       <Text accessibilityRole="header" style={estilos.titulo}>{texto.proposta(proposta.numero, proposta.nomeFicha)}</Text>
@@ -255,10 +257,10 @@ function alteracao(texto: Texto, { tipo, exercicio, novoExercicio }: PropostaAlt
   return tipo === 'adicionar' ? texto.adicionar(novo) : texto.remover(atual);
 }
 
-function resumoDaRecomendacao(texto: Texto, recomendacao: PropostaAlteracaoIa['recomendacao']): string {
+function resumoDaRecomendacao(texto: Texto, locale: AppLocale, recomendacao: PropostaAlteracaoIa['recomendacao']): string {
   const { series, repeticoes, cargaKg, duracaoSegundos, descansoSegundos } = recomendacao ?? {};
   const volume = [series, repeticoes ?? (duracaoSegundos === undefined ? undefined : `${duracaoSegundos} s`)].filter((valor) => valor !== undefined).join(' × ');
-  return [volume, cargaKg === undefined ? '' : `${cargaKg} kg`, descansoSegundos === undefined ? '' : texto.descanso(descansoSegundos)].filter(Boolean).join(' · ');
+  return [volume, cargaKg === undefined ? '' : `${formatNumber(cargaKg, locale)} kg`, descansoSegundos === undefined ? '' : texto.descanso(descansoSegundos)].filter(Boolean).join(' · ');
 }
 
 /** Avaliações que já consumiram crédito neste vínculo. Se a consulta falhar, a lista só não aparece. */

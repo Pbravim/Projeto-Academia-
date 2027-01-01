@@ -87,7 +87,7 @@ export function ExercicioCard({ sessaoExercicio, series, mediaLocal, mediaOnline
         ) : null}
         {sessaoExercicio.nomeOriginalSnapshot ? (
           <Text style={styles.substituicaoBadge} numberOfLines={1}>
-            ↔ {sessaoExercicio.nomeOriginalSnapshot}
+            ↔ {exerciseNameLabel(sessaoExercicio.nomeOriginalSnapshot)}
           </Text>
         ) : null}
       </View>

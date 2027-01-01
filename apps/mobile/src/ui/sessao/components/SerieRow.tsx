@@ -79,7 +79,7 @@ export function DegrauChip({ segmento, ordemExibicao, realizado, locale, onRemov
           accessibilityRole="button"
           accessibilityLabel={t('sessao.degrau.removerN', {
             n: ordemExibicao,
-            carga: segmento.cargaKg ?? 0,
+            carga: formatCarga(segmento.cargaKg ?? 0, locale),
             reps: segmento.repeticoes ?? 0,
           })}
           onPress={() => onRemoverSegmento(segmento.id)}

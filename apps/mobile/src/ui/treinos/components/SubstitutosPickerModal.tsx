@@ -4,9 +4,11 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import { gruposComExatosPrimeiro, matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
+import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { JanelaDoApp } from '../../shared/components/JanelaDoApp';
+import { ListaEmPartes } from '../../shared/components/ListaEmPartes';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
 import { useLocale } from '../../shared/i18n/localeContext';
@@ -95,7 +97,7 @@ function CollapsibleGroup({
 
       {open ? (
         <View>
-          {items.map((ex) => {
+          <ListaEmPartes itens={items}>{(ex) => {
             const alreadyAdded = currentAlternativaIds.has(ex.id) || addedThisSession.has(ex.id);
             const isLoading = adding === ex.id;
             const playing = playingId === ex.id;
@@ -130,14 +132,14 @@ function CollapsibleGroup({
                   <Text style={[styles.itemName, alreadyAdded ? styles.itemNameAdded : null]}>
                     {exerciseNameLabel(ex.name)}
                   </Text>
-                  {ex.category ? <Text style={styles.itemMeta}>{ex.category}</Text> : null}
+                  {ex.category ? <Text style={styles.itemMeta}>{metadataLabel('category', ex.category, locale)}</Text> : null}
                 </View>
                 <Text style={[styles.actionIcon, alreadyAdded ? styles.actionIconAdded : null]}>
                   {isLoading ? '…' : alreadyAdded ? '✓' : '+'}
                 </Text>
               </Pressable>
             );
-          })}
+          }}</ListaEmPartes>
         </View>
       ) : null}
     </View>

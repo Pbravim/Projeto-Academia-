@@ -338,7 +338,7 @@ export function ExerciseCatalogScreen({
               >
                 <View style={styles.flex1}>
                   <Text style={styles.suggestionName}>{exerciseNameLabel(ex.name)}</Text>
-                  <Text style={styles.suggestionMeta}>{ex.category ? `${muscleGroupsLabel(ex.groupMuscles, locale)} · ${ex.category}` : muscleGroupsLabel(ex.groupMuscles, locale)}</Text>
+                  <Text style={styles.suggestionMeta}>{ex.category ? `${muscleGroupsLabel(ex.groupMuscles, locale)} · ${metadataLabel('category', ex.category, locale)}` : muscleGroupsLabel(ex.groupMuscles, locale)}</Text>
                 </View>
                 <Text style={styles.suggestionEditHint}>{t('exercises.catalog.editArrow')}</Text>
               </Pressable>

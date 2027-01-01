@@ -220,7 +220,7 @@ export function BiSetDetalheScreen({
           ? KG_VALUES[cargaIndexes[i]]
           : parseDecimalInput(cargaTexts[i]);
         if (!Number.isFinite(cargaNum) || cargaNum < 0) {
-          setFormError(t('sessao.biset.cargaInvalidaPara', { nome: item.sessaoExercicio.nomeSnapshot }));
+          setFormError(t('sessao.biset.cargaInvalidaPara', { nome: exerciseNameLabel(item.sessaoExercicio.nomeSnapshot) }));
           setIsSubmitting(false);
           return;
         }
@@ -228,7 +228,7 @@ export function BiSetDetalheScreen({
           ? repsIndexes[i] + 1
           : parseInt(repsTexts[i], 10);
         if (!Number.isInteger(repsNum) || repsNum < 1) {
-          setFormError(t('sessao.biset.repsInvalidasPara', { nome: item.sessaoExercicio.nomeSnapshot }));
+          setFormError(t('sessao.biset.repsInvalidasPara', { nome: exerciseNameLabel(item.sessaoExercicio.nomeSnapshot) }));
           setIsSubmitting(false);
           return;
         }
@@ -347,8 +347,8 @@ export function BiSetDetalheScreen({
           </View>
           <View style={styles.exerciciosHeader}>
             {grupoItens.map((item, i) => (
-              <Text key={item.sessaoExercicio.id} style={styles.headerExercicioNome} numberOfLines={1}>
-                {i > 0 ? ' + ' : ''}{exerciseNameLabel(item.sessaoExercicio.nomeSnapshot)}
+              <Text key={item.sessaoExercicio.id} style={styles.headerExercicioNome}>
+                {i > 0 ? '+ ' : ''}{exerciseNameLabel(item.sessaoExercicio.nomeSnapshot)}
               </Text>
             ))}
           </View>
@@ -389,7 +389,7 @@ export function BiSetDetalheScreen({
               <View key={item.sessaoExercicio.id} style={[styles.exercicioBlock, i > 0 ? styles.exercicioBlockSeparator : null]}>
                 <View style={styles.exercicioBlockHeader}>
                   <View style={styles.exercicioBlockMeta}>
-                    <Text style={styles.exercicioNome} numberOfLines={1}>{exerciseNameLabel(item.sessaoExercicio.nomeSnapshot)}</Text>
+                    <Text style={styles.exercicioNome}>{exerciseNameLabel(item.sessaoExercicio.nomeSnapshot)}</Text>
                     <View style={styles.exercicioMetaRow}>
                       <Text style={styles.exercicioMuscle} numberOfLines={1}>{muscleGroupLabel(item.sessaoExercicio.grupoMuscularSnapshot, locale)}</Text>
                     </View>
@@ -593,6 +593,9 @@ export function BiSetDetalheScreen({
               <Text style={styles.concluirBtnText}>{t('sessao.common.concluirExercicioBtn')}</Text>
             </Pressable>
 
+            {/* Afasta "Finalizar sessão" do "Concluir exercício", como na tela de um exercício (#165) */}
+            <View testID="separador-navegacao" style={styles.separadorNavegacao} />
+
             <Pressable
               onPress={async () => {
                 const toToggle = grupoItens.filter((i) => !i.sessaoExercicio.realizado).map((i) => i.sessaoExercicio.id);
@@ -653,12 +656,11 @@ export function BiSetDetalheScreen({
                       {grupoItens.map((item, exIdx) => {
                         const serie = validSeriesPerExercicio[exIdx][setIdx];
                         if (!serie) return null;
-                        const firstName = item.sessaoExercicio.nomeSnapshot.split(' ')[0];
                         const isDegrauAberto = degrauAberto?.exIdx === exIdx && degrauAberto?.setIdx === setIdx;
                         return (
                           <View key={item.sessaoExercicio.id}>
                             <View style={styles.setLine}>
-                              <Text style={styles.setExercicioNome} numberOfLines={1}>{firstName}</Text>
+                              <Text style={styles.setExercicioNome}>{exerciseNameLabel(item.sessaoExercicio.nomeSnapshot)}</Text>
                               <Text style={styles.setMetric}>{`${formatNumber(serie.cargaKg ?? 0, locale)} kg × ${serie.repeticoes}`}</Text>
                               {[...(serie.segmentos ?? [])].sort((a, b) => a.ordem - b.ordem).map((segmento, idx) => (
                                 <DegrauChip
@@ -757,8 +759,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     backBtnText: { color: c.accentInk, fontSize: 20, fontWeight: '700', lineHeight: 22 },
     labelBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, flexShrink: 0 },
     labelBadgeText: { color: '#fff', fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
-    exerciciosHeader: { flex: 1, flexDirection: 'row', flexWrap: 'wrap' },
-    headerExercicioNome: { color: c.textPrimary, fontSize: 12, fontWeight: '700', flexShrink: 1 },
+    exerciciosHeader: { flex: 1, gap: 2 },
+    headerExercicioNome: { color: c.textPrimary, fontSize: 13, fontWeight: '700' },
 
     seriesProgressRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     seriesProgressDots: { flexDirection: 'row', gap: 5, flexWrap: 'wrap' },
@@ -813,6 +815,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     addBtnText: { color: c.heroText, fontSize: 15, fontWeight: '800' },
     concluirBtn: { borderRadius: 14, paddingVertical: 10, alignItems: 'center', borderWidth: 1.5, borderColor: c.success },
     concluirBtnText: { color: c.success, fontSize: 14, fontWeight: '700' },
+    separadorNavegacao: { height: 1, backgroundColor: c.cardBorder, marginVertical: 12 },
     navegacaoBtn: { borderRadius: 14, paddingVertical: 11, alignItems: 'center' },
     navegacaoBtnProximo: { backgroundColor: c.cardAlt, borderWidth: 1.5, borderColor: c.accent },
     navegacaoBtnFinalizar: { backgroundColor: c.accent },
@@ -828,8 +831,9 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     setRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.cardAlt, borderRadius: 10, padding: 10 },
     setNumber: { color: c.textSecondary, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', width: 24, textAlign: 'center' },
     setExercicios: { flex: 1, gap: 3 },
-    setLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    setExercicioNome: { color: c.textPrimary, fontSize: 13, fontWeight: '700', width: 92 },
+    setLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },
+    // Linha própria: só a primeira palavra não distinguia "Elevação lateral" de "Elevação frontal".
+    setExercicioNome: { color: c.textPrimary, fontSize: 13, fontWeight: '700', width: '100%' },
     setMetric: { color: c.textPrimary, fontSize: 13, fontVariant: ['tabular-nums'] },
     addDegrauBtn: { paddingHorizontal: 6, paddingVertical: 2 },
     addDegrauBtnText: { color: c.accentInk, fontSize: 11, fontWeight: '700' },

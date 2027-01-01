@@ -226,7 +226,12 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
                   {foto ? (
                     <Image source={{ uri: foto.uri }} style={styles.previa} contentFit="cover" cachePolicy="none" />
                   ) : (
-                    <View style={[styles.previa, styles.semFoto]}><Text style={styles.semFotoTexto}>+</Text></View>
+                    <Pressable
+                      testID={`fotos-quadro-${pose}`} accessibilityRole="button" accessibilityLabel={`${t('fotos.galeria')}: ${nome}`}
+                      disabled={ocupada !== null} style={[styles.previa, styles.semFoto]} onPress={() => { void adicionar('galeria', pose); }}
+                    >
+                      <Text style={styles.semFotoTexto}>+</Text>
+                    </Pressable>
                   )}
                   <View style={styles.linhaCorpo}>
                     <Text style={styles.linhaData}>{nome}</Text>

@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '../../shared/i18n';
+import { formatNumber } from '../../shared/i18n/formatters';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { LineChart } from '../../shared/LineChart';
 import { useTheme } from '../../shared/theme';
 import type { HistoricoProgressaoViewModel, MetricaProgressao } from '../presenters/buildHistoricoProgressaoViewModel';
@@ -11,6 +13,7 @@ const METRICAS: MetricaProgressao[] = ['carga', 'volume', 'e1rm'];
 export function HistoricoProgressaoPanel({ progressao }: { progressao: HistoricoProgressaoViewModel }) {
   const c = useTheme();
   const t = useT();
+  const locale = useLocale();
   const [metrica, setMetrica] = useState<MetricaProgressao>('carga');
   const styles = useMemo(() => StyleSheet.create({
     card: { backgroundColor: c.card, borderRadius: 24, padding: 18, gap: 14, borderWidth: 1, borderColor: c.cardBorder },
@@ -39,7 +42,7 @@ export function HistoricoProgressaoPanel({ progressao }: { progressao: Historico
         </View>
         <Text style={styles.title}>{t(points.length === 1 ? 'progressao.firstExecution' : 'progressao.chart', { metrica: t(`progressao.${metrica}`) })}</Text>
         {metrica === 'e1rm' ? <Text style={styles.label}>{t('progressao.e1rmExplica')}</Text> : null}
-        <LineChart key={metrica} points={points} formatValue={(v) => `${metrica === 'e1rm' && points.some((p) => p.value === v && p.aproximado) ? '~' : ''}${v} kg`} markMax />
+        <LineChart key={metrica} points={points} formatValue={(v) => `${metrica === 'e1rm' && points.some((p) => p.value === v && p.aproximado) ? '~' : ''}${formatNumber(v, locale)} kg`} markMax />
       </View>
       <View style={styles.card}>
         <Text style={styles.title}>{t('progressao.records')}</Text>

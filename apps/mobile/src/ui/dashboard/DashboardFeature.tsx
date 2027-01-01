@@ -90,6 +90,7 @@ export function DashboardFeature({ dependencies, onGoToSessao, peso, onAbrirPeso
     return (
       <GerenciarSessoesScreen
         treinoNome={view.treinoNome}
+        livres={view.treinoId === null}
         sessoes={[...(grupo?.sessoes ?? []), ...(grupo?.sessoesAnteriores ?? [])]}
         sessoesArquivadas={grupo?.sessoesArquivadas ?? []}
         onArquivar={(id) => { void controller.onArquivarSessao(id); }}

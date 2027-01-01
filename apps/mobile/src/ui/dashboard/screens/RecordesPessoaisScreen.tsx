@@ -5,6 +5,8 @@ import type { RecordeItem } from '../../../application/dashboard/use-cases/GetDa
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
 import { useT } from '../../shared/i18n';
+import { formatNumber } from '../../shared/i18n/formatters';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
 
 interface Props {
@@ -17,6 +19,7 @@ const MEDAL_COLORS = ['#d4a017', '#9e9e9e', '#a0522d'];
 export function RecordesPessoaisScreen({ recordes, onBack }: Props) {
   const c = useTheme();
   const t = useT();
+  const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
   useAndroidBack(onBack);
 
@@ -46,7 +49,7 @@ export function RecordesPessoaisScreen({ recordes, onBack }: Props) {
               {i + 1}
             </Text>
             <Text style={styles.nome} numberOfLines={1}>{exerciseNameLabel(r.exercicioNome)}</Text>
-            <Text style={styles.valor}>{r.melhorOrmKg} kg</Text>
+            <Text style={styles.valor}>{formatNumber(r.melhorOrmKg, locale)} kg</Text>
           </View>
         ))}
       </View>

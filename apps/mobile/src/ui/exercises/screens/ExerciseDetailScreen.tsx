@@ -8,6 +8,7 @@ import { DangerButton } from '../../shared/components/DangerButton';
 import { PrimaryButton } from '../../shared/components/PrimaryButton';
 import { SecondaryButton } from '../../shared/components/SecondaryButton';
 import { useLocale, useT } from '../../shared/i18n';
+import { formatNumber } from '../../shared/i18n/formatters';
 import { useTheme } from '../../shared/theme';
 import { useFecharComVoltar } from '../../shared/voltar';
 import { MidiaDoExercicio } from '../components/ExerciseMediaViewer';
@@ -40,7 +41,7 @@ export function ExerciseDetailScreen({ exercicio, ultima, excluindo, erro, onVol
   const grupos = muscleGroupsLabel(exercicio.groupMuscles, locale);
   const campo = (nome: Parameters<typeof metadataLabel>[0], valor: string | null) => (valor ? metadataLabel(nome, valor, locale) : '');
   const ficha = [
-    [t('exercises.detail.ultimaCarga'), ultima ? t('exercises.detail.cargaEReps', { carga: ultima.cargaKg, reps: ultima.repeticoes }) : ''],
+    [t('exercises.detail.ultimaCarga'), ultima ? t('exercises.detail.cargaEReps', { carga: formatNumber(ultima.cargaKg, locale), reps: ultima.repeticoes }) : ''],
     [t('exercises.form.equipamento'), campo('equipment', exercicio.equipment)],
     [t('exercises.form.equipamentoPrincipal'), campo('primaryEquipment', exercicio.primaryEquipment)],
     [t('exercises.form.equipamentoSecundario'), campo('secondaryEquipment', exercicio.secondaryEquipment)],

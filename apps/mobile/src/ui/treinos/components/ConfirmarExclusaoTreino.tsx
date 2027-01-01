@@ -84,7 +84,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       alignItems: 'center', justifyContent: 'center', backgroundColor: c.inputBg,
     },
     caixaMarcada: { borderColor: c.error, backgroundColor: c.error },
-    marca: { color: '#ffffff', fontSize: 14, lineHeight: 18, fontWeight: '800' },
+    marca: { color: c.errorText, fontSize: 14, lineHeight: 18, fontWeight: '800' },
     rotulo: { flex: 1, color: c.textPrimary, fontSize: 14, lineHeight: 20 },
   });
 }

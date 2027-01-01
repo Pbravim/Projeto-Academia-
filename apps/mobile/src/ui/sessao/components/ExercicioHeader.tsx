@@ -37,7 +37,7 @@ export function ExercicioHeader({ sessaoExercicio, onBack, onAbrirSubstituicao }
           </Text>
           {sessaoExercicio.nomeOriginalSnapshot ? (
             <Text style={styles.substituicaoBadge} numberOfLines={1}>
-              ↔ {sessaoExercicio.nomeOriginalSnapshot}
+              ↔ {exerciseNameLabel(sessaoExercicio.nomeOriginalSnapshot)}
             </Text>
           ) : null}
         </View>

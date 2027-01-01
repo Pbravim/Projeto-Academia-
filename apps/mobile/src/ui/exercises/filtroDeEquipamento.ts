@@ -23,10 +23,14 @@ export function opcoesDeEquipamento(valores: (string | null)[]): OpcaoDeEquipame
   for (const valor of valores) if (valor) usos.set(valor, (usos.get(valor) ?? 0) + 1);
 
   const porChave = new Map<string, string>();
+  const totais = new Map<string, number>();
   for (const [valor, total] of usos) {
     const chave = chaveDeEquipamento(valor);
     const atual = porChave.get(chave);
+    totais.set(chave, (totais.get(chave) ?? 0) + total);
     if (chave && (atual === undefined || total > usos.get(atual)!)) porChave.set(chave, valor);
   }
-  return [...porChave].map(([chave, valor]) => ({ chave, valor })).sort((a, b) => a.chave.localeCompare(b.chave));
+  // Os mais usados primeiro: em ordem alfabética o filtro começava em "Air bike" (#273 B6).
+  return [...porChave].map(([chave, valor]) => ({ chave, valor }))
+    .sort((a, b) => totais.get(b.chave)! - totais.get(a.chave)! || a.chave.localeCompare(b.chave));
 }

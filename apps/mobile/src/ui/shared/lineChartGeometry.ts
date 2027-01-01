@@ -58,10 +58,9 @@ export function buildChartGeometry(
   const plotH = height - CHART_PAD_V * 2;
   const vals = points.map((p) => p.value);
   const { minV, maxV, meioV } = escala(vals, secondaryValues);
-  const range = maxV === minV ? 1 : maxV - minV;
-
   const getX = (i: number) => (i / (points.length - 1)) * width;
-  const getY = (v: number) => CHART_PAD_V + (1 - (v - minV) / range) * plotH;
+  // Todos os valores iguais: a linha vai ao meio; na base ela parecia zero, com a área vazia em cima (#170).
+  const getY = (v: number) => CHART_PAD_V + (1 - (maxV === minV ? 0.5 : (v - minV) / (maxV - minV))) * plotH;
 
   const dots = points.map((p, i) => ({ x: getX(i), y: getY(p.value) }));
 

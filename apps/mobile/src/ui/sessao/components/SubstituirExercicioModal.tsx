@@ -11,6 +11,7 @@ import { muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
 import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
+import { formatNumber } from '../../shared/i18n/formatters';
 import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
 
@@ -270,7 +271,7 @@ function CandidatoRow({
         </Text>
         {candidato.ultimaExecucao ? (
           <Text style={styles.candidatoUltimo}>
-            {t('sessao.substituir.ultimo', { carga: candidato.ultimaExecucao.cargaKg, reps: candidato.ultimaExecucao.repeticoes })}
+            {t('sessao.substituir.ultimo', { carga: formatNumber(candidato.ultimaExecucao.cargaKg, locale), reps: candidato.ultimaExecucao.repeticoes })}
           </Text>
         ) : null}
       </View>

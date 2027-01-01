@@ -10,6 +10,8 @@ import { useTheme } from '../../shared/theme';
 
 interface Props {
   treinoNome: string;
+  /** Sessões livres: não têm treino, então a pergunta não fala em nome. */
+  livres?: boolean;
   sessoes: SessaoComVolume[];
   sessoesArquivadas: SessaoComVolume[];
   onArquivar: (id: string) => void;
@@ -53,6 +55,7 @@ function formatDuracao(duracaoMin: number | null): string {
 
 export function GerenciarSessoesScreen({
   treinoNome,
+  livres = false,
   sessoes,
   sessoesArquivadas,
   onArquivar,
@@ -110,7 +113,7 @@ export function GerenciarSessoesScreen({
     const ids = [...sessoes.map((s) => s.id), ...sessoesArquivadas.map((s) => s.id)];
     setPending({
       title: t('dashboard.gerenciarSessoes.confirmDeletarTudo.title'),
-      message: t('dashboard.gerenciarSessoes.confirmDeletarTudo.message', { count: ids.length, treino: treinoNome }),
+      message: t(livres ? 'dashboard.gerenciarSessoes.confirmDeletarTudo.messageLivres' : 'dashboard.gerenciarSessoes.confirmDeletarTudo.message', { count: ids.length, treino: treinoNome }),
       confirmLabel: t('dashboard.gerenciarSessoes.confirmDeletarTudo.confirmLabel'),
       destructive: true,
       action: () => onDeletarTodas(ids),
@@ -222,7 +225,7 @@ export function GerenciarSessoesScreen({
           {t('dashboard.gerenciarSessoes.excluirTudoTitle', { count: total })}
         </Text>
         <Text style={styles.bulkItemDesc}>
-          {t('dashboard.gerenciarSessoes.excluirTudoDesc')}
+          {livres ? t('dashboard.gerenciarSessoes.excluirTudoDescLivres') : t('dashboard.gerenciarSessoes.excluirTudoDesc', { treino: treinoNome })}
         </Text>
       </Pressable>
     </View>

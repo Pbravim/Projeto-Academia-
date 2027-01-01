@@ -357,7 +357,7 @@ const TreinoEvolucaoCard = memo(function TreinoEvolucaoCard({
           <View style={styles.chartPlaceholderStats}>
             {sessoes[0].melhorOrm > 0 ? (
               <View style={styles.statPill}>
-                <Text style={styles.statPillValue}>{sessoes[0].melhorOrm} kg</Text>
+                <Text style={styles.statPillValue}>{formatNumber(sessoes[0].melhorOrm, locale)} kg</Text>
                 <Text style={styles.statPillLabel}>{t('dashboard.common.ormEstimado')}</Text>
               </View>
             ) : null}

@@ -26,6 +26,7 @@ import { useDegrauForm } from '../hooks/useDegrauForm';
 import { formatFaixa } from '../../treinos/presenters/faixaReps';
 import { precisaDegrauPrescrito, mostraDescanso, formatSerieMetric } from '../presenters/segmentosPresentation';
 import { formatDuracao } from '../../shared/degrauFormatters';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { ExerciseMediaViewer } from '../../exercises/components/ExerciseMediaViewer';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
@@ -1155,8 +1156,8 @@ export function ExercicioDetalheScreen({
       visible={confirmConcluirVisible}
       title={t('sessao.detalhe.concluirTitle')}
       message={seriesAPreencher
-        ? t('sessao.detalhe.concluirMessageAutoFill', { nome: sessaoExercicio.nomeSnapshot, count: seriesAPreencher.count, serie: seriesAPreencher.serie })
-        : t('sessao.detalhe.concluirMessage', { nome: sessaoExercicio.nomeSnapshot })}
+        ? t('sessao.detalhe.concluirMessageAutoFill', { nome: exerciseNameLabel(sessaoExercicio.nomeSnapshot), count: seriesAPreencher.count, serie: seriesAPreencher.serie })
+        : t('sessao.detalhe.concluirMessage', { nome: exerciseNameLabel(sessaoExercicio.nomeSnapshot) })}
       confirmLabel={t('sessao.common.concluir')}
       cancelLabel={t('common.cancel')}
       onConfirm={() => {
@@ -1167,7 +1168,7 @@ export function ExercicioDetalheScreen({
     />
     {timer ? (
       <RestTimerBanner
-        nome={sessaoExercicio.nomeSnapshot}
+        nome={exerciseNameLabel(sessaoExercicio.nomeSnapshot)}
         total={timer.total}
         runId={timer.runId}
         minimized={timerMinimized}

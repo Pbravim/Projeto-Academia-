@@ -8,6 +8,7 @@ import { ChipPicker, Field, MultiChipPicker } from '../../exercises/components/E
 import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { JanelaDoApp } from '../../shared/components/JanelaDoApp';
+import { ListaEmPartes } from '../../shared/components/ListaEmPartes';
 import { resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
 import { useLocale } from '../../shared/i18n/localeContext';
@@ -112,7 +113,7 @@ export function EscolherExercicioModal({
             accessibilityLabel={t('treinos.substitutos.buscarPlaceholder')}
           />
           <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.list}>
-            {resultados.map((exercise) => (
+            <ListaEmPartes key={search} itens={resultados}>{(exercise) => (
               <Pressable
                 key={exercise.id}
                 onPress={() => onSelect(exercise.id)}
@@ -132,7 +133,7 @@ export function EscolherExercicioModal({
                   {exercise.equipment ? <Text style={styles.itemMeta}>{metadataLabel('equipment', exercise.equipment, locale)}</Text> : null}
                 </View>
               </Pressable>
-            ))}
+            )}</ListaEmPartes>
             {resultados.length === 0 ? (
               <Text style={styles.empty}>{t('treinos.substitutos.nenhumEncontrado')}</Text>
             ) : null}
