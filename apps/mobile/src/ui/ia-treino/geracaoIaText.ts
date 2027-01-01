@@ -1,6 +1,7 @@
 /** Motivos de recusa que o app sabe explicar; qualquer outro cai em `erro`. */
 export type MotivoErroGeracaoIa =
-  | 'semAssinatura' | 'semCredito' | 'emAndamento' | 'indisponivel' | 'emConsulta' | 'idReutilizado' | 'vinculoEncerrado' | 'pedidoInvalido' | 'erro';
+  | 'semAssinatura' | 'semCredito' | 'emAndamento' | 'indisponivel' | 'emConsulta' | 'idReutilizado' | 'vinculoEncerrado' | 'pedidoInvalido'
+  | 'pedidoGrande' | 'limitePedidos' | 'erro';
 
 // Nenhuma quantidade de créditos aparece aqui além da unidade da regra: o saldo vem do servidor.
 export const geracaoIaText = {
@@ -48,6 +49,8 @@ export const geracaoIaText = {
       idReutilizado: 'Este pedido não pôde ser repetido. Toque em tentar novamente para enviar um pedido novo.',
       vinculoEncerrado: 'Este acompanhamento não está mais ativo. Volte e escolha outro aluno.',
       pedidoInvalido: 'O pedido não foi aceito. Revise os campos e as respostas e tente novamente.',
+      pedidoGrande: 'Há dados demais deste aluno para enviar à IA de uma vez, e repetir o mesmo pedido não resolve. Retirar fichas fora de uso reduz o envio. Nenhum crédito foi usado.',
+      limitePedidos: 'Muitos pedidos à IA em pouco tempo. Aguarde cerca de um minuto antes de pedir de novo.',
       erro: 'Não foi possível gerar a proposta. Verifique sua conexão e tente novamente.',
     } satisfies Record<MotivoErroGeracaoIa, string>,
   },
@@ -95,6 +98,8 @@ export const geracaoIaText = {
       idReutilizado: 'This request could not be repeated. Tap try again to send a new request.',
       vinculoEncerrado: 'This coaching link is no longer active. Go back and choose another client.',
       pedidoInvalido: 'The request was not accepted. Review the fields and answers and try again.',
+      pedidoGrande: 'There is too much data for this client to send to the AI at once, and repeating the same request will not help. Removing workouts that are no longer used makes it smaller. No credit was used.',
+      limitePedidos: 'Too many AI requests in a short time. Wait about a minute before asking again.',
       erro: 'Could not generate the proposal. Check your connection and try again.',
     } satisfies Record<MotivoErroGeracaoIa, string>,
   },

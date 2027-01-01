@@ -54,14 +54,17 @@ Sem as três variáveis de e-mail a API sobe normalmente, mas confirmação de e
 Serve qualquer provedor que aceite "chat completions" no formato da OpenAI, com `response_format` em JSON. Trocar de provedor é trocar endereço, modelo e chave e reiniciar a API. Faltando uma das três, ou com valor inválido, a API sobe, a IA responde 503 e o log diz qual variável corrigir, sem mostrar o valor.
 
 - **O que sai para o provedor:** catálogo de exercícios; fichas do vínculo; até 30 sessões (só o dia, sem a hora); até 5 avaliações, com objetivos, experiência, limitações, peso, altura, circunferências e testes; e o que o personal escreveu no pedido. São dados de saúde.
-- **O que não sai:** o campo "observações" das avaliações, nome e e-mail do aluno, identificadores, fotos e anexos. Os outros textos livres (objetivos, experiência, limitações, orientações e respostas) vão como foram escritos e podem conter um nome.
+- **O que não sai:** o campo "observações" das avaliações, nome e e-mail do aluno, identificadores, fotos e anexos. Os textos livres vão como foram escritos e podem conter um nome. São eles:
+  - nomes de ficha e de exercício (nas fichas, nas sessões e no catálogo), incluídos os exercícios próprios do personal, que no catálogo levam também grupo muscular e equipamento;
+  - das avaliações: objetivos, experiência, limitações, nomes das circunferências e nome, resultado e unidade dos testes;
+  - do pedido do personal: equipamentos e orientações (a avaliação só tem orientações), além das perguntas da IA já respondidas e das respostas.
 - **Falha não consome crédito.** Só limite de uso e indisponibilidade são repetidos, uma vez.
 - **Custo no provedor:** a nova tentativa pode ser cobrada em dobro, se a primeira chamada chegou a ser processada. Pergunta, resposta fora do formato e resposta cortada pelo prazo também podem ser cobradas, sem consumir crédito do personal. Defina um limite de gasto na conta do provedor antes de ligar.
 - **Limite de pedidos:** 10 por minuto, por conta e em cada uma das duas rotas, contados por processo.
 - **Pendente antes de ligar a chave: teto diário por conta.** Perguntas e falhas devolvem o crédito, mas a chamada é paga. Só com o limite por minuto, uma conta ainda pode fazer 14.400 pedidos por dia em cada rota. O teto exige migração e virá em outro PR.
-- **Tamanho do pedido:** até 300 mil caracteres de dados e 300 exercícios próprios do personal. Passando disso, saem as sessões mais antigas; se ainda não couber, a resposta é 422 `IA_PEDIDO_GRANDE_DEMAIS`, sem envio nem crédito.
+- **Tamanho do pedido:** até 300 mil caracteres de dados e 300 exercícios próprios do personal. O pedido diz à IA quantos exercícios próprios ficaram de fora. Passando do teto de caracteres, saem as sessões mais antigas; se ainda não couber, a resposta é 422 `IA_PEDIDO_GRANDE_DEMAIS`, sem envio nem crédito.
 - **DeepSeek:** os modelos raciocinam por padrão, o que demora e gasta mais. Se as respostas estourarem o prazo, use `IA_TREINO_ESFORCO_RACIOCINIO=none` ou `low`.
-- **Testes:** com `NODE_ENV=test` ou dentro do jest (seja qual for o `NODE_ENV` do shell) estas variáveis são ignoradas, para a suíte nunca chamar o provedor.
+- **Testes:** com `NODE_ENV=test` ou dentro do jest (seja qual for o `NODE_ENV` do shell) estas variáveis são ignoradas, para a suíte nunca chamar o provedor. Se alguma `IA_TREINO_*` estiver preenchida nessa situação, a API registra um aviso no log ao subir, sem mostrar valores.
 
 ### Painel (gravada na build)
 

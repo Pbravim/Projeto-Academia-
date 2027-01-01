@@ -13,7 +13,7 @@ const app = vi.hoisted(() => ({ listeners: new Set<(value: string) => void>() })
 const midia = vi.hoisted(() => ({ criados: [] as string[], apagados: [] as string[] }));
 
 vi.mock('react-native', () => ({
-  View: host('View'), Text: host('Text'), Pressable: host('Pressable'), Modal: host('Modal'),
+  View: host('View'), Text: host('Text'), Pressable: host('Pressable'), Modal: host('Modal'), ScrollView: host('ScrollView'),
   AppState: { currentState: 'active', addEventListener: (_: string, listener: (value: string) => void) => {
     app.listeners.add(listener); return { remove: () => app.listeners.delete(listener) };
   } },
@@ -37,7 +37,7 @@ vi.mock('expo-file-system', () => ({
   },
 }));
 vi.mock('../shared/theme', () => ({ useTheme: () => ({ textPrimary: '#111111', textSecondary: '#555555', cardAlt: '#eeeeee', cardBorder: '#cccccc', error: '#aa0000', pressedOpacity: 0.7 }) }));
-vi.mock('../shared/i18n', () => ({ useLocale: () => 'pt-BR' }));
+vi.mock('../shared/i18n', () => ({ useLocale: () => 'pt-BR', useT: () => (chave: string) => chave }));
 
 const opcoes = (): AvaliacaoCompartilhavel[] => [
   { id: 'aval-1', data: '2026-03-10', revisaoAtual: 2, revisaoCompartilhada: 1, fotos: [
@@ -105,6 +105,13 @@ describe('CompartilhamentoItensVinculo (aluno)', () => {
     expect(estados()).toEqual({ ...antes, 'Foto 1 da avaliação de 10/03/2026': true });
 
     await act(async () => { opcao('Foto 2 da avaliação de 10/03/2026').props.onPress(); await flush(); });
+    // Revogar pede confirmação; o fundo do diálogo também contém o texto, por isso o filtro pelo papel de botão.
+    expect(api.revogarItem).not.toHaveBeenCalled();
+    await act(async () => {
+      renderer!.root.findAllByType('Pressable').find((node) => node.props.accessibilityRole === 'button'
+        && node.findAllByType('Text').some((child) => child.props.children === 'Revogar'))!.props.onPress();
+      await flush();
+    });
     expect(api.revogarItem).toHaveBeenCalledWith('destino-1', 'foto', 'foto-2');
     expect(estados()).toEqual({ ...antes, 'Foto 1 da avaliação de 10/03/2026': true, 'Foto 2 da avaliação de 10/03/2026': false });
 
