@@ -17,14 +17,16 @@ import { formatNumber } from '../../shared/i18n/formatters';
 import { useTheme } from '../../shared/theme';
 import { useFecharComVoltar, useVoltarDaSubtela } from '../../shared/voltar';
 import { cargaEstaNoSeletor, KG_VALUES, kgToIndex } from '../cargaValues';
+import { NotasDaCargaOpcional } from '../components/CampoCargaOpcional';
 import { DegrauForm } from '../components/DegrauForm';
 import { MetodoSelector } from '../components/MetodoSelector';
 import { PickerCarousel } from '../components/PickerCarousel';
 import { RestTimerBanner } from '../components/RestTimerBanner';
 import { DegrauChip } from '../components/SerieRow';
+import { useConfirmacaoUnica } from '../hooks/useConfirmacaoUnica';
 import { parseDegrauInput, useDegrauForm } from '../hooks/useDegrauForm';
 import { formatSerieMetric, mostraDescanso, precisaDegrauPrescrito } from '../presenters/segmentosPresentation';
-import { semZeroAEsquerda, valoresIniciais } from '../valoresDoFormulario';
+import { aceitaCargaOpcional, cargaParaCampo, lerCargaOpcional, semZeroAEsquerda, valoresIniciais } from '../valoresDoFormulario';
 
 
 const DESCANSO_PRESETS: { label: string; value: number | null }[] = [
@@ -55,7 +57,7 @@ interface Props {
   sugestoes: Record<string, SugestaoProgressao | null>;
   isLastExercicio: boolean;
   canFinalizar?: boolean;
-  onRegistrarSeriesEmLote: (inputs: RegistrarSerieInput[]) => Promise<void>;
+  onRegistrarSeriesEmLote: (inputs: RegistrarSerieInput[]) => Promise<boolean | void>;
   onDeleteSeries: (serieIds: string[]) => Promise<void>;
   onToggleRealizadoGrupo: (sessaoExercicioIds: string[]) => Promise<void>;
   onAbrirSubstituicao: (sessaoExercicioId: string) => Promise<void>;
@@ -68,6 +70,8 @@ interface Props {
   /** Descanso escolhido antes neste grupo, nesta sessão; `undefined` = ainda não escolheu. */
   descansoEscolhido?: number | null;
   onEscolherDescanso?: (sessaoExercicioId: string, segundos: number | null) => void;
+  /** A sessão veio de uma ficha do personal: a carga opcional não é enviada a ele. */
+  sessaoDeFicha?: boolean;
 }
 
 export function BiSetDetalheScreen({
@@ -88,6 +92,7 @@ export function BiSetDetalheScreen({
   onBack,
   descansoEscolhido,
   onEscolherDescanso,
+  sessaoDeFicha = false,
 }: Props) {
   const c = useTheme();
   const locale = useLocale();
@@ -103,9 +108,12 @@ export function BiSetDetalheScreen({
   const [cargaIndexes, setCargaIndexes] = useState<number[]>(() =>
     iniciais.map((v) => (v.cargaKg != null ? kgIndexFor(v.cargaKg) : 0))
   );
-  const [cargaTexts, setCargaTexts] = useState<string[]>(() =>
-    iniciais.map((v) => String(v.cargaKg ?? 0))
-  );
+  /** Só a carga opcional usa o separador do idioma; a obrigatória segue com ponto, como na tela de um exercício. */
+  const textoDaCarga = (i: number, cargaKg: number) =>
+    (aceitaCargaOpcional(grupoItens[i].sessaoExercicio) ? cargaParaCampo(cargaKg, locale) : String(cargaKg));
+  const [cargaTexts, setCargaTexts] = useState<string[]>(() => iniciais.map((v, i) => textoDaCarga(i, v.cargaKg ?? 0)));
+  /** Exercício cuja carga opcional não vale: o erro aparece junto ao campo dele. */
+  const [cargaInvalidaIdx, setCargaInvalidaIdx] = useState<number | null>(null);
   const [repsModes, setRepsModes] = useState<Array<'carousel' | 'text'>>(() =>
     iniciais.map((v) => (v.daUltimaSerie && (v.repeticoes ?? 0) > 30 ? 'text' : 'carousel'))
   );
@@ -145,7 +153,9 @@ export function BiSetDetalheScreen({
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingSetIndexes, setDeletingSetIndexes] = useState<Set<number>>(new Set());
-  const [confirmConcluirVisible, setConfirmConcluirVisible] = useState(false);
+  const registrandoRef = useRef(false);
+  /** Registro que falhou no meio: quantas séries cada exercício teria com ele completo. */
+  const registroIncompletoRef = useRef<Map<string, number> | null>(null);
 
   // Countdown vive no RestTimerBanner — ver comentário em ExercicioDetalheScreen.
   const [timer, setTimer] = useState<TimerState | null>(null);
@@ -168,13 +178,27 @@ export function BiSetDetalheScreen({
   const setMode = (setter: React.Dispatch<React.SetStateAction<Array<'carousel' | 'text'>>>, i: number, val: 'carousel' | 'text') =>
     setter((prev) => { const next = [...prev]; next[i] = val; return next; });
 
+  /** Carga do formulário; na opcional, vazio é 0, que a série grava como "sem carga". */
+  const lerCarga = (i: number): number => {
+    if (aceitaCargaOpcional(grupoItens[i].sessaoExercicio)) return lerCargaOpcional(cargaTexts[i]) ?? 0;
+    return parseDecimalInput(cargaTexts[i]);
+  };
+  const cargaDoFormulario = (i: number) => (cargaModes[i] === 'carousel' ? KG_VALUES[cargaIndexes[i]] : lerCarga(i));
+  /** Carga opcional que não vale, no primeiro exercício de `indices` que tiver uma: mostra o erro no campo dele. */
+  const recusarCargaInvalida = (indices: number[]): boolean => {
+    const invalida = indices.find((i) => aceitaCargaOpcional(grupoItens[i].sessaoExercicio) && Number.isNaN(cargaDoFormulario(i)));
+    setCargaInvalidaIdx(invalida ?? null);
+    return invalida !== undefined;
+  };
+
   const switchCargaToText = (i: number) => {
-    updateArr(setCargaTexts, i, String(KG_VALUES[cargaIndexes[i]]));
+    updateArr(setCargaTexts, i, textoDaCarga(i, KG_VALUES[cargaIndexes[i]]));
     setMode(setCargaModes, i, 'text');
   };
   const switchCargaToCarousel = (i: number) => {
-    const num = parseDecimalInput(cargaTexts[i]);
+    const num = lerCarga(i);
     if (Number.isFinite(num) && num >= 0) updateArr(setCargaIndexes, i, kgIndexFor(num));
+    setCargaInvalidaIdx(null);
     setMode(setCargaModes, i, 'carousel');
   };
   const switchRepsToText = (i: number) => {
@@ -190,7 +214,8 @@ export function BiSetDetalheScreen({
   const adjustCarga = (i: number, delta: number) => {
     const current = parseDecimalInput(cargaTexts[i]);
     const base = Number.isFinite(current) && current >= 0 ? current : 0;
-    updateArr(setCargaTexts, i, String(Math.max(0, Math.round((base + delta) * 10) / 10)));
+    updateArr(setCargaTexts, i, textoDaCarga(i, Math.max(0, Math.round((base + delta) * 10) / 10)));
+    setCargaInvalidaIdx(null);
   };
 
   const parseDegrau2 = (i: number) => {
@@ -209,16 +234,23 @@ export function BiSetDetalheScreen({
   };
 
   const handleAdd = async () => {
-    if (isSubmitting) return;
+    if (registrandoRef.current) return;
+    registrandoRef.current = true;
     setIsSubmitting(true);
     setFormError(null);
     try {
+      // Depois de uma falha no meio, repetir grava só o que faltou, sem duplicar o que já entrou.
+      const falta = (alvos: Map<string, number>) => grupoItens.flatMap(({ sessaoExercicio: se, series }, i) =>
+        (series.length < (alvos.get(se.id) ?? 0) ? [i] : []));
+      const incompleto = registroIncompletoRef.current;
+      const alvos = incompleto && falta(incompleto).length > 0 ? incompleto
+        : new Map(grupoItens.map(({ sessaoExercicio: se, series }) => [se.id, series.length + 1]));
+      const indices = falta(alvos);
+      if (recusarCargaInvalida(indices)) return;
       const inputs: RegistrarSerieInput[] = [];
-      for (let i = 0; i < grupoItens.length; i++) {
+      for (const i of indices) {
         const item = grupoItens[i];
-        const cargaNum = cargaModes[i] === 'carousel'
-          ? KG_VALUES[cargaIndexes[i]]
-          : parseDecimalInput(cargaTexts[i]);
+        const cargaNum = cargaDoFormulario(i);
         if (!Number.isFinite(cargaNum) || cargaNum < 0) {
           setFormError(t('sessao.biset.cargaInvalidaPara', { nome: exerciseNameLabel(item.sessaoExercicio.nomeSnapshot) }));
           setIsSubmitting(false);
@@ -250,7 +282,12 @@ export function BiSetDetalheScreen({
           segmentos: degrau2Input ? [degrau2Input] : undefined,
         });
       }
-      await onRegistrarSeriesEmLote(inputs);
+      if ((await onRegistrarSeriesEmLote(inputs)) === false) {
+        registroIncompletoRef.current = alvos;
+        setFormError(t('sessao.errors.registrarSeries'));
+        return;
+      }
+      registroIncompletoRef.current = null;
       // Re-prefila o Degrau 2 de cada exercício que o usou — mesmo comportamento
       // de ExercicioDetalheScreen (achado #8): carga vazia, reps/descanso do template.
       grupoItens.forEach((item, i) => {
@@ -263,6 +300,7 @@ export function BiSetDetalheScreen({
       if (descanso != null) startTimer(descanso);
       setObs('');
     } finally {
+      registrandoRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -290,20 +328,20 @@ export function BiSetDetalheScreen({
     }
   };
 
-  const handleConcluirComAutoFill = () => {
-    setConfirmConcluirVisible(true);
-  };
+  /** As séries que faltam levariam a carga do campo: sem uma que valha, nada é gravado. */
+  const cargaImpedeConcluir = () => recusarCargaInvalida(grupoItens.flatMap(({ sessaoExercicio: se, series }, i) =>
+    (!se.realizado && series.length < (se.seriesRecomendadas ?? 0) ? [i] : [])));
 
   // Auto-completa as series faltando (com os valores atuais do formulario) e marca o grupo como concluido.
   const concluirComAutoFill = async () => {
+    if (cargaImpedeConcluir()) return;
+    setFormError(null);
     const allInputs = grupoItens.flatMap((item, i) => {
       if (item.sessaoExercicio.realizado) return [];
       const validCount = item.series.length;
       const recomendadas = item.sessaoExercicio.seriesRecomendadas ?? 0;
       const missing = Math.max(0, recomendadas - validCount);
-      const cargaNum = cargaModes[i] === 'carousel'
-        ? KG_VALUES[cargaIndexes[i]]
-        : parseDecimalInput(cargaTexts[i]);
+      const cargaNum = cargaDoFormulario(i);
       const repsNum = repsModes[i] === 'carousel'
         ? repsIndexes[i] + 1
         : parseInt(repsTexts[i], 10);
@@ -316,11 +354,20 @@ export function BiSetDetalheScreen({
         observacao: '',
       }));
     });
-    if (allInputs.length > 0) await onRegistrarSeriesEmLote(allInputs);
+    if (allInputs.length > 0 && (await onRegistrarSeriesEmLote(allInputs)) === false) {
+      setFormError(t('sessao.errors.registrarSeries'));
+      return;
+    }
     const toToggle = grupoItens.filter((i) => !i.sessaoExercicio.realizado).map((i) => i.sessaoExercicio.id);
     if (toToggle.length > 0) await onToggleRealizadoGrupo(toToggle);
   };
+  const confirmacaoConcluir = useConfirmacaoUnica(concluirComAutoFill);
+  const handleConcluirComAutoFill = () => {
+    if (!cargaImpedeConcluir()) confirmacaoConcluir.abrir();
+  };
 
+  const rotuloDaCarga = (se: SessaoExercicioPrimitives) =>
+    t(aceitaCargaOpcional(se) ? 'sessao.common.cargaOpcionalLabel' : 'sessao.common.cargaKgLabel');
   const label = grupoLabel(grupoItens.length, locale);
   const isCustomDescanso = descanso !== null && !DESCANSO_PRESETS.some((p) => p.value === descanso);
 
@@ -429,7 +476,7 @@ export function BiSetDetalheScreen({
                   {cargaModes[i] === 'carousel' ? (
                     <View style={styles.pickerCol}>
                       <View style={styles.pickerLabelRow}>
-                        <Text style={styles.pickerLabel}>{t('sessao.common.cargaKgLabel')}</Text>
+                        <Text style={[styles.pickerLabel, styles.cargaLabel]}>{rotuloDaCarga(item.sessaoExercicio)}</Text>
                         <Pressable onPress={() => switchCargaToText(i)}>
                           <Text style={styles.modeToggleText}>{t('sessao.common.digitar')}</Text>
                         </Pressable>
@@ -444,15 +491,16 @@ export function BiSetDetalheScreen({
                   ) : (
                     <View style={styles.pickerCol}>
                       <View style={styles.pickerLabelRow}>
-                        <Text style={styles.pickerLabel}>{t('sessao.common.cargaKgLabel')}</Text>
+                        <Text style={[styles.pickerLabel, styles.cargaLabel]}>{rotuloDaCarga(item.sessaoExercicio)}</Text>
                         <Pressable onPress={() => switchCargaToCarousel(i)}>
                           <Text style={styles.modeToggleText}>{t('sessao.common.rolar')}</Text>
                         </Pressable>
                       </View>
                       <TextInput
-                        style={styles.cargaInput}
+                        accessibilityLabel={rotuloDaCarga(item.sessaoExercicio)}
+                        style={[styles.cargaInput, cargaInvalidaIdx === i ? styles.cargaInputComErro : null]}
                         value={cargaTexts[i]}
-                        onChangeText={(text) => updateArr(setCargaTexts, i, semZeroAEsquerda(text, cargaTexts[i]))}
+                        onChangeText={(text) => { setCargaInvalidaIdx(null); updateArr(setCargaTexts, i, semZeroAEsquerda(text, cargaTexts[i])); }}
                         selectTextOnFocus
                         keyboardType="decimal-pad"
                         placeholder="0"
@@ -514,6 +562,13 @@ export function BiSetDetalheScreen({
                     </View>
                   )}
                 </View>
+
+                {aceitaCargaOpcional(item.sessaoExercicio) ? (
+                  <NotasDaCargaOpcional
+                    erro={cargaInvalidaIdx === i ? t('sessao.detalhe.cargaInvalida') : null}
+                    avisarPersonal={sessaoDeFicha}
+                  />
+                ) : null}
 
                 {/* Per-exercise technique selector */}
                 <MetodoSelector
@@ -722,16 +777,13 @@ export function BiSetDetalheScreen({
       </ScrollView>
 
       <ConfirmDialog
-        visible={confirmConcluirVisible}
+        visible={confirmacaoConcluir.visivel}
         title={t('sessao.grupo.concluirTitle', { label })}
         message={t('sessao.biset.autoFillMessage')}
         confirmLabel={t('sessao.common.concluir')}
         cancelLabel={t('common.cancel')}
-        onConfirm={() => {
-          setConfirmConcluirVisible(false);
-          void concluirComAutoFill();
-        }}
-        onCancel={() => setConfirmConcluirVisible(false)}
+        onConfirm={() => { void confirmacaoConcluir.confirmar(); }}
+        onCancel={confirmacaoConcluir.cancelar}
       />
 
       {timer ? (
@@ -795,8 +847,10 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     pickerCol: { flex: 1, gap: 6 },
     pickerLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 20 },
     pickerLabel: { color: c.textSecondary, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
+    cargaLabel: { flexShrink: 1 },
     modeToggleText: { color: c.accentInk, fontSize: 12, fontWeight: '700' },
     cargaInput: { height: 64, borderRadius: 14, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg, color: c.inputText, fontSize: 26, fontWeight: '700' },
+    cargaInputComErro: { borderColor: c.error },
     adjustRow: { flexDirection: 'row', gap: 4 },
     adjustBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center', backgroundColor: c.cardAlt, borderWidth: 1, borderColor: c.cardBorder },
     adjustBtnText: { color: c.textPrimary, fontSize: 12, fontWeight: '700' },

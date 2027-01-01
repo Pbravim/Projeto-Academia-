@@ -7,7 +7,7 @@ import type { SugestaoProgressao } from '../../../application/sessoes/use-cases/
 import type { SerieComSegmentos } from '../../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
 import { ehCargaOpcional } from '../../../domain/exercises/cargaOpcional';
 import { melhorSerieDaSessaoId } from '../../../domain/progressao/melhorSerie';
-import { cargaDeReferencia, repsDeReferencia } from '../../../domain/progressao/sessoesAnteriores';
+import { cargaDeReferencia, cargasOpcionaisQueFaltam, proximaCargaOpcional, repsDeReferencia } from '../../../domain/progressao/sessoesAnteriores';
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
 
 type MetodoSessao = SessaoExercicioPrimitives['metodo'];
@@ -24,8 +24,10 @@ import { AlvoDaFicha } from '../components/AlvoDaFicha';
 import { MetaDaSemana } from '../components/MetaDaSemana';
 import { SugestaoDoBloco } from '../components/SugestaoDoBloco';
 import { CampoCargaOpcional } from '../components/CampoCargaOpcional';
+import { useConfirmacaoUnica } from '../hooks/useConfirmacaoUnica';
 import { useDegrauForm } from '../hooks/useDegrauForm';
 import { formatFaixa } from '../../treinos/presenters/faixaReps';
+import { textoDaSerieComCargaOpcional } from '../presenters/buildUltimaSessaoViewModel';
 import { precisaDegrauPrescrito, mostraDescanso, formatSerieMetric } from '../presenters/segmentosPresentation';
 import { formatDuracao } from '../../shared/degrauFormatters';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
@@ -38,7 +40,7 @@ import { useFecharComVoltar, useVoltarDaSubtela } from '../../shared/voltar';
 import { useLocale, useT } from '../../shared/i18n';
 import { formatNumber } from '../../shared/i18n/formatters';
 import { cargaEstaNoSeletor, KG_VALUES, kgToIndex } from '../cargaValues';
-import { semZeroAEsquerda, valoresIniciais } from '../valoresDoFormulario';
+import { aceitaCargaOpcional, cargaParaCampo, lerCargaOpcional, semZeroAEsquerda, valoresIniciais } from '../valoresDoFormulario';
 
 interface Props {
   sessaoExercicio: SessaoExercicioPrimitives;
@@ -49,7 +51,7 @@ interface Props {
   mediaOnline: string | null;
   mediaLocal: string | null;
   onRegistrarSerie: (input: RegistrarSerieInput) => Promise<void>;
-  onRegistrarSeriesEmLote: (inputs: RegistrarSerieInput[]) => Promise<void>;
+  onRegistrarSeriesEmLote: (inputs: RegistrarSerieInput[]) => Promise<boolean | void>;
   onDeleteSerie: (id: string) => Promise<void>;
   onUpdateSerie: (input: { serieId: string; cargaKg: number; repeticoes: number; observacao?: string | null }) => Promise<void>;
   onToggleRealizado: (id: string) => Promise<void>;
@@ -63,6 +65,8 @@ interface Props {
   /** Descanso escolhido antes neste exercício, nesta sessão; `undefined` = ainda não escolheu. */
   descansoEscolhido?: number | null;
   onEscolherDescanso?: (sessaoExercicioId: string, segundos: number | null) => void;
+  /** A sessão veio de uma ficha do personal: a carga opcional não é enviada a ele. */
+  sessaoDeFicha?: boolean;
 }
 
 interface TimerState { total: number; runId: number }
@@ -105,6 +109,7 @@ export function ExercicioDetalheScreen({
   onBack,
   descansoEscolhido,
   onEscolherDescanso,
+  sessaoDeFicha = false,
 }: Props) {
   const c = useTheme();
   const locale = useLocale();
@@ -114,8 +119,7 @@ export function ExercicioDetalheScreen({
   const degrau2 = useDegrauForm(locale, { cargaVaziaEhConvite: true });
 
   const trackingType = sessaoExercicio.trackingTypeSnapshot;
-  const aceitaCargaOpcional = (trackingType === 'reps_only' || trackingType === 'hold')
-    && ehCargaOpcional(sessaoExercicio.exercicioId);
+  const cargaEhOpcional = aceitaCargaOpcional(sessaoExercicio);
 
   // --- form state ---
   const [mediaVisible, setMediaVisible] = useState(false);
@@ -130,7 +134,20 @@ export function ExercicioDetalheScreen({
 
   const [cargaMode, setCargaMode] = useState<'carousel' | 'text'>(cargaModeInicial);
   const [cargaIndex, setCargaIndex] = useState(inicio.cargaKg != null ? kgIndexFor(inicio.cargaKg) : 0);
-  const [cargaText, setCargaText] = useState(inicio.cargaKg != null ? String(inicio.cargaKg) : '');
+  const historicoDoExercicio = useContext(SessaoProgressaoContext)?.get(sessaoExercicio.id);
+  const cargasDeHoje = series.filter((s) => s.tipoSerie === 'valida').map((s) => s.cargaKg || null);
+  const cargaProposta = cargaEhOpcional
+    ? proximaCargaOpcional(cargasDeHoje, historicoDoExercicio ?? [], sessaoExercicio.cargaPadrao) : null;
+  const cargaTextInicial = cargaEhOpcional ? cargaParaCampo(cargaProposta, locale) : String(inicio.cargaKg ?? '');
+  const [cargaText, setCargaText] = useState(cargaTextInicial);
+  const [cargaErro, setCargaErro] = useState<string | null>(null);
+  const campoCargaRef = useRef<TextInput>(null);
+  /**
+   * Carga opcional digitada e ainda não gravada; `enviadaCom` é quantas séries havia ao mandar gravar.
+   * Só a série gravada a consome: apagar, desfazer ou editar outra série não mexe no que foi digitado.
+   */
+  const cargaDigitadaRef = useRef<{ enviadaCom: number | null } | null>(null);
+  const marcarCargaEnviada = () => { if (cargaDigitadaRef.current) cargaDigitadaRef.current = { enviadaCom: series.length }; };
 
   const [repsMode, setRepsMode] = useState<'carousel' | 'text'>(repsModeInicial);
   const [repsIndex, setRepsIndex] = useState(Math.max(0, Math.min((inicio.repeticoes ?? 8) - 1, 29)));
@@ -165,7 +182,6 @@ export function ExercicioDetalheScreen({
   const [obs, setObs] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmittingSerie, setIsSubmittingSerie] = useState(false);
-  const [confirmConcluirVisible, setConfirmConcluirVisible] = useState(false);
 
   const bestSerieId = useMemo(() => (trackingType === 'reps_load' ? melhorSerieDaSessaoId(series) : null), [series, trackingType]);
 
@@ -184,7 +200,9 @@ export function ExercicioDetalheScreen({
     setPediuDigitar(false);
     setCargaMode(cargaModeInicial);
     setCargaIndex(inicio.cargaKg != null ? kgIndexFor(inicio.cargaKg) : 0);
-    setCargaText(inicio.cargaKg != null ? String(inicio.cargaKg) : '');
+    cargaDigitadaRef.current = null;
+    setCargaText(cargaTextInicial);
+    setCargaErro(null);
     setRepsMode(repsModeInicial);
     setRepsIndex(Math.max(0, Math.min((inicio.repeticoes ?? 8) - 1, 29)));
     setRepsText(String(inicio.repeticoes ?? 8));
@@ -213,7 +231,6 @@ export function ExercicioDetalheScreen({
 
   // Sem carga prescrita, o seletor abre na carga da última sessão (a série "a
   // superar"), e não em 0 kg. Depois que a pessoa mexe na carga, não é mais trocada.
-  const historicoDoExercicio = useContext(SessaoProgressaoContext)?.get(sessaoExercicio.id);
   const cargaReferencia = useMemo(
     () => (trackingType === 'reps_load' && sessaoExercicio.cargaPadrao == null && historicoDoExercicio
       ? cargaDeReferencia(historicoDoExercicio, series.length)
@@ -225,6 +242,15 @@ export function ExercicioDetalheScreen({
     setCargaIndex(kgIndexFor(cargaReferencia));
     setCargaText(String(cargaReferencia));
   }, [cargaReferencia, sessaoExercicio.id]);
+  // Carga opcional: a cada série o campo recebe a carga proposta (ver `proximaCargaOpcional`), menos
+  // quando a pessoa já digitou a desta série.
+  useEffect(() => {
+    const digitada = cargaDigitadaRef.current;
+    if (!cargaEhOpcional || (digitada && (digitada.enviadaCom === null || series.length <= digitada.enviadaCom))) return;
+    cargaDigitadaRef.current = null;
+    setCargaErro(null);
+    setCargaText(cargaParaCampo(cargaProposta, locale));
+  }, [cargaEhOpcional, cargaProposta, series.length, sessaoExercicio.id, locale]);
   // As repetições seguem a mesma ideia: abrem no que foi feito na última sessão
   // (o número a superar), não na meta do treino, até a pessoa mexer nelas.
   const repsReferencia = useMemo(
@@ -238,7 +264,12 @@ export function ExercicioDetalheScreen({
   }, [repsReferencia, sessaoExercicio.id]);
   const mudarRepsIndex = useCallback((index: number) => { repsTocadaRef.current = true; setRepsIndex(index); }, []);
   const mudarCargaIndex = useCallback((index: number) => { cargaTocadaRef.current = true; setCargaIndex(index); }, []);
-  const mudarCargaText = useCallback((texto: string) => { cargaTocadaRef.current = true; setCargaText((antes) => semZeroAEsquerda(texto, antes)); }, []);
+  const mudarCargaText = useCallback((texto: string) => {
+    cargaTocadaRef.current = true;
+    cargaDigitadaRef.current = { enviadaCom: null };
+    setCargaErro(null);
+    setCargaText((antes) => semZeroAEsquerda(texto, antes));
+  }, []);
   const escolherDescanso = (segundos: number | null) => {
     setDescanso(segundos);
     onEscolherDescanso?.(sessaoExercicio.id, segundos);
@@ -317,11 +348,13 @@ export function ExercicioDetalheScreen({
   const isCustomDescanso = descanso !== null && !DESCANSO_PRESETS.some(p => p.value === descanso);
 
   // --- submit ---
-  /** Carga opcional digitada: `undefined` sem carga, `NaN` quando o texto não vale. */
-  const cargaOpcionalDigitada = (): number | undefined => {
-    if (!aceitaCargaOpcional || cargaText.trim() === '') return undefined;
-    const carga = parseDecimalInput(cargaText);
-    return carga >= 0 ? carga : NaN;
+  const cargaOpcionalDigitada = () => (cargaEhOpcional ? lerCargaOpcional(cargaText) : undefined);
+  /** Carga que não vale: mostra o erro no campo e leva o foco até ele, que pode estar fora da tela. */
+  const recusarCargaInvalida = (): boolean => {
+    if (!Number.isNaN(cargaOpcionalDigitada())) return false;
+    setCargaErro(t('sessao.detalhe.cargaInvalida'));
+    campoCargaRef.current?.focus();
+    return true;
   };
   const handleAdd = async () => {
     if (isSubmittingSerie) return;
@@ -378,16 +411,13 @@ export function ExercicioDetalheScreen({
           return;
         }
 
-        const cargaKg = cargaOpcionalDigitada();
-        if (Number.isNaN(cargaKg)) {
-          setFormError(t('sessao.detalhe.cargaInvalida'));
-          return;
-        }
+        if (recusarCargaInvalida()) return;
+        marcarCargaEnviada();
 
         await onRegistrarSerie({
           sessaoExercicioId: sessaoExercicio.id,
           duracaoSegundos: segundos,
-          cargaKg,
+          cargaKg: cargaOpcionalDigitada(),
           observacao: obs,
         });
 
@@ -403,16 +433,13 @@ export function ExercicioDetalheScreen({
           return;
         }
 
-        const cargaKg = cargaOpcionalDigitada();
-        if (Number.isNaN(cargaKg)) {
-          setFormError(t('sessao.detalhe.cargaInvalida'));
-          return;
-        }
+        if (recusarCargaInvalida()) return;
+        marcarCargaEnviada();
 
         await onRegistrarSerie({
           sessaoExercicioId: sessaoExercicio.id,
           repeticoes: repsNum,
-          cargaKg,
+          cargaKg: cargaOpcionalDigitada(),
           observacao: obs,
         });
 
@@ -473,21 +500,51 @@ export function ExercicioDetalheScreen({
       repsFinal: Number.isInteger(repsNum) && repsNum >= 1 ? repsNum : (sessaoExercicio.execucoesRecomendadas ?? 1),
     };
   };
+  /** Carga opcional: as séries que faltam, uma a uma. A confirmação descreve exatamente esta lista. */
+  const seriesOpcionaisQueFaltam = () => {
+    const quantas = Math.max(0, (sessaoExercicio.seriesRecomendadas ?? 0) - series.length);
+    const digitado = parseInt(trackingType === 'hold' ? holdSecText : repsOnlyText, 10);
+    const valido = Number.isInteger(digitado) && digitado >= 1;
+    const medida = trackingType === 'hold'
+      ? { repeticoes: null, duracaoSegundos: valido ? digitado : (sessaoExercicio.duracaoRecomendadaSegundos ?? 30) }
+      : { repeticoes: valido ? digitado : (sessaoExercicio.execucoesRecomendadas ?? 1), duracaoSegundos: null };
+    return cargasOpcionaisQueFaltam(quantas, cargaOpcionalDigitada() ?? null, cargasDeHoje, historicoDoExercicio ?? [])
+      .map((cargaKg) => ({ ...medida, cargaKg }));
+  };
   // O que o "Concluir exercício" vai registrar sozinho, para a confirmação dizer antes de gravar.
   const seriesAPreencher = (() => {
     const count = Math.max(0, (sessaoExercicio.seriesRecomendadas ?? 0) - series.length);
+    if (cargaEhOpcional && count > 0) {
+      const textos = seriesOpcionaisQueFaltam().map((serie) => textoDaSerieComCargaOpcional(serie, locale));
+      return { count, serie: new Set(textos).size === 1 ? textos[0] : textos.join(' | ') };
+    }
     if (trackingType !== 'reps_load' || count === 0) return null;
     const { cargaFinal, repsFinal } = valoresDoFormularioDeForca();
     return { count, serie: `${formatNumber(cargaFinal, locale)} kg × ${repsFinal}` };
   })();
 
+  /** As séries que faltam levariam a carga do campo: sem uma que valha, nada é gravado. */
+  const cargaImpedeConcluir = () => series.length < (sessaoExercicio.seriesRecomendadas ?? 0) && recusarCargaInvalida();
+
   // Completa as series que faltam (com os valores atuais do formulario) e marca o exercicio como realizado.
   const concluirExercicio = async () => {
+    if (cargaImpedeConcluir()) return;
+    setFormError(null);
+    marcarCargaEnviada();
+    let gravou: boolean | void = true;
     const validCount = series.length;
     const recomendadas = sessaoExercicio.seriesRecomendadas ?? 0;
     const missing = Math.max(0, recomendadas - validCount);
 
-    if (missing > 0) {
+    if (missing > 0 && cargaEhOpcional) {
+      gravou = await onRegistrarSeriesEmLote(seriesOpcionaisQueFaltam().map(({ repeticoes, duracaoSegundos, cargaKg }) => ({
+        sessaoExercicioId: sessaoExercicio.id,
+        repeticoes: repeticoes ?? undefined,
+        duracaoSegundos: duracaoSegundos ?? undefined,
+        cargaKg: cargaKg ?? undefined,
+        observacao: '',
+      })));
+    } else if (missing > 0) {
       let baseInput: RegistrarSerieInput;
 
       if (trackingType === 'cardio') {
@@ -514,7 +571,6 @@ export function ExercicioDetalheScreen({
         baseInput = {
           sessaoExercicioId: sessaoExercicio.id,
           duracaoSegundos: duracaoFinal,
-          cargaKg: cargaOpcionalDigitada() || undefined,
           observacao: '',
         };
       } else if (trackingType === 'reps_only') {
@@ -523,7 +579,6 @@ export function ExercicioDetalheScreen({
         baseInput = {
           sessaoExercicioId: sessaoExercicio.id,
           repeticoes: repsFinal,
-          cargaKg: cargaOpcionalDigitada() || undefined,
           observacao: '',
         };
       } else {
@@ -537,10 +592,15 @@ export function ExercicioDetalheScreen({
       }
 
       const inputs = Array.from({ length: missing }, () => ({ ...baseInput }));
-      await onRegistrarSeriesEmLote(inputs);
+      gravou = await onRegistrarSeriesEmLote(inputs);
+    }
+    if (gravou === false) {
+      setFormError(t('sessao.errors.registrarSeries'));
+      return;
     }
     await onToggleRealizado(sessaoExercicio.id);
   };
+  const confirmacaoConcluir = useConfirmacaoUnica(concluirExercicio);
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -780,13 +840,14 @@ export function ExercicioDetalheScreen({
         />
       ) : null}
 
-      {trackingType === 'reps_load' ? (
+      {trackingType === 'reps_load' || cargaEhOpcional ? (
         <UltimaSessaoCard
           sessaoExercicioId={sessaoExercicio.id}
           series={series}
           locale={locale}
           exercicioId={sessaoExercicio.exercicioId}
           exercicioNome={sessaoExercicio.nomeSnapshot}
+          cargaOpcional={cargaEhOpcional}
         />
       ) : null}
 
@@ -945,8 +1006,15 @@ export function ExercicioDetalheScreen({
             </View>
           ) : null}
 
-          {aceitaCargaOpcional ? (
-            <CampoCargaOpcional value={cargaText} onChangeText={mudarCargaText} editable={!isSubmittingSerie} />
+          {cargaEhOpcional ? (
+            <CampoCargaOpcional
+              value={cargaText}
+              onChangeText={mudarCargaText}
+              editable={!isSubmittingSerie}
+              erro={cargaErro}
+              avisarPersonal={sessaoDeFicha}
+              campoRef={campoCargaRef}
+            />
           ) : null}
 
           {/* Pickers row — each column is independently carousel or text */}
@@ -1135,7 +1203,7 @@ export function ExercicioDetalheScreen({
           </Pressable>
 
           <Pressable
-            onPress={() => setConfirmConcluirVisible(true)}
+            onPress={() => { if (!cargaImpedeConcluir()) confirmacaoConcluir.abrir(); }}
             style={({ pressed }) => [styles.concluirBtn, pressed ? { opacity: 0.75 } : null]}
           >
             <Text style={styles.concluirBtnText}>{t('sessao.common.concluirExercicioBtn')}</Text>
@@ -1184,18 +1252,15 @@ export function ExercicioDetalheScreen({
       />
     </ScrollView>
     <ConfirmDialog
-      visible={confirmConcluirVisible}
+      visible={confirmacaoConcluir.visivel}
       title={t('sessao.detalhe.concluirTitle')}
       message={seriesAPreencher
         ? t('sessao.detalhe.concluirMessageAutoFill', { nome: exerciseNameLabel(sessaoExercicio.nomeSnapshot), count: seriesAPreencher.count, serie: seriesAPreencher.serie })
         : t('sessao.detalhe.concluirMessage', { nome: exerciseNameLabel(sessaoExercicio.nomeSnapshot) })}
       confirmLabel={t('sessao.common.concluir')}
       cancelLabel={t('common.cancel')}
-      onConfirm={() => {
-        setConfirmConcluirVisible(false);
-        void concluirExercicio();
-      }}
-      onCancel={() => setConfirmConcluirVisible(false)}
+      onConfirm={() => { void confirmacaoConcluir.confirmar(); }}
+      onCancel={confirmacaoConcluir.cancelar}
     />
     {timer ? (
       <RestTimerBanner

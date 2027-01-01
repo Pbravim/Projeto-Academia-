@@ -63,7 +63,8 @@ export interface SessaoAtivaControllerState {
   candidatosSubstituicao: CandidatoSubstituto[];
   sessaoExercicioSubstituindo: string | null;
   onRegistrarSerie: (input: RegistrarSerieInput) => Promise<void>;
-  onRegistrarSeriesEmLote: (inputs: RegistrarSerieInput[]) => Promise<void>;
+  /** `false` se alguma série falhou; as gravadas antes dela já estão em `detalhe`. */
+  onRegistrarSeriesEmLote: (inputs: RegistrarSerieInput[]) => Promise<boolean | void>;
   /** `true` em sucesso — os chamadores (form inline de degrau) só fecham/limpam quando `true`. */
   onRegistrarSegmento: (input: RegistrarSegmentoInput) => Promise<boolean>;
   onRemoverSegmento: (segmentoId: string) => Promise<void>;
@@ -233,43 +234,50 @@ export function useSessaoAtivaController(
     }
   };
 
-  const onRegistrarSeriesEmLote = async (inputs: RegistrarSerieInput[]) => {
+  const onRegistrarSeriesEmLote = async (pedidas: RegistrarSerieInput[]): Promise<boolean> => {
     setErrorMessage(null);
+    // Uma de cada vez: a ordem de cada série sai da maior já gravada, e as cargas do lote podem ser diferentes.
+    const novas: Awaited<ReturnType<RegistrarSerieUseCase['execute']>>[] = [];
     try {
-      if (inputs.some((input) => (input.segmentos?.length ?? 0) > 0)) {
-        await Promise.all(inputs.map((input) => dependencies.registrarSerie.execute(input)));
-        await loadDetalhe();
-        return;
-      }
-      const novas = await Promise.all(inputs.map((input) => dependencies.registrarSerie.execute(input)));
-      const porExercicio = new Map<string, typeof novas>();
-      inputs.forEach((input, i) => {
-        const lista = porExercicio.get(input.sessaoExercicioId) ?? [];
-        lista.push(novas[i]);
-        porExercicio.set(input.sessaoExercicioId, lista);
-      });
-      const cargaPorExercicio = new Map<string, number>();
-      for (const input of inputs) {
-        const alvo = detalhe?.exercicios.find((ex) => ex.sessaoExercicio.id === input.sessaoExercicioId);
-        if (!alvo) continue;
-        const base = { ...alvo.sessaoExercicio, cargaPadrao: cargaPorExercicio.get(input.sessaoExercicioId) ?? alvo.sessaoExercicio.cargaPadrao };
-        const carga = novaCargaPadrao(base, input);
-        if (carga != null) cargaPorExercicio.set(input.sessaoExercicioId, carga);
-      }
-      patchExercicios(new Set(porExercicio.keys()), (ex) => ({
-        ...ex,
-        series: [...ex.series, ...(porExercicio.get(ex.sessaoExercicio.id) ?? [])],
-        sessaoExercicio: cargaPorExercicio.has(ex.sessaoExercicio.id)
-          ? { ...ex.sessaoExercicio, cargaPadrao: cargaPorExercicio.get(ex.sessaoExercicio.id)! }
-          : ex.sessaoExercicio,
-      }));
-      for (const id of porExercicio.keys()) {
-        const alvo = detalhe?.exercicios.find((ex) => ex.sessaoExercicio.id === id);
-        if (alvo) void refreshSugestao(alvo.sessaoExercicio, cargaPorExercicio.get(id) ?? null);
-      }
+      for (const input of pedidas) novas.push(await dependencies.registrarSerie.execute(input));
     } catch (error) {
       dependencies.logger.error('sessao_ativa.registrar_series_lote_failed', error);
       setErrorMessage(translate(locale, 'sessao.errors.registrarSeries'));
+    }
+    // Com falha no meio, as que entraram no banco aparecem na tela: tentar de novo grava só o resto.
+    if (novas.length > 0) await mostrarSeriesDoLote(pedidas.slice(0, novas.length), novas);
+    return novas.length === pedidas.length;
+  };
+
+  const mostrarSeriesDoLote = async (inputs: RegistrarSerieInput[], novas: Awaited<ReturnType<RegistrarSerieUseCase['execute']>>[]) => {
+    if (inputs.some((input) => (input.segmentos?.length ?? 0) > 0)) {
+      await loadDetalhe();
+      return;
+    }
+    const porExercicio = new Map<string, typeof novas>();
+    inputs.forEach((input, i) => {
+      const lista = porExercicio.get(input.sessaoExercicioId) ?? [];
+      lista.push(novas[i]);
+      porExercicio.set(input.sessaoExercicioId, lista);
+    });
+    const cargaPorExercicio = new Map<string, number>();
+    for (const input of inputs) {
+      const alvo = detalhe?.exercicios.find((ex) => ex.sessaoExercicio.id === input.sessaoExercicioId);
+      if (!alvo) continue;
+      const base = { ...alvo.sessaoExercicio, cargaPadrao: cargaPorExercicio.get(input.sessaoExercicioId) ?? alvo.sessaoExercicio.cargaPadrao };
+      const carga = novaCargaPadrao(base, input);
+      if (carga != null) cargaPorExercicio.set(input.sessaoExercicioId, carga);
+    }
+    patchExercicios(new Set(porExercicio.keys()), (ex) => ({
+      ...ex,
+      series: [...ex.series, ...(porExercicio.get(ex.sessaoExercicio.id) ?? [])],
+      sessaoExercicio: cargaPorExercicio.has(ex.sessaoExercicio.id)
+        ? { ...ex.sessaoExercicio, cargaPadrao: cargaPorExercicio.get(ex.sessaoExercicio.id)! }
+        : ex.sessaoExercicio,
+    }));
+    for (const id of porExercicio.keys()) {
+      const alvo = detalhe?.exercicios.find((ex) => ex.sessaoExercicio.id === id);
+      if (alvo) void refreshSugestao(alvo.sessaoExercicio, cargaPorExercicio.get(id) ?? null);
     }
   };
 

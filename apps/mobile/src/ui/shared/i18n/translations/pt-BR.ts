@@ -5,7 +5,7 @@ export const ptBR = {
   progressao: {
     newPR: 'PR · Novo recorde pessoal', dayPRs: 'PRs do dia',
     last: 'Último: %{serie}', previous: 'Anterior: %{serie}',
-    ultimaSessao: 'Última sessão · %{data}', superar: 'a superar',
+    ultimaSessao: 'Última sessão · %{data}', superar: 'a superar', semCarga: 'sem carga',
     verAnteriores: 'Ver sessões anteriores', ocultarAnteriores: 'Ocultar sessões anteriores',
     vsAcima: '↑ última vez: %{serie}', vsIgual: '→ igual à última vez', vsAbaixo: '↓ última vez: %{serie}',
     tipo: { carga: 'Carga', reps: 'Repetições na carga', e1rm: '1RM estimado' },
@@ -69,6 +69,7 @@ export const ptBR = {
       cargaKgLabel: 'Carga (kg)',
       cargaOpcionalLabel: 'Carga (kg), opcional',
       cargaOpcionalPlaceholder: 'Sem carga',
+      cargaNaoVaiAoPersonal: 'A carga fica registrada só no seu histórico. Ela não é enviada ao seu personal.',
       repsLabel: 'Reps',
       observacaoPlaceholder: 'Observação (opcional)',
       registrando: 'Registrando...',

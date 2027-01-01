@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { sessaoVeioDaFicha } from '../../../application/prescricoes/sessaoPrescritaNaSessaoNormal';
 import type { SessaoExercicioComSeries } from '../../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
 import { ExerciseMediaViewer } from '../../exercises/components/ExerciseMediaViewer';
 import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
@@ -127,6 +128,7 @@ export function SessaoAtivaScreen({
       const exercicioIds = detalhe.exercicios.map((e) => e.sessaoExercicio.id);
       const currentIndex = exercicioIds.indexOf(selectedExercicioId);
 
+      const sessaoDeFicha = sessaoVeioDaFicha(detalhe.exercicios.map((e) => e.sessaoExercicio));
       const grupoId = item.sessaoExercicio.grupoId;
       const grupoItens = grupoId
         ? detalhe.exercicios.filter((e) => e.sessaoExercicio.grupoId === grupoId)
@@ -154,6 +156,7 @@ export function SessaoAtivaScreen({
               descansoEscolhido={descansos[grupoIds[0]]}
               onEscolherDescanso={onEscolherDescanso}
               grupoColor={color}
+              sessaoDeFicha={sessaoDeFicha}
               sugestoes={sugestoes}
               isLastExercicio={isLastExercicio}
               canFinalizar={temSerieValida}
@@ -187,6 +190,7 @@ export function SessaoAtivaScreen({
           <ExercicioDetalheScreen
             sessaoExercicio={item.sessaoExercicio}
             series={item.series}
+            sessaoDeFicha={sessaoDeFicha}
             descansoEscolhido={descansos[selectedExercicioId]}
             onEscolherDescanso={onEscolherDescanso}
             sugestao={sugestoes[selectedExercicioId] ?? null}
