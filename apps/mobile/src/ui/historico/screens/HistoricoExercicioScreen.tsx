@@ -30,7 +30,7 @@ export function HistoricoExercicioScreen({
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <View style={styles.header}>
-        <Pressable onPress={onBack} hitSlop={12} style={({ pressed }) => [pressed ? styles.backPressed : null]}>
+        <Pressable onPress={onBack} hitSlop={12} style={({ pressed }) => [styles.backButton, pressed ? styles.backPressed : null]}>
           <Text style={styles.backText}>{t('common.backArrow')}</Text>
         </Pressable>
       </View>
@@ -93,8 +93,10 @@ export function HistoricoExercicioScreen({
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.background },
-    content: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 40, gap: 16 },
-    header: { paddingVertical: 4 },
+    content: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 40, gap: 16 },
+    // Altura própria: o hitSlop não passa da área do pai. As margens mantêm o texto e o cartão onde estavam.
+    header: { marginBottom: -10 },
+    backButton: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' },
     backText: { color: c.accentInk, fontSize: 15, fontWeight: '700' },
     backPressed: { opacity: 0.6 },
     heroCard: { backgroundColor: c.hero, borderRadius: 24, padding: 22, gap: 8 },

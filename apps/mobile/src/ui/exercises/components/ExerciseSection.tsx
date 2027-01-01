@@ -159,8 +159,9 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     exerciseSubtitle: { color: c.textLabel, fontSize: 14, fontWeight: '600' },
     exerciseMeta: { color: c.textSecondary, fontSize: 13 },
     exerciseUltimoPeso: { color: c.accentInk, fontSize: 12, fontWeight: '700', marginTop: 2 },
-    cardActions: { flexDirection: 'row', gap: 8, marginTop: 8 },
-    actionButton: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10, backgroundColor: c.cardAlt },
+    // As margens compensam a altura de toque: o texto dos botões fica onde estava.
+    cardActions: { flexDirection: 'row', gap: 8, marginBottom: -8 },
+    actionButton: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10, backgroundColor: c.cardAlt },
     actionButtonPressed: { opacity: 0.75 },
     // Excluir é raro e destrutivo: discreto e afastado de Editar/Histórico, para
     // não disputar atenção em todo cartão nem ser tocado por engano.

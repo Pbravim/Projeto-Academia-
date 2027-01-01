@@ -128,7 +128,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       alignItems: 'center', justifyContent: 'center', marginTop: 2,
     },
     primaryBtnText: { color: c.accentText, fontWeight: '700', fontSize: 15 },
-    linkBtn: { alignItems: 'center', paddingVertical: 6 },
+    linkBtn: { alignItems: 'center', justifyContent: 'center', minHeight: 48, marginVertical: -4 },
     linkText: { color: c.accentInk, fontSize: 13, fontWeight: '600' },
   });
 }
