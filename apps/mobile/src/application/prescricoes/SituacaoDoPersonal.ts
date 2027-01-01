@@ -1,5 +1,7 @@
 import type { RegistroVinculoAcompanhamento } from '@academia/contracts';
 
+import { falhaDeRede } from '../../shared/utils/falhaDeRede';
+
 export interface PersonalDoAluno { vinculoId: string; nome: string | null }
 export interface SituacaoDoPersonal {
   /** Vínculos ativos em que a conta é o aluno. */
@@ -75,7 +77,7 @@ export function criarSituacaoDoPersonal(
     } catch (erro) {
       // Sem conexão vale o que já se sabia, e o próximo pedido tenta de novo sem esperar o intervalo.
       if (conta === contaId && consulta === atual) ultimaConsulta = null;
-      if (!(erro instanceof TypeError)) registrarErro(erro);
+      if (!falhaDeRede(erro)) registrarErro(erro);
     }
   }
 

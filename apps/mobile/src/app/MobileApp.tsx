@@ -20,6 +20,7 @@ import { useCicloDosTreinos } from '../ui/plano/useCicloDosTreinos';
 import { PrescricoesRecebidas } from '../ui/prescricoes/PrescricoesRecebidas';
 import { PerguntaPendenteContext } from '../ui/sessao/perguntaPendente';
 import { SessaoFeature } from '../ui/sessao/SessaoFeature';
+import { useAparenciaDoSistema } from '../ui/shared/aparenciaDoSistema';
 import { AreaSeguraContext } from '../ui/shared/areaSegura';
 import { LocaleProvider, useT } from '../ui/shared/i18n';
 import { TabActivityContext } from '../ui/shared/tabActivity';
@@ -85,6 +86,7 @@ function conferirPersonal() {
 
 export function MobileApp() {
   const themeValue = useThemeProvider();
+  useAparenciaDoSistema(themeValue.preference);
   return (
     <ThemeContext.Provider value={themeValue}>
       <LocaleProvider>

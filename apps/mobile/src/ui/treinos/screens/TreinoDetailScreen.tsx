@@ -9,6 +9,7 @@ import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
 import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 import { AvisoNaoSalvo } from '../codigo/avisos';
+import { AvisoExercicioRemovido } from '../components/AvisoExercicioRemovido';
 import { ExercicioCardTreino } from '../components/ExercicioCardTreino';
 import { ExercisePickerGroup } from '../components/ExercisePickerGroup';
 import { SubstitutosPickerModal } from '../components/SubstitutosPickerModal';
@@ -66,6 +67,8 @@ export function TreinoDetailScreen({
   onAddExercicio,
   onAddMultiplosExercicios,
   onRemoveExercicio,
+  remocaoPendente,
+  onDesfazerRemocao,
   onMoveUp,
   onMoveDown,
   onMoveUpInGroup,
@@ -605,6 +608,14 @@ export function TreinoDetailScreen({
         }}
       />
     </ScrollView>
+    {remocaoPendente ? (
+      <AvisoExercicioRemovido remocao={remocaoPendente} onDesfazer={() => {
+        // Ele volta com o que está salvo; o que foi digitado antes de remover saiu da tela com o cartão.
+        recsRef.current.delete(remocaoPendente.id);
+        faixaRef.current.delete(remocaoPendente.id);
+        void onDesfazerRemocao?.();
+      }} />
+    ) : null}
     {treinoExercicios.length > 0 ? (
       <TreinoDetailRodape salvando={isSaving} naoSalvou={naoSalvou} onSalvar={() => { void handleSaveAll(); }} onComecar={onComecar ? comecar : undefined}
         getSessaoAtiva={getSessaoAtiva} onGoToSessao={onGoToSessao} />

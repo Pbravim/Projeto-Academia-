@@ -50,12 +50,11 @@ function VideoPlayer({ uri }: { uri: string }) {
   );
 }
 
-export function ExerciseMediaViewer({ visible, exercicioNome, mediaOnline, mediaLocal, onClose, inline, temporaria }: Props) {
+/** Só a mídia, sem título nem botão de fechar: o miolo da janela, também usado na página do exercício. */
+export function MidiaDoExercicio({ mediaOnline, mediaLocal, temporaria }: Pick<Props, 'mediaOnline' | 'mediaLocal' | 'temporaria'>) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
-
-  if (!visible) return null;
 
   // Ponteiro local quebrado (arquivo tmp_ limpo pelo SO ou download antigo com
   // nome errado) não pode deixar o viewer em branco: cai para a URL online.
@@ -68,6 +67,59 @@ export function ExerciseMediaViewer({ visible, exercicioNome, mediaOnline, media
     if (mediaOnline) void Linking.openURL(mediaOnline);
   };
 
+  return (
+    <>
+      {activeUri && !isYT ? (
+        isImage ? (
+          <Image
+            source={
+              activeUri && !activeUri.startsWith('file://') && !activeUri.startsWith('http')
+                ? (gifAssets[activeUri] ?? { uri: activeUri })
+                : { uri: activeUri! }
+            }
+            style={styles.image}
+            contentFit="contain"
+            transition={150}
+            cachePolicy={temporaria ? 'none' : undefined}
+          />
+        ) : (
+          <VideoPlayer uri={activeUri} />
+        )
+      ) : isYT ? (
+        <View style={styles.youtubeBlock}>
+          <Text style={styles.youtubeText}>{t('exercises.mediaViewer.youtubeText')}</Text>
+          <Pressable
+            onPress={handleOpenYouTube}
+            style={({ pressed }) => [styles.youtubeBtn, pressed ? { opacity: 0.8 } : null]}
+          >
+            <Text style={styles.youtubeBtnText}>{t('exercises.mediaViewer.abrirYoutube')}</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={styles.emptyBlock}>
+          <Text style={styles.emptyText}>{t('exercises.mediaViewer.emptyText')}</Text>
+        </View>
+      )}
+
+      {!temporaria && mediaLocal ? (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>{t('exercises.mediaViewer.savedOffline')}</Text>
+        </View>
+      ) : mediaOnline && !isYT ? (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>{t('exercises.mediaViewer.online')}</Text>
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+export function ExerciseMediaViewer({ visible, exercicioNome, mediaOnline, mediaLocal, onClose, inline, temporaria }: Props) {
+  const c = useTheme();
+  const styles = useMemo(() => makeStyles(c), [c]);
+
+  if (!visible) return null;
+
   const conteudo = (
         <View style={styles.container}>
           <View style={styles.header}>
@@ -77,47 +129,7 @@ export function ExerciseMediaViewer({ visible, exercicioNome, mediaOnline, media
             </Pressable>
           </View>
 
-          {activeUri && !isYT ? (
-            isImage ? (
-              <Image
-                source={
-                  activeUri && !activeUri.startsWith('file://') && !activeUri.startsWith('http')
-                    ? (gifAssets[activeUri] ?? { uri: activeUri })
-                    : { uri: activeUri! }
-                }
-                style={styles.image}
-                contentFit="contain"
-                transition={150}
-                cachePolicy={temporaria ? 'none' : undefined}
-              />
-            ) : (
-              <VideoPlayer uri={activeUri} />
-            )
-          ) : isYT ? (
-            <View style={styles.youtubeBlock}>
-              <Text style={styles.youtubeText}>{t('exercises.mediaViewer.youtubeText')}</Text>
-              <Pressable
-                onPress={handleOpenYouTube}
-                style={({ pressed }) => [styles.youtubeBtn, pressed ? { opacity: 0.8 } : null]}
-              >
-                <Text style={styles.youtubeBtnText}>{t('exercises.mediaViewer.abrirYoutube')}</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={styles.emptyBlock}>
-              <Text style={styles.emptyText}>{t('exercises.mediaViewer.emptyText')}</Text>
-            </View>
-          )}
-
-          {!temporaria && mediaLocal ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{t('exercises.mediaViewer.savedOffline')}</Text>
-            </View>
-          ) : mediaOnline && !isYT ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{t('exercises.mediaViewer.online')}</Text>
-            </View>
-          ) : null}
+          <MidiaDoExercicio mediaOnline={mediaOnline} mediaLocal={mediaLocal} temporaria={temporaria} />
         </View>
   );
   if (inline) return conteudo;

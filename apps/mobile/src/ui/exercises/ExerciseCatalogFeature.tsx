@@ -25,6 +25,8 @@ interface HistoricoTarget {
 
 export function ExerciseCatalogFeature({ dependencies }: ExerciseCatalogFeatureProps) {
   const [historicoTarget, setHistoricoTarget] = useState<HistoricoTarget | null>(null);
+  // Fica aqui, e não na tela do catálogo: voltar do histórico devolve à página do exercício.
+  const [detalheId, setDetalheId] = useState<string | null>(null);
 
   const catalogController = useExerciseCatalogController(
     dependencies,
@@ -44,7 +46,7 @@ export function ExerciseCatalogFeature({ dependencies }: ExerciseCatalogFeatureP
     );
   }
 
-  return <ExerciseCatalogScreen {...catalogController} />;
+  return <ExerciseCatalogScreen {...catalogController} detalheId={detalheId} onMudarDetalhe={setDetalheId} />;
 }
 
 interface HistoricoViewProps {

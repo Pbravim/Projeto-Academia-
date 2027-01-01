@@ -16,6 +16,8 @@ import type {
   TreinoSyncRow,
 } from '@academia/contracts';
 
+import { falhaDeRede } from '../../shared/utils/falhaDeRede';
+
 import { dividirEmLotes } from './lotesDoPush';
 import { trocarExerciciosUnificados } from './trocarExerciciosUnificados';
 
@@ -62,9 +64,9 @@ interface RetryPolicy {
 
 const DEFAULT_RETRY: RetryPolicy = { attempts: 3, baseDelayMs: 1000 };
 
-/** Transitório = rede fora (fetch lança TypeError) ou erro 5xx do servidor. */
+/** Transitório = rede fora ou erro 5xx do servidor. */
 function isTransient(err: unknown): boolean {
-  if (err instanceof TypeError) return true;
+  if (falhaDeRede(err)) return true;
   const status = (err as { status?: number }).status;
   return typeof status === 'number' && status >= 500;
 }
@@ -183,7 +185,7 @@ export class SyncEngine {
         const resposta = await this.enviarLote(since, lote).catch((err: unknown) => {
           // Esgotadas as tentativas com backoff: offline continua silencioso
           // (o auto-sync do foreground tenta de novo depois).
-          if (err instanceof TypeError) return null;
+          if (falhaDeRede(err)) return null;
           throw err;
         });
         if (!resposta) return;

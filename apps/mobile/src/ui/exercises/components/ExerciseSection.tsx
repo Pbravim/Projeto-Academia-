@@ -59,10 +59,12 @@ interface CardRowProps {
   onSelectEdit: (exercise: ExercisePrimitives) => void;
   onViewHistorico: (id: string, name: string) => void;
   onViewMedia: (id: string) => void;
+  /** Abre a página do exercício; sem ela, tocar no nome abre o histórico. */
+  onViewDetalhe?: (id: string) => void;
   onDelete: (id: string) => Promise<void>;
 }
 
-export const ExerciseCardRow = memo(function ExerciseCardRow({ card, isFirst, isLast, isEditing, isDeleting, anyDeleting, exercise, onSelectEdit, onViewHistorico, onViewMedia, onDelete }: CardRowProps) {
+export const ExerciseCardRow = memo(function ExerciseCardRow({ card, isFirst, isLast, isEditing, isDeleting, anyDeleting, exercise, onSelectEdit, onViewHistorico, onViewMedia, onViewDetalhe, onDelete }: CardRowProps) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -83,8 +85,8 @@ export const ExerciseCardRow = memo(function ExerciseCardRow({ card, isFirst, is
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${exerciseNameLabel(card.title)}, ${t('exercises.card.historico')}`}
-            onPress={() => onViewHistorico(card.id, card.title)}
+            accessibilityLabel={`${exerciseNameLabel(card.title)}, ${t(onViewDetalhe ? 'exercises.card.detalhes' : 'exercises.card.historico')}`}
+            onPress={() => (onViewDetalhe ? onViewDetalhe(card.id) : onViewHistorico(card.id, card.title))}
             style={({ pressed }) => [styles.exerciseInfo, pressed ? styles.actionButtonPressed : null]}
           >
             <Text style={styles.exerciseTitle}>{exerciseNameLabel(card.title)}</Text>
