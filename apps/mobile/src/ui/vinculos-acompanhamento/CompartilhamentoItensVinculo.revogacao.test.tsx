@@ -10,9 +10,12 @@ import { CompartilhamentoItensVinculo } from './CompartilhamentoItensVinculo';
 /** #294 (sobras do #298): revogar pede confirmação, e o "só para leitura" só é esquecido ao reconsultar a lista. */
 const idioma = vi.hoisted(() => ({ atual: 'pt-BR' as 'pt-BR' | 'en-US' }));
 const host = vi.hoisted(() => (nome: string) => (props: Record<string, unknown>) => createElement(nome, props, props.children as ReactNode));
+const app = vi.hoisted(() => ({ ouvintes: new Set<(estado: string) => void>() }));
 vi.mock('react-native', () => ({
   View: host('View'), Text: host('Text'), Pressable: host('Pressable'), Modal: host('Modal'), ScrollView: host('ScrollView'),
-  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
+  AppState: { currentState: 'active', addEventListener: (_: string, ouvinte: (estado: string) => void) => {
+    app.ouvintes.add(ouvinte); return { remove: () => app.ouvintes.delete(ouvinte) };
+  } },
   Platform: { OS: 'android' }, StyleSheet: { create: (estilos: unknown) => estilos, hairlineWidth: 1 },
 }));
 vi.mock('expo-network', () => ({
@@ -54,20 +57,23 @@ const botao = (rotulo: string) => pressionaveis().find((node) => node.props.acce
 const dialogoAberto = () => ui!.root.findAll((node) => String(node.type) === 'Modal' && node.props.visible === true).length > 0;
 const tocar = async (rotulo: string) => { await act(async () => { await botao(rotulo)!.props.onPress(); }); };
 const tocarCaixa = async (indice: number) => { await act(async () => { await caixas()[indice].props.onPress(); }); };
+const mudarEstadoDoApp = async (estado: string) => { await act(async () => { app.ouvintes.forEach((ouvinte) => ouvinte(estado)); }); };
 
 describe.each([
   ['pt-BR', {
     somenteLeitura: 'Este acompanhamento está somente para leitura no momento. Não é possível compartilhar novos itens.',
     revogar: 'Revogar', cancelar: 'Cancelar', semVolta: 'Não será possível compartilhar de novo no momento.',
-    mais: 'Carregar mais', item: 'Foto 2 da avaliação de 10/03/2026',
+    mais: 'Carregar mais', item: 'Foto 2 da avaliação de 10/03/2026', atualizar: 'Atualizar lista',
+    erroItem: 'Não foi possível salvar este item. Tente novamente.',
   }],
   ['en-US', {
     somenteLeitura: 'This coaching relationship is read-only right now. New items cannot be shared.',
     revogar: 'Revoke', cancelar: 'Cancel', semVolta: 'You will not be able to share it again for now.',
-    mais: 'Load more', item: 'Photo 2 from the assessment of 3/10/2026',
+    mais: 'Load more', item: 'Photo 2 from the assessment of 3/10/2026', atualizar: 'Refresh list',
+    erroItem: 'Could not save this item. Try again.',
   }],
 ] as const)('revogar avaliação ou foto (%s)', (locale, texto) => {
-  async function montar(proximoCursor: string | null = null) {
+  async function montar(proximoCursor: string | null = null, gravacao?: () => Promise<Response>) {
     idioma.atual = locale;
     const chamadas: string[] = [];
     let bloqueado = true;
@@ -75,7 +81,9 @@ describe.each([
       const metodo = opcoes?.method ?? 'GET';
       const [tipo, id] = new URL(String(url)).pathname.split('/').slice(-2);
       chamadas.push(metodo === 'GET' ? 'GET' : `${metodo} ${tipo}/${id}`);
-      if (metodo === 'GET') return Response.json({ itens: chamadas.length > 1 ? [] : avaliacoes, proximoCursor });
+      // A página seguinte vem vazia; reconsultar desde o começo devolve os mesmos itens.
+      if (metodo === 'GET') return Response.json({ itens: String(url).includes('cursor-2') ? [] : avaliacoes, proximoCursor });
+      if (gravacao) return gravacao();
       if (metodo === 'PUT') {
         if (bloqueado) return somenteLeitura();
         return Response.json({ tipo, id, compartilhado: true, revisao: null });
@@ -148,5 +156,59 @@ describe.each([
 
     expect(marcadas()).toEqual([true, true, true]);
     expect(alertas()).toEqual([]);
+  });
+
+  it('voltar ao app reconsulta a lista e esquece o só para leitura, sem botão de atualizar', async () => {
+    const { chamadas } = await montar();
+    await tocarCaixa(1);
+    expect(botao(texto.atualizar)).toBeUndefined();
+
+    await mudarEstadoDoApp('background');
+    expect(chamadas).toEqual(['GET', 'PUT foto/foto-1']);
+    await mudarEstadoDoApp('active');
+
+    expect(chamadas).toEqual(['GET', 'PUT foto/foto-1', 'GET']);
+    expect(alertas()).toEqual([]);
+    expect(desabilitadas()).toEqual([false, false, false]);
+
+    // Vínculo ainda bloqueado: a tentativa seguinte mostra o aviso de novo.
+    await tocarCaixa(1);
+    expect(alertas()).toEqual([texto.somenteLeitura]);
+  });
+
+  it('voltar ao app durante uma gravação não reconsulta', async () => {
+    let responder!: (resposta: Response) => void;
+    const { chamadas } = await montar(null, () => new Promise<Response>((resolve) => { responder = resolve; }));
+    await tocarCaixa(1);
+
+    await mudarEstadoDoApp('active');
+
+    expect(chamadas).toEqual(['GET', 'PUT foto/foto-1']);
+    await act(async () => { responder(Response.json({ tipo: 'foto', id: 'foto-1', compartilhado: true, revisao: null })); });
+    expect(marcadas()).toEqual([true, true, true]);
+  });
+
+  it('toque duplo em revogar envia um pedido só', async () => {
+    const { chamadas } = await montar();
+    await tocarCaixa(2);
+    const confirmar = botao(texto.revogar)!.props.onPress as () => void;
+
+    await act(async () => { confirmar(); confirmar(); });
+
+    expect(chamadas).toEqual(['GET', 'DELETE foto/foto-2']);
+    expect(marcadas()).toEqual([true, false, false]);
+  });
+
+  it('falha ao revogar fecha o diálogo e mostra o erro no item', async () => {
+    const { chamadas } = await montar(null, async () => Response.json({ statusCode: 500, message: 'x' }, { status: 500 }));
+    await tocarCaixa(2);
+
+    await tocar(texto.revogar);
+
+    expect(chamadas).toEqual(['GET', 'DELETE foto/foto-2']);
+    expect(dialogoAberto()).toBe(false);
+    expect(alertas()).toEqual([texto.erroItem]);
+    expect(marcadas()).toEqual([true, false, true]);
+    expect(desabilitadas()).toEqual([false, false, false]);
   });
 });

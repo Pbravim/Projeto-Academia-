@@ -95,11 +95,29 @@ describe.each(['geracao', 'avaliacao'] as const)('%s com IA: recusas de limite',
       expect(alertas()[0]).toMatch(esperado[locale].grande);
       expect(alertas()[0]).not.toMatch(esperado[locale].repetir);
       expect(botao(texto.tentar)).toBeUndefined();
-      expect(botao(texto.pedir)!.props.disabled).toBe(true);
+      expect(botao(texto.pedir)!.props.disabled).toBe(false);
       expect(pedidos).toHaveLength(1);
     });
 
-    it('422: mudar o pedido libera o envio', async () => {
+    it('422: o envio continua disponível com o rótulo normal, e o que dá certo limpa a mensagem', async () => {
+      // Retirar uma ficha não mexe no formulário: a mesma tela precisa deixar enviar de novo.
+      let recusado = false;
+      const { texto, pedidos } = await pedir(() => {
+        if (recusado) return Response.json({ estado: 'perguntas', perguntas: ['Qual é o objetivo?'] });
+        recusado = true;
+        return grandeDemais();
+      });
+      expect(botao(texto.tentar)).toBeUndefined();
+      expect(botao(texto.pedir)!.props.disabled).toBe(false);
+
+      await tocar(texto.pedir);
+
+      expect(pedidos).toHaveLength(2);
+      expect(alertas()).toEqual([]);
+      expect(botao(texto.enviarRespostas)).toBeDefined();
+    });
+
+    it('422: mudar o pedido limpa a mensagem', async () => {
       const { texto } = await pedir(grandeDemais);
 
       await digitar(texto.orientacoes, 'Mais curto');

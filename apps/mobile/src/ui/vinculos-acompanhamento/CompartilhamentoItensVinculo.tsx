@@ -91,6 +91,8 @@ function SelecaoAluno({ api, vinculoId, nome, text, locale }: Props & { text: Te
   const [somenteLeitura, setSomenteLeitura] = useState<string | null>(null);
   const [aRevogar, setARevogar] = useState<{ tipo: TipoItemCompartilhavel; id: string; rotulo: string } | null>(null);
   const geracao = useRef(0);
+  // Trava síncrona: o estado só muda no próximo desenho, tarde demais para o toque duplo.
+  const emGravacao = useRef(false);
 
   const consultar = useCallback(async (depoisDe?: string) => {
     const atual = ++geracao.current;
@@ -105,8 +107,17 @@ function SelecaoAluno({ api, vinculoId, nome, text, locale }: Props & { text: Te
     } finally { if (geracao.current === atual) setCarregando(false); }
   }, [api, vinculoId, text.erro]);
   useEffect(() => { void consultar(); }, [consultar]);
+  // Voltar ao app reconsulta: é a saída do "só para leitura", que não mostra "Atualizar lista".
+  useEffect(() => {
+    const app = AppState.addEventListener('change', (status) => {
+      if (status === 'active' && !emGravacao.current) void consultar();
+    });
+    return () => app.remove();
+  }, [consultar]);
 
   async function alterar(tipo: TipoItemCompartilhavel, id: string, compartilhar: boolean, revisao?: number) {
+    if (emGravacao.current) return;
+    emGravacao.current = true;
     const chave = `${tipo}:${id}`;
     setPendente(chave); setErroItem(null);
     try {
@@ -118,10 +129,11 @@ function SelecaoAluno({ api, vinculoId, nome, text, locale }: Props & { text: Te
       if (acompanhamentoSomenteLeitura(falha)) setSomenteLeitura(chave);
       else if (mudancaDeAcesso(falha)) { setErroItem({ chave, mensagem: text.mudou }); void consultar(); }
       else setErroItem({ chave, mensagem: text.erroItem });
-    } finally { setPendente(null); }
+    } finally { emGravacao.current = false; setPendente(null); }
   }
 
-  const ocupado = pendente !== null;
+  // Durante a reconsulta também: a resposta dela, mais antiga, apagaria o que fosse gravado agora.
+  const ocupado = pendente !== null || carregando;
   // Só para leitura: repetir não muda a resposta, então compartilhar fica desabilitado; revogar segue disponível.
   const semCompartilhar = ocupado || somenteLeitura !== null;
   return <View style={styles.group}>

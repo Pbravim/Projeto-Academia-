@@ -79,8 +79,6 @@ function FluxoAvaliacao({ ia, vinculoId, aoAlterarFicha, fechar }: Pick<Props, '
   const emEnvio = useRef(false);
 
   const enviando = envio === 'enviando';
-  // Repetir não muda a resposta do pedido grande demais: só alterar o pedido libera o envio.
-  const semRepetir = envio === 'pedidoGrande';
   const respostasNovas = (perguntas ?? []).map((pergunta, posicao) => ({ pergunta, resposta: (rascunhos[posicao] ?? '').trim() }));
   const invalido = respostasNovas.some(({ resposta }) => !resposta);
 
@@ -148,7 +146,7 @@ function FluxoAvaliacao({ ia, vinculoId, aoAlterarFicha, fechar }: Pick<Props, '
         </>
       ) : <CampoPrescricao label={texto.orientacoes} value={orientacoes} editable={!enviando} maxLength={2000} multiline
         onChangeText={(valor) => mudar(() => setOrientacoes(valor))} />}
-      <PrimaryButton label={rotuloDoEnvio(texto, envio, Boolean(perguntas))} disabled={enviando || semRepetir || invalido} onPress={() => { void pedir(); }} />
+      <PrimaryButton label={rotuloDoEnvio(texto, envio, Boolean(perguntas))} disabled={enviando || invalido} onPress={() => { void pedir(); }} />
       {envio && !enviando ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erros[envio]}</Text> : null}
       {perguntas ? null : <AvaliacoesRecentes ia={ia} vinculoId={vinculoId} bloqueado={enviando} reabrir={setAvaliacao} />}
       <SecondaryButton label={texto.cancelar} disabled={enviando} onPress={fechar} />

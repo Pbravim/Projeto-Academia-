@@ -79,8 +79,6 @@ function FluxoGeracao({ ia, vinculoId, editor, enviarPlano, fechar }: Pick<Props
   const disponibilidadeDias = numero(campos.disponibilidade, 1, 7);
   const duracaoSessaoMinutos = numero(campos.duracao, 5, 600);
   const enviando = envio === 'enviando';
-  // Repetir não muda a resposta do pedido grande demais: só alterar o pedido libera o envio.
-  const semRepetir = envio === 'pedidoGrande';
   const respostasNovas = (perguntas ?? []).map((pergunta, posicao) => ({ pergunta, resposta: (rascunhos[posicao] ?? '').trim() }));
   const invalido = disponibilidadeDias === null || duracaoSessaoMinutos === null || respostasNovas.some(({ resposta }) => !resposta);
 
@@ -146,7 +144,7 @@ function FluxoGeracao({ ia, vinculoId, editor, enviarPlano, fechar }: Pick<Props
           responder={(posicao, valor) => mudar(() => setRascunhos((atual) => ({ ...atual, [posicao]: valor })))} />
         : <CamposDoPedido tipo={tipo} campos={campos} bloqueado={enviando} escolherTipo={(opcao) => mudar(() => setTipo(opcao))}
           alterar={(campo, valor) => mudar(() => setCampos((atual) => ({ ...atual, [campo]: valor })))} />}
-      <PrimaryButton label={rotuloDoEnvio(texto, envio, Boolean(perguntas))} disabled={enviando || semRepetir || invalido} onPress={() => { void pedir(); }} />
+      <PrimaryButton label={rotuloDoEnvio(texto, envio, Boolean(perguntas))} disabled={enviando || invalido} onPress={() => { void pedir(); }} />
       {envio && !enviando ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erros[envio]}</Text> : null}
       {perguntas ? null : <PropostasRecentes ia={ia} vinculoId={vinculoId} bloqueado={enviando} reabrir={setGeracao} />}
       <SecondaryButton label={texto.cancelar} disabled={enviando} onPress={fechar} />

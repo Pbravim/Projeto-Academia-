@@ -64,7 +64,7 @@ Serve qualquer provedor que aceite "chat completions" no formato da OpenAI, com 
 - **Pendente antes de ligar a chave: teto diário por conta.** Perguntas e falhas devolvem o crédito, mas a chamada é paga. Só com o limite por minuto, uma conta ainda pode fazer 14.400 pedidos por dia em cada rota. O teto exige migração e virá em outro PR.
 - **Tamanho do pedido:** até 300 mil caracteres de dados e 300 exercícios próprios do personal. O pedido diz à IA quantos exercícios próprios ficaram de fora. Passando do teto de caracteres, saem as sessões mais antigas; se ainda não couber, a resposta é 422 `IA_PEDIDO_GRANDE_DEMAIS`, sem envio nem crédito.
 - **DeepSeek:** os modelos raciocinam por padrão, o que demora e gasta mais. Se as respostas estourarem o prazo, use `IA_TREINO_ESFORCO_RACIOCINIO=none` ou `low`.
-- **Testes:** com `NODE_ENV=test` ou dentro do jest (seja qual for o `NODE_ENV` do shell) estas variáveis são ignoradas, para a suíte nunca chamar o provedor.
+- **Testes:** com `NODE_ENV=test` ou dentro do jest (seja qual for o `NODE_ENV` do shell) estas variáveis são ignoradas, para a suíte nunca chamar o provedor. Se alguma `IA_TREINO_*` estiver preenchida nessa situação, a API registra um aviso no log ao subir, sem mostrar valores.
 
 ### Painel (gravada na build)
 
