@@ -373,7 +373,7 @@ export function PerfilScreen({
           onPress={() => setIsPesoOpen((v) => !v)}
           style={({ pressed }) => [styles.medicaoRow, pressed ? styles.medicaoRowPressed : null]}
         >
-          <Text style={styles.medicaoIcon}>⚖</Text>
+          <Ionicons name="scale-outline" size={22} color={c.textPrimary} style={styles.statsRowIcon} />
           <View style={styles.medicaoInfo}>
             <Text style={styles.medicaoLabel}>{t('perfil.medidas.peso')}</Text>
             {peso.viewModel.pesoAtual ? (
@@ -424,7 +424,7 @@ export function PerfilScreen({
                 <Text style={[styles.dateTriggerText, !isToday ? styles.dateTriggerTextPast : null]}>
                   {dateLabel}
                 </Text>
-                <Text style={styles.dateCalIcon}>📅</Text>
+                <Ionicons name="calendar-outline" size={18} color={c.textPrimary} />
               </Pressable>
 
               {pickerStep !== null ? (
@@ -598,7 +598,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       backgroundColor: c.cardAlt, borderRadius: 16, padding: 14, gap: 12,
     },
     medicaoRowPressed: { opacity: 0.7 },
-    medicaoIcon: { color: c.textPrimary, fontSize: 22, width: 28, textAlign: 'center' },
     medicaoInfo: { flex: 1, gap: 2 },
     medicaoLabel: { color: c.textPrimary, fontSize: 15, fontWeight: '700' },
     medicaoValor: { color: c.textSecondary, fontSize: 13, fontWeight: '600' },
@@ -626,7 +625,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     },
     dateTriggerText: { color: c.inputText, fontSize: 15 },
     dateTriggerTextPast: { color: c.accentInk, fontWeight: '700' },
-    dateCalIcon: { fontSize: 18 },
     errorMessage: { color: c.error, fontSize: 14, fontWeight: '600' },
     successMessage: { color: c.success, fontSize: 14, fontWeight: '600' },
     primaryButton: {

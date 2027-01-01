@@ -24,7 +24,7 @@ interface Props {
 
 export const textosPecasDivulgacao = {
   'pt-BR': {
-    abrir: 'Abrir', fechar: 'Fechar', paraAprovar: 'Peças para minha aprovação', minhas: 'Minhas peças de divulgação',
+    abrir: 'Abrir', fechar: 'Fechar', paraAprovar: 'Divulgação para minha aprovação', minhas: 'Minhas peças de divulgação',
     explicaAluno: 'Material de divulgação do seu personal com a sua evolução de carga. Nada pode ser publicado sem a sua aprovação.',
     titulo: 'Peças de divulgação', carregando: 'Carregando…', tentar: 'Tentar novamente', atualizar: 'Atualizar peças',
     vazio: 'Nenhuma peça por enquanto.', escolha: 'Selecione cada canal que deseja aprovar:', pendente: 'aguardando aceite',

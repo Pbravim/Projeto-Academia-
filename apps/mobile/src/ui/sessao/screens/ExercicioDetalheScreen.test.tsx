@@ -466,7 +466,7 @@ describe('ExercicioDetalheScreen', () => {
     const cargaInput = renderer.root.findAllByType('TextInput' as never)[0];
     expect(cargaInput).toBeDefined();
     await act(async () => { cargaInput.props.onChangeText('55'); });
-    const plusBtn = pressableWithText(renderer, '+2.5')!;
+    const plusBtn = pressableWithText(renderer, '+2,5')!;
     await act(async () => { plusBtn.props.onPress(); });
     await act(async () => { pressableWithText(renderer, 'sessao.common.rolar')!.props.onPress(); });
 

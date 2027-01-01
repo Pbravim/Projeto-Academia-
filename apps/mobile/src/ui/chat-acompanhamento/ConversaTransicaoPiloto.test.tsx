@@ -39,7 +39,7 @@ const pagina = (motivoSomenteLeitura: PaginaConversaAcompanhamento['motivoSoment
 let renderer: ReactTestRenderer | undefined;
 const textos = () => renderer!.root.findAllByType('Text' as never).flatMap((no) => no.props.children);
 const botao = (rotulo: string) => renderer!.root.findAllByType('Pressable' as never)
-  .find((no) => no.findAllByType('Text' as never).some((t) => t.props.children === rotulo));
+  .find((no) => no.props.accessibilityLabel === rotulo || no.findAllByType('Text' as never).some((t) => t.props.children === rotulo));
 async function tocar(rotulo: string) {
   expect(botao(rotulo)).toBeDefined();
   await act(async () => { botao(rotulo)!.props.onPress(); });

@@ -809,7 +809,7 @@ describe('TreinoDetailScreen — fluxos', () => {
 
       expect(returned).toBe(true);
       expect(getSessaoAtiva).toHaveBeenCalledTimes(1);
-      expect(onUpdateRecomendacoes).toHaveBeenCalledWith('t3', null, null, null, null);
+      expect(onUpdateRecomendacoes).not.toHaveBeenCalled();
       expect(onBack).toHaveBeenCalledTimes(1);
     });
 

@@ -12,7 +12,7 @@ import { bloquearFichaDoAluno, bloquearFichaDoVinculo } from './prescricao-bloqu
 import { exercicioDoCatalogo, filtroCatalogoPrescricao, selecaoCatalogo, tipoPrescrito } from './prescricao-catalogo';
 import { dadosDaVersao, mesmosDados } from './prescricao-dados';
 import { detalhesPorExercicio, exerciciosDaVersao } from './prescricao-exercicios';
-import { alunoDaPrescricao, comFicha, type FichaGravada, fichaRecebida, identidadeAluno } from './prescricao-leitura';
+import { alunoDaPrescricao, comFicha, type Ficha, fichaRecebida, identidadeAluno } from './prescricao-leitura';
 import { type ConteudoFicha, recomendacaoCompativel, recomendacoesPorExercicio } from './prescricao-recomendacoes';
 
 /** A ficha não está mais na versão esperada, ou foi retirada. */
@@ -177,7 +177,7 @@ export class PrescricoesService {
   }
 
   private async publicarVersao(tx: Prisma.TransactionClient, personalId: string, prescricaoId: string, numero: number,
-    dados: ConteudoFicha, anterior?: FichaGravada): Promise<FichaGravada> {
+    dados: ConteudoFicha, anterior?: Ficha): Promise<Ficha> {
     const exercicios = await exerciciosDaVersao(tx, personalId, dados, anterior);
     return tx.versaoPrescricao.create({
       data: { prescricaoId, numero, nome: dados.nome, ...dadosDaVersao(dados, anterior), exercicios: { create: exercicios } },
@@ -185,7 +185,7 @@ export class PrescricoesService {
     });
   }
 
-  private async repetirPublicacao(tx: Prisma.TransactionClient, dados: PublicarPrescricao): Promise<FichaGravada> {
+  private async repetirPublicacao(tx: Prisma.TransactionClient, dados: PublicarPrescricao): Promise<Ficha> {
     const ficha = await tx.versaoPrescricao.findFirst({
       where: { prescricaoId: dados.id, numero: 1, prescricao: { vinculoId: dados.vinculoId } }, include: comFicha,
     });
@@ -199,7 +199,7 @@ export class PrescricoesService {
 
 const semOmitidos = ({ objetivo = null, vigenciaInicio = null, vigenciaFim = null }: DadosDaFicha) => ({ objetivo, vigenciaInicio, vigenciaFim });
 
-function mesmoConteudo(ficha: FichaGravada, dados: ConteudoFicha) {
+function mesmoConteudo(ficha: Ficha, dados: ConteudoFicha) {
   const recomendacoes = recomendacoesPorExercicio(dados);
   const detalhes = detalhesPorExercicio(dados);
   return ficha.nome === dados.nome && mesmosDados(ficha, dados) && ficha.exercicios.length === dados.exercicioIds.length &&

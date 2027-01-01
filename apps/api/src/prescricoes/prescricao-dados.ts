@@ -3,8 +3,6 @@ import { BadRequestException } from '@nestjs/common';
 import type { VersaoPrescricao } from '@prisma/client';
 
 type DadosGravados = Pick<VersaoPrescricao, 'objetivo' | 'vigenciaInicio' | 'vigenciaFim'>;
-/** Para exibir, a falta de um campo só o esconde; para gravar a próxima versão, todos são obrigatórios. */
-export type DadosDaVersao = Partial<DadosGravados>;
 
 /** Data de calendário neste século: um ano digitado pela metade (`0020`) não passa. */
 export const dataDaFicha = /^20\d{2}-\d{2}-\d{2}$/;
@@ -28,7 +26,7 @@ export function dadosDaVersao({ objetivo, vigenciaInicio, vigenciaFim }: DadosDa
 }
 
 /** Os campos com valor, como a API os devolve. */
-export function dadosRecebidos({ objetivo, vigenciaInicio, vigenciaFim }: DadosDaVersao) {
+export function dadosRecebidos({ objetivo, vigenciaInicio, vigenciaFim }: DadosGravados) {
   const inicio = lida(vigenciaInicio);
   const fim = lida(vigenciaFim);
   return {

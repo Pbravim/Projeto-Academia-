@@ -43,8 +43,8 @@ async function render(fetchFn: typeof fetch, registros: RegistroVinculoAcompanha
 }
 
 function botao(label: string) {
-  return renderer!.root.findAllByType('Pressable').find((node) =>
-    node.findAllByType('Text').some((text) => text.props.children === label),
+  return renderer!.root.findAllByType('Pressable').find((node) => node.props.accessibilityLabel === label
+    || node.findAllByType('Text').some((text) => text.props.children === label),
   );
 }
 

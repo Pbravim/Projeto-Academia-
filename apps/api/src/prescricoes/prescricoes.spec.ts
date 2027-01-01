@@ -18,6 +18,9 @@ const ficha: Ficha = {
   prescricaoId: 'prescricao',
   nome: 'Ficha',
   publicadaEm,
+  objetivo: null,
+  vigenciaInicio: null,
+  vigenciaFim: null,
   exercicios: [
     { prescricaoId: 'prescricao', versao: 1, exercicioId: 'agachar', nome: 'Agachamento', ordem: 0, tipo: 'reps_load',
       recomendacao: null, proprio: false, instrucoes: null, midiaUrl: null, midiaId: null },

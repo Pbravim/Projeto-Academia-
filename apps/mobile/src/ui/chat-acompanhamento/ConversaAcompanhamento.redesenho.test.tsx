@@ -37,7 +37,7 @@ const pagina = (mensagens: MensagemAcompanhamento[]): PaginaConversaAcompanhamen
 let tela: ReactTestRenderer;
 const textos = () => tela.root.findAllByType('Text').map(({ props }) => props.children);
 const botao = (rotulo: string) => tela.root.findAllByType('Pressable').find((node: ReactTestInstance) =>
-  node.findAllByType('Text').some(({ props }) => props.children === rotulo));
+  node.props.accessibilityLabel === rotulo || node.findAllByType('Text').some(({ props }) => props.children === rotulo));
 const tocar = (rotulo: string) => act(async () => { botao(rotulo)!.props.onPress(); });
 const escrever = (texto: string) => act(async () => { tela.root.findByType('TextInput').props.onChangeText(texto); });
 const esperar = (ms = INTERVALO_DE_ATUALIZACAO_MS) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });

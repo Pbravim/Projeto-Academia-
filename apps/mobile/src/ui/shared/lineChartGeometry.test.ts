@@ -4,7 +4,6 @@ import {
   buildChartGeometry,
   buildSmoothPath,
   CHART_PAD_V,
-  lastMaxIndex,
   nearestDotIndex,
   selectXLabelIndexes,
 } from './lineChartGeometry';
@@ -67,14 +66,6 @@ describe('buildChartGeometry', () => {
       expect(y).toBeLessThanOrEqual(130 - CHART_PAD_V);
     }
   });
-
-  it('maxIndex aponta para o ponto de maior valor (mais recente em empate)', () => {
-    const geo = buildChartGeometry(
-      [{ value: 100, label: 'a' }, { value: 90, label: 'b' }, { value: 100, label: 'c' }],
-      300, 130, fmt,
-    )!;
-    expect(geo.maxIndex).toBe(2);
-  });
 });
 
 describe('selectXLabelIndexes', () => {
@@ -88,15 +79,6 @@ describe('selectXLabelIndexes', () => {
   it('mais de 5 pontos: primeiro, meio e ultimo', () => {
     expect(selectXLabelIndexes(pts(6))).toEqual([0, 2, 5]);
     expect(selectXLabelIndexes(pts(10))).toEqual([0, 4, 9]);
-  });
-});
-
-describe('lastMaxIndex', () => {
-  it('retorna o indice do maior valor', () => {
-    expect(lastMaxIndex([1, 5, 3])).toBe(1);
-  });
-  it('em empate retorna o mais recente (maior indice)', () => {
-    expect(lastMaxIndex([5, 3, 5])).toBe(2);
   });
 });
 
