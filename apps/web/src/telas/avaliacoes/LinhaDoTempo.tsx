@@ -8,17 +8,24 @@ import { Situacao } from '../alunos/Situacao';
 
 import { Comparacao, type LeitorDeFotos, SecaoDaComparacao } from './Comparacao';
 import { DEIXOU_DE_COMPARTILHAR, itemSumiu, lerConcedido, type Revogacao } from './compartilhado';
+import { ROTULOS_DAS_POSES } from './formulario';
 import { FotoProtegida } from './Fotos';
 import {
-  comparavel, escolhidos, impedimento, juntarRegistros, ORIGEM, porAntiguidade, type Registro, resumoDaAvaliacao,
+  comparavel, escolhidos, fotosConcedidas, impedimento, juntarRegistros, ORIGEM, porAntiguidade, type Registro, resumoDaAvaliacao,
 } from './registros';
 import { SelecaoDaLinha } from './selecao';
 
 const titulo = (registro: Registro): string => {
   if (registro.tipo === 'foto') return `Foto compartilhada em ${formatarData(registro.item.concedidoEm)}`;
   const data = registro.data ? formatarDia(registro.data) : 'data indisponível';
+  if (registro.tipo === 'fotos') return `${registro.itens.length === 1 ? 'Foto' : 'Fotos'} da avaliação de ${data}`;
   return `Avaliação de ${data}${registro.tipo === 'propria' && !registro.avaliacao.publicadaEm ? ' · Rascunho' : ''}`;
 };
+
+function apoioDasFotos({ tambemSua, avaliacaoId }: Extract<Registro, { tipo: 'fotos' }>): string {
+  if (tambemSua) return 'São de uma avaliação que você registrou.';
+  return avaliacaoId ? 'A avaliação destas fotos não está na lista carregada.' : 'O aluno compartilhou só as fotos, sem as medidas desta avaliação.';
+}
 
 export function ListaDaLinhaDoTempo({ proprias, itens, escolha, onEscolher, onTentarProprias, onTentarItens, onMais, detalhe }: {
   proprias: EstadoDaConsulta<Avaliacao[]>; itens: EstadoDaConsulta<PaginaItensCompartilhados>; escolha: string[];
@@ -47,6 +54,7 @@ export function ListaDaLinhaDoTempo({ proprias, itens, escolha, onEscolher, onTe
                 Revisão {registro.item.revisao}{registro.tambemSua ? ' · é a mesma avaliação que você registrou' : ''}
               </span>
             )}
+            {registro.tipo === 'fotos' && <span className="linha-apoio">{apoioDasFotos(registro)}</span>}
             {registro.tipo === 'foto' && <span className="linha-apoio">Sem data da foto, pose ou avaliação.</span>}
             {registro.tipo === 'compartilhada' && semAsSuas && (
               <span className="linha-apoio">Suas avaliações não carregaram: esta pode ser uma que você mesmo registrou.</span>
@@ -69,6 +77,7 @@ export function ListaDaLinhaDoTempo({ proprias, itens, escolha, onEscolher, onTe
       {maisPorVir && (
         <p className="apoio">
           Há mais itens compartilhados. Ao carregar, eles entram na ordem das datas e podem aparecer no meio da lista.
+          Fotos ainda não carregadas não entram na comparação.
         </p>
       )}
       <Fonte nome="Suas avaliações" estado={proprias} onTentar={onTentarProprias} />
@@ -91,13 +100,21 @@ function Fonte<T>({ nome, estado, onTentar }: { nome: string; estado: EstadoDaCo
   );
 }
 
-function DetalheDaFoto({ fotos, vinculoId, item, revogacao }: {
-  fotos: LeitorDeFotos; vinculoId: string; item: ItemCompartilhado; revogacao: Revogacao;
+function rotuloDaFoto(item: ItemCompartilhado, indice: number): string {
+  if (!item.data) return `foto compartilhada em ${formatarData(item.concedidoEm)}`;
+  return `foto ${indice + 1} · ${item.pose ? ROTULOS_DAS_POSES[item.pose] : 'sem pose'} · ${formatarDia(item.data)}`;
+}
+
+export function FotosConcedidas({ fotos, vinculoId, itens, revogacao }: {
+  fotos: LeitorDeFotos; vinculoId: string; itens: ItemCompartilhado[]; revogacao: Revogacao;
 }) {
+  if (itens.length === 0) return null;
   return (
     <ul className="fotos">
-      <FotoProtegida key={`${vinculoId}/${item.id}`} rotulo={`foto compartilhada em ${formatarData(item.concedidoEm)}`}
-        ler={(desnecessaria) => lerConcedido(fotos.abrirFotoCompartilhada(vinculoId, item.id, desnecessaria), `foto/${item.id}`, revogacao)} />
+      {itens.map((item, indice) => (
+        <FotoProtegida key={`${vinculoId}/${item.id}`} rotulo={rotuloDaFoto(item, indice)}
+          ler={(desnecessaria) => lerConcedido(fotos.abrirFotoCompartilhada(vinculoId, item.id, desnecessaria), `foto/${item.id}`, revogacao)} />
+      ))}
     </ul>
   );
 }
@@ -140,8 +157,13 @@ export function LinhaDoTempo({ api, vinculoId, fotos, topo, entradas, compartilh
         })}
         detalhe={(registro) => {
           if (registro.tipo === 'propria') return entradas(registro.avaliacao);
-          if (registro.tipo === 'compartilhada') return compartilhada(registro.item, selecao);
-          return fotos && <DetalheDaFoto fotos={fotos} vinculoId={vinculoId} item={registro.item} revogacao={selecao} />;
+          const concedidas = registro.tipo === 'foto' ? [registro.item] : fotosConcedidas(registro);
+          return (
+            <>
+              {registro.tipo === 'compartilhada' && compartilhada(registro.item, selecao)}
+              {fotos && <FotosConcedidas fotos={fotos} vinculoId={vinculoId} itens={concedidas} revogacao={selecao} />}
+            </>
+          );
         }} />
       {par && (
         <SecaoDaComparacao key={`${vinculoId}/${par[0].chave}/${par[1].chave}`} onFechar={selecao.fecharComparacao}>

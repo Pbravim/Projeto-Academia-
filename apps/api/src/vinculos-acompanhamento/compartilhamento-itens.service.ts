@@ -9,6 +9,7 @@ import type { Prisma } from '@prisma/client';
 
 import { exigirAcompanhamentoAtivoParaAluno } from '../assinatura-profissional/acompanhamento-somente-leitura';
 import { projetarRevisaoPublicada } from '../avaliacoes/avaliacoes.service';
+import { poseGravada } from '../avaliacoes/composicao-avaliacao';
 import { lerPartesFoto } from '../avaliacoes/partes-foto';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -56,14 +57,16 @@ const cursorItens = (valor?: string) => decodificar<CursorItens>(valor, (c) =>
 
 interface LinhaItem {
   tipo: TipoItemCompartilhavel; id: string; concedidoEm: Date; data: Date | null; revisao: number | null;
-  formato: string | null; tamanho: number | null;
+  formato: string | null; tamanho: number | null; pose: string | null; avaliacaoId: string | null;
 }
 
 function itemDto(linha: LinhaItem): ItemCompartilhado {
+  const pose = poseGravada(linha.pose);
   return {
     tipo: linha.tipo, id: linha.id, concedidoEm: linha.concedidoEm.toISOString(),
     data: linha.data ? linha.data.toISOString().slice(0, 10) : null,
     revisao: linha.revisao, formato: linha.formato === null ? null : formato(linha.formato), tamanho: linha.tamanho,
+    ...(pose ? { pose } : {}), ...(linha.avaliacaoId ? { avaliacaoId: linha.avaliacaoId } : {}),
   };
 }
 
@@ -168,18 +171,21 @@ export class CompartilhamentoItensService {
     const cursor = cursorItens(cursorTexto);
     return this.prisma.$transaction(async (tx) => {
       const { alunoId } = await this.vinculos.exigirAcompanhamentoDoPersonal(tx, personalId, vinculoId, 'consulta');
+      // A foto leva a data e a pose; o id da avaliação dela, só se a avaliação também estiver concedida a este vínculo.
       const linhas = await tx.$queryRaw<LinhaItem[]>`
         SELECT * FROM (
           SELECT 'avaliacao' AS tipo, c.avaliacao_id AS id, c.concedido_em AS "concedidoEm", a.data AS data,
-                 c.revisao AS revisao, NULL::text AS formato, NULL::int AS tamanho
+                 c.revisao AS revisao, NULL::text AS formato, NULL::int AS tamanho, NULL::text AS pose, NULL::text AS "avaliacaoId"
           FROM compartilhamentos_avaliacoes c
           JOIN avaliacoes a ON a.id = c.avaliacao_id AND a.vinculo_id = c.vinculo_origem_id AND a.publicada_em IS NOT NULL
           WHERE c.vinculo_id = ${vinculoId} AND c.aluno_id = ${alunoId} AND c.revogado_em IS NULL
           UNION ALL
-          SELECT 'foto', c.foto_id, c.concedido_em, NULL::date, NULL::int, f.tipo, f.tamanho
+          SELECT 'foto', c.foto_id, c.concedido_em, a.data, NULL::int, f.tipo, f.tamanho, f.pose, ca.avaliacao_id
           FROM compartilhamentos_fotos c
           JOIN fotos_avaliacao f ON f.id = c.foto_id AND f.avaliacao_id = c.avaliacao_id
           JOIN avaliacoes a ON a.id = c.avaliacao_id AND a.vinculo_id = c.vinculo_origem_id AND a.publicada_em IS NOT NULL
+          LEFT JOIN compartilhamentos_avaliacoes ca ON ca.vinculo_id = c.vinculo_id AND ca.aluno_id = c.aluno_id
+            AND ca.avaliacao_id = c.avaliacao_id AND ca.vinculo_origem_id = c.vinculo_origem_id AND ca.revogado_em IS NULL
           WHERE c.vinculo_id = ${vinculoId} AND c.aluno_id = ${alunoId} AND c.revogado_em IS NULL
         ) itens
         WHERE ${cursor === null}

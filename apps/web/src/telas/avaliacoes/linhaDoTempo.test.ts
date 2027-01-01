@@ -100,7 +100,7 @@ describe('tabela e fotos da comparação', () => {
     const saida = html(TabelaDaComparacao, { antes, depois });
     expect(saida).toContain('<th scope="col">Antes: 01/11/2026 · Compartilhada pelo aluno · revisão 2</th>');
     expect(saida).toContain('<th scope="row">Peso</th><td>70 kg</td><td>70,25 kg</td><td>+0,25 kg</td>');
-    expect(saida).toContain('<th scope="row">Gordura corporal</th><td>não compartilhado</td><td>15 %</td><td>—</td>');
+    expect(saida).toContain('<th scope="row">Gordura corporal</th><td>—</td><td>15 %</td><td>—</td>');
     expect(saida).toContain('class="rolagem"');
   });
 
@@ -110,7 +110,6 @@ describe('tabela e fotos da comparação', () => {
       { api, vinculoId: 'v', antes, depois, abertas, onAbrir: nada, onFechar: nada });
     expect(ver(false)).toContain('Ver fotos');
     expect(ver(false)).not.toContain('Frente');
-    expect(ver(false)).toContain('não informam pose nem avaliação');
     expect(ver(true)).toContain('Ver Foto · Depois · Frente · 01/12/2026');
     expect(ver(true)).toContain('Antes: sem foto em 01/11/2026');
     expect(api.abrirFoto).not.toHaveBeenCalled();

@@ -1,4 +1,4 @@
-import type { Avaliacao, ItemCompartilhado } from '@academia/contracts';
+import type { Avaliacao, FotoAvaliacao, ItemCompartilhado } from '@academia/contracts';
 
 import { numero } from '../alunos/formato';
 
@@ -6,19 +6,22 @@ import { hoje } from './formulario';
 
 export type Registro = { chave: string; data: string } & (
   | { tipo: 'propria'; avaliacao: Avaliacao }
-  | { tipo: 'compartilhada'; item: ItemCompartilhado; tambemSua: boolean }
+  | { tipo: 'compartilhada'; item: ItemCompartilhado; tambemSua: boolean; fotos: ItemCompartilhado[] }
+  /** Fotos de uma avaliação que não está na lista como compartilhada: só pose e data. */
+  | { tipo: 'fotos'; itens: ItemCompartilhado[]; avaliacaoId?: string; tambemSua: boolean }
+  /** Foto sem data nem pose: API anterior. */
   | { tipo: 'foto'; item: ItemCompartilhado }
 );
 
 export const ORIGEM: Record<Registro['tipo'], string> = {
-  propria: 'Registrada por você', compartilhada: 'Compartilhada pelo aluno', foto: 'Compartilhada pelo aluno',
+  propria: 'Registrada por você', compartilhada: 'Compartilhada pelo aluno', fotos: 'Compartilhada pelo aluno', foto: 'Compartilhada pelo aluno',
 };
 
 /**
  * Junta as avaliações do personal (a API manda todas) com o que o aluno compartilhou até a página já
  * carregada, da data mais recente para a mais antiga. As páginas seguem a data do compartilhamento,
- * não a da avaliação: por isso tudo é reordenado a cada página. A foto compartilhada não traz data
- * própria e entra no dia em que foi compartilhada.
+ * não a da avaliação: por isso tudo é reordenado a cada página. A foto fica junto da avaliação dela,
+ * quando esta também foi compartilhada; senão, junto das outras fotos da mesma data.
  */
 export function juntarRegistros(proprias: Avaliacao[], itens: ItemCompartilhado[]): Registro[] {
   const suas = new Set(proprias.map(({ id }) => id));
@@ -27,13 +30,41 @@ export function juntarRegistros(proprias: Avaliacao[], itens: ItemCompartilhado[
     registros.set(`propria/${avaliacao.id}`, { chave: `propria/${avaliacao.id}`, data: avaliacao.data, tipo: 'propria', avaliacao });
   }
   for (const item of itens) {
-    const chave = `${item.tipo}/${item.id}`;
-    registros.set(chave, item.tipo === 'foto'
-      ? { chave, data: hoje(new Date(item.concedidoEm)), tipo: 'foto', item }
-      : { chave, data: item.data ?? '', tipo: 'compartilhada', item, tambemSua: suas.has(item.id) });
+    if (item.tipo === 'foto') continue;
+    const chave = `avaliacao/${item.id}`;
+    registros.set(chave, { chave, data: item.data ?? '', tipo: 'compartilhada', item, tambemSua: suas.has(item.id), fotos: [] });
   }
+  const donaDaFoto = new Map(proprias.flatMap(({ id, fotos }) => (fotos ?? []).map((foto) => [foto.id, id] as const)));
+  const fotos = new Map(itens.filter(({ tipo }) => tipo === 'foto').map((item) => [item.id, item]));
+  for (const item of fotos.values()) juntarFoto(registros, item, item.avaliacaoId ?? donaDaFoto.get(item.id), suas);
   return [...registros.values()].sort(ordemDaLista);
 }
+
+function juntarFoto(registros: Map<string, Registro>, item: ItemCompartilhado, avaliacaoId: string | undefined, suas: Set<string>): void {
+  if (!item.data) {
+    registros.set(`foto/${item.id}`, { chave: `foto/${item.id}`, data: hoje(new Date(item.concedidoEm)), tipo: 'foto', item });
+    return;
+  }
+  const avaliacao = registros.get(`avaliacao/${avaliacaoId}`);
+  if (avaliacao?.tipo === 'compartilhada') {
+    avaliacao.fotos.push(item);
+    return;
+  }
+  const chave = `fotos/${avaliacaoId ?? item.data}`;
+  const grupo = registros.get(chave);
+  if (grupo?.tipo === 'fotos') grupo.itens.push(item);
+  else registros.set(chave, { chave, data: item.data, tipo: 'fotos', itens: [item], avaliacaoId, tambemSua: avaliacaoId !== undefined && suas.has(avaliacaoId) });
+}
+
+/** As fotos concedidas que acompanham este registro. */
+export function fotosConcedidas(registro: Registro): ItemCompartilhado[] {
+  if (registro.tipo === 'compartilhada') return registro.fotos;
+  return registro.tipo === 'fotos' ? registro.itens : [];
+}
+
+/** O item da lista no formato que a comparação pareia. */
+export const fotosParaComparar = (registro: Registro): FotoAvaliacao[] => fotosConcedidas(registro).map(({ id, formato, tamanho, pose }) =>
+  ({ id, tipo: formato ?? 'image/jpeg', tamanho: tamanho ?? 0, ...(pose ? { pose } : {}) }));
 
 /** Da data mais recente para a mais antiga; no mesmo dia, as suas primeiro e depois pela chave. */
 function ordemDaLista(a: Registro, b: Registro): number {
@@ -41,7 +72,10 @@ function ordemDaLista(a: Registro, b: Registro): number {
   return b.data.localeCompare(a.data) || peso(a) - peso(b) || a.chave.localeCompare(b.chave);
 }
 
-const idDaAvaliacao = (registro: Registro) => (registro.tipo === 'propria' ? registro.avaliacao.id : registro.item.id);
+function idDaAvaliacao(registro: Registro): string {
+  if (registro.tipo === 'propria') return registro.avaliacao.id;
+  return registro.tipo === 'fotos' ? registro.avaliacaoId ?? registro.chave : registro.item.id;
+}
 
 /**
  * Por que este registro não pode ser marcado agora. A cópia compartilhada de uma avaliação sua é a
@@ -53,9 +87,11 @@ export function impedimento(registro: Registro, marcados: Registro[]): 'mesma' |
   return marcados.length >= 2 ? 'limite' : null;
 }
 
-/** Rascunho não se compara; foto avulsa não é avaliação. */
-export const comparavel = (registro: Registro): boolean =>
-  registro.tipo === 'compartilhada' || (registro.tipo === 'propria' && Boolean(registro.avaliacao.publicadaEm));
+/** Rascunho não se compara; de fotos sem a avaliação, só as que têm pose. */
+export function comparavel(registro: Registro): boolean {
+  if (registro.tipo === 'propria') return Boolean(registro.avaliacao.publicadaEm);
+  return registro.tipo === 'compartilhada' || (registro.tipo === 'fotos' && registro.itens.some(({ pose }) => pose));
+}
 
 /** Só o que ainda está na lista continua escolhido: no máximo dois, e nunca a mesma avaliação duas vezes. */
 export function escolhidos(registros: Registro[], chaves: string[]): Registro[] {
