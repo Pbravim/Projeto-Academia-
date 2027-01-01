@@ -10,6 +10,7 @@ import { AvaliacaoTreinoIaService } from './avaliacao-treino-ia.service';
 import { GeracaoTreinoIaController } from './geracao-treino-ia.controller';
 import { GeracaoTreinoIaService, TEMPO_LIMITE_IA, TEMPO_LIMITE_IA_MS } from './geracao-treino-ia.service';
 import { PROVEDOR_IA_TREINO } from './provedor-ia-treino';
+import { provedorIaDoAmbiente } from './provedor-ia-treino-chat';
 import { ProvedorIaTreinoEmMemoria } from './provedor-ia-treino-em-memoria';
 
 /** Operações de IA do personal sobre treinos: a Geração (#135) e a Avaliação (#136), na mesma porta. */
@@ -20,8 +21,11 @@ import { ProvedorIaTreinoEmMemoria } from './provedor-ia-treino-em-memoria';
     GeracaoTreinoIaService,
     AvaliacaoTreinoIaService,
     ProvedorIaTreinoEmMemoria,
-    // Trocar por aqui quando o provedor e o modelo de IA forem escolhidos.
-    { provide: PROVEDOR_IA_TREINO, useExisting: ProvedorIaTreinoEmMemoria },
+    // O provedor real vem das variáveis `IA_TREINO_*`; sem elas, o adaptador em memória falha e a rota responde 503.
+    {
+      provide: PROVEDOR_IA_TREINO, inject: [ProvedorIaTreinoEmMemoria],
+      useFactory: (semProvedor: ProvedorIaTreinoEmMemoria) => provedorIaDoAmbiente(semProvedor),
+    },
     { provide: TEMPO_LIMITE_IA, useValue: TEMPO_LIMITE_IA_MS },
   ],
 })

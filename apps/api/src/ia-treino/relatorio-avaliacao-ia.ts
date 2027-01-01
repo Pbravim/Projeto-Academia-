@@ -70,7 +70,8 @@ class AlteracoesDaFicha {
   }
 }
 
-const CAMPOS_DA_RECOMENDACAO = ['series', 'repeticoes', 'cargaKg', 'duracaoSegundos', 'descansoSegundos'] as const;
+/** O que a IA pode propor numa recomendação; método, grupo e faixa de repetições são do personal. */
+export const CAMPOS_DA_RECOMENDACAO =['series', 'repeticoes', 'cargaKg', 'duracaoSegundos', 'descansoSegundos'] as const;
 
 /** Aprovar um ajuste troca a recomendação inteira do exercício: igual à atual, publicaria uma versão sem mudança. */
 function mesmaRecomendacao(nova: ParametrosPrescricao, atual: ParametrosPrescricao | undefined): boolean {

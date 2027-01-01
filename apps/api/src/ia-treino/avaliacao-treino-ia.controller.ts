@@ -1,17 +1,20 @@
 import { Body, Controller, Get, Header, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiForbiddenResponse, ApiNotFoundResponse, ApiOkResponse,
-  ApiServiceUnavailableResponse, ApiTags, ApiUnauthorizedResponse,
+  ApiServiceUnavailableResponse, ApiTags, ApiTooManyRequestsResponse, ApiUnauthorizedResponse, ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ThrottlePorContaGuard } from '../transferencias-binarias/limites-transferencia';
 
 import {
   AvaliacaoTreinoIaConcluidaDto, AvaliarTreinoIaDto, ConsultaAvaliacoesTreinoIaDto, DecidirPropostaAlteracaoIaDto, ErroAvaliacaoTreinoIaDto,
   PropostaAlteracaoIaParamsDto, ResultadoAvaliacaoTreinoIaDto,
 } from './avaliacao-treino-ia.dto';
 import { AvaliacaoTreinoIaService } from './avaliacao-treino-ia.service';
+import { THROTTLE_PEDIDOS_IA } from './limite-pedidos-ia';
 
 const erro = { type: ErroAvaliacaoTreinoIaDto };
 
@@ -29,6 +32,8 @@ export class AvaliacaoTreinoIaController {
    * informação essencial.
    */
   @Post()
+  @UseGuards(ThrottlePorContaGuard)
+  @Throttle(THROTTLE_PEDIDOS_IA)
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: ResultadoAvaliacaoTreinoIaDto })
@@ -44,6 +49,8 @@ export class AvaliacaoTreinoIaController {
     description: '`AVALIACAO_IA_EM_ANDAMENTO` (o mesmo pedido ainda está sendo processado), `AVALIACAO_IA_ID_REUTILIZADO` ou '
       + '`AVALIACAO_IA_SEM_FICHA` (o vínculo não tem ficha vigente).',
   })
+  @ApiTooManyRequestsResponse({ ...erro, description: 'Pedidos demais nesta conta no último minuto. Veja `Retry-After`.' })
+  @ApiUnprocessableEntityResponse({ ...erro, description: '`IA_PEDIDO_GRANDE_DEMAIS`: nada foi enviado à IA nem consumido.' })
   @ApiServiceUnavailableResponse({ ...erro, description: '`IA_INDISPONIVEL`: a IA falhou; nenhum Crédito de IA foi consumido.' })
   avaliar(@CurrentUser() conta: { id: string }, @Body() dados: AvaliarTreinoIaDto) {
     return this.avaliacoes.avaliar(conta.id, dados);

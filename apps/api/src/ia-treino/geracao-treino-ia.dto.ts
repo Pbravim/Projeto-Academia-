@@ -16,6 +16,7 @@ const informado = (_: unknown, valor: unknown) => valor !== undefined;
 
 export const CODIGOS_ERRO_GERACAO_TREINO_IA: CodigoErroGeracaoTreinoIa[] = [
   'COTA_IA_SEM_ASSINATURA_VIGENTE', 'COTA_IA_SEM_CREDITO', 'GERACAO_IA_EM_ANDAMENTO', 'GERACAO_IA_ID_REUTILIZADO', 'IA_INDISPONIVEL',
+  'IA_PEDIDO_GRANDE_DEMAIS',
 ];
 
 export class RespostaPerguntaIaDto implements RespostaPerguntaIa {
