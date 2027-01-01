@@ -173,6 +173,7 @@ export class SqliteDashboardRepository implements DashboardRepository {
         treinoId,
         treinoNome: treinoId === null ? '' : treinoNome,
         sessoes: sessoesDoTreino.slice(0, 10),
+        sessoesAnteriores: sessoesDoTreino.slice(10),
         sessoesArquivadas,
       }));
 
@@ -239,11 +240,17 @@ export class SqliteDashboardRepository implements DashboardRepository {
        JOIN series_registradas sr
          ON sr.sessao_exercicio_id = se.id AND sr.deleted_at IS NULL
        LEFT JOIN exercises e ON e.id = se.exercicio_id AND e.deleted_at IS NULL AND e.catalog_version <> ${VERSAO_PROVISORIA}
-       WHERE (? IS NULL OR st.treino_id = ?) AND st.status = 'finalizada' AND st.arquivado = 0 AND st.deleted_at IS NULL
+       WHERE (? IS NULL OR st.treino_id = ?
+           -- Mesmo critério do cartão (getStats): treino excluído e criado de novo com o mesmo nome é um histórico só.
+           OR (st.treino_id IS NOT NULL AND st.treino_nome_snapshot = (
+             SELECT ultima.treino_nome_snapshot FROM sessao_treinos ultima
+             WHERE ultima.treino_id = ? AND ultima.status = 'finalizada' AND ultima.deleted_at IS NULL
+             ORDER BY ultima.data_hora_inicio DESC LIMIT 1
+           ))) AND st.status = 'finalizada' AND st.arquivado = 0 AND st.deleted_at IS NULL
          AND sr.tipo_serie = 'valida'
          AND sr.carga_kg IS NOT NULL AND sr.repeticoes IS NOT NULL
        ORDER BY exercicio_nome ASC, st.data_hora_inicio DESC, sr.ordem ASC`,
-      [treinoId, treinoId]
+      [treinoId, treinoId, treinoId]
     );
 
     interface ExAccum {

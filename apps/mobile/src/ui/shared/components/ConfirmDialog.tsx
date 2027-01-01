@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '../i18n';
@@ -13,6 +13,8 @@ interface Props {
   destructive?: boolean;
   /** Oculta o botão de cancelar — vira um aviso com um único botão (estilo "OK"). */
   hideCancel?: boolean;
+  /** Entre a mensagem e os botões: aviso extra, caixa de seleção. */
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -26,6 +28,7 @@ export function ConfirmDialog({
   cancelLabel,
   destructive = false,
   hideCancel = false,
+  children,
   onConfirm,
   onCancel,
 }: Props) {
@@ -36,13 +39,15 @@ export function ConfirmDialog({
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onCancel}>
-      <Pressable style={styles.overlay} onPress={onCancel}>
-        <Pressable style={styles.card} onPress={() => {}}>
+      <Pressable accessible={false} style={styles.overlay} onPress={onCancel}>
+        <Pressable accessible={false} style={styles.card} onPress={() => {}}>
           <Text style={styles.title}>{title}</Text>
-          <Text style={styles.message}>{message}</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>
+          {children}
           <View style={styles.buttonRow}>
             {!hideCancel ? (
               <Pressable
+                accessibilityRole="button"
                 onPress={onCancel}
                 style={({ pressed }) => [styles.cancelBtn, pressed ? styles.cancelBtnPressed : null]}
               >
@@ -50,6 +55,7 @@ export function ConfirmDialog({
               </Pressable>
             ) : null}
             <Pressable
+              accessibilityRole="button"
               onPress={onConfirm}
               style={({ pressed }) => [
                 styles.confirmBtn,
@@ -89,6 +95,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     buttonRow: { flexDirection: 'row', gap: 10, marginTop: 8 },
     cancelBtn: {
       flex: 1,
+      minHeight: 48,
+      justifyContent: 'center',
       borderRadius: 14,
       paddingVertical: 12,
       alignItems: 'center',
@@ -100,6 +108,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     cancelBtnPressed: { opacity: c.pressedOpacity },
     confirmBtn: {
       flex: 1,
+      minHeight: 48,
+      justifyContent: 'center',
       borderRadius: 14,
       paddingVertical: 12,
       alignItems: 'center',

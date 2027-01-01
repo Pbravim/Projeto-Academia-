@@ -1,4 +1,5 @@
 import { SessaoExercicio, type SessaoExercicioPrimitives, type SubstituicaoMotivo } from '../../domain/sessoes/entities/SessaoExercicio';
+import type { SessaoStatus } from '../../domain/sessoes/entities/SessaoTreino';
 import type { SessaoExercicioRepository } from '../../domain/sessoes/repositories/SessaoExercicioRepository';
 import { METODOS_EXERCICIO } from '../../domain/treinos/entities/TreinoExercicio';
 import { nowIso } from '../../shared/utils/syncStamp';
@@ -121,13 +122,13 @@ export class SQLiteSessaoExercicioRepository implements SessaoExercicioRepositor
     );
   }
 
-  async deleteByTreinoId(treinoId: string): Promise<void> {
+  async deleteByTreinoId(treinoId: string, status?: SessaoStatus): Promise<void> {
     await this.database.run(
       `UPDATE sessao_exercicios SET deleted_at = ?, updated_at = ?, dirty = 1
        WHERE deleted_at IS NULL AND sessao_treino_id IN (
-         SELECT id FROM sessao_treinos WHERE treino_id = ?
+         SELECT id FROM sessao_treinos WHERE treino_id = ? AND (? IS NULL OR status = ?)
        )`,
-      [nowIso(), nowIso(), treinoId]
+      [nowIso(), nowIso(), treinoId, status ?? null, status ?? null]
     );
   }
 

@@ -1,4 +1,4 @@
-import { SessaoTreino } from '../../domain/sessoes/entities/SessaoTreino';
+import { type SessaoStatus, SessaoTreino } from '../../domain/sessoes/entities/SessaoTreino';
 import type { SessaoTreinoRepository } from '../../domain/sessoes/repositories/SessaoTreinoRepository';
 
 export class InMemorySessaoTreinoRepository implements SessaoTreinoRepository {
@@ -23,9 +23,10 @@ export class InMemorySessaoTreinoRepository implements SessaoTreinoRepository {
     this.sessoesById.delete(id);
   }
 
-  async deleteByTreinoId(treinoId: string): Promise<void> {
+  async deleteByTreinoId(treinoId: string, status?: SessaoStatus): Promise<void> {
     for (const [id, sessao] of this.sessoesById) {
-      if (sessao.toPrimitives().treinoId === treinoId) this.sessoesById.delete(id);
+      const p = sessao.toPrimitives();
+      if (p.treinoId === treinoId && (!status || p.status === status)) this.sessoesById.delete(id);
     }
   }
 }

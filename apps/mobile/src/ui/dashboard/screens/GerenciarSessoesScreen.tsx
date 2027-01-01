@@ -144,12 +144,16 @@ export function GerenciarSessoesScreen({
                   </Text>
                 </View>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('dashboard.gerenciarSessoes.arquivarSessaoLabel', { data: formatSessaoData(s.dataHoraInicio, locale) })}
                   onPress={() => onArquivar(s.id)}
                   style={({ pressed }) => [styles.rowBtn, pressed ? { opacity: 0.7 } : null]}
                 >
                   <Text style={styles.rowBtnText}>{t('common.archive')}</Text>
                 </Pressable>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('dashboard.gerenciarSessoes.excluirSessaoLabel', { data: formatSessaoData(s.dataHoraInicio, locale) })}
                   onPress={() => confirmDeletar(s)}
                   style={({ pressed }) => [styles.rowBtn, styles.rowBtnDanger, pressed ? { opacity: 0.7 } : null]}
                 >
@@ -176,12 +180,16 @@ export function GerenciarSessoesScreen({
                   </Text>
                 </View>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('dashboard.gerenciarSessoes.restaurarSessaoLabel', { data: formatSessaoData(s.dataHoraInicio, locale) })}
                   onPress={() => onDesarquivar(s.id)}
                   style={({ pressed }) => [styles.rowBtn, styles.rowBtnRestore, pressed ? { opacity: 0.7 } : null]}
                 >
                   <Text style={[styles.rowBtnText, styles.rowBtnTextRestore]}>{t('common.restore')}</Text>
                 </Pressable>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('dashboard.gerenciarSessoes.excluirSessaoLabel', { data: formatSessaoData(s.dataHoraInicio, locale) })}
                   onPress={() => confirmDeletar(s)}
                   style={({ pressed }) => [styles.rowBtn, styles.rowBtnDanger, pressed ? { opacity: 0.7 } : null]}
                 >
@@ -284,6 +292,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     sessaoData: { color: c.textPrimary, fontSize: 14, fontWeight: '700' },
     sessaoMeta: { color: c.textSecondary, fontSize: 12, fontVariant: ['tabular-nums'] },
     rowBtn: {
+      minHeight: 48,
+      justifyContent: 'center',
       paddingHorizontal: 12,
       paddingVertical: 8,
       borderRadius: 10,

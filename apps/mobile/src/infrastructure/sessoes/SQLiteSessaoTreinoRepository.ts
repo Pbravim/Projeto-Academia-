@@ -57,10 +57,19 @@ export class SQLiteSessaoTreinoRepository implements SessaoTreinoRepository {
     );
   }
 
-  async deleteByTreinoId(treinoId: string): Promise<void> {
+  async temEmAndamentoDoTreino(treinoId: string): Promise<boolean> {
+    const linha = await this.database.getFirst<{ id: string }>(
+      "SELECT id FROM sessao_treinos WHERE treino_id = ? AND status = 'em_andamento' AND deleted_at IS NULL LIMIT 1",
+      [treinoId]
+    );
+    return Boolean(linha);
+  }
+
+  async deleteByTreinoId(treinoId: string, status?: SessaoStatus): Promise<void> {
     await this.database.run(
-      'UPDATE sessao_treinos SET deleted_at = ?, updated_at = ?, dirty = 1 WHERE treino_id = ? AND deleted_at IS NULL',
-      [nowIso(), nowIso(), treinoId]
+      `UPDATE sessao_treinos SET deleted_at = ?, updated_at = ?, dirty = 1
+       WHERE treino_id = ? AND (? IS NULL OR status = ?) AND deleted_at IS NULL`,
+      [nowIso(), nowIso(), treinoId, status ?? null, status ?? null]
     );
   }
 

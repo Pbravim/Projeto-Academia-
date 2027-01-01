@@ -11,7 +11,10 @@ export interface SessaoComVolume {
 export interface EvolucaoPorTreino {
   treinoId: string | null;
   treinoNome: string;
+  /** As dez mais recentes, as que o gráfico mostra. */
   sessoes: SessaoComVolume[];
+  /** As mais antigas que essas dez. */
+  sessoesAnteriores?: SessaoComVolume[];
   sessoesArquivadas: SessaoComVolume[];
 }
 

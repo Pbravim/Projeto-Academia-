@@ -367,6 +367,9 @@ export const enUS = {
     },
     gerenciarSessoes: {
       eyebrow: 'Manage sessions',
+      arquivarSessaoLabel: 'Archive the session from %{data}',
+      restaurarSessaoLabel: 'Restore the session from %{data}',
+      excluirSessaoLabel: 'Delete the session from %{data}',
       description:
         'Archiving removes the session from the dashboard while keeping the data — you can restore it later. Deleting permanently erases the session and its sets.',
       emptyText: 'No session recorded for this workout.',
@@ -484,6 +487,11 @@ export const enUS = {
       excluindo: 'Deleting...',
       confirmDeleteTitle: 'Delete workout?',
       confirmDeleteMessage: 'The workout and its exercise setup will be removed. Completed sessions stay in your history.',
+      confirmDeleteMessageComHistorico:
+        "The workout, its exercise setup and all its completed sessions will be deleted. Your history, charts and records will no longer include them. This can't be undone.",
+      confirmDeleteEmAndamento: 'A session of this workout is in progress. It will be discarded, along with the sets already logged.',
+      confirmDeleteTalvezEmAndamento: 'If a session of this workout is in progress, it will be discarded, along with the sets already logged.',
+      apagarHistorico: "Also delete this workout's sessions from my history",
       feedback: {
         excluido: 'Workout deleted successfully.',
       },
