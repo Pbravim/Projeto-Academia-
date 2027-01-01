@@ -50,10 +50,14 @@ describe('Fotos de avaliação em partes (#122)', () => {
   const servico = new AvaliacoesService(prisma, politica);
   let vinculoId = '';
 
-  const novaAvaliacao = async (publicada: boolean) => (await prisma.avaliacao.create({
-    data: { id: randomUUID(), vinculoId, data: new Date('2026-12-01'), publicadaEm: publicada ? new Date() : null },
-    select: { id: true },
-  })).id;
+  // SQL direto, só com as colunas da criação da tabela: o cliente atual envia colunas de migrações posteriores.
+  const novaAvaliacao = async (publicada: boolean) => {
+    const id = randomUUID();
+    await prisma.$executeRaw`
+      INSERT INTO "avaliacoes" ("id", "vinculo_id", "data", "publicada_em")
+      VALUES (${id}, ${vinculoId}, ${new Date('2026-12-01')}, ${publicada ? new Date() : null})`;
+    return id;
+  };
   const partes = (fotoId: string) => prisma.parteFotoAvaliacao.findMany({
     where: { fotoId }, select: { ordem: true, conteudo: true }, orderBy: { ordem: 'asc' },
   });
@@ -65,10 +69,11 @@ describe('Fotos de avaliação em partes (#122)', () => {
     });
     aplicarMigracoes();
     const [personal, aluno] = [randomUUID(), randomUUID()];
-    await prisma.user.createMany({ data: [
-      { id: personal, email: `p-${personal}@example.test`, password: randomUUID() },
-      { id: aluno, email: `a-${aluno}@example.test`, password: randomUUID() },
-    ] });
+    // SQL direto: o cliente atual envia colunas que ainda não existem neste ponto das migrações.
+    await prisma.$executeRaw`
+      INSERT INTO "users" ("id", "email", "password", "updated_at") VALUES
+        (${personal}, ${`p-${personal}@example.test`}, ${randomUUID()}, NOW()),
+        (${aluno}, ${`a-${aluno}@example.test`}, ${randomUUID()}, NOW())`;
     vinculoId = (await prisma.vinculoAcompanhamento.create({
       data: { personalId: personal, alunoId: aluno, iniciadoEm: new Date() }, select: { id: true },
     })).id;

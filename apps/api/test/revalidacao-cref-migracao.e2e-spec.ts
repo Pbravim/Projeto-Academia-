@@ -48,10 +48,11 @@ describe('Migração da revalidação do CREF', () => {
       aplicarMigracoes();
       const email = 'cref-legado@example.test';
       const emailAluno = 'aluno-legado@example.test';
-      await prisma.user.createMany({ data: [
-        { id: titular, email, password: randomUUID(), emailVerifiedAt: aprovadoEm },
-        { id: aluno, email: emailAluno, password: randomUUID(), emailVerifiedAt: aprovadoEm },
-      ] });
+      // SQL direto: o cliente atual envia colunas que ainda não existem neste ponto das migrações.
+      await prisma.$executeRaw`
+        INSERT INTO "users" ("id", "email", "password", "updated_at", "email_verified_at") VALUES
+          (${titular}, ${email}, ${randomUUID()}, NOW(), ${aprovadoEm}),
+          (${aluno}, ${emailAluno}, ${randomUUID()}, NOW(), ${aprovadoEm})`;
       await prisma.$executeRaw`
         INSERT INTO "cadastros_profissionais" ("id", "user_id", "nome", "numero_registro", "conselho_regional")
         VALUES (${cadastro}, ${titular}, 'Pessoa do Cadastro Legado', '1-G/PB', 'CREF10/PB')
