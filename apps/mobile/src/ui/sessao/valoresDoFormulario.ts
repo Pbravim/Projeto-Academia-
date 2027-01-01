@@ -1,6 +1,8 @@
 import type { SerieComSegmentos } from '../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
 import { ehCargaOpcional } from '../../domain/exercises/cargaOpcional';
 import type { SessaoExercicioPrimitives } from '../../domain/sessoes/entities/SessaoExercicio';
+import { parseDecimalInput } from '../../shared/utils/parseDecimalInput';
+import type { AppLocale } from '../shared/i18n/core';
 
 export interface ValoresIniciais {
   cargaKg: number | null;
@@ -10,6 +12,11 @@ export interface ValoresIniciais {
   distanciaMetros: number | null;
   /** Vieram da última série desta sessão: o histórico de outras sessões não os substitui. */
   daUltimaSerie: boolean;
+}
+
+/** O campo de carga é opcional? Não quando o exercício herdou `reps_load` numa troca: aí a carga é exigida. */
+export function aceitaCargaOpcional({ trackingTypeSnapshot: tipo, exercicioId }: SessaoExercicioPrimitives): boolean {
+  return (tipo === 'reps_only' || tipo === 'hold') && ehCargaOpcional(exercicioId);
 }
 
 /**
@@ -38,6 +45,22 @@ export function valoresIniciais(exercicio: SessaoExercicioPrimitives, series: re
     distanciaMetros: exercicio.distanciaRecomendadaMetros,
     daUltimaSerie: false,
   };
+}
+
+/**
+ * Carga como texto do campo, com o separador decimal do idioma. Não usa `formatNumber`: o
+ * separador de milhar dele ("1.000") seria relido como 1, e da quarta casa em diante ele arredonda.
+ */
+export function cargaParaCampo(cargaKg: number | null, locale: AppLocale): string {
+  if (cargaKg === null) return '';
+  return locale === 'pt-BR' ? String(cargaKg).replace('.', ',') : String(cargaKg);
+}
+
+/** Carga opcional digitada: `undefined` sem carga (vazio ou zero), `NaN` quando o texto não vale. */
+export function lerCargaOpcional(texto: string): number | undefined {
+  if (texto.trim() === '') return undefined;
+  const carga = parseDecimalInput(texto);
+  return carga >= 0 ? carga || undefined : NaN;
 }
 
 /**

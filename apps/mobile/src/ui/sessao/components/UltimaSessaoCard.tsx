@@ -7,7 +7,7 @@ import { useT } from '../../shared/i18n';
 import type { AppLocale } from '../../shared/i18n/core';
 import { useTheme } from '../../shared/theme';
 import { VerEvolucaoExercicioContext } from '../../shared/verEvolucaoExercicio';
-import { buildUltimaSessaoViewModel } from '../presenters/buildUltimaSessaoViewModel';
+import { buildUltimaSessaoCargaOpcionalViewModel, buildUltimaSessaoViewModel } from '../presenters/buildUltimaSessaoViewModel';
 
 import { SessaoProgressaoContext } from './SessaoProgressaoContext';
 
@@ -18,13 +18,15 @@ interface Props {
   /** Exercício do catálogo e nome, para o atalho "Ver evolução"; ausentes = sem atalho. */
   exercicioId?: string;
   exercicioNome?: string;
+  /** Mostra também as séries sem carga, e nenhuma como "a superar". */
+  cargaOpcional?: boolean;
 }
 
 /**
  * O que foi feito de fato na última sessão deste exercício, série a série, para
  * tentar ir além hoje — a prescrição do treino é meta, não o que aconteceu.
  */
-export function UltimaSessaoCard({ sessaoExercicioId, series, locale, exercicioId, exercicioNome }: Props) {
+export function UltimaSessaoCard({ sessaoExercicioId, series, locale, exercicioId, exercicioNome, cargaOpcional = false }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -33,8 +35,11 @@ export function UltimaSessaoCard({ sessaoExercicioId, series, locale, exercicioI
   const renderEvolucao = useContext(VerEvolucaoExercicioContext);
   const historico = useContext(SessaoProgressaoContext)?.get(sessaoExercicioId);
   const ultima = useMemo(
-    () => (historico ? buildUltimaSessaoViewModel(series, historico, locale) : null),
-    [series, historico, locale],
+    () => {
+      if (!historico) return null;
+      return (cargaOpcional ? buildUltimaSessaoCargaOpcionalViewModel : buildUltimaSessaoViewModel)(series, historico, locale);
+    },
+    [series, historico, locale, cargaOpcional],
   );
 
   if (!ultima) return null;

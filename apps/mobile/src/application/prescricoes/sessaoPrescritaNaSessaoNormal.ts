@@ -27,6 +27,11 @@ export function idDoExercicioNaSessao(sessaoId: string, exercicioPrescritoId: st
   return `${sessaoId}:${exercicioPrescritoId}`;
 }
 
+/** A sessão veio de uma ficha do personal? Só as linhas da ficha levam o id da sessão no próprio id. */
+export function sessaoVeioDaFicha(exercicios: readonly { id: string; sessaoTreinoId: string }[]): boolean {
+  return exercicios.some((e) => e.id.startsWith(idDoExercicioNaSessao(e.sessaoTreinoId, '')));
+}
+
 interface ExercicioDaSessao { id: string; substituidoPorExercicioId: string | null }
 
 function registroDaSerie(exercicio: ExercicioDePrescricao, serie: SerieRegistradaPrimitives): RegistroExercicioPrescrito | null {

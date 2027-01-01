@@ -52,6 +52,49 @@ export function sessoesAnterioresDoExercicio(historico: ExecucaoExercicio[], lim
     .slice(0, limite);
 }
 
+export interface SerieComCargaOpcional {
+  /** Nula quando a série foi feita sem carga. */
+  cargaKg: number | null;
+  repeticoes: number | null;
+  duracaoSegundos: number | null;
+}
+
+/**
+ * O mesmo que `sessoesAnterioresDoExercicio` para exercício de carga opcional (#292):
+ * a série sem carga também é treino feito, então conta e não cede a vez a uma sessão
+ * mais antiga com carga.
+ */
+export function sessoesAnterioresComCargaOpcional(
+  historico: ExecucaoExercicio[], limite: number,
+): { sessaoTreinoId: string; dataExecucao: string; series: SerieComCargaOpcional[] }[] {
+  const sessoes = new Map<string, { dataExecucao: string; series: Map<string, SerieComCargaOpcional & { ordem: number }> }>();
+  for (const execucao of historico) {
+    if (!Number.isFinite(Date.parse(execucao.dataExecucao))) continue;
+    const sessao = sessoes.get(execucao.sessaoTreinoId) ?? { dataExecucao: execucao.dataExecucao, series: new Map() };
+    const todas = [
+      ...execucao.series.map((serie) => ({ ...serie, duracaoSegundos: null })),
+      ...(execucao.seriesSoExibicao ?? []),
+    ];
+    for (const { id, tipoSerie, ordem, cargaKg, repeticoes, duracaoSegundos } of todas) {
+      if (tipoSerie === 'valida') sessao.series.set(id, { ordem, cargaKg: cargaKg || null, repeticoes, duracaoSegundos });
+    }
+    sessoes.set(execucao.sessaoTreinoId, sessao);
+  }
+
+  return [...sessoes.entries()]
+    .filter(([, sessao]) => sessao.series.size > 0)
+    .map(([sessaoTreinoId, sessao]) => ({
+      sessaoTreinoId,
+      dataExecucao: sessao.dataExecucao,
+      series: [...sessao.series.entries()]
+        .sort(([idA, a], [idB, b]) => a.ordem - b.ordem || idA.localeCompare(idB))
+        .map(([, { cargaKg, repeticoes, duracaoSegundos }]) => ({ cargaKg, repeticoes, duracaoSegundos })),
+    }))
+    .sort((a, b) => Date.parse(b.dataExecucao) - Date.parse(a.dataExecucao)
+      || b.sessaoTreinoId.localeCompare(a.sessaoTreinoId))
+    .slice(0, limite);
+}
+
 /**
  * Compara a série de hoje com a da mesma posição na última sessão. Mais carga com
  * as mesmas repetições (ou mais) é evolução, e o contrário é queda; quando uma
@@ -77,6 +120,15 @@ export function cargaDeReferencia(historico: ExecucaoExercicio[], posicao: numbe
   const [ultima] = sessoesAnterioresDoExercicio(historico, 1);
   if (!ultima || ultima.series.length === 0) return null;
   return ultima.series[Math.min(Math.max(0, posicao), ultima.series.length - 1)].cargaKg;
+}
+
+/**
+ * Carga com que abrir o campo de carga opcional: a da série de mesma posição na última
+ * sessão. `null` = essa série foi sem carga; `undefined` = não há sessão anterior.
+ */
+export function cargaOpcionalDeReferencia(historico: ExecucaoExercicio[], posicao: number): number | null | undefined {
+  const [ultima] = sessoesAnterioresComCargaOpcional(historico, 1);
+  return ultima?.series[Math.min(Math.max(0, posicao), ultima.series.length - 1)].cargaKg;
 }
 
 /** Repetições com que abrir o seletor: as da série de mesma posição na última sessão. */

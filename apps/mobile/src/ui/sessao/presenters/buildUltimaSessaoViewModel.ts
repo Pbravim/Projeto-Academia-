@@ -1,9 +1,18 @@
 import type { ExecucaoExercicio } from '../../../domain/historico/repositories/HistoricoRepository';
 import { ehSerieForcaValida, type SerieParaPR } from '../../../domain/progressao/personalRecords';
-import { compararSerie, type SerieFeita, sessoesAnterioresDoExercicio, type Tendencia } from '../../../domain/progressao/sessoesAnteriores';
+import {
+  compararSerie,
+  type SerieComCargaOpcional,
+  type SerieFeita,
+  sessoesAnterioresComCargaOpcional,
+  sessoesAnterioresDoExercicio,
+  type Tendencia,
+} from '../../../domain/progressao/sessoesAnteriores';
 import type { AppLocale } from '../../shared/i18n/core';
 import { translate } from '../../shared/i18n/core';
 import { formatNumber, formatShortDate } from '../../shared/i18n/formatters';
+
+import { formatSerieMetric } from './segmentosPresentation';
 
 /** Última sessão + até três antes dela. */
 const SESSOES_EXIBIDAS = 4;
@@ -61,5 +70,36 @@ export function buildUltimaSessaoViewModel(
       resumo: sessao.series.map(texto).join(' · '),
     })),
     comparacoes,
+  };
+}
+
+/**
+ * Última sessão de um exercício de carga opcional (#292): cada série com a carga que teve
+ * ou "sem carga". Nenhuma fica marcada "a superar": em reabilitação o app não pede mais carga.
+ */
+export function buildUltimaSessaoCargaOpcionalViewModel(
+  seriesDeHoje: Pick<SerieParaPR, 'tipoSerie'>[], historico: ExecucaoExercicio[], locale: AppLocale,
+): UltimaSessaoViewModel | null {
+  const [ultima, ...anteriores] = sessoesAnterioresComCargaOpcional(historico, SESSOES_EXIBIDAS);
+  if (!ultima) return null;
+
+  const texto = (serie: SerieComCargaOpcional) => {
+    const feito = formatSerieMetric(
+      { ...serie, distanciaMetros: null, intensidade: null }, serie.repeticoes === null ? 'hold' : 'reps_only', locale,
+    );
+    return serie.cargaKg === null ? `${feito} · ${translate(locale, 'progressao.semCarga')}` : feito;
+  };
+  const feitasHoje = seriesDeHoje.filter((serie) => serie.tipoSerie === 'valida').length;
+
+  return {
+    data: formatShortDate(ultima.dataExecucao, locale),
+    series: ultima.series.map((serie, posicao) => ({
+      ordem: posicao + 1, texto: texto(serie), estado: posicao < feitasHoje ? 'feita' : 'pendente',
+    })),
+    anteriores: anteriores.map((sessao) => ({
+      data: formatShortDate(sessao.dataExecucao, locale),
+      resumo: sessao.series.map(texto).join(' | '),
+    })),
+    comparacoes: new Map(),
   };
 }

@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+
+import { sessaoVeioDaFicha } from '../../../application/prescricoes/sessaoPrescritaNaSessaoNormal';
+import type { ExecucaoExercicio } from '../../../domain/historico/repositories/HistoricoRepository';
+import { cargaOpcionalDeReferencia } from '../../../domain/progressao/sessoesAnteriores';
+import { cargaParaCampo, lerCargaOpcional } from '../valoresDoFormulario';
+
+import { buildUltimaSessaoCargaOpcionalViewModel } from './buildUltimaSessaoViewModel';
+
+/** #292: última sessão de exercício de carga opcional, com e sem carga. */
+
+const comCarga = (id: string, ordem: number, cargaKg: number, repeticoes = 12, tipoSerie: 'valida' | 'aquecimento' = 'valida') =>
+  ({ id, ordem, cargaKg, repeticoes, tipoSerie, observacao: null });
+const semCarga = (id: string, ordem: number, over: Record<string, unknown> = {}) =>
+  ({ id, ordem, cargaKg: null, repeticoes: 15, duracaoSegundos: null, tipoSerie: 'valida' as const, observacao: null, ...over });
+const sessao = (id: string, dia: number, series: ExecucaoExercicio['series'], seriesSoExibicao?: ExecucaoExercicio['seriesSoExibicao']): ExecucaoExercicio =>
+  ({ sessaoTreinoId: id, dataExecucao: `2026-12-${dia}T12:00:00Z`, nomeSnapshot: 'Punho', series, seriesSoExibicao });
+
+const MISTA = sessao('s2', 24, [comCarga('b', 2, 2.5)], [semCarga('a', 1)]);
+const ANTIGA = sessao('s1', 17, [comCarga('c', 1, 3)]);
+
+describe('carga de referência do campo opcional', () => {
+  it('sem sessão anterior não há referência', () => {
+    expect(cargaOpcionalDeReferencia([], 0)).toBeUndefined();
+  });
+
+  it('usa a série de mesma posição e, passando do fim, a última', () => {
+    expect([0, 1, 5].map((posicao) => cargaOpcionalDeReferencia([MISTA, ANTIGA], posicao))).toEqual([null, 2.5, 2.5]);
+  });
+
+  it('a última sessão sem carga não cede a vez a uma mais antiga com carga', () => {
+    expect(cargaOpcionalDeReferencia([ANTIGA, sessao('s3', 28, [], [semCarga('d', 1)])], 0)).toBeNull();
+  });
+
+  it('aquecimento sem carga não conta como a última vez', () => {
+    const soAquecimento = sessao('s3', 28, [], [semCarga('w', 1, { tipoSerie: 'aquecimento' })]);
+    const comAquecimento = sessao('s2', 24, [comCarga('b', 2, 2.5)], [semCarga('w', 1, { tipoSerie: 'aquecimento' })]);
+
+    expect(cargaOpcionalDeReferencia([soAquecimento, ANTIGA], 0)).toBe(3);
+    expect(cargaOpcionalDeReferencia([comAquecimento], 0)).toBe(2.5);
+  });
+});
+
+describe('cartão da última sessão com carga opcional', () => {
+  it('mostra a carga quando houve e "sem carga" quando não, sem nenhuma série a superar', () => {
+    const vm = buildUltimaSessaoCargaOpcionalViewModel([], [MISTA, ANTIGA], 'pt-BR')!;
+
+    expect(vm.data).toBe('24/12');
+    expect(vm.series).toEqual([
+      { ordem: 1, texto: '15 reps · sem carga', estado: 'pendente' },
+      { ordem: 2, texto: '2,5 kg × 12', estado: 'pendente' },
+    ]);
+    expect(vm.anteriores).toEqual([{ data: '17/12', resumo: '3 kg × 12' }]);
+    expect(vm.comparacoes.size).toBe(0);
+  });
+
+  it('marca como feita a posição já registrada hoje, sem contar o aquecimento', () => {
+    const vm = buildUltimaSessaoCargaOpcionalViewModel([{ tipoSerie: 'aquecimento' }, { tipoSerie: 'valida' }], [MISTA], 'pt-BR')!;
+
+    expect(vm.series.map((s) => s.estado)).toEqual(['feita', 'pendente']);
+  });
+
+  it('sustentação mostra a duração, no idioma do app', () => {
+    const hold = sessao('s1', 17, [], [
+      semCarga('a', 1, { repeticoes: null, duracaoSegundos: 30, cargaKg: 8.5 }),
+      semCarga('b', 2, { repeticoes: null, duracaoSegundos: 30 }),
+    ]);
+
+    expect(buildUltimaSessaoCargaOpcionalViewModel([], [hold], 'en-US')!.series.map((s) => s.texto)).toEqual(['30s · 8.5 kg', '30s · no load']);
+  });
+
+  it('sem histórico não há cartão', () => {
+    expect(buildUltimaSessaoCargaOpcionalViewModel([], [], 'pt-BR')).toBeNull();
+  });
+});
+
+describe('texto do campo de carga', () => {
+  it.each([[2.5, '2,5', '2.5'], [1000, '1000', '1000'], [1.0625, '1,0625', '1.0625'], [null, '', '']])('%s', (kg, pt, en) => {
+    expect(cargaParaCampo(kg, 'pt-BR')).toBe(pt);
+    expect(cargaParaCampo(kg, 'en-US')).toBe(en);
+    expect(lerCargaOpcional(pt)).toBe(kg ?? undefined);
+  });
+
+  it('zero é sem carga; negativo e texto não valem', () => {
+    expect(lerCargaOpcional('0')).toBeUndefined();
+    expect(lerCargaOpcional('-1')).toBeNaN();
+    expect(lerCargaOpcional(',')).toBeNaN();
+  });
+});
+
+describe('sessão que veio de ficha do personal', () => {
+  const linha = (id: string) => ({ id, sessaoTreinoId: 's1' });
+
+  it('é reconhecida pelas linhas da ficha, mesmo com exercício acrescentado depois', () => {
+    expect(sessaoVeioDaFicha([linha('avulso'), linha('s1:seed-ex-284')])).toBe(true);
+    expect(sessaoVeioDaFicha([linha('avulso'), linha('s10:seed-ex-284')])).toBe(false);
+    expect(sessaoVeioDaFicha([])).toBe(false);
+  });
+});
