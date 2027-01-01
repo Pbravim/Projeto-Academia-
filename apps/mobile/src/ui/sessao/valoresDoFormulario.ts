@@ -1,4 +1,5 @@
 import type { SerieComSegmentos } from '../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
+import { ehCargaOpcional } from '../../domain/exercises/cargaOpcional';
 import type { SessaoExercicioPrimitives } from '../../domain/sessoes/entities/SessaoExercicio';
 
 export interface ValoresIniciais {
@@ -20,7 +21,8 @@ export function valoresIniciais(exercicio: SessaoExercicioPrimitives, series: re
   const ultima = series.at(-1);
   if (ultima) {
     return {
-      cargaKg: ultima.cargaKg ?? exercicio.cargaPadrao,
+      // Com carga opcional, a última série sem carga reabre sem carga.
+      cargaKg: ehCargaOpcional(exercicio.exercicioId) ? ultima.cargaKg : ultima.cargaKg ?? exercicio.cargaPadrao,
       repeticoes: ultima.repeticoes ?? exercicio.execucoesRecomendadas,
       duracaoSegundos: ultima.duracaoSegundos ?? exercicio.duracaoRecomendadaSegundos,
       intensidade: ultima.intensidade,

@@ -21,11 +21,23 @@ export interface ExecucaoExercicioSerie {
   segmentos?: ExecucaoExercicioSegmento[];
 }
 
+/** Série sem carga (ou sem repetições, em `hold`): só para exibir, nunca entra em contas. */
+export interface ExecucaoExercicioSerieSoExibicao {
+  id: string;
+  tipoSerie: 'valida' | 'aquecimento';
+  cargaKg: number | null;
+  repeticoes: number | null;
+  duracaoSegundos: number | null;
+  observacao: string | null;
+  ordem: number;
+}
+
 export interface ExecucaoExercicio {
   sessaoTreinoId: string;
   dataExecucao: string;
   nomeSnapshot: string;
   series: ExecucaoExercicioSerie[];
+  seriesSoExibicao?: ExecucaoExercicioSerieSoExibicao[];
   substituiuExercicio?: { nomeOriginal: string; motivo: string | null } | null;
 }
 

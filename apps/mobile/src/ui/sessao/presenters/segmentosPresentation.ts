@@ -50,10 +50,14 @@ export function formatSerieMetric(
       if (serie.intensidade != null) parts.push(`int. ${serie.intensidade}`);
       return parts.join(' · ') || '-';
     }
-    case 'hold':
-      return serie.duracaoSegundos != null ? formatDuracao(serie.duracaoSegundos) : '-';
+    case 'hold': {
+      if (serie.duracaoSegundos == null) return '-';
+      const duracao = formatDuracao(serie.duracaoSegundos);
+      return serie.cargaKg ? `${duracao} · ${formatCarga(serie.cargaKg, locale)} kg` : duracao;
+    }
     case 'reps_only':
-      return serie.repeticoes != null ? `${serie.repeticoes} reps` : '-';
+      if (serie.repeticoes == null) return '-';
+      return serie.cargaKg ? `${formatCarga(serie.cargaKg, locale)} kg × ${serie.repeticoes}` : `${serie.repeticoes} reps`;
     default:
       return serie.cargaKg != null && serie.repeticoes != null
         ? `${formatCarga(serie.cargaKg, locale)} kg × ${serie.repeticoes}`

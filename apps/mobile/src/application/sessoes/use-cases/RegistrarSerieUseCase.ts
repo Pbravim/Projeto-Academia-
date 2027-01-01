@@ -1,3 +1,4 @@
+import { ehCargaOpcional } from '../../../domain/exercises/cargaOpcional';
 import { SerieRegistrada, type SerieRegistradaPrimitives } from '../../../domain/sessoes/entities/SerieRegistrada';
 import { SerieSegmento } from '../../../domain/sessoes/entities/SerieSegmento';
 import { SessaoExercicio, type SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
@@ -89,6 +90,7 @@ export class RegistrarSerieUseCase {
         intensidade: input.intensidade,
         observacao: input.observacao,
         trackingType: sePrimitives.trackingTypeSnapshot as 'reps_load' | 'cardio' | 'hold' | 'reps_only',
+        cargaOpcional: ehCargaOpcional(sePrimitives.exercicioId),
       });
       await this.dependencies.serieRegistradaRepository.save(serie);
 
@@ -105,7 +107,8 @@ export class RegistrarSerieUseCase {
       }
 
       // Move atualizarCargaSeNecessario inside transaction for atomicity
-      await this.atualizarCargaSeNecessario(input, sePrimitives, sessao.toPrimitives().treinoId);
+      const gravada = { ...input, cargaKg: serie.toPrimitives().cargaKg ?? undefined };
+      await this.atualizarCargaSeNecessario(gravada, sePrimitives, sessao.toPrimitives().treinoId);
     };
 
     if (this.dependencies.database) {

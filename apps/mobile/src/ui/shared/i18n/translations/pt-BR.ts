@@ -67,6 +67,8 @@ export const ptBR = {
       digitar: 'Digitar',
       rolar: 'Rolar',
       cargaKgLabel: 'Carga (kg)',
+      cargaOpcionalLabel: 'Carga (kg), opcional',
+      cargaOpcionalPlaceholder: 'Sem carga',
       repsLabel: 'Reps',
       observacaoPlaceholder: 'Observação (opcional)',
       registrando: 'Registrando...',
