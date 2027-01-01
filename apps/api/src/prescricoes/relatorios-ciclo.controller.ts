@@ -4,6 +4,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { acompanhamentoSomenteLeituraSchema } from '../assinatura-profissional/acompanhamento-somente-leitura';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
@@ -57,7 +58,8 @@ export class RelatoriosCicloController {
   @ApiParam(vinculo)
   @ApiOkResponse({ type: RelatorioCicloEnviadoDto })
   @ApiBadRequestResponse(erro)
-  @ApiForbiddenResponse({ ...erro, description: 'Compartilhamento desligado, ou vínculo só para leitura no momento: `code` `ACOMPANHAMENTO_SOMENTE_LEITURA`, sem revelar o motivo ao aluno.' })
+  // `anyOf`: a recusa com `code` também cabe no erro comum, e `oneOf` exigiria casar com um só.
+  @ApiForbiddenResponse({ schema: { anyOf: [acompanhamentoSomenteLeituraSchema, erroPrescricaoSchema] }, description: 'Compartilhamento desligado, ou vínculo só para leitura no momento: `code` `ACOMPANHAMENTO_SOMENTE_LEITURA`, sem revelar o motivo ao aluno.' })
   enviar(@CurrentUser() conta: { id: string }, @Param('vinculoId', ParseUUIDPipe) vinculoId: string, @Body() dados: EnviarRelatorioCicloDto) {
     return this.relatorios.enviar(conta.id, vinculoId, dados);
   }

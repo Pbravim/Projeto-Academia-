@@ -24,10 +24,29 @@ export class AcompanhamentoSomenteLeituraException extends ForbiddenException {
 }
 
 /**
+ * O 403 acima no OpenAPI, igual em todas as rotas recusadas. Fica embutido na rota, sem DTO nomeado:
+ * `test/openapi.e2e-spec.ts` fixa a lista exata de `components.schemas`.
+ */
+export const acompanhamentoSomenteLeituraSchema = {
+  type: 'object',
+  required: ['statusCode', 'code', 'message'],
+  properties: {
+    statusCode: { type: 'integer', enum: [403] },
+    code: { type: 'string', enum: ['ACOMPANHAMENTO_SOMENTE_LEITURA'] satisfies CodigoAcompanhamentoSomenteLeitura[] },
+    message: { type: 'string' },
+  },
+};
+
+export const respostaSomenteLeitura = {
+  schema: acompanhamentoSomenteLeituraSchema,
+  description: 'Vínculo só para leitura no momento: `code` `ACOMPANHAMENTO_SOMENTE_LEITURA`, sem revelar o motivo ao aluno.',
+};
+
+/**
  * Gate do lado do aluno para o que gera trabalho ou conteúdo novo para o personal: aplicar dia de
- * proposta, compartilhar sessões, aprovar canal de peça e enviar o relatório de ciclo. São as mesmas
- * duas condições que deixam a conversa só para leitura. O que é do próprio aluno (registrar sessão,
- * arquivar ficha, revogar o que já concedeu) não passa por aqui.
+ * proposta, compartilhar sessões, compartilhar avaliação ou foto por item, aprovar canal de peça e
+ * enviar o relatório de ciclo. São as mesmas duas condições que deixam a conversa só para leitura. O
+ * que é do próprio aluno (registrar sessão, arquivar ficha, revogar o que já concedeu) não passa por aqui.
  *
  * Chame depois de confirmar que o vínculo é ativo e do aluno, na transação da operação.
  */

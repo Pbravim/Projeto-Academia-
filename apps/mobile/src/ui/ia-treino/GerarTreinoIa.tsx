@@ -35,9 +35,10 @@ const MOTIVOS: Record<string, MotivoErroGeracaoIa> = {
   GERACAO_IA_ID_REUTILIZADO: 'idReutilizado',
   VINCULO_EM_CONSULTA: 'emConsulta',
   ASSINATURA_EM_CONSULTA: 'emConsulta',
+  IA_PEDIDO_GRANDE_DEMAIS: 'pedidoGrande',
 };
-/** Recusas que chegam sem código próprio: vínculo encerrado ou inexistente (404) e pedido fora das regras (400). */
-const MOTIVOS_POR_STATUS: Record<number, MotivoErroGeracaoIa> = { 400: 'pedidoInvalido', 404: 'vinculoEncerrado' };
+/** Recusas que chegam sem código próprio: pedido fora das regras (400), vínculo encerrado ou inexistente (404) e limite por minuto (429). */
+const MOTIVOS_POR_STATUS: Record<number, MotivoErroGeracaoIa> = { 400: 'pedidoInvalido', 404: 'vinculoEncerrado', 429: 'limitePedidos' };
 /** Com estes motivos o servidor nunca aceitará o mesmo id: a tentativa seguinte é um pedido novo. */
 const MOTIVOS_QUE_TROCAM_O_ID: ReadonlySet<MotivoErroGeracaoIa> = new Set(['idReutilizado', 'pedidoInvalido']);
 
@@ -156,7 +157,7 @@ type Campos = Record<'disponibilidade' | 'duracao' | 'equipamentos' | 'orientaco
 
 function rotuloDoEnvio(texto: Texto, envio: 'enviando' | MotivoErroGeracaoIa | undefined, comPerguntas: boolean): string {
   if (envio === 'enviando') return texto.gerando;
-  if (envio) return texto.tentar;
+  if (envio && envio !== 'pedidoGrande') return texto.tentar;
   return comPerguntas ? texto.enviarRespostas : texto.gerar;
 }
 

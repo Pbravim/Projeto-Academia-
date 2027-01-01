@@ -25,6 +25,13 @@ const TEMPO_LIMITE_PADRAO_MS = TEMPO_LIMITE_IA_MS - 10_000;
 const MAXIMO_TOKENS = 1_000_000;
 const HOST_LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/;
 
+const emTeste = (ambiente: NodeJS.ProcessEnv) => ambiente.NODE_ENV === 'test' || ambiente.JEST_WORKER_ID !== undefined;
+
+/** Há variável `IA_TREINO_*` preenchida que o ambiente de teste faz ignorar: quem subiu a API precisa saber. */
+export function configuracaoIaIgnoradaEmTeste(ambiente: NodeJS.ProcessEnv): boolean {
+  return emTeste(ambiente) && Object.entries(ambiente).some(([nome, valor]) => nome.startsWith('IA_TREINO_') && Boolean(valor?.trim()));
+}
+
 /** HTTPS sempre; HTTP só para um servidor nesta máquina, fora de produção. */
 function rotaDoProvedor(texto: string, producao: boolean): string | null {
   if (!URL.canParse(texto)) return null;
@@ -53,8 +60,7 @@ export function configuracaoIaDoAmbiente(ambiente: NodeJS.ProcessEnv): LeituraCo
   const endereco = ler('IA_TREINO_API_URL');
   const chave = ler('IA_TREINO_API_KEY');
   const modelo = ler('IA_TREINO_MODELO');
-  const emTeste = ambiente.NODE_ENV === 'test' || ambiente.JEST_WORKER_ID !== undefined;
-  if (emTeste || (!endereco && !chave && !modelo)) return { estado: 'ausente' };
+  if (emTeste(ambiente) || (!endereco && !chave && !modelo)) return { estado: 'ausente' };
 
   const problemas: string[] = [];
   const url = rotaDoProvedor(endereco, ambiente.NODE_ENV === 'production');

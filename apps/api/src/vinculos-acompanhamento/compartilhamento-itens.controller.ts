@@ -9,6 +9,7 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 
+import { respostaSomenteLeitura } from '../assinatura-profissional/acompanhamento-somente-leitura';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { LIMITE_DOWNLOADS_FOTO_POR_MINUTO, SemaforoAnexosInterceptor, ThrottlePorContaGuard } from '../transferencias-binarias/limites-transferencia';
@@ -51,6 +52,7 @@ export class CompartilhamentoItensController {
   @ApiParam({ name: 'tipo', enum: tiposItem })
   @ApiParam({ name: 'itemId', format: 'uuid' })
   @ApiOkResponse({ type: EstadoItemCompartilhadoDto })
+  @ApiForbiddenResponse(respostaSomenteLeitura)
   @ApiConflictResponse({ ...erro, description: 'A revisão informada não é mais a revisão publicada atual.' })
   conceder(@CurrentUser() conta: Conta, @Param('id', uuid) id: string,
     @Param('tipo', tipoPipe) tipo: TipoItemCompartilhavel, @Param('itemId', uuid) itemId: string, @Body() body: ConcederItemDto) {

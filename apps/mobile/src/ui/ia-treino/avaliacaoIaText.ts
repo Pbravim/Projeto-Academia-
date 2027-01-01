@@ -3,6 +3,7 @@ import type { CategoriaProblemaAvaliacaoIa } from '@academia/contracts';
 /** Motivos de recusa do pedido de avaliação que o app sabe explicar; qualquer outro cai em `erro`. */
 export type MotivoErroAvaliacaoIa =
   | 'semAssinatura' | 'semCredito' | 'emAndamento' | 'indisponivel' | 'emConsulta' | 'idReutilizado' | 'semFicha' | 'vinculoEncerrado'
+  | 'pedidoGrande' | 'limitePedidos'
   | 'pedidoInvalido' | 'erro';
 
 /** Motivos de recusa da decisão sobre uma proposta. */
@@ -60,6 +61,8 @@ export const avaliacaoIaText = {
       semFicha: 'Este aluno ainda não tem ficha publicada para avaliar. Nenhum crédito foi usado.',
       vinculoEncerrado: 'Este acompanhamento não está mais ativo. Volte e escolha outro aluno.',
       pedidoInvalido: 'O pedido não foi aceito. Revise o texto e as respostas e tente novamente.',
+      pedidoGrande: 'Há dados demais deste aluno para enviar à IA de uma vez, e repetir o mesmo pedido não resolve. Retirar fichas fora de uso reduz o envio. Nenhum crédito foi usado.',
+      limitePedidos: 'Muitos pedidos à IA em pouco tempo. Aguarde cerca de um minuto antes de pedir de novo.',
       erro: 'Não foi possível pedir a avaliação. Verifique sua conexão e tente novamente.',
     } satisfies Record<MotivoErroAvaliacaoIa, string>,
     errosDecisao: {
@@ -122,6 +125,8 @@ export const avaliacaoIaText = {
       semFicha: 'This client has no published workout to review yet. No credit was used.',
       vinculoEncerrado: 'This coaching link is no longer active. Go back and choose another client.',
       pedidoInvalido: 'The request was not accepted. Review the text and answers and try again.',
+      pedidoGrande: 'There is too much data for this client to send to the AI at once, and repeating the same request will not help. Removing workouts that are no longer used makes it smaller. No credit was used.',
+      limitePedidos: 'Too many AI requests in a short time. Wait about a minute before asking again.',
       erro: 'Could not request the review. Check your connection and try again.',
     } satisfies Record<MotivoErroAvaliacaoIa, string>,
     errosDecisao: {
