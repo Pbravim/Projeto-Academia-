@@ -725,6 +725,10 @@ export const enUS = {
       created: '"%{nome}" saved successfully.',
       deleted: 'Exercise deleted successfully.',
     },
+    renomeado: {
+      aviso: 'Your exercise "%{antigo}" is now called "%{novo}" because the catalog added an exercise with that name.',
+      dispensar: 'Got it',
+    },
     catalog: {
       eyebrow: 'Exercise catalog',
       title: 'Exercises',

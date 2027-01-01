@@ -5,8 +5,15 @@ export interface ListExercisesOptions {
   offset?: number;
 }
 
+export interface SaveExerciseOptions {
+  /** Liga a marca que protege o exercício do catálogo das próximas atualizações; nunca a desliga. */
+  editadoPeloUsuario?: boolean;
+}
+
 export interface ExerciseRepository {
-  save(exercise: Exercise): Promise<void>;
+  save(exercise: Exercise, options?: SaveExerciseOptions): Promise<void>;
+  /** Exercício do catálogo que o usuário editou. */
+  foiEditadoPeloUsuario(id: string): Promise<boolean>;
   list(options?: ListExercisesOptions): Promise<Exercise[]>;
   findById(id: string): Promise<Exercise | null>;
   findByIds(ids: string[]): Promise<Exercise[]>;
@@ -33,6 +40,7 @@ export interface ExerciseRepository {
   removeAlternativa(exercicioId: string, alternativaId: string): Promise<void>;
 
   // Seed upsert — only used by ExerciseSeedLoader; never overwrites is_custom=true exercises
+  // nor what the user sees in a catalog exercise they edited
   // `idsDaCarga`: exercícios que a mesma carga grava; só eles podem ceder o nome, porque o recebem de volta.
   upsertCatalogExercise(
     exercise: Exercise, equivalentIds: string[], muscleGroupIds: string[], idsDaCarga?: ReadonlySet<string>

@@ -1,10 +1,12 @@
 import { Exercise, type ExercisePrimitives, VERSAO_PROVISORIA } from '../../domain/exercises/entities/Exercise';
-import type { ExerciseRepository, ListExercisesOptions } from '../../domain/exercises/repositories/ExerciseRepository';
+import type { ExerciseRepository, ListExercisesOptions, SaveExerciseOptions } from '../../domain/exercises/repositories/ExerciseRepository';
 import { normalizeText } from '../../shared/utils/normalizeText';
 import { nowIso } from '../../shared/utils/syncStamp';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
-import { comSinonimo, devolverNomeAoCatalogo, reservarNomeDoCatalogo } from './reservarNomeDoCatalogo';
+import {
+  cederNome, comSinonimo, comSufixo, comSufixoLivre, devolverNomeAoCatalogo, foiEditadoPeloUsuario, logoDepoisDe, reservarNomeDoCatalogo,
+} from './reservarNomeDoCatalogo';
 
 interface ExerciseRow {
   id: string;
@@ -35,8 +37,15 @@ const EXERCISE_COLUMNS = `id, name, normalized_name, group_muscle, category, equ
        musculo_alvo, movement_pattern, stabilizers, execution_type,
        name_variations, primary_equipment, secondary_equipment, catalog_version, tracking_type`;
 
+/** A data que decide o conflito, como no servidor (`lwwTime`): a maior entre a da edição e a da exclusão. */
+const relogio = (tabela: 'excluded' | 'exercises') => `MAX(${tabela}.updated_at, COALESCE(${tabela}.deleted_at, ''))`;
+
 export class SQLiteExerciseRepository implements ExerciseRepository {
-  constructor(private readonly database: SQLiteDatabaseClient) {}
+  constructor(
+    private readonly database: SQLiteDatabaseClient,
+    /** Salvar ou excluir um exercício pode encerrar um aviso de renomeação que está na tela. */
+    private readonly aoSalvarOuExcluir: () => void = () => undefined,
+  ) {}
 
   // Catálogo inteiro já lido (500+ linhas, três JSON.parse cada). Toda tela que
   // lista exercícios pede a mesma coisa; só relê depois de uma gravação.
@@ -56,11 +65,12 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
     }
   }
 
-  async save(exercise: Exercise): Promise<void> {
-    return this.gravando(() => this.saveSemCache(exercise));
+  async save(exercise: Exercise, options?: SaveExerciseOptions): Promise<void> {
+    await this.gravando(() => this.saveSemCache(exercise, options?.editadoPeloUsuario ?? false));
+    this.aoSalvarOuExcluir();
   }
 
-  private async saveSemCache(exercise: Exercise): Promise<void> {
+  private async saveSemCache(exercise: Exercise, editadoPeloUsuario: boolean): Promise<void> {
     const p = exercise.toPrimitives();
     const nomeAnterior = await this.nomeGravado(p.id);
     // NUNCA usar INSERT OR REPLACE aqui: o REPLACE deleta a linha e o ON DELETE
@@ -71,8 +81,8 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
          load_unit, is_custom, created_at, updated_at, media_online, media_local,
          musculo_alvo, movement_pattern, stabilizers, execution_type,
          name_variations, primary_equipment, secondary_equipment, catalog_version,
-         tracking_type, deleted_at, dirty
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1)
+         tracking_type, editado_pelo_usuario, deleted_at, dirty
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1)
        ON CONFLICT(id) DO UPDATE SET
          name                = excluded.name,
          normalized_name     = excluded.normalized_name,
@@ -93,6 +103,8 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
          secondary_equipment = excluded.secondary_equipment,
          catalog_version     = excluded.catalog_version,
          tracking_type       = excluded.tracking_type,
+         editado_pelo_usuario = MAX(exercises.editado_pelo_usuario, excluded.editado_pelo_usuario),
+         nome_antes_do_catalogo = CASE WHEN excluded.name = exercises.name THEN exercises.nome_antes_do_catalogo END,
          deleted_at          = NULL,
          dirty               = 1`,
       [
@@ -108,6 +120,7 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
         p.secondaryEquipment,
         p.catalogVersion,
         p.trackingType,
+        editadoPeloUsuario ? 1 : 0,
       ]
     );
     if (nomeAnterior !== null && nomeAnterior !== p.normalizedName) await devolverNomeAoCatalogo(this.database, nomeAnterior);
@@ -182,13 +195,18 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
     return rows.map((row) => Exercise.restore(mapRowToPrimitives(row)));
   }
 
+  async foiEditadoPeloUsuario(id: string): Promise<boolean> {
+    return foiEditadoPeloUsuario(this.database, id);
+  }
+
   private async nomeGravado(id: string): Promise<string | null> {
     const linha = await this.database.getFirst<{ normalized_name: string }>('SELECT normalized_name FROM exercises WHERE id = ?', [id]);
     return linha?.normalized_name ?? null;
   }
 
   async delete(id: string): Promise<void> {
-    return this.gravando(() => this.deleteSemCache(id));
+    await this.gravando(() => this.deleteSemCache(id));
+    this.aoSalvarOuExcluir();
   }
 
   private async deleteSemCache(id: string): Promise<void> {
@@ -304,6 +322,33 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
     exercise: Exercise, equivalentIds: string[], muscleGroupIds: string[], idsDaCarga: ReadonlySet<string>
   ): Promise<void> {
     const p = exercise.toPrimitives();
+    if (await this.foiEditadoPeloUsuario(p.id)) await this.atualizarEditadoPeloUsuario(p);
+    else await this.gravarDoCatalogo(p, idsDaCarga);
+
+    for (const altId of equivalentIds) await this.addEquivalentAlternativa(p.id, altId);
+    for (const altId of muscleGroupIds) await this.addMuscleGroupAlternativa(p.id, altId);
+  }
+
+  /**
+   * O catálogo só mexe no que a tela não edita nem mostra como texto: o tipo de registro (corrige a forma de
+   * anotar a série), a versão e a mídia que falta. Nome, grupos, músculos, equipamento, sinônimos e
+   * estabilizadores ficam como o usuário os vê; exclusão, `dirty` e data da edição também não mudam.
+   */
+  private async atualizarEditadoPeloUsuario(
+    p: { id: string; trackingType: string | null; catalogVersion: number; mediaOnline: string | null; mediaLocal: string | null }
+  ): Promise<void> {
+    await this.database.run(
+      `UPDATE exercises SET
+         tracking_type   = COALESCE(?, tracking_type),
+         catalog_version = ?,
+         media_online    = COALESCE(media_online, ?),
+         media_local     = COALESCE(media_local, ?)
+       WHERE id = ?`,
+      [p.trackingType, p.catalogVersion, p.mediaOnline, p.mediaLocal, p.id]
+    );
+  }
+
+  private async gravarDoCatalogo(p: ExercisePrimitives, idsDaCarga: ReadonlySet<string>): Promise<void> {
     const nome = await reservarNomeDoCatalogo(this.database, p, { idsDaCarga });
     const now = new Date().toISOString();
     // Mídia (#137): o catálogo PREENCHE o que está vazio e nunca substitui valor
@@ -374,9 +419,6 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
         p.trackingType,
       ]
     );
-
-    for (const altId of equivalentIds) await this.addEquivalentAlternativa(p.id, altId);
-    for (const altId of muscleGroupIds) await this.addMuscleGroupAlternativa(p.id, altId);
   }
 
   async getDirty(): Promise<import('@academia/contracts').ExerciseSyncRow[]> {
@@ -427,11 +469,23 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
     return local !== null && local.catalog_version > row.catalogVersion;
   }
 
+  /** A mesma condição do upsert em `gravarLinhaDoServidor`: linha que não seria gravada não pode tirar o nome de ninguém. */
+  private async servidorPerdeParaLocal(row: import('@academia/contracts').ExerciseSyncRow): Promise<boolean> {
+    return (await this.database.getFirst(
+      `SELECT id FROM exercises WHERE id = ? AND dirty <> 0 AND ${relogio('exercises')} > MAX(?, ?) AND catalog_version <> ${VERSAO_PROVISORIA}`,
+      [row.id, row.updatedAt, row.deletedAt ?? '']
+    )) !== null;
+  }
+
   private async applyServerRowsSemCache(rows: import('@academia/contracts').ExerciseSyncRow[]): Promise<void> {
     for (const incoming of rows) {
       if (await this.catalogoLocalMaisNovo(incoming)) continue;
       if (!incoming.isCustom) {
-        // Catálogo: o nome do usuário nunca muda por causa dele.
+        if (await this.foiEditadoPeloUsuario(incoming.id)) {
+          await this.atualizarEditadoPeloUsuario(incoming);
+          continue;
+        }
+        if (await this.servidorPerdeParaLocal(incoming)) continue;
         const nome = await reservarNomeDoCatalogo(this.database, incoming, 'servidor');
         await this.gravarLinhaDoServidor({
           ...incoming, name: nome.name, normalizedName: nome.normalizedName,
@@ -441,30 +495,51 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
         });
         continue;
       }
+      if (await this.servidorPerdeParaLocal(incoming)) continue;
       // UNIQUE(normalized_name): dois devices podem criar customs homônimos com
       // ids distintos. Sem tratamento, o INSERT estoura e aborta o pull inteiro
       // (e o antigo REPLACE apagava o custom local em silêncio).
-      let r = incoming;
-      const clash = await this.database.getFirst<{ id: string; is_custom: number }>(
-        'SELECT id, is_custom FROM exercises WHERE normalized_name = ? AND id <> ?',
-        [r.normalizedName, r.id]
+      const clash = await this.database.getFirst<{ id: string; name: string; is_custom: number; updated_at: string; deleted_at: string | null }>(
+        'SELECT id, name, is_custom, updated_at, deleted_at FROM exercises WHERE normalized_name = ? AND id <> ?',
+        [incoming.normalizedName, incoming.id]
       );
-      if (clash && clash.is_custom === 1) {
+      if (clash?.deleted_at) {
+        // Sem `dirty` nem data nova: reenviada como recente, a exclusão venceria uma edição feita depois dela.
+        await cederNome(this.database, clash.id);
+      } else if (clash?.is_custom === 1) {
         // Renomeia o custom local (dirty=1: o rename sinca) e deixa a linha do
-        // servidor com o nome canônico. Nada é perdido em nenhum device.
-        const suffix = ` (${clash.id.slice(-4)})`;
+        // servidor com o nome canônico. Nada é perdido em nenhum device. A versão mais nova
+        // dele pode estar adiante neste mesmo pull: a data não pode ser a de agora.
+        const novo = comSufixo(clash.name, ` (${clash.id.slice(-4)})`);
         await this.database.run(
-          'UPDATE exercises SET name = name || ?, normalized_name = normalized_name || ?, updated_at = ?, dirty = 1 WHERE id = ?',
-          [suffix, suffix, nowIso(), clash.id]
+          'UPDATE exercises SET name = ?, normalized_name = ?, updated_at = ?, dirty = 1 WHERE id = ?',
+          [novo.name, novo.normalizedName, logoDepoisDe(clash.updated_at), clash.id]
         );
       } else if (clash) {
-        // Colisão com o catálogo local (seed compartilhado — não renomeamos):
-        // o custom incoming ganha um sufixo determinístico por id neste device.
-        const suffix = ` (${r.id.slice(-4)})`;
-        r = { ...r, name: r.name + suffix, normalizedName: r.normalizedName + suffix };
+        await this.receberComNomeDoCatalogo(incoming);
+        continue;
       }
-      await this.gravarLinhaDoServidor(r);
+      await this.gravarLinhaDoServidor(incoming);
     }
+  }
+
+  /**
+   * Exercício do usuário que chega com um nome que o catálogo daqui já tem (aparelho novo, ou outro que ainda
+   * não atualizou): a mesma renomeação da carga, com aviso. Sobe 1 ms depois da versão recebida, então perde
+   * para qualquer edição mais nova; quem a receber já a recebe com o sufixo, e ninguém renomeia de novo.
+   */
+  private async receberComNomeDoCatalogo(row: import('@academia/contracts').ExerciseSyncRow): Promise<void> {
+    const novo = await comSufixoLivre(this.database, row.name, row.id);
+    if (row.deletedAt !== null) {
+      await this.gravarLinhaDoServidor({ ...row, ...novo });
+      return;
+    }
+    const jaTinhaEsteNome = await this.nomeGravado(row.id) === novo.normalizedName;
+    await this.gravarLinhaDoServidor({ ...row, ...novo, updatedAt: logoDepoisDe(row.updatedAt) });
+    await this.database.run(
+      'UPDATE exercises SET dirty = 1, nome_antes_do_catalogo = CASE WHEN ? THEN nome_antes_do_catalogo ELSE ? END WHERE id = ?',
+      [jaTinhaEsteNome ? 1 : 0, row.name, row.id]
+    );
   }
 
   private async gravarLinhaDoServidor(r: import('@academia/contracts').ExerciseSyncRow): Promise<void> {
@@ -502,9 +577,10 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
          created_at          = excluded.created_at,
          updated_at          = excluded.updated_at,
          deleted_at          = excluded.deleted_at,
+         nome_antes_do_catalogo = CASE WHEN excluded.name = exercises.name THEN exercises.nome_antes_do_catalogo END,
          dirty               = 0,
          server_rev          = 1
-       WHERE exercises.dirty = 0 OR excluded.updated_at >= exercises.updated_at
+       WHERE exercises.dirty = 0 OR ${relogio('excluded')} >= ${relogio('exercises')}
           OR exercises.catalog_version = ${VERSAO_PROVISORIA}`,
       [r.id, r.name, r.normalizedName, r.groupMuscle, r.category, r.equipment,
        r.loadUnit, r.isCustom ? 1 : 0, r.mediaOnline, r.mediaLocal, r.musculoAlvo,

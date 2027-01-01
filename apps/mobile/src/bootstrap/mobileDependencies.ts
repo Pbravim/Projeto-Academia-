@@ -131,6 +131,7 @@ import reabilitacaoOmbroCotoveloJson from '../infrastructure/exercises/seeds/rea
 import reabilitacaoQuadrilJoelhoJson from '../infrastructure/exercises/seeds/reabilitacao_quadril_joelho.json';
 import tricepsOverheadJson from '../infrastructure/exercises/seeds/triceps_overhead.json';
 import tricepsPushDownJson from '../infrastructure/exercises/seeds/triceps_push_down.json';
+import { SQLiteAvisosExercicioRenomeado } from '../infrastructure/exercises/SQLiteAvisosExercicioRenomeado';
 import { SQLiteExerciseAlternativeSyncRepository } from '../infrastructure/exercises/SQLiteExerciseAlternativeSyncRepository';
 import { SQLiteExerciseRepository } from '../infrastructure/exercises/SQLiteExerciseRepository';
 import { ExpoFotosDeProgresso } from '../infrastructure/fotos/ExpoFotosDeProgresso';
@@ -201,7 +202,8 @@ const forcaElasticoFuncional = forcaElasticoFuncionalJson as SeedFile;
 
 const logger = new ConsoleAppLogger();
 
-const exerciseRepository = new SQLiteExerciseRepository(databaseClient);
+const avisosExercicioRenomeado = new SQLiteAvisosExercicioRenomeado(databaseClient);
+const exerciseRepository = new SQLiteExerciseRepository(databaseClient, () => avisosExercicioRenomeado.notificar());
 
 const seedFiles: SeedFile[] = [
   peitoPress, peitoFly, costasPullVertical, costasPullHorizontal,
@@ -239,6 +241,7 @@ void (async () => {
     // Transação única: sem ela são ~1500 auto-commits que estrangulam as
     // leituras das telas de exercício durante o seeding.
     await databaseClient.withTransaction(() => seedLoader.loadSeedFiles(seedFiles));
+    avisosExercicioRenomeado.notificar();
     await databaseClient.setSetting(SEED_SIGNATURE_KEY, signature);
   } catch (e) {
     logger.error('ExerciseSeedLoader failed', e instanceof Error ? e : new Error(String(e)));
@@ -652,6 +655,7 @@ export const mobileDependencies = {
       mediaFileCleanup: new ExpoMediaFileCleanup(logger),
     }),
     listExercises,
+    avisosRenomeacao: avisosExercicioRenomeado,
     getUltimasExecucoesValidas: new GetUltimasExecucoesValidasUseCase({ historicoRepository }),
     getHistoricoExercicio: new GetHistoricoExercicioUseCase({ historicoRepository }),
     exerciseRepository,

@@ -9,6 +9,7 @@ import { mobileDependencies } from '../bootstrap/mobileDependencies';
 import { registerGlobalErrorHandler } from '../infrastructure/logging/registerGlobalErrorHandler';
 import { EntradaConvite } from '../ui/convites-acompanhamento/EntradaConvite';
 import { DashboardFeature } from '../ui/dashboard/DashboardFeature';
+import { AvisoExerciciosRenomeados } from '../ui/exercises/components/AvisoExerciciosRenomeados';
 import { ExerciseCatalogFeature } from '../ui/exercises/ExerciseCatalogFeature';
 import { HistoricoExercicioView } from '../ui/historico/HistoricoExercicioView';
 import { PERFIL_FOTO_KEY,PERFIL_NOME_KEY } from '../ui/perfil/hooks/usePerfilController';
@@ -295,6 +296,7 @@ function AppContent() {
       {/* ── Content ── */}
       <VoltarContext.Provider value={pilhaDeVoltar}>
       <View style={styles.container}>
+        <AvisoExerciciosRenomeados avisos={mobileDependencies.exerciseCatalog.avisosRenomeacao} logger={mobileDependencies.logger} modulo={activeModule} />
         {tabPage('sessao', (
           <VerEvolucaoExercicioContext.Provider value={renderExercicio}>
             <CicloDaSemanaProvider deps={mobileDependencies.treinos.ciclo}>

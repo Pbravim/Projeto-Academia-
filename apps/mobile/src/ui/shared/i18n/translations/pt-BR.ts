@@ -726,6 +726,10 @@ export const ptBR = {
       created: '"%{nome}" salvo com sucesso.',
       deleted: 'Exercício excluído com sucesso.',
     },
+    renomeado: {
+      aviso: 'Seu exercício "%{antigo}" passou a se chamar "%{novo}" porque o catálogo ganhou um exercício com esse nome.',
+      dispensar: 'Entendi',
+    },
     catalog: {
       eyebrow: 'Catálogo de exercícios',
       title: 'Exercícios',

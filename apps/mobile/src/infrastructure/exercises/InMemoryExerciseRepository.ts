@@ -1,11 +1,19 @@
 import { Exercise } from '../../domain/exercises/entities/Exercise';
-import type { ExerciseRepository } from '../../domain/exercises/repositories/ExerciseRepository';
+import type { ExerciseRepository, SaveExerciseOptions } from '../../domain/exercises/repositories/ExerciseRepository';
 
 export class InMemoryExerciseRepository implements ExerciseRepository {
   private readonly exercisesById = new Map<string, Exercise>();
 
-  async save(exercise: Exercise): Promise<void> {
-    this.exercisesById.set(exercise.toPrimitives().id, exercise);
+  private readonly editados = new Set<string>();
+
+  async save(exercise: Exercise, options?: SaveExerciseOptions): Promise<void> {
+    const { id } = exercise.toPrimitives();
+    this.exercisesById.set(id, exercise);
+    if (options?.editadoPeloUsuario) this.editados.add(id);
+  }
+
+  async foiEditadoPeloUsuario(id: string): Promise<boolean> {
+    return this.editados.has(id);
   }
 
   async list(): Promise<Exercise[]> {
@@ -116,7 +124,7 @@ export class InMemoryExerciseRepository implements ExerciseRepository {
     this.exercisesById.set(
       p.id,
       Exercise.restore({
-        ...p,
+        ...(atual && this.editados.has(p.id) ? { ...atual, trackingType: p.trackingType, catalogVersion: p.catalogVersion } : p),
         mediaOnline: atual?.mediaOnline ?? p.mediaOnline,
         mediaLocal: atual?.mediaLocal ?? p.mediaLocal,
       })
