@@ -50,6 +50,7 @@ Fonte do sistema, com a escala de texto do aparelho ligada. Título de tela 22 a
 - Apagar sempre pergunta antes, com `ConfirmDialog` em `destructive`: o texto diz o que sai e o que fica, e o botão repete o verbo ("Excluir").
 - O padrão é o que preserva mais. Apagar algo a mais é uma caixa de seleção entre a mensagem e os botões, sempre desmarcada ao abrir; marcada, a mensagem muda para dizer o que também sai.
 - Perda que a pessoa pode não esperar (a sessão em andamento) ganha um aviso próprio em `warningBg`, conferido antes de a pergunta abrir.
+- O diálogo nunca passa de 90% da altura: com aviso ou caixa, o corpo rola e os botões ficam fixos embaixo, sempre à vista.
 - Caixa de seleção: papel `checkbox` com o estado, a linha inteira toca, altura mínima 48, quadrado de 24. Marcada numa confirmação destrutiva, usa `error`; nas demais, `accent`.
 - Botão repetido em cada linha de uma lista ("Excluir") diz no rótulo de acessibilidade a qual item se refere.
 

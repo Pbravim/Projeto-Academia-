@@ -84,9 +84,9 @@ export function DashboardFeature({ dependencies, onGoToSessao, peso, onAbrirPeso
   }
 
   if (view.type === 'sessoes') {
-    // Treino renomeado tem um cartão por nome, todos com o mesmo id: o nome desempata.
+    // O cartão é por nome: o id é só o do treino mais recente com ele, e muda quando as sessões desse treino saem.
     const grupo = controller.stats?.evolucaoPorTreino.find((g) =>
-      g.treinoId === view.treinoId && (g.treinoId === null || g.treinoNome === view.treinoNome));
+      (view.treinoId === null ? g.treinoId === null : g.treinoId !== null && g.treinoNome === view.treinoNome));
     return (
       <GerenciarSessoesScreen
         treinoNome={view.treinoNome}

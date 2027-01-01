@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '../i18n';
 import { useTheme } from '../theme';
@@ -37,13 +37,23 @@ export function ConfirmDialog({
   const styles = useMemo(() => makeStyles(c), [c]);
   const resolvedCancelLabel = cancelLabel ?? t('common.back');
 
+  const corpo = (
+    <>
+      <Text style={styles.title}>{title}</Text>
+      <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>
+    </>
+  );
+
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onCancel}>
       <Pressable accessible={false} style={styles.overlay} onPress={onCancel}>
         <Pressable accessible={false} style={styles.card} onPress={() => {}}>
-          <Text style={styles.title}>{title}</Text>
-          <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>
-          {children}
+          {/* Com fonte grande o corpo rola e os botões continuam na tela. */}
+          {children ? (
+            <ScrollView style={styles.corpo} contentContainerStyle={styles.conteudo}>{corpo}{children}</ScrollView>
+          ) : (
+            <View style={[styles.corpo, styles.conteudo]}>{corpo}</View>
+          )}
           <View style={styles.buttonRow}>
             {!hideCancel ? (
               <Pressable
@@ -89,7 +99,10 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       borderColor: c.cardBorder,
       padding: 22,
       gap: 10,
+      maxHeight: '90%',
     },
+    corpo: { flexGrow: 0, flexShrink: 1, overflow: 'hidden' },
+    conteudo: { gap: 10 },
     title: { color: c.textPrimary, fontSize: 18, fontWeight: '800' },
     message: { color: c.textSecondary, fontSize: 14, lineHeight: 21 },
     buttonRow: { flexDirection: 'row', gap: 10, marginTop: 8 },
