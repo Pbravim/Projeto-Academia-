@@ -4,6 +4,7 @@ import {
   ApiOkResponse, ApiParam, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { respostaSomenteLeitura } from '../assinatura-profissional/acompanhamento-somente-leitura';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
@@ -67,7 +68,7 @@ export class PropostasPlanoController {
   @ApiParam({ name: 'id', schema: { type: 'string', format: 'uuid' } })
   @ApiOkResponse({ type: DiaPlanoAplicadoDto })
   @ApiBadRequestResponse(erro)
-  @ApiForbiddenResponse({ ...erro, description: 'Vínculo só para leitura no momento: `code` `ACOMPANHAMENTO_SOMENTE_LEITURA`, sem revelar o motivo ao aluno.' })
+  @ApiForbiddenResponse(respostaSomenteLeitura)
   @ApiNotFoundResponse(erro)
   @ApiConflictResponse(erro)
   aplicar(@CurrentUser() conta: { id: string }, @Param('id', ParseUUIDPipe) id: string, @Body() dados: SelecionarDiaPropostaDto) {

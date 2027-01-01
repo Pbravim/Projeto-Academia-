@@ -5,6 +5,7 @@ import * as Network from 'expo-network';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { acompanhamentoSomenteLeitura } from '../../infrastructure/vinculos-acompanhamento/recusaVinculoEmConsulta';
 import { type VinculoAcompanhamentoApi, VinculoAcompanhamentoApiError } from '../../infrastructure/vinculos-acompanhamento/VinculoAcompanhamentoApi';
 import { DadosAvaliacao } from '../avaliacoes/DadosAvaliacao';
 import { FotoProtegida } from '../avaliacoes/FotoProtegida';
@@ -23,6 +24,7 @@ const textos = {
     carregando: 'Consultando itens…', vazio: 'Nenhuma avaliação publicada para compartilhar.', mais: 'Carregar mais', atualizar: 'Atualizar lista',
     erro: 'Não foi possível consultar. Tente novamente com conexão.', erroItem: 'Não foi possível salvar este item. Tente novamente.',
     mudou: 'Este item mudou ou não está mais disponível. A lista foi recarregada.',
+    somenteLeitura: 'Este acompanhamento está somente para leitura no momento. Não é possível compartilhar novos itens.',
     recebidos: 'Itens compartilhados com você', semItens: 'Nenhum item compartilhado neste vínculo.',
     offline: 'Sem conexão. Os itens compartilhados foram removidos desta tela.',
     erroAcesso: 'O acesso a este item ou ao vínculo não está mais ativo. Os resultados foram removidos.',
@@ -38,6 +40,7 @@ const textos = {
     carregando: 'Loading items…', vazio: 'No published assessments to share.', mais: 'Load more', atualizar: 'Refresh list',
     erro: 'Could not load. Try again while connected.', erroItem: 'Could not save this item. Try again.',
     mudou: 'This item changed or is no longer available. The list was refreshed.',
+    somenteLeitura: 'This coaching relationship is read-only right now. New items cannot be shared.',
     recebidos: 'Items shared with you', semItens: 'No items shared in this relationship.',
     offline: 'Offline. Shared items were cleared from this screen.',
     erroAcesso: 'Access to this item or relationship is no longer active. Results were cleared.',
@@ -76,7 +79,7 @@ function SelecaoAluno({ api, vinculoId, nome, text, locale }: Props & { text: Te
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, setPendente] = useState<string | null>(null);
-  const [erroItem, setErroItem] = useState<{ chave: string; mensagem: string } | null>(null);
+  const [erroItem, setErroItem] = useState<{ chave: string; mensagem: string; somenteLeitura?: true } | null>(null);
   const geracao = useRef(0);
 
   const consultar = useCallback(async (depoisDe?: string) => {
@@ -102,12 +105,15 @@ function SelecaoAluno({ api, vinculoId, nome, text, locale }: Props & { text: Te
         ? avaliacao.id === id ? { ...avaliacao, revisaoCompartilhada: estado.compartilhado ? estado.revisao : null } : avaliacao
         : { ...avaliacao, fotos: avaliacao.fotos.map((foto) => foto.id === id ? { ...foto, compartilhada: estado.compartilhado } : foto) }) ?? lista);
     } catch (falha) {
-      if (mudancaDeAcesso(falha)) { setErroItem({ chave, mensagem: text.mudou }); void consultar(); }
+      if (acompanhamentoSomenteLeitura(falha)) setErroItem({ chave, mensagem: text.somenteLeitura, somenteLeitura: true });
+      else if (mudancaDeAcesso(falha)) { setErroItem({ chave, mensagem: text.mudou }); void consultar(); }
       else setErroItem({ chave, mensagem: text.erroItem });
     } finally { setPendente(null); }
   }
 
   const ocupado = pendente !== null;
+  // Só para leitura: repetir não muda a resposta, então compartilhar fica desabilitado; revogar segue disponível.
+  const semCompartilhar = ocupado || erroItem?.somenteLeitura === true;
   return <View style={styles.group}>
     <Text style={styles.muted}>{nome} · {text.descricao}</Text>
     {carregando && !itens ? <Text accessibilityLiveRegion="polite" style={styles.muted}>{text.carregando}</Text> : null}
@@ -119,11 +125,11 @@ function SelecaoAluno({ api, vinculoId, nome, text, locale }: Props & { text: Te
       const desatualizada = avaliacao.revisaoCompartilhada !== null && avaliacao.revisaoCompartilhada < avaliacao.revisaoAtual;
       return <View key={avaliacao.id} style={styles.item}>
         <Opcao rotulo={`${text.avaliacao} ${dia} · ${text.revisao} ${avaliacao.revisaoCompartilhada ?? avaliacao.revisaoAtual}`}
-          marcado={avaliacao.revisaoCompartilhada !== null} salvando={pendente === chave} desabilitado={ocupado} text={text}
+          marcado={avaliacao.revisaoCompartilhada !== null} salvando={pendente === chave} desabilitado={avaliacao.revisaoCompartilhada === null ? semCompartilhar : ocupado} text={text}
           onPress={() => { void alterar('avaliacao', avaliacao.id, avaliacao.revisaoCompartilhada === null, avaliacao.revisaoAtual); }} />
         {desatualizada ? <>
           <Text style={styles.muted}>{text.revisaoAntiga(avaliacao.revisaoCompartilhada!, avaliacao.revisaoAtual)}</Text>
-          <SecondaryButton disabled={ocupado} label={text.compartilharAtual(avaliacao.revisaoAtual)}
+          <SecondaryButton disabled={semCompartilhar} label={text.compartilharAtual(avaliacao.revisaoAtual)}
             onPress={() => { void alterar('avaliacao', avaliacao.id, true, avaliacao.revisaoAtual); }} />
         </> : null}
         {erroItem?.chave === chave ? <Text accessibilityRole="alert" style={styles.error}>{erroItem.mensagem}</Text> : null}
@@ -131,7 +137,7 @@ function SelecaoAluno({ api, vinculoId, nome, text, locale }: Props & { text: Te
           const chaveFoto = `foto:${foto.id}`;
           return <View key={foto.id} style={styles.foto}>
             <Opcao rotulo={`${text.foto} ${indice + 1} ${text.da} ${dia}`} marcado={foto.compartilhada} salvando={pendente === chaveFoto}
-              desabilitado={ocupado} text={text} onPress={() => { void alterar('foto', foto.id, !foto.compartilhada); }} />
+              desabilitado={foto.compartilhada ? ocupado : semCompartilhar} text={text} onPress={() => { void alterar('foto', foto.id, !foto.compartilhada); }} />
             {erroItem?.chave === chaveFoto ? <Text accessibilityRole="alert" style={styles.error}>{erroItem.mensagem}</Text> : null}
           </View>;
         })}

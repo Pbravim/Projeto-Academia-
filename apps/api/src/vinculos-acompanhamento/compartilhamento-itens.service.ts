@@ -7,6 +7,7 @@ import type {
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
+import { exigirAcompanhamentoAtivoParaAluno } from '../assinatura-profissional/acompanhamento-somente-leitura';
 import { projetarRevisaoPublicada } from '../avaliacoes/avaliacoes.service';
 import { lerPartesFoto } from '../avaliacoes/partes-foto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -118,6 +119,8 @@ export class CompartilhamentoItensService {
     if (tipo === 'foto' && revisao !== undefined) throw new BadRequestException('Fotos não têm revisão.');
     return this.prisma.$transaction(async (tx) => {
       await this.exigirDestinoDoAluno(tx, alunoId, vinculoId);
+      // Conceder é conteúdo novo para o personal: recusado no Modo de consulta (#294). Listar e revogar seguem abertos.
+      await exigirAcompanhamentoAtivoParaAluno(tx, vinculoId);
       const agora = new Date();
       // Reconceder um item vigente é idempotente; depois de revogar, é uma autorização nova (nova data).
       if (tipo === 'foto') {
