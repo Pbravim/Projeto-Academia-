@@ -1,10 +1,10 @@
 import type { CodigoTreino } from '@academia/contracts';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
 import { formatarCodigo, linkDoCodigo } from '../../../domain/treinos/codigo/codigoTreino';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
+import { JanelaDoApp } from '../../shared/components/JanelaDoApp';
 import { useLocale, useT } from '../../shared/i18n';
 import { formatFullDate } from '../../shared/i18n/formatters';
 import { useTheme } from '../../shared/theme';
@@ -80,96 +80,90 @@ function Painel({ treinoId, codigos, temPendencias, onFechar }: Props & { onFech
   };
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onFechar}>
-      <SafeAreaView style={styles.tela}>
-        <ScrollView contentContainerStyle={styles.conteudo}>
-          <Pressable accessibilityRole="button" onPress={onFechar} style={styles.voltar}>
-            <Text style={styles.secundarioTexto}>{t('common.backArrow')}</Text>
+    <JanelaDoApp titulo={t('treinos.codigo.compartilhar')} voltar={t('common.backArrow')} onVoltar={onFechar}>
+      <ScrollView contentContainerStyle={styles.conteudo}>
+        <Text style={styles.ajuda}>{t('treinos.codigo.copia')}</Text>
+
+        {erro ? <Text accessibilityLiveRegion="polite" style={styles.erro}>{mensagemDeErro()}</Text> : null}
+        {erro === 'treinos.codigo.erros.sem_conta' ? codigos.entrada?.(true) : null}
+
+        {gerado ? (
+          <View style={styles.cartao}>
+            <Text selectable style={styles.codigo}>{formatarCodigo(gerado.codigo)}</Text>
+            <Text style={styles.ajuda}>{validade(gerado)}</Text>
+            <Text selectable style={styles.ajuda}>{linkDoCodigo(gerado.codigo)}</Text>
+            <Pressable accessibilityRole="button" onPress={() => enviar(gerado)} style={styles.primario}>
+              <Text style={styles.primarioTexto}>{t('treinos.codigo.enviar')}</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            onPress={pedirCodigo}
+            disabled={ocupado}
+            style={[styles.primario, ocupado ? styles.inativo : null]}
+          >
+            <Text style={styles.primarioTexto}>{t('treinos.codigo.gerar')}</Text>
           </Pressable>
-          <Text accessibilityRole="header" style={styles.titulo}>{t('treinos.codigo.compartilhar')}</Text>
-          <Text style={styles.ajuda}>{t('treinos.codigo.copia')}</Text>
+        )}
 
-          {erro ? <Text accessibilityLiveRegion="polite" style={styles.erro}>{mensagemDeErro()}</Text> : null}
-          {erro === 'treinos.codigo.erros.sem_conta' ? codigos.entrada?.(true) : null}
-
-          {gerado ? (
-            <View style={styles.cartao}>
-              <Text selectable style={styles.codigo}>{formatarCodigo(gerado.codigo)}</Text>
-              <Text style={styles.ajuda}>{validade(gerado)}</Text>
-              <Text selectable style={styles.ajuda}>{linkDoCodigo(gerado.codigo)}</Text>
-              <Pressable accessibilityRole="button" onPress={() => enviar(gerado)} style={styles.primario}>
-                <Text style={styles.primarioTexto}>{t('treinos.codigo.enviar')}</Text>
+        <Text accessibilityRole="header" style={styles.subtitulo}>{t('treinos.codigo.meusCodigos')}</Text>
+        {ocupado ? <ActivityIndicator color={c.accent} /> : null}
+        {ativos === null && !ocupado ? (
+          <Pressable accessibilityRole="button" onPress={() => { void recarregar(); }} style={styles.secundario}>
+            <Text style={styles.secundarioTexto}>{t('treinos.codigo.tentarDeNovo')}</Text>
+          </Pressable>
+        ) : null}
+        {ativos?.length === 0 ? <Text style={styles.ajuda}>{t('treinos.codigo.semCodigos')}</Text> : null}
+        {ativos?.map((item) => (
+          <View key={item.codigo} style={styles.cartao}>
+            <Text style={styles.nome}>{item.nome}</Text>
+            <Text selectable style={styles.ajuda}>{formatarCodigo(item.codigo)}</Text>
+            <Text style={styles.ajuda}>{validade(item)}</Text>
+            <View style={styles.acoes}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('treinos.codigo.enviarDe', { nome: item.nome })}
+                onPress={() => enviar(item)}
+                style={styles.secundario}
+              >
+                <Text style={styles.secundarioTexto}>{t('treinos.codigo.enviar')}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('treinos.codigo.cancelarDe', { nome: item.nome })}
+                onPress={() => setACancelar(item)}
+                disabled={ocupado}
+                style={styles.secundario}
+              >
+                <Text style={styles.erro}>{t('treinos.codigo.cancelar')}</Text>
               </Pressable>
             </View>
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              onPress={pedirCodigo}
-              disabled={ocupado}
-              style={[styles.primario, ocupado ? styles.inativo : null]}
-            >
-              <Text style={styles.primarioTexto}>{t('treinos.codigo.gerar')}</Text>
-            </Pressable>
-          )}
+          </View>
+        ))}
+      </ScrollView>
 
-          <Text accessibilityRole="header" style={styles.subtitulo}>{t('treinos.codigo.meusCodigos')}</Text>
-          {ocupado ? <ActivityIndicator color={c.accent} /> : null}
-          {ativos === null && !ocupado ? (
-            <Pressable accessibilityRole="button" onPress={() => { void recarregar(); }} style={styles.secundario}>
-              <Text style={styles.secundarioTexto}>{t('treinos.codigo.tentarDeNovo')}</Text>
-            </Pressable>
-          ) : null}
-          {ativos?.length === 0 ? <Text style={styles.ajuda}>{t('treinos.codigo.semCodigos')}</Text> : null}
-          {ativos?.map((item) => (
-            <View key={item.codigo} style={styles.cartao}>
-              <Text style={styles.nome}>{item.nome}</Text>
-              <Text selectable style={styles.ajuda}>{formatarCodigo(item.codigo)}</Text>
-              <Text style={styles.ajuda}>{validade(item)}</Text>
-              <View style={styles.acoes}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('treinos.codigo.enviarDe', { nome: item.nome })}
-                  onPress={() => enviar(item)}
-                  style={styles.secundario}
-                >
-                  <Text style={styles.secundarioTexto}>{t('treinos.codigo.enviar')}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('treinos.codigo.cancelarDe', { nome: item.nome })}
-                  onPress={() => setACancelar(item)}
-                  disabled={ocupado}
-                  style={styles.secundario}
-                >
-                  <Text style={styles.erro}>{t('treinos.codigo.cancelar')}</Text>
-                </Pressable>
-              </View>
-            </View>
-          ))}
-        </ScrollView>
-
-        <ConfirmDialog
-          visible={aCancelar !== null}
-          title={t('treinos.codigo.confirmarTitulo')}
-          message={t('treinos.codigo.confirmarMensagem', { nome: aCancelar?.nome ?? '' })}
-          confirmLabel={t('treinos.codigo.cancelar')}
-          destructive
-          onConfirm={() => {
-            const item = aCancelar;
-            setACancelar(null);
-            if (item) void cancelar(item.codigo);
-          }}
-          onCancel={() => setACancelar(null)}
+      <ConfirmDialog
+        visible={aCancelar !== null}
+        title={t('treinos.codigo.confirmarTitulo')}
+        message={t('treinos.codigo.confirmarMensagem', { nome: aCancelar?.nome ?? '' })}
+        confirmLabel={t('treinos.codigo.cancelar')}
+        destructive
+        onConfirm={() => {
+          const item = aCancelar;
+          setACancelar(null);
+          if (item) void cancelar(item.codigo);
+        }}
+        onCancel={() => setACancelar(null)}
+      />
+      {avisarPendencias ? (
+        <AvisoNaoSalvo
+          mensagem="treinos.naoSalvo.gerar"
+          onContinuar={() => { setAvisarPendencias(false); void gerar(); }}
+          onVoltar={() => setAvisarPendencias(false)}
         />
-        {avisarPendencias ? (
-          <AvisoNaoSalvo
-            mensagem="treinos.naoSalvo.gerar"
-            onContinuar={() => { setAvisarPendencias(false); void gerar(); }}
-            onVoltar={() => setAvisarPendencias(false)}
-          />
-        ) : null}
-      </SafeAreaView>
-    </Modal>
+      ) : null}
+    </JanelaDoApp>
   );
 }
 
@@ -179,10 +173,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10,
       backgroundColor: c.cardAlt, borderWidth: 1, borderColor: c.cardBorder,
     },
-    tela: { flex: 1, backgroundColor: c.background },
     conteudo: { padding: 20, gap: 14 },
-    voltar: { alignSelf: 'flex-start', paddingVertical: 4 },
-    titulo: { color: c.textPrimary, fontSize: 22, fontWeight: '800' },
     subtitulo: { color: c.textPrimary, fontSize: 18, fontWeight: '800', marginTop: 8 },
     ajuda: { color: c.textSecondary, fontSize: 14, lineHeight: 20 },
     erro: { color: c.error, fontSize: 14, fontWeight: '600' },

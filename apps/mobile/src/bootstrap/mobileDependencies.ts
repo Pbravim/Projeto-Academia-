@@ -40,6 +40,7 @@ import { SalvarPlanoUseCase } from '../application/plano/use-cases/SalvarPlanoUs
 import { SetDiaDoBlocoUseCase } from '../application/plano/use-cases/SetDiaDoBlocoUseCase';
 import { SetDiaPlanoUseCase } from '../application/plano/use-cases/SetDiaPlanoUseCase';
 import { EnviarSessaoPrescritaUseCase } from '../application/prescricoes/EnviarSessaoPrescritaUseCase';
+import { gruposMuscularesDoCatalogo } from '../application/prescricoes/gruposMuscularesDoCatalogo';
 import { IniciarSessaoPrescritaUseCase } from '../application/prescricoes/IniciarSessaoPrescritaUseCase';
 import { ModelosPrescricao } from '../application/prescricoes/ModelosPrescricao';
 import { criarSituacaoDoPersonal } from '../application/prescricoes/SituacaoDoPersonal';
@@ -390,6 +391,7 @@ const prescricoesRecebidas = new PrescricoesOffline(
   prescricoesDaConta,
   Date.now,
   (erro) => logger.error('prescricoes.sincronizacao_failed', erro instanceof Error ? erro : new Error(String(erro))),
+  gruposMuscularesDoCatalogo(exerciseRepository),
 );
 
 // A ficha do personal roda como sessão normal; ao finalizar, o resumo entra na fila de envio a ele.
@@ -425,7 +427,7 @@ function iniciarSyncPrescricoes() {
       .then(() => prescricoesRecebidas.sincronizar());
   };
   const atualizar = () => {
-    if (AppState.currentState === 'active') void prescricoesRecebidas.verificarAvisos();
+    if (AppState.currentState === 'active') void prescricoesRecebidas.verificarAvisos(situacaoDoPersonal.atual().ativos.length > 0);
   };
   const retomar = () => { sincronizar(); atualizar(); };
   retomar();

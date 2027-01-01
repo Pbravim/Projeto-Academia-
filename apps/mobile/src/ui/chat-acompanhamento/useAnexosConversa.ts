@@ -5,6 +5,7 @@ import { AnexoInvalidoError, type ArquivoAnexoLocal } from '../../infrastructure
 import { AnexoRecusadoError, ConversaEncerradaError } from '../../infrastructure/chat-acompanhamento/ChatAcompanhamentoApi';
 import { generateId } from '../../shared/utils/generateId';
 
+import { envioGravado, type InicioDoEnvio, inicioDoEnvio } from './linhasDaConversa';
 import { type ChatClient, semAcesso, type useConversaAcompanhamento } from './useConversaAcompanhamento';
 
 /** Arquivo aguardando confirmação do servidor. A mesma `tentativaId` acompanha todos os reenvios. */
@@ -12,6 +13,7 @@ export interface AnexoPendente {
   estado: 'enviando' | 'falhou';
   tentativaId: string;
   arquivo: ArquivoAnexoLocal;
+  inicio: InicioDoEnvio;
   progresso: number;
 }
 
@@ -26,10 +28,11 @@ export function useDescarteAoDesmontar(api: ChatClient, pendente: AnexoPendente 
   }, [api]);
 }
 
-export function useAnexosConversa({ api, id, papel, podeEnviar, bloqueado, pendente, editarPendente, incorporar, perderAcesso, recarregar }: {
+export function useAnexosConversa({ api, id, papel, mensagens, podeEnviar, bloqueado, pendente, editarPendente, incorporar, perderAcesso, recarregar }: {
   api: ChatClient;
   id: string;
   papel: PapelNoVinculo;
+  mensagens: readonly MensagemAcompanhamento[];
   podeEnviar: boolean;
   /** Autorização perdida ou conversa só leitura: o arquivo pendente deixa de poder ser enviado. */
   bloqueado: boolean;
@@ -49,7 +52,9 @@ export function useAnexosConversa({ api, id, papel, podeEnviar, bloqueado, pende
   }
 
   useEffect(() => {
-    if (bloqueado && pendente?.estado === 'falhou') descartar(pendente);
+    if (pendente?.estado !== 'falhou') return;
+    const { tipo, tamanho } = pendente.arquivo;
+    if (bloqueado || envioGravado(mensagens, papel, pendente.inicio, ({ anexo }) => anexo?.tipo === tipo && anexo.tamanho === tamanho)) descartar(pendente);
   });
 
   async function transmitir(anexo: AnexoPendente) {
@@ -94,7 +99,7 @@ export function useAnexosConversa({ api, id, papel, podeEnviar, bloqueado, pende
       setErro(falha instanceof AnexoInvalidoError ? falha.motivo : 'selecao');
       return;
     }
-    if (arquivo) await transmitir({ estado: 'enviando', tentativaId: generateId(), arquivo, progresso: 0 });
+    if (arquivo) await transmitir({ estado: 'enviando', tentativaId: generateId(), arquivo, inicio: inicioDoEnvio(mensagens), progresso: 0 });
   });
 
   const reenviar = () => executar(async () => {
@@ -124,7 +129,8 @@ export function useAnexosDaConsulta({ consulta, consultar, ...resto }: {
   pendente: AnexoPendente | null;
   editarPendente: (anexo: AnexoPendente | null) => void;
 }) {
+  const mensagens = consulta.estado === 'consultado' ? consulta.pagina.mensagens : [];
   const podeEnviar = consulta.estado === 'consultado' && consulta.pagina.podeEnviar;
   const bloqueado = consulta.estado === 'indisponivel' || (consulta.estado === 'consultado' && !podeEnviar);
-  return useAnexosConversa({ ...resto, podeEnviar, bloqueado, recarregar: () => { void consultar(); } });
+  return useAnexosConversa({ ...resto, mensagens, podeEnviar, bloqueado, recarregar: () => { void consultar(); } });
 }

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal } from 'react-native';
 
 import type { Plano } from '../../domain/plano/entities/Plano';
 import type { PlanoSemanal } from '../../domain/plano/repositories/PlanoSemanalRepository';
+import { JanelaDoApp } from '../shared/components/JanelaDoApp';
 import { useLocale, useT } from '../shared/i18n';
 import type { CicloDaAba } from '../treinos/cicloDaAba';
 
@@ -54,9 +54,9 @@ export function useCicloDosTreinos(deps: PlanoCicloDependencies, onSemanaMudou: 
         />
         {/* Por cima do editor, que continua montado: o rascunho não se perde ao consultar o relatório. */}
         {relatorioAberto ? (
-          <Modal visible animationType="slide" onRequestClose={() => setRelatorioAberto(false)}>
+          <JanelaDoApp onVoltar={() => setRelatorioAberto(false)}>
             <RelatorioDoCicloScreen carregar={carregarRelatorio} onVoltar={() => setRelatorioAberto(false)} />
-          </Modal>
+          </JanelaDoApp>
         ) : null}
       </>
     ) : null),

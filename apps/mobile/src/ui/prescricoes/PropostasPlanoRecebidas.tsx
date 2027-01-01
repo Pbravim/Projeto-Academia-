@@ -1,13 +1,14 @@
 import type { DiaDaSemana } from '@academia/contracts';
 import { useCallback, useRef, useState } from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 
 import type { PropostasPlano } from '../../application/plano/PropostasPlano';
 import { DiaPlanejadoIndisponivelError } from '../../domain/plano/repositories/PlanoSemanalRepository';
 import { PrescricoesApiError } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { ContentCard } from '../shared/components/ContentCard';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
-import { useT } from '../shared/i18n';
+import { useLocale, useT } from '../shared/i18n';
+import { formatFullDate } from '../shared/i18n/formatters';
 
 import { CarregandoPrescricao, EntradaDoPersonal, FalhaPrescricao, PrescricaoModal, usePrescricaoUi, VazioPrescricao } from './PrescricaoUi';
 import { useConsultaPrescricao } from './useConsultaPrescricao';
@@ -28,6 +29,7 @@ export function PropostasPlanoRecebidas({ api }: { api: AcoesPropostasPlano }) {
 function ListaPropostas({ api }: { api: AcoesPropostasPlano }) {
   const { texto, estilos } = usePrescricaoUi();
   const t = useT();
+  const locale = useLocale();
   const consultar = useCallback(() => api.recebidas(), [api]);
   const { resultado, recarregar } = useConsultaPrescricao(consultar);
   const emEnvio = useRef(false);
@@ -58,7 +60,12 @@ function ListaPropostas({ api }: { api: AcoesPropostasPlano }) {
       <SecondaryButton label={texto.tentar} onPress={() => { setEstado(undefined); recarregar(); }} />
     </> : null}
     {resultado.dados.map((proposta) => <ContentCard key={proposta.id}>
-      <Text accessibilityRole="header" style={estilos.titulo}>{proposta.nomePersonal}</Text>
+      <View>
+        <Text accessibilityRole="header" style={estilos.titulo}>{texto.propostasPlano}</Text>
+        <Text style={estilos.ajuda}>
+          {texto.enviadaEm.replace('{data}', formatFullDate(proposta.enviadaEm, locale))} {texto.enviadaPor} <Text>{proposta.nomePersonal}</Text>
+        </Text>
+      </View>
       {proposta.dias.map(({ dia, nome }) => <SecondaryButton key={dia} disabled={estado === 'enviando'}
         label={`${texto.aplicarDia} · ${t(`treinos.plano.dia.${dia}`)} · ${nome ?? texto.diaDescanso}`}
         onPress={() => { void aplicar(proposta.id, dia); }} />)}

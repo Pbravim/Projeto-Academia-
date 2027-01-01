@@ -1,7 +1,8 @@
 import { useContext, useMemo, useState } from 'react';
-import { Modal, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { SerieParaPR } from '../../../domain/progressao/personalRecords';
+import { JanelaDoApp } from '../../shared/components/JanelaDoApp';
 import { useT } from '../../shared/i18n';
 import type { AppLocale } from '../../shared/i18n/core';
 import { useTheme } from '../../shared/theme';
@@ -78,12 +79,9 @@ export function UltimaSessaoCard({ sessaoExercicioId, series, locale, exercicioI
             <Text style={styles.link}>{t('progressao.verEvolucao')}</Text>
           </Pressable>
           {/* Por cima do treino: fechar volta exatamente para onde a pessoa estava. */}
-          <Modal visible={evolucaoAberta} animationType="slide" onRequestClose={() => setEvolucaoAberta(false)}>
-            {/* O Modal cobre a barra de status: sem este recuo o "Voltar" ficava debaixo dela, sem responder ao toque. */}
-            <View style={[styles.evolucao, { paddingTop: StatusBar?.currentHeight ?? 0 }]}>
-              {evolucaoAberta ? renderEvolucao(exercicioId, exercicioNome, () => setEvolucaoAberta(false)) : null}
-            </View>
-          </Modal>
+          <JanelaDoApp visible={evolucaoAberta} onVoltar={() => setEvolucaoAberta(false)}>
+            {evolucaoAberta ? renderEvolucao(exercicioId, exercicioNome, () => setEvolucaoAberta(false)) : null}
+          </JanelaDoApp>
         </>
       ) : null}
     </View>
@@ -103,7 +101,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     superar: { color: c.accentInk, fontSize: 12, fontWeight: '700' },
     link: { color: c.accentInk, fontSize: 13, fontWeight: '700' },
     pressionado: { opacity: 0.6 },
-    evolucao: { flex: 1, backgroundColor: c.background },
     anterior: { color: c.textPrimary, fontSize: 13, fontVariant: ['tabular-nums'] },
     anteriorData: { color: c.textSecondary, fontWeight: '700' },
   });
