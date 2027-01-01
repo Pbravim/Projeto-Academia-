@@ -3,7 +3,7 @@ import type { GestureResponderEvent } from 'react-native';
 import { Pressable, StyleSheet, Text, useWindowDimensions,View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
-import { buildChartGeometry, clamp, nearestDotIndex } from './lineChartGeometry';
+import { buildChartGeometry, clamp, firstMaxIndex, larguraDoEixoY, nearestDotIndex } from './lineChartGeometry';
 import { useTheme } from './theme';
 
 export interface LineChartPoint {
@@ -26,6 +26,8 @@ interface LineChartProps {
 const X_AXIS_H = 18;
 const X_LABEL_W = 48;
 const TOOLTIP_W = 128;
+/** Folga dos dois lados do desenho: o primeiro e o último ponto aparecem inteiros. */
+const FOLGA_X = 8;
 
 const defaultFormat = (v: number) => (v % 1 === 0 ? String(v) : v.toFixed(1));
 
@@ -54,10 +56,11 @@ export function LineChart({
 
   // Antes dos early-returns (regra dos hooks). Sem memo, cada toque no
   // tooltip recomputava min/max + path Catmull-Rom inteiro.
-  const geo = useMemo(
-    () => (points.length > 1 ? buildChartGeometry(points, chartWidth, height, fmt, secondaryValues) : null),
-    [points, chartWidth, height, fmt, secondaryValues]
-  );
+  const { geo, eixoW } = useMemo(() => {
+    if (points.length < 2) return { geo: null, eixoW: 0 };
+    const largura = larguraDoEixoY(points, fmt, secondaryValues);
+    return { eixoW: largura, geo: buildChartGeometry(points, chartWidth - largura - 2 * FOLGA_X, height, fmt, secondaryValues) };
+  }, [points, chartWidth, height, fmt, secondaryValues]);
 
   if (points.length === 0) return null;
 
@@ -75,17 +78,18 @@ export function LineChart({
   if (!geo) return null;
 
   const handlePress = (e: GestureResponderEvent) => {
-    const idx = nearestDotIndex(geo.dots, e.nativeEvent.locationX);
+    const idx = nearestDotIndex(geo.dots, e.nativeEvent.locationX - FOLGA_X);
     setSelected((cur) => (cur === idx ? null : idx));
   };
 
-  const maxDot = geo.dots[geo.maxIndex];
+  const desenhoW = chartWidth - eixoW;
+  const maxDot = geo.dots[firstMaxIndex(points.map((p) => p.value))];
   const selectedDot = selected != null ? geo.dots[selected] : null;
 
   return (
     <View style={{ width: chartWidth }}>
       <Pressable onPress={handlePress}>
-        <Svg width={chartWidth} height={height}>
+        <Svg width={desenhoW} height={height} viewBox={`${-FOLGA_X} 0 ${desenhoW} ${height}`}>
           <Defs>
             <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor={lineColor} stopOpacity={0.22} />
@@ -96,7 +100,7 @@ export function LineChart({
           {geo.gridYs.map((y) => (
             <Path
               key={y}
-              d={`M 0 ${y} L ${chartWidth} ${y}`}
+              d={`M ${-FOLGA_X} ${y} L ${desenhoW - FOLGA_X} ${y}`}
               stroke={c.cardBorder}
               strokeWidth={1}
               strokeDasharray="4 4"
@@ -138,8 +142,8 @@ export function LineChart({
         </Svg>
 
         {geo.yLabels.map((l) => (
-          <View key={`${l.text}-${l.y}`} pointerEvents="none" style={[styles.yLabel, { top: l.y - 7 }]}>
-            <Text style={[styles.yLabelText, { color: c.textSecondary, backgroundColor: c.card }]}>{l.text}</Text>
+          <View key={`${l.text}-${l.y}`} pointerEvents="none" style={[styles.yLabel, { top: l.y - 7, width: eixoW }]}>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.yLabelText, { color: c.textSecondary }]}>{l.text}</Text>
           </View>
         ))}
 
@@ -150,7 +154,7 @@ export function LineChart({
               styles.prBadge,
               {
                 backgroundColor: c.success,
-                left: clamp(maxDot.x - 13, 0, chartWidth - 26),
+                left: clamp(maxDot.x + FOLGA_X - 13, 0, desenhoW - 26),
                 top: Math.max(0, maxDot.y - 26),
               },
             ]}
@@ -166,7 +170,7 @@ export function LineChart({
               styles.tooltip,
               {
                 backgroundColor: c.hero,
-                left: clamp(selectedDot.x - TOOLTIP_W / 2, 0, chartWidth - TOOLTIP_W),
+                left: clamp(selectedDot.x + FOLGA_X - TOOLTIP_W / 2, 0, chartWidth - TOOLTIP_W),
                 top: Math.max(0, selectedDot.y - 42),
               },
             ]}
@@ -185,7 +189,7 @@ export function LineChart({
             numberOfLines={1}
             style={[
               styles.xLabelText,
-              { color: c.textSecondary, left: clamp(l.x - X_LABEL_W / 2, 0, chartWidth - X_LABEL_W) },
+              { color: c.textSecondary, left: clamp(l.x + FOLGA_X - X_LABEL_W / 2, 0, chartWidth - X_LABEL_W) },
             ]}
           >
             {l.text}
@@ -198,7 +202,7 @@ export function LineChart({
 
 const styles = StyleSheet.create({
   yLabel: { position: 'absolute', right: 0 },
-  yLabelText: { fontSize: 10, fontWeight: '600', paddingHorizontal: 2, fontVariant: ['tabular-nums'] },
+  yLabelText: { fontSize: 10, fontWeight: '600', textAlign: 'right', fontVariant: ['tabular-nums'] },
   xLabelText: {
     position: 'absolute',
     top: 2,

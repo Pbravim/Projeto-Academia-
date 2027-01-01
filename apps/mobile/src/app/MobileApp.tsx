@@ -177,6 +177,12 @@ function AppContent() {
     lastTabRef.current = tab;
     setActiveModule(tab);
   };
+  const [sessaoEmAndamento, setSessaoEmAndamento] = useState(false);
+  // A aba Sessão procura a sessão ativa sempre que volta a ser mostrada.
+  const comecarTreino = async (treinoId: string) => {
+    await mobileDependencies.sessao.feature.iniciarSessao.execute(treinoId);
+    handleTabPress('sessao');
+  };
   // A ficha do personal roda na aba Sessão, como as fichas próprias.
   const sessaoNormalDaFicha = useMemo(() => ({
     ...mobileDependencies.backup.sessaoNormalDaFicha,
@@ -262,6 +268,7 @@ function AppContent() {
               <SessaoFeature
                 dependencies={mobileDependencies.sessao}
                 onGoToTreinos={() => handleTabPress('treinos')}
+                onSessaoAtivaMudou={setSessaoEmAndamento}
                 cartaoDoPersonal={(mostrarSessaoIniciada) => (
                   <PersonalCard personais={personal.ativos} chat={mobileDependencies.backup.chat} fichas={mobileDependencies.backup.prescricoesRecebidas}
                     sessaoNormal={{ ...mobileDependencies.backup.sessaoNormalDaFicha, abrir: mostrarSessaoIniciada }} />
@@ -282,6 +289,7 @@ function AppContent() {
             linkDeTreino={linkDeTreino}
             consumirLinkDeTreino={consumirLinkDeTreino}
             onGoToSessao={() => handleTabPress('sessao')}
+            onComecarTreino={comecarTreino}
             onAbrirFichaPlanejada={(fichaId) => {
               const contaId = mobileDependencies.backup.session.accountId;
               if (contaId) setFichaPlanejada({ contaId, fichaId });
@@ -318,7 +326,8 @@ function AppContent() {
 
       {/* ── Bottom tab bar ── */}
       <View style={[styles.tabBar, { paddingBottom: insets.bottom + 4 }]}>
-        <TabButton label={t('tabs.sessao')}     icon="barbell"   active={activeModule === 'sessao'}     onPress={() => handleTabPress('sessao')} />
+        <TabButton label={t('tabs.sessao')}     icon="barbell"   active={activeModule === 'sessao'}     onPress={() => handleTabPress('sessao')}
+          emAndamento={sessaoEmAndamento ? t('tabs.sessaoEmAndamento') : undefined} />
         <TabButton label={t('tabs.treinos')}    icon="clipboard" active={activeModule === 'treinos'}    onPress={() => handleTabPress('treinos')} />
         <TabButton label={t('tabs.exercicios')} icon="fitness"   active={activeModule === 'exercicios'} onPress={() => handleTabPress('exercicios')} />
         <TabButton label={t('tabs.evolucao')}   icon="stats-chart" active={activeModule === 'evolucao'} onPress={() => handleTabPress('evolucao')} />
@@ -334,9 +343,11 @@ interface TabButtonProps {
   icon: keyof typeof Ionicons.glyphMap;
   active: boolean;
   onPress: () => void;
+  /** O que está em andamento nesta aba: vira um ponto no ícone, visto das outras abas, e entra no nome lido. */
+  emAndamento?: string;
 }
 
-function TabButton({ label, icon, active, onPress }: TabButtonProps) {
+function TabButton({ label, icon, active, onPress, emAndamento }: TabButtonProps) {
   const c = useTheme();
   const styles = useMemo(() => makeStyles(c), [c]);
   const color = active ? c.tabTextActive : c.tabText;
@@ -345,14 +356,17 @@ function TabButton({ label, icon, active, onPress }: TabButtonProps) {
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
-      accessibilityLabel={label}
+      accessibilityLabel={emAndamento ? `${label}, ${emAndamento}` : label}
       android_ripple={{ color: 'rgba(255,255,255,0.12)', borderless: false }}
       style={[
         styles.tabButton,
         active ? { backgroundColor: c.tabActive } : null,
       ]}
     >
-      <Ionicons name={active ? icon : (`${icon}-outline` as keyof typeof Ionicons.glyphMap)} size={22} color={color} />
+      <View>
+        <Ionicons name={active ? icon : (`${icon}-outline` as keyof typeof Ionicons.glyphMap)} size={22} color={color} />
+        {emAndamento && !active ? <View testID="aba-em-andamento" style={styles.tabEmAndamento} /> : null}
+      </View>
       <Text style={[styles.tabLabel, { color }]}>
         {label}
       </Text>
@@ -424,6 +438,10 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     },
     badgeText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.2 },
     tabLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.2 },
+    tabEmAndamento: {
+      position: 'absolute', top: -3, right: -7, width: 12, height: 12, borderRadius: 6,
+      backgroundColor: c.accent, borderWidth: 2, borderColor: c.tabBar,
+    },
     tabButton: { flex: 1, paddingVertical: 8, borderRadius: 14, alignItems: 'center', gap: 3 },
   });
 }

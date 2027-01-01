@@ -155,7 +155,7 @@ export function BiSetDetalheScreen({
 
   const startTimer = (segundos: number) => {
     timerMinimizedByScrollRef.current = false;
-    setTimerMinimized(false);
+    setTimerMinimized(true); // começa pequeno, como em ExercicioDetalheScreen
     timerRunIdRef.current += 1;
     setTimer({ total: segundos, runId: timerRunIdRef.current });
   };
@@ -807,9 +807,9 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     descansoSection: { gap: 6 },
     chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
     chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder },
-    chipActive: { backgroundColor: c.hero, borderColor: c.hero },
+    chipActive: { backgroundColor: c.accent, borderColor: c.accent },
     chipText: { color: c.textSecondary, fontSize: 12, fontWeight: '600' },
-    chipTextActive: { color: c.heroText, fontWeight: '700' },
+    chipTextActive: { color: c.accentText, fontWeight: '700' },
 
     obsInput: { height: 36, borderRadius: 12, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg, paddingHorizontal: 12, color: c.inputText, fontSize: 14 },
     formError: { color: c.error, fontSize: 13 },

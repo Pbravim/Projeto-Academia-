@@ -84,7 +84,10 @@ export function RestTimerBanner({ nome, total, runId, minimized, onToggleMinimiz
   if (minimized) {
     return (
       <Animated.View style={[styles.anchor, positionStyle, animatedStyle]} {...panHandlers}>
-        <Pressable onPress={onToggleMinimized} style={styles.pill}>
+        <Pressable
+          onPress={onToggleMinimized} accessibilityRole="button"
+          accessibilityLabel={`${t('sessao.common.descanso')} ${label}. ${t('sessao.timer.expandir')}`} style={styles.pill}
+        >
           <Text style={styles.pillText}>⏱ {label}</Text>
         </Pressable>
       </Animated.View>
@@ -103,7 +106,8 @@ export function RestTimerBanner({ nome, total, runId, minimized, onToggleMinimiz
             <Text style={styles.eyebrow}>{t('sessao.common.descanso')}</Text>
             <Text style={styles.exercicioLabel} numberOfLines={1}>{exerciseNameLabel(nome)}</Text>
           </View>
-          <Pressable onPress={onToggleMinimized} style={({ pressed }) => [styles.iconBtn, pressed ? { opacity: 0.6 } : null]}>
+          <Pressable onPress={onToggleMinimized} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('sessao.timer.recolher')}
+            style={({ pressed }) => [styles.iconBtn, pressed ? { opacity: 0.6 } : null]}>
             <Text style={styles.iconBtnText}>−</Text>
           </Pressable>
         </View>
@@ -137,6 +141,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     pill: {
       backgroundColor: c.accent,
       borderRadius: 24,
+      minHeight: 48,
+      justifyContent: 'center',
       paddingHorizontal: 16,
       paddingVertical: 10,
       shadowColor: '#000',

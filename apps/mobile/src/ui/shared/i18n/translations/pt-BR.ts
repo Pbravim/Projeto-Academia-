@@ -26,7 +26,7 @@ export const ptBR = {
     seriesCount: { one: '%{count} série', other: '%{count} séries' },
     onlyInPt: 'só em pt',
   },
-  tabs: { sessao: 'Sessão', treinos: 'Treinos', exercicios: 'Exercícios', evolucao: 'Evolução' },
+  tabs: { sessao: 'Sessão', treinos: 'Treinos', exercicios: 'Exercícios', evolucao: 'Evolução', sessaoEmAndamento: 'treino em andamento' },
   shell: { greeting: 'Bem-vindo', profileLabel: 'Perfil' },
   sessionSeriesTable: {
     emptyState: 'Sem séries válidas',
@@ -170,7 +170,7 @@ export const ptBR = {
       segundosPlaceholder: 'Segundos',
       descansoCustomChip: '+ Outro',
       descansoOff: 'Sem',
-      tecnicaLabel: 'Técnica',
+      tecnicaLabel: 'Técnica de todas as séries',
       editandoSerie: 'Editando série',
       seriesRegistradasTitle: 'Séries registradas',
       seriesRegistradasCount: { one: '%{count} série registrada', other: '%{count} séries registradas' },
@@ -183,7 +183,7 @@ export const ptBR = {
     degrau: {
       adicionar: '+ degrau',
       titulo: 'Degrau %{n}',
-      prescrito: 'Degrau 2 — prescrito no treino',
+      prescrito: 'Degrau 2 da mesma série',
       descansoLabel: 'Descanso (s)',
       remover: 'Remover degrau',
       removerN: 'Remover degrau %{n} (%{carga}kg × %{reps})',
@@ -245,6 +245,8 @@ export const ptBR = {
     },
     timer: {
       pular: 'Pular descanso',
+      expandir: 'Abrir descanso',
+      recolher: 'Diminuir descanso',
       notifTitle: 'Descanso concluído 💪',
       notifBody: 'Hora da próxima série de %{nome}!',
       ongoingTitle: 'Descanso em andamento ⏱',
@@ -531,6 +533,12 @@ export const ptBR = {
         triSet: 'Tri-set',
         circuito: 'Circuito',
       },
+      comecarTreino: 'Começar treino',
+      jaEmAndamento: {
+        title: 'Já há um treino em andamento',
+        message: 'Finalize ou cancele "%{nome}" na aba Sessão antes de começar outro.',
+        confirmLabel: 'Ir para a sessão',
+      },
       sessaoConflito: {
         title: 'Sessão em andamento',
         message: 'Há uma sessão de "%{nome}" em andamento. Salvar o treino agora vai cancelar essa sessão e perder todo o progresso.',
@@ -555,6 +563,7 @@ export const ptBR = {
     },
     card: {
       editar: 'Editar', recolher: 'Fechar', semPrescricao: 'Sem séries definidas',
+      moverCima: 'Subir %{nome}', moverBaixo: 'Descer %{nome}', remover: 'Remover %{nome} do treino',
       tecnica: {
         normal: 'Normal',
         dropSet: 'Drop-set',
@@ -909,9 +918,9 @@ export const ptBR = {
       semFotos: 'Sem fotos da mesma pose perto do início e do fim. Adicione fotos no Perfil para comparar.',
     },
     sessao: {
-      semana: 'Semana %{semana} de %{total}',
+      semana: 'Semana %{semana} de %{total} do bloco',
       semanaSemFim: 'Semana %{semana}',
-      semanaDoCiclo: 'Semana %{semana} de %{total} do ciclo',
+      semanaDoCiclo: 'Ciclo inteiro: semana %{semana} de %{total}',
       metaDaSemana: 'Meta da semana',
       alvo: 'Alvo da ficha',
       alvoReps: '%{faixa} repetições',

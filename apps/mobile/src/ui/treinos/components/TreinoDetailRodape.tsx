@@ -1,0 +1,88 @@
+import { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
+import { useT } from '../../shared/i18n';
+import { useTheme } from '../../shared/theme';
+
+interface Props {
+  salvando: boolean;
+  onSalvar: () => void;
+  /** Salva o que foi digitado e inicia a sessão. Ausente = a barra só salva. */
+  onComecar?: () => Promise<void>;
+  getSessaoAtiva: () => Promise<{ treinoNomeSnapshot: string } | null>;
+  onGoToSessao: () => void;
+}
+
+/** Ações do treino aberto, fixas no fim da tela: antes ficavam no meio da rolagem, depois do último exercício. */
+export function TreinoDetailRodape({ salvando, onSalvar, onComecar, getSessaoAtiva, onGoToSessao }: Props) {
+  const c = useTheme();
+  const t = useT();
+  const styles = useMemo(() => makeStyles(c), [c]);
+  const [comecando, setComecando] = useState(false);
+  const [falhou, setFalhou] = useState(false);
+  const [emAndamento, setEmAndamento] = useState<string | null>(null);
+  const ocupado = salvando || comecando;
+
+  const comecar = async () => {
+    if (!onComecar || ocupado) return;
+    setComecando(true);
+    setFalhou(false);
+    try {
+      const sessao = await getSessaoAtiva();
+      if (sessao) setEmAndamento(sessao.treinoNomeSnapshot);
+      else await onComecar();
+    } catch {
+      setFalhou(true);
+    } finally {
+      setComecando(false);
+    }
+  };
+
+  return (
+    <View style={styles.barra}>
+      {falhou ? <Text accessibilityLiveRegion="polite" style={styles.erro}>{t('sessao.errors.iniciar')}</Text> : null}
+      <View style={styles.acoes}>
+        <Pressable accessibilityRole="button" onPress={onSalvar} disabled={ocupado}
+          style={({ pressed }) => [
+            styles.botao, onComecar ? styles.secundario : styles.primario, pressed ? styles.pressionado : null, ocupado ? styles.inativo : null,
+          ]}>
+          <Text style={[styles.texto, onComecar ? styles.textoSecundario : null]}>
+            {salvando ? t('treinos.detail.salvando') : t('treinos.detail.salvarTreino')}
+          </Text>
+        </Pressable>
+        {onComecar ? (
+          <Pressable accessibilityRole="button" onPress={comecar} disabled={ocupado}
+            style={({ pressed }) => [styles.botao, styles.primario, pressed ? styles.pressionado : null, ocupado ? styles.inativo : null]}>
+            <Text style={styles.texto}>{t('treinos.detail.comecarTreino')}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {emAndamento !== null ? (
+        <ConfirmDialog
+          visible
+          title={t('treinos.detail.jaEmAndamento.title')}
+          message={t('treinos.detail.jaEmAndamento.message', { nome: emAndamento })}
+          confirmLabel={t('treinos.detail.jaEmAndamento.confirmLabel')}
+          onConfirm={() => { setEmAndamento(null); onGoToSessao(); }}
+          onCancel={() => setEmAndamento(null)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function makeStyles(c: ReturnType<typeof useTheme>) {
+  return StyleSheet.create({
+    barra: { paddingHorizontal: 20, paddingVertical: 10, gap: 8, backgroundColor: c.background, borderTopWidth: 1, borderTopColor: c.cardBorder },
+    acoes: { flexDirection: 'row', gap: 10 },
+    botao: { flex: 1, minHeight: 50, paddingHorizontal: 8, paddingVertical: 8, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+    primario: { backgroundColor: c.accent },
+    secundario: { backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder },
+    pressionado: { opacity: c.pressedOpacity },
+    inativo: { opacity: 0.6 },
+    texto: { color: c.accentText, fontSize: 15, fontWeight: '800', textAlign: 'center' },
+    textoSecundario: { color: c.textPrimary },
+    erro: { color: c.error, fontSize: 14, fontWeight: '600' },
+  });
+}

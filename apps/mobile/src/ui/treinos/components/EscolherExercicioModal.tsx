@@ -7,6 +7,7 @@ import { type ExerciseQueryFields, matchesExerciseQuery } from '../../../domain/
 import { ChipPicker, Field, MultiChipPicker } from '../../exercises/components/ExerciseFormFields';
 import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
+import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
 import { resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
 import { useLocale } from '../../shared/i18n/localeContext';
@@ -79,7 +80,7 @@ export function EscolherExercicioModal({
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={styles.screen}>
+      <AreaComTecladoSoAndroid style={styles.screen}>
         <View style={styles.header}>
           <Pressable onPress={onClose} style={({ pressed }) => [styles.backBtn, pressed ? { opacity: 0.6 } : null]} accessibilityRole="button">
             <Text style={styles.backBtnText}>{t('common.backArrow')}</Text>
@@ -118,7 +119,7 @@ export function EscolherExercicioModal({
               returnKeyType="search"
               accessibilityLabel={t('treinos.substitutos.buscarPlaceholder')}
             />
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}>
+            <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.list}>
               {resultados.map((exercise) => (
                 <Pressable
                   key={exercise.id}
@@ -146,7 +147,7 @@ export function EscolherExercicioModal({
             </ScrollView>
           </>
         ) : (
-          <ScrollView contentContainerStyle={styles.customForm}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.customForm}>
             <Text style={styles.customTitulo}>{t('treinos.importar.custom.titulo')}</Text>
             <Field
               label={t('treinos.importar.custom.nomeLabel')}
@@ -181,7 +182,7 @@ export function EscolherExercicioModal({
             </Pressable>
           </ScrollView>
         )}
-      </View>
+      </AreaComTecladoSoAndroid>
     </Modal>
   );
 }

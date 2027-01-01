@@ -82,6 +82,7 @@ import { UpdateTreinoUseCase } from '../application/treinos/use-cases/UpdateTrei
 import { API_BASE_URL } from '../config/apiConfig';
 import type { SessaoExercicioPrimitives } from '../domain/sessoes/entities/SessaoExercicio';
 import type { MetodoExercicio } from '../domain/treinos/entities/TreinoExercicio';
+import { repetirEmPrimeiroPlano } from '../infrastructure/app/repetirEmPrimeiroPlano';
 import { AssinaturaProfissionalApi } from '../infrastructure/assinatura-profissional/AssinaturaProfissionalApi';
 import { ReducaoCapacidadeApi } from '../infrastructure/assinatura-profissional/ReducaoCapacidadeApi';
 import { AuthApiClient } from '../infrastructure/auth/AuthApiClient';
@@ -521,6 +522,7 @@ const situacaoDoPersonal = criarSituacaoDoPersonal({
     gravar: (valor) => syncStorage.setItem('personal.situacao', valor),
   },
   registrarErro: (erro) => logger.error('personal.situacao_failed', erro instanceof Error ? erro : new Error(String(erro))),
+  repetir: (consultar) => repetirEmPrimeiroPlano(consultar, 2 * 60_000),
 });
 const avaliacoesApi = new AvaliacoesApi(API_BASE_URL, () => authSession.getAccessToken(), buscar);
 /** Avaliações publicadas pelos personais da conta: entram nos gráficos do aluno, só para leitura. */

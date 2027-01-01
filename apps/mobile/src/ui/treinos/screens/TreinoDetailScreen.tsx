@@ -13,6 +13,7 @@ import { ExercicioCardTreino } from '../components/ExercicioCardTreino';
 import { ExercisePickerGroup } from '../components/ExercisePickerGroup';
 import { SubstitutosPickerModal } from '../components/SubstitutosPickerModal';
 import { TreinoDetailHeader } from '../components/TreinoDetailHeader';
+import { TreinoDetailRodape } from '../components/TreinoDetailRodape';
 import type { TreinoDetailControllerState } from '../hooks/useTreinoDetailController';
 import { buildTreinoDetailViewModel } from '../presenters/buildTreinoDetailViewModel';
 import { faixaComoTexto, type FaixaTexto, interpretarFaixa } from '../presenters/faixaReps';
@@ -85,10 +86,13 @@ export function TreinoDetailScreen({
   onGoToSessao,
   acaoDeCompartilhar,
   registrarPendencias,
+  onComecar,
 }: TreinoDetailControllerState & {
   acaoDeCompartilhar?: ReactNode;
   /** Quem monta a tela pergunta, por aqui, se há recomendações digitadas e não salvas. */
   registrarPendencias?: (tem: (() => boolean) | null) => void;
+  /** Inicia a sessão deste treino. */
+  onComecar?: () => Promise<void>;
 }) {
   const c = useTheme();
   const t = useT();
@@ -141,7 +145,7 @@ export function TreinoDetailScreen({
     else void onExportar();
   };
 
-  const performSave = async () => {
+  const salvarRecomendacoes = async () => {
     setIsSaving(true);
     for (const te of treinoExercicios) {
       const vals = recsRef.current.get(te.id);
@@ -168,6 +172,14 @@ export function TreinoDetailScreen({
       }
     }
     setIsSaving(false);
+  };
+  const performSave = async () => {
+    await salvarRecomendacoes();
+    onBack();
+  };
+  const comecar = async () => {
+    if (temAlteracoes()) await salvarRecomendacoes();
+    await onComecar?.();
     onBack();
   };
 
@@ -194,7 +206,10 @@ export function TreinoDetailScreen({
     [notAddedExercises, search]
   );
 
-  const groupedExercises = useMemo(() => groupExercisesByMuscle(filteredExercises), [filteredExercises]);
+  const groupedExercises = useMemo(
+    () => groupExercisesByMuscle(filteredExercises, { todosOsGrupos: search.trim() === '' }),
+    [filteredExercises, search],
+  );
 
   const toggleSelect = (id: string) => {
     setSelected((prev) => {
@@ -481,24 +496,6 @@ export function TreinoDetailScreen({
             );
           })
         )}
-
-        {treinoExercicios.length > 0 ? (
-          <View style={styles.saveRow}>
-            <Pressable
-              onPress={() => { void handleSaveAll(); }}
-              disabled={isSaving}
-              style={({ pressed }) => [
-                styles.saveTreinoBtn,
-                pressed ? styles.saveTreinoBtnPressed : null,
-                isSaving ? styles.saveTreinoBtnDisabled : null,
-              ]}
-            >
-              <Text style={styles.saveTreinoBtnText}>
-                {isSaving ? t('treinos.detail.salvando') : t('treinos.detail.salvarTreino')}
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
       </View>
 
       {notAddedExercises.length > 0 ? (
@@ -592,6 +589,10 @@ export function TreinoDetailScreen({
         }}
       />
     </ScrollView>
+    {treinoExercicios.length > 0 ? (
+      <TreinoDetailRodape salvando={isSaving} onSalvar={() => { void handleSaveAll(); }} onComecar={onComecar ? comecar : undefined}
+        getSessaoAtiva={getSessaoAtiva} onGoToSessao={onGoToSessao} />
+    ) : null}
     </KeyboardAvoidingView>
     {mediaViewerInfo ? (
       <ExerciseMediaViewer
@@ -620,19 +621,14 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     searchInput: { height: 44, borderRadius: 14, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg, paddingHorizontal: 14, color: c.inputText, fontSize: 14 },
     addSelectedBtn: { backgroundColor: c.hero, borderRadius: 14, paddingVertical: 12, alignItems: 'center' },
     addSelectedBtnText: { color: c.heroText, fontSize: 14, fontWeight: '700' },
-    saveRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
-    saveTreinoBtn: { flex: 1, minHeight: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent },
-    saveTreinoBtnPressed: { opacity: 0.9 },
-    saveTreinoBtnDisabled: { opacity: 0.6 },
-    saveTreinoBtnText: { color: c.accentText, fontSize: 16, fontWeight: '800' },
     // Group visual blocks
     grupoContainer: { borderRadius: 16, borderWidth: 3, overflow: 'hidden' },
-    grupoHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10 },
+    grupoHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 6 },
     grupoHeaderText: { color: '#fff', fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.8, flex: 1 },
     grupoHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    grupoArrowBtn: { width: 26, height: 26, borderRadius: 7, backgroundColor: 'rgba(0,0,0,0.22)', alignItems: 'center', justifyContent: 'center' },
+    grupoArrowBtn: { width: 44, height: 44, borderRadius: 7, backgroundColor: 'rgba(0,0,0,0.22)', alignItems: 'center', justifyContent: 'center' },
     grupoArrowText: { color: '#fff', fontSize: 13, fontWeight: '800' },
-    desfazerBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.22)' },
+    desfazerBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.22)' },
     desfazerBtnText: { color: '#fff', fontSize: 11, fontWeight: '700' },
     // Series/Descanso strip — card-coloured background with group-colour accents (set via inline style)
     grupoRecs: { flexDirection: 'row', gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: c.card },

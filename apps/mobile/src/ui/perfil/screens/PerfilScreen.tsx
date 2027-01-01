@@ -313,7 +313,7 @@ export function PerfilScreen({
 
       {/* ── Configuracoes ── */}
       {isConfigOpen ? (
-        <View style={[styles.card, styles.configCard]}>
+        <View style={styles.card}>
           <View style={styles.configTitleRow}>
             <Text style={styles.cardTitle}>{t('perfil.config.title')}</Text>
             <View style={styles.configActiveDot} />
@@ -753,7 +753,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     cardTitle: { color: c.textPrimary, fontSize: 20, fontWeight: '800' },
 
     // ── Config ──
-    configCard: { borderColor: c.accent, backgroundColor: c.accentLight },
     configTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     configActiveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: c.accent, marginTop: 2 },
     configRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -766,7 +765,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     configActionsRow: { flexDirection: 'row', gap: 10 },
     configActionBtn: {
       flex: 1, paddingVertical: 10, borderRadius: 12,
-      alignItems: 'center', backgroundColor: c.card,
+      alignItems: 'center', backgroundColor: c.cardAlt,
       borderWidth: 1, borderColor: c.cardBorder,
     },
     configActionBtnDanger: { borderColor: c.error, backgroundColor: 'transparent', flex: 0, marginTop: 8 },
@@ -791,7 +790,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
 
     langTrigger: {
       flexDirection: 'row', alignItems: 'center', gap: 6,
-      backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder,
+      backgroundColor: c.cardAlt, borderWidth: 1, borderColor: c.cardBorder,
       borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7,
     },
     langTriggerPressed: { opacity: 0.6 },

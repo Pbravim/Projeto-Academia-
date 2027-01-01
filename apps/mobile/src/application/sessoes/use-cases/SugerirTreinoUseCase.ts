@@ -35,6 +35,8 @@ export class SugerirTreinoUseCase {
             fonte: 'plano',
           };
         }
+      } else if ([plano, conectados ?? {}].some((dias) => Object.values(dias).some(Boolean))) {
+        return null; // Semana montada e nada para hoje: é dia de descanso.
       }
     }
 

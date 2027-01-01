@@ -8,6 +8,7 @@ import type { SubstituicaoMotivo } from '../../../domain/sessoes/entities/Sessao
 import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
+import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
 import { useLocale } from '../../shared/i18n/localeContext';
@@ -77,7 +78,7 @@ export function SubstituirExercicioModal({ visible, candidatos, onConfirmar, onF
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={fechar}>
-      <View style={styles.overlay}>
+      <AreaComTecladoSoAndroid style={styles.overlay}>
         <View style={styles.sheet}>
           <View style={styles.header}>
             <Text style={styles.title}>{t('sessao.substituir.title')}</Text>
@@ -98,7 +99,8 @@ export function SubstituirExercicioModal({ visible, candidatos, onConfirmar, onF
             />
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+            showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
             {predefinidos.length > 0 ? (
               <>
                 <Text style={[styles.sectionLabel, styles.sectionLabelPredefinido]}>{t('sessao.substituir.predefinidos')}</Text>
@@ -214,7 +216,7 @@ export function SubstituirExercicioModal({ visible, candidatos, onConfirmar, onF
             </View>
           ) : null}
         </View>
-      </View>
+      </AreaComTecladoSoAndroid>
     </Modal>
   );
 }

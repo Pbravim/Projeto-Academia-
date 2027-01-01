@@ -242,7 +242,7 @@ export function ExercicioDetalheScreen({
 
   const startTimer = (segundos: number) => {
     timerMinimizedByScrollRef.current = false;
-    setTimerMinimized(false); // always expand when a new timer starts
+    setTimerMinimized(true); // começa pequeno: aberto, cobria a carga e as repetições da próxima série
     timerRunIdRef.current += 1;
     setTimer({ total: segundos, runId: timerRunIdRef.current });
   };
@@ -1288,9 +1288,9 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     descansoSection: { gap: 8 },
     chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder },
-    chipActive: { backgroundColor: c.hero, borderColor: c.hero },
+    chipActive: { backgroundColor: c.accent, borderColor: c.accent },
     chipText: { color: c.textSecondary, fontSize: 13, fontWeight: '600' },
-    chipTextActive: { color: c.heroText, fontWeight: '700' },
+    chipTextActive: { color: c.accentText, fontWeight: '700' },
     customDescansoRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
     customDescansoInput: { flex: 1, height: 44, borderRadius: 12, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg, paddingHorizontal: 12, color: c.inputText, fontSize: 15 },
     customDescansoOk: { backgroundColor: c.accent, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },

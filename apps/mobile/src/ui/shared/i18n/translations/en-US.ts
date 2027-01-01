@@ -25,7 +25,7 @@ export const enUS = {
     sairSemSalvarConfirmar: 'Leave without saving', continuarEditando: 'Keep editing',
     seriesCount: { one: '%{count} set', other: '%{count} sets' },
   },
-  tabs: { sessao: 'Session', treinos: 'Workouts', exercicios: 'Exercises', evolucao: 'Progress' },
+  tabs: { sessao: 'Session', treinos: 'Workouts', exercicios: 'Exercises', evolucao: 'Progress', sessaoEmAndamento: 'workout in progress' },
   shell: { greeting: 'Welcome', profileLabel: 'Profile' },
   sessionSeriesTable: {
     emptyState: 'No valid sets',
@@ -169,7 +169,7 @@ export const enUS = {
       segundosPlaceholder: 'Seconds',
       descansoCustomChip: '+ Custom',
       descansoOff: 'Off',
-      tecnicaLabel: 'Technique',
+      tecnicaLabel: 'Technique for all sets',
       editandoSerie: 'Editing set',
       seriesRegistradasTitle: 'Sets recorded',
       seriesRegistradasCount: { one: '%{count} set recorded', other: '%{count} sets recorded' },
@@ -182,7 +182,7 @@ export const enUS = {
     degrau: {
       adicionar: '+ drop',
       titulo: 'Step %{n}',
-      prescrito: 'Step 2 — prescribed by the workout',
+      prescrito: 'Step 2 of the same set',
       descansoLabel: 'Rest (s)',
       remover: 'Remove step',
       removerN: 'Remove step %{n} (%{carga}kg × %{reps})',
@@ -244,6 +244,8 @@ export const enUS = {
     },
     timer: {
       pular: 'Skip rest',
+      expandir: 'Open rest timer',
+      recolher: 'Shrink rest timer',
       notifTitle: 'Rest complete 💪',
       notifBody: 'Time for your next set of %{nome}!',
       ongoingTitle: 'Rest in progress ⏱',
@@ -530,6 +532,12 @@ export const enUS = {
         triSet: 'Tri-set',
         circuito: 'Circuit',
       },
+      comecarTreino: 'Start workout',
+      jaEmAndamento: {
+        title: 'A workout is already in progress',
+        message: 'Finish or cancel "%{nome}" in the Session tab before starting another one.',
+        confirmLabel: 'Go to session',
+      },
       sessaoConflito: {
         title: 'Session in progress',
         message: 'There is a session for "%{nome}" in progress. Saving the workout now will cancel that session and lose all progress.',
@@ -554,6 +562,7 @@ export const enUS = {
     },
     card: {
       editar: 'Edit', recolher: 'Close', semPrescricao: 'No sets defined',
+      moverCima: 'Move %{nome} up', moverBaixo: 'Move %{nome} down', remover: 'Remove %{nome} from the workout',
       tecnica: {
         normal: 'Normal',
         dropSet: 'Drop set',
@@ -908,9 +917,9 @@ export const enUS = {
       semFotos: 'No photos of the same pose near the start and the end. Add photos in Profile to compare.',
     },
     sessao: {
-      semana: 'Week %{semana} of %{total}',
+      semana: 'Block week %{semana} of %{total}',
       semanaSemFim: 'Week %{semana}',
-      semanaDoCiclo: 'Week %{semana} of %{total} in the cycle',
+      semanaDoCiclo: 'Whole cycle: week %{semana} of %{total}',
       metaDaSemana: 'Target for the week',
       alvo: 'Plan target',
       alvoReps: '%{faixa} reps',

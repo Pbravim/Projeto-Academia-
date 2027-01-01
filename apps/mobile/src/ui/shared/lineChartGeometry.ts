@@ -1,6 +1,8 @@
 /** Pure geometry for LineChart/Sparkline — no React, unit-testable. */
 
 export const CHART_PAD_V = 18;
+/** Largura média de uma letra dos rótulos do eixo (fonte 10, seminegrito), com folga. */
+const LETRA_DO_EIXO = 6.5;
 
 export interface ChartPoint {
   value: number;
@@ -24,6 +26,21 @@ export interface ChartGeometry {
   secondaryPath?: string;
 }
 
+/** A série secundária entra na escala para a linha dela nunca sair da área do gráfico. */
+function escala(vals: number[], secondaryValues?: readonly (number | null)[]) {
+  const todos = [...vals, ...(secondaryValues ?? []).filter((v): v is number => v !== null)];
+  return { minV: Math.min(...todos), maxV: Math.max(...todos) };
+}
+
+/** Largura da faixa reservada aos rótulos do eixo Y, à direita do desenho: nenhum ponto fica embaixo deles. */
+export function larguraDoEixoY(
+  points: ChartPoint[], formatValue: (v: number) => string, secondaryValues?: readonly (number | null)[],
+): number {
+  const { minV, maxV } = escala(points.map((p) => p.value), secondaryValues);
+  const letras = Math.max(...[minV, (minV + maxV) / 2, maxV].map((v) => formatValue(v).length));
+  return clamp(letras * LETRA_DO_EIXO + 6, 28, 84);
+}
+
 export function buildChartGeometry(
   points: ChartPoint[],
   width: number,
@@ -35,10 +52,7 @@ export function buildChartGeometry(
 
   const plotH = height - CHART_PAD_V * 2;
   const vals = points.map((p) => p.value);
-  // A série secundária entra na escala para a linha dela nunca sair da área do gráfico.
-  const secundarios = (secondaryValues ?? []).filter((v): v is number => v !== null);
-  const minV = Math.min(...vals, ...secundarios);
-  const maxV = Math.max(...vals, ...secundarios);
+  const { minV, maxV } = escala(vals, secondaryValues);
   const range = maxV === minV ? 1 : maxV - minV;
 
   const getX = (i: number) => (i / (points.length - 1)) * width;
@@ -84,6 +98,11 @@ export function lastMaxIndex(vals: number[]): number {
     if (vals[i] >= vals[idx]) idx = i;
   }
   return idx;
+}
+
+/** O recorde é a primeira vez que o maior valor apareceu: repetir a marca não é recorde novo. */
+export function firstMaxIndex(vals: number[]): number {
+  return vals.indexOf(Math.max(...vals));
 }
 
 export function nearestDotIndex(dots: { x: number }[], x: number): number {

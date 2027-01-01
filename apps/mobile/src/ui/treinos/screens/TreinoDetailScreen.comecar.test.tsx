@@ -1,0 +1,105 @@
+import { createElement, type ReactNode } from 'react';
+import TestRenderer, { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
+import { describe, expect, it, vi } from 'vitest';
+
+import { TreinoDetailScreen } from './TreinoDetailScreen';
+
+const host = vi.hoisted(
+  () => (name: string) => (props: Record<string, unknown>) => createElement(name, props, props.children as ReactNode),
+);
+vi.mock('react-native', () => ({
+  ActivityIndicator: host('ActivityIndicator'), KeyboardAvoidingView: host('KeyboardAvoidingView'),
+  Platform: { OS: 'android' }, Pressable: host('Pressable'), ScrollView: host('ScrollView'), Text: host('Text'),
+  TextInput: host('TextInput'), View: host('View'), StyleSheet: { create: (s: unknown) => s },
+}));
+vi.mock('../../exercises/components/ExerciseMediaViewer', () => ({ ExerciseMediaViewer: () => null }));
+vi.mock('../../shared/components/ConfirmDialog', () => ({ ConfirmDialog: host('ConfirmDialog') }));
+vi.mock('../../shared/hooks/useAndroidBack', () => ({ useAndroidBack: () => {} }));
+vi.mock('../../shared/i18n', () => ({
+  useT: () => (chave: string, valores?: { nome?: string }) => (valores?.nome ? `${chave}|${valores.nome}` : chave), useLocale: () => 'pt-BR',
+}));
+vi.mock('../../shared/theme', () => ({ useTheme: () => new Proxy({}, { get: (_t, p) => String(p) }) }));
+vi.mock('../components/ExercicioCardTreino', () => ({ ExercicioCardTreino: host('Cartao') }));
+vi.mock('../components/ExercisePickerGroup', () => ({ ExercisePickerGroup: () => null }));
+vi.mock('../components/SubstitutosPickerModal', () => ({ SubstitutosPickerModal: () => null }));
+vi.mock('../components/TreinoDetailHeader', () => ({ TreinoDetailHeader: host('Cabecalho') }));
+vi.mock('../presenters/buildTreinoDetailViewModel', () => ({
+  buildTreinoDetailViewModel: () => ({ emptyStateMessage: null, exercicios: [{ treinoExercicioId: 'te1', name: 'Supino' }] }),
+}));
+
+const te = {
+  id: 'te1', exercicioId: 'ex1', ordem: 1, grupoId: null, metodo: 'normal', seriesRecomendadas: 3,
+  execucoesRecomendadas: 10, cargaPadrao: null, tempoDescansoSegundos: 60,
+};
+const tipo = (nome: string) => (n: ReactTestInstance) => (n.type as unknown) === nome;
+
+async function montar({ sessaoAtiva = null as { id: string; treinoNomeSnapshot: string } | null, comecar = vi.fn(async () => {}), semComecar = false } = {}) {
+  const ordem: string[] = [];
+  const acoes = {
+    onUpdateRecomendacoes: vi.fn(async () => { ordem.push('salvar'); }),
+    onBack: vi.fn(() => { ordem.push('fechar'); }),
+    onGoToSessao: vi.fn(),
+  };
+  const props = {
+    treino: { id: 't1', name: 'Peito', objetivo: null }, treinoExercicios: [te], availableExercises: [],
+    exercisesById: new Map(), alternativasByExercicioId: new Map(), errorMessage: null, feedbackMessage: null,
+    isExporting: false, getSessaoAtiva: async () => sessaoAtiva, ...acoes,
+    onComecar: semComecar ? undefined : async () => { ordem.push('começar'); await comecar(); },
+  } as unknown as Parameters<typeof TreinoDetailScreen>[0];
+  let r!: ReactTestRenderer;
+  await act(async () => { r = TestRenderer.create(createElement(TreinoDetailScreen, props)); });
+  const botao = (rotulo: string) => r.root.findAll(tipo('Pressable')).find((n) => n.findAll(tipo('Text')).some((f) => f.props.children === rotulo));
+  return {
+    r, ordem, acoes, botao,
+    tocar: async (rotulo: string) => { await act(async () => { await botao(rotulo)!.props.onPress(); }); },
+    digitar: async () => { await act(async () => { r.root.find(tipo('Cartao')).props.onChangeRecs('4', '10', '', '60'); }); },
+    dialogo: () => r.root.findAll(tipo('ConfirmDialog')).find((n) => n.props.title === 'treinos.detail.jaEmAndamento.title'),
+  };
+}
+
+describe('TreinoDetailScreen: barra de ações', () => {
+  it('"Salvar treino" e "Começar treino" ficam fora da rolagem, sempre à vista', async () => {
+    const { r, botao } = await montar();
+    const naRolagem = r.root.find(tipo('ScrollView')).findAll(tipo('Text')).map((n) => n.props.children);
+    for (const rotulo of ['treinos.detail.salvarTreino', 'treinos.detail.comecarTreino']) {
+      expect(botao(rotulo)).toBeDefined();
+      expect(naRolagem).not.toContain(rotulo);
+    }
+  });
+
+  it('começa direto quando nada mudou e fecha o treino', async () => {
+    const { ordem, tocar } = await montar();
+    await tocar('treinos.detail.comecarTreino');
+    expect(ordem).toEqual(['começar', 'fechar']);
+  });
+
+  it('com algo digitado, salva antes de começar', async () => {
+    const { ordem, tocar, digitar } = await montar();
+    await digitar();
+    await tocar('treinos.detail.comecarTreino');
+    expect(ordem).toEqual(['salvar', 'começar', 'fechar']);
+  });
+
+  it('com outra sessão em andamento não começa: diz qual é e leva até ela', async () => {
+    const { ordem, tocar, dialogo, acoes } = await montar({ sessaoAtiva: { id: 's1', treinoNomeSnapshot: 'Costas' } });
+    await tocar('treinos.detail.comecarTreino');
+    expect(ordem).toEqual([]);
+    expect(dialogo()!.props.message).toBe('treinos.detail.jaEmAndamento.message|Costas');
+    await act(async () => { dialogo()!.props.onConfirm(); });
+    expect(acoes.onGoToSessao).toHaveBeenCalledTimes(1);
+    expect(dialogo()).toBeUndefined();
+  });
+
+  it('se não der para começar, avisa e mantém o treino aberto', async () => {
+    const { r, tocar, acoes } = await montar({ comecar: vi.fn(async () => { throw new Error('falhou'); }) });
+    await tocar('treinos.detail.comecarTreino');
+    expect(r.root.findAll(tipo('Text')).map((n) => n.props.children)).toContain('sessao.errors.iniciar');
+    expect(acoes.onBack).not.toHaveBeenCalled();
+  });
+
+  it('quem monta sem a ação de começar só tem o salvar', async () => {
+    const { botao } = await montar({ semComecar: true });
+    expect(botao('treinos.detail.comecarTreino')).toBeUndefined();
+    expect(botao('treinos.detail.salvarTreino')).toBeDefined();
+  });
+});
