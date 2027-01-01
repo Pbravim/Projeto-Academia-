@@ -8,6 +8,8 @@ import {
   type MedidaCorporalPrimitives, type MedidaCorporalRepository, MedidaValidationError, OBSERVACAO_MAXIMA,
 } from '../../domain/medidas/medidas';
 import type { FotosDependencies } from '../fotos/FotosCard';
+import { useAreaSegura } from '../shared/areaSegura';
+import { AreaComTecladoSoAndroid } from '../shared/components/AreaComTecladoSoAndroid';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { useLocale, useT } from '../shared/i18n';
 import { formatFixedDecimal, formatMediumDate } from '../shared/i18n/formatters';
@@ -52,6 +54,7 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
   const t = useT();
   const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
+  const { top, bottom } = useAreaSegura();
 
   const [medidas, setMedidas] = useState<MedidaCorporalPrimitives[]>([]);
   const [perfil, setPerfil] = useState<PerfilCorporal | null>(null);
@@ -271,9 +274,11 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
         </View>
       ) : null}
 
-      <Modal visible={formulario !== null} animationType="slide" onRequestClose={() => setFormulario(null)}>
+      <Modal visible={formulario !== null} animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setFormulario(null)}>
         {formulario ? (
-          <ScrollView style={styles.modal} contentContainerStyle={styles.modalConteudo} keyboardShouldPersistTaps="handled">
+          <AreaComTecladoSoAndroid style={[styles.janela, { paddingTop: top }]}>
+          <ScrollView style={styles.modal} contentContainerStyle={[styles.modalConteudo, { paddingBottom: bottom + 24 }]}
+            keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
             <Text style={styles.titulo}>{t(formulario.id ? 'medidas.editarTitulo' : 'medidas.registrar')}</Text>
             <Text style={styles.texto}>{t('medidas.formDica')}</Text>
 
@@ -348,6 +353,7 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
               <Text style={styles.botaoSecundarioTexto}>{t('common.cancel')}</Text>
             </Pressable>
           </ScrollView>
+          </AreaComTecladoSoAndroid>
         ) : null}
       </Modal>
 
@@ -395,8 +401,10 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     acao: { minHeight: 44, minWidth: 44, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
     acaoTexto: { color: c.accentInk, fontSize: 13, fontWeight: '700' },
     acaoExcluir: { color: c.error, fontSize: 13, fontWeight: '700' },
+    // A faixa da barra de status é escura como o topo do app: os ícones dela são claros.
+    janela: { flex: 1, backgroundColor: c.tabBar },
     modal: { flex: 1, backgroundColor: c.background },
-    modalConteudo: { padding: 20, paddingTop: 48, paddingBottom: 48, gap: 10 },
+    modalConteudo: { padding: 20, gap: 10 },
     secao: { color: c.textPrimary, fontSize: 16, fontWeight: '800', marginTop: 10 },
     grade: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     campo: { flexBasis: '47%', flexGrow: 1, gap: 4 },

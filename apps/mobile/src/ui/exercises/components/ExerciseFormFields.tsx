@@ -5,6 +5,7 @@ import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { isYouTubeUrl } from '../../../application/exercises/use-cases/BaixarMidiaExercicioUseCase';
+import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useT } from '../../shared/i18n';
 import { useLocale } from '../../shared/i18n/localeContext';
@@ -157,11 +158,13 @@ export function MultiChipPicker({
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+        <AreaComTecladoSoAndroid style={styles.janela}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
         <View style={styles.sheet}>
           <View style={styles.sheetHandle} />
           <Text style={styles.sheetTitle}>{resolvedLabel}</Text>
-          <ScrollView style={styles.sheetScroll} showsVerticalScrollIndicator={false}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+            style={styles.sheetScroll} showsVerticalScrollIndicator={false}>
             {options.map((group) => {
               const active = predefined.includes(group);
               return (
@@ -207,6 +210,7 @@ export function MultiChipPicker({
             <Text style={styles.sheetConfirmText}>{t('common.confirm')}</Text>
           </Pressable>
         </View>
+        </AreaComTecladoSoAndroid>
       </Modal>
     </View>
   );
@@ -261,11 +265,13 @@ export function ChipPicker({ label, options = CATEGORIES, customPlaceholder, all
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+        <AreaComTecladoSoAndroid style={styles.janela}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
         <View style={styles.sheet}>
           <View style={styles.sheetHandle} />
           <Text style={styles.sheetTitle}>{label}</Text>
-          <ScrollView style={styles.sheetScroll} showsVerticalScrollIndicator={false}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+            style={styles.sheetScroll} showsVerticalScrollIndicator={false}>
             {options.map((opt) => {
               const active = value === opt;
               return (
@@ -308,6 +314,7 @@ export function ChipPicker({ label, options = CATEGORIES, customPlaceholder, all
             ) : null}
           </ScrollView>
         </View>
+        </AreaComTecladoSoAndroid>
       </Modal>
     </View>
   );
@@ -347,6 +354,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     selectPlaceholder: { color: c.inputPlaceholder },
     selectChevron: { color: c.textSecondary, fontSize: 12, marginLeft: 8 },
     // Backdrop
+    janela: { flex: 1 },
     backdrop: {
       flex: 1,
       backgroundColor: 'rgba(0,0,0,0.45)',
@@ -399,8 +407,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    checkboxActive: { backgroundColor: c.hero, borderColor: c.hero },
-    checkmark: { color: c.heroText, fontSize: 13, fontWeight: '800' },
+    checkboxActive: { backgroundColor: c.accent, borderColor: c.accent },
+    checkmark: { color: c.accentText, fontSize: 13, fontWeight: '800' },
     // Radio (single-select)
     radioCheck: { color: c.accentInk, fontSize: 16, fontWeight: '800' },
     // Divider & custom section

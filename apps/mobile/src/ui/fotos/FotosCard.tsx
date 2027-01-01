@@ -7,6 +7,7 @@ import {
   diaDe, type FotoDeProgresso, type FotosDeProgresso, FotoSemPermissaoError, instanteDoDia, type OrigemDaFoto,
   type Pose, POSES,
 } from '../../domain/fotos/fotosDeProgresso';
+import { useAreaSegura } from '../shared/areaSegura';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { useLocale, useT } from '../shared/i18n';
 import { formatMediumDate } from '../shared/i18n/formatters';
@@ -31,6 +32,7 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
   const t = useT();
   const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
+  const { top, bottom } = useAreaSegura();
 
   const [fotos, setFotos] = useState<FotoDeProgresso[]>([]);
   const [diaVisto, setDiaVisto] = useState<string | null>(null);
@@ -194,9 +196,10 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
         <Text style={styles.dica}>{t('fotos.comparacaoIndisponivel')}</Text>
       ) : null}
 
-      <Modal visible={diaEmEdicao !== null} animationType="slide" onRequestClose={fecharDia}>
+      <Modal visible={diaEmEdicao !== null} animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={fecharDia}>
         {diaEmEdicao ? (
-          <ScrollView style={styles.modal} contentContainerStyle={styles.modalConteudo}>
+          <View style={[styles.janela, { paddingTop: top }]}>
+          <ScrollView style={styles.modal} contentContainerStyle={[styles.modalConteudo, { paddingBottom: bottom + 24 }]}>
             <Text style={styles.titulo}>{t('fotos.diaTitulo')}</Text>
             <Text style={styles.texto}>{t('fotos.diaDica')}</Text>
 
@@ -273,12 +276,14 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
               onCancel={() => setExcluir(null)}
             />
           </ScrollView>
+          </View>
         ) : null}
       </Modal>
 
-      <Modal visible={comparando !== null} animationType="slide" onRequestClose={() => setComparando(null)}>
+      <Modal visible={comparando !== null} animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setComparando(null)}>
         {comparando ? (
-          <ScrollView style={styles.modal} contentContainerStyle={styles.modalConteudo}>
+          <View style={[styles.janela, { paddingTop: top }]}>
+          <ScrollView style={styles.modal} contentContainerStyle={[styles.modalConteudo, { paddingBottom: bottom + 24 }]}>
             <Text style={styles.titulo}>{t('fotos.comparar')}</Text>
             <View style={styles.chips}>
               {comparaveis.map((pose) => chip(
@@ -314,6 +319,7 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
               <Text style={styles.botaoSecundarioTexto}>{t('fotos.fechar')}</Text>
             </Pressable>
           </ScrollView>
+          </View>
         ) : null}
       </Modal>
 
@@ -345,8 +351,10 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     botaoTexto: { color: c.accentText, fontSize: 15, fontWeight: '800' },
     botaoSecundario: { minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: c.cardBorder, alignItems: 'center', justifyContent: 'center' },
     botaoSecundarioTexto: { color: c.textPrimary, fontSize: 15, fontWeight: '700' },
+    // A faixa da barra de status é escura como o topo do app: os ícones dela são claros.
+    janela: { flex: 1, backgroundColor: c.tabBar },
     modal: { flex: 1, backgroundColor: c.background },
-    modalConteudo: { padding: 20, paddingTop: 48, paddingBottom: 48, gap: 12 },
+    modalConteudo: { padding: 20, gap: 12 },
     input: {
       minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg,
       paddingHorizontal: 14, justifyContent: 'center',

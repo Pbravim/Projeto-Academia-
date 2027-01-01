@@ -6,6 +6,7 @@ import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exer
 import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
+import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
 import { useLocale } from '../../shared/i18n/localeContext';
@@ -187,7 +188,7 @@ export function SubstitutosPickerModal({
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
-      <View style={styles.screen}>
+      <AreaComTecladoSoAndroid style={styles.screen}>
         <View style={styles.header}>
           <Pressable onPress={handleClose} style={({ pressed }) => [styles.backBtn, pressed ? { opacity: 0.6 } : null]}>
             <Text style={styles.backBtnText}>{t('common.backArrow')}</Text>
@@ -205,7 +206,7 @@ export function SubstitutosPickerModal({
           returnKeyType="search"
         />
 
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}>
+        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.list}>
           {grouped.map(({ group, items }) => (
             <CollapsibleGroup
               key={group}
@@ -224,7 +225,7 @@ export function SubstitutosPickerModal({
             <Text style={styles.empty}>{t('treinos.substitutos.nenhumEncontrado')}</Text>
           ) : null}
         </ScrollView>
-      </View>
+      </AreaComTecladoSoAndroid>
     </Modal>
   );
 }

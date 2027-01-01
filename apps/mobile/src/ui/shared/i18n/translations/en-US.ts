@@ -25,7 +25,7 @@ export const enUS = {
     sairSemSalvarConfirmar: 'Leave without saving', continuarEditando: 'Keep editing',
     seriesCount: { one: '%{count} set', other: '%{count} sets' },
   },
-  tabs: { sessao: 'Session', treinos: 'Workouts', exercicios: 'Exercises', evolucao: 'Progress' },
+  tabs: { sessao: 'Session', treinos: 'Workouts', exercicios: 'Exercises', evolucao: 'Progress', sessaoEmAndamento: 'workout in progress' },
   shell: { greeting: 'Welcome', profileLabel: 'Profile' },
   sessionSeriesTable: {
     emptyState: 'No valid sets',
@@ -102,6 +102,9 @@ export const enUS = {
       haDias: { one: '%{count} day ago', other: '%{count} days ago' },
       planejadoParaHoje: 'Planned for today',
       sugeridoParaHoje: 'Suggested for today',
+      descansoTitulo: 'Today is a rest day',
+      descansoDesc: 'Your week has no workout for today. If you want to train anyway, pick a workout below.',
+      descansoDescSemTreinos: 'Your week has no workout for today. If you want to train anyway, start a free session.',
       comecar: 'Start',
       nenhumTreino: 'No workouts yet',
       nenhumTreinoDesc: 'Create a workout first to start a session.',
@@ -169,7 +172,7 @@ export const enUS = {
       segundosPlaceholder: 'Seconds',
       descansoCustomChip: '+ Custom',
       descansoOff: 'Off',
-      tecnicaLabel: 'Technique',
+      tecnicaLabel: 'Technique for all sets',
       editandoSerie: 'Editing set',
       seriesRegistradasTitle: 'Sets recorded',
       seriesRegistradasCount: { one: '%{count} set recorded', other: '%{count} sets recorded' },
@@ -182,7 +185,7 @@ export const enUS = {
     degrau: {
       adicionar: '+ drop',
       titulo: 'Step %{n}',
-      prescrito: 'Step 2 — prescribed by the workout',
+      prescrito: 'Step 2 of the same set',
       descansoLabel: 'Rest (s)',
       remover: 'Remove step',
       removerN: 'Remove step %{n} (%{carga}kg × %{reps})',
@@ -228,6 +231,12 @@ export const enUS = {
       carregando: 'Loading exercises…',
     },
     decisao: {
+      pendente: {
+        titulo: 'One answer missing',
+        mensagem: 'You have not decided whether to keep the exercises from the workout you finished. If you start another one now, you can no longer save them to a workout.',
+        responder: 'Answer now',
+        comecar: 'Start without saving',
+      },
       salvarTitulo: 'Save as a new workout?',
       salvarDesc: { one: '%{count} exercise recorded in this free session.', other: '%{count} exercises recorded in this free session.' },
       nomeLabel: 'Workout name',
@@ -244,6 +253,8 @@ export const enUS = {
     },
     timer: {
       pular: 'Skip rest',
+      expandir: 'Open rest timer',
+      recolher: 'Shrink rest timer',
       notifTitle: 'Rest complete 💪',
       notifBody: 'Time for your next set of %{nome}!',
       ongoingTitle: 'Rest in progress ⏱',
@@ -508,6 +519,7 @@ export const enUS = {
       moverBlocoBaixo: 'Move block down',
       adicionarProximoAoGrupo: '+ Add next to group',
       salvarTreino: 'Save workout',
+      naoSalvou: 'Could not save. What you typed is still here: try again.',
       adicionarExercicios: 'Add exercises',
       buscarPlaceholder: 'Search exercise or muscle group...',
       adicionarSelecionados: '+ Add selected (%{count})',
@@ -529,6 +541,12 @@ export const enUS = {
         biSet: 'Bi-set',
         triSet: 'Tri-set',
         circuito: 'Circuit',
+      },
+      comecarTreino: 'Start workout',
+      jaEmAndamento: {
+        title: 'A workout is already in progress',
+        message: 'Finish or cancel "%{nome}" in the Session tab before starting another one.',
+        confirmLabel: 'Go to session',
       },
       sessaoConflito: {
         title: 'Session in progress',
@@ -554,6 +572,7 @@ export const enUS = {
     },
     card: {
       editar: 'Edit', recolher: 'Close', semPrescricao: 'No sets defined',
+      moverCima: 'Move %{nome} up', moverBaixo: 'Move %{nome} down', remover: 'Remove %{nome} from the workout',
       tecnica: {
         normal: 'Normal',
         dropSet: 'Drop set',
@@ -621,6 +640,7 @@ export const enUS = {
     },
     naoSalvo: {
       titulo: 'Unsaved changes',
+      sair: 'Could not save what you typed. If you leave now, those changes are lost.',
       gerar: 'What you typed and have not saved is not included in the code. To include it, go back and tap Save workout.',
       exportar: 'What you typed and have not saved is not included in the file. To include it, go back and tap Save workout.',
       continuar: 'Continue without them',
@@ -908,9 +928,9 @@ export const enUS = {
       semFotos: 'No photos of the same pose near the start and the end. Add photos in Profile to compare.',
     },
     sessao: {
-      semana: 'Week %{semana} of %{total}',
+      semana: 'Block week %{semana} of %{total}',
       semanaSemFim: 'Week %{semana}',
-      semanaDoCiclo: 'Week %{semana} of %{total} in the cycle',
+      semanaDoCiclo: 'Whole cycle: week %{semana} of %{total}',
       metaDaSemana: 'Target for the week',
       alvo: 'Plan target',
       alvoReps: '%{faixa} reps',

@@ -1,6 +1,6 @@
 import type { DashboardRepository } from '../../../domain/dashboard/repositories/DashboardRepository';
 import { diaSemanaHoje } from '../../../domain/plano/entities/DiaSemana';
-import type { PlanoSemanalRepository } from '../../../domain/plano/repositories/PlanoSemanalRepository';
+import type { DiasConectados, PlanoSemanal, PlanoSemanalRepository } from '../../../domain/plano/repositories/PlanoSemanalRepository';
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 
 export type SugestaoFonte = 'plano' | 'rotacao';
@@ -35,6 +35,8 @@ export class SugerirTreinoUseCase {
             fonte: 'plano',
           };
         }
+      } else if (await this.semanaMontada(plano, conectados)) {
+        return null; // Nada para hoje: é dia de descanso.
       }
     }
 
@@ -46,5 +48,24 @@ export class SugerirTreinoUseCase {
       ultimaSessao: row.ultimaSessao,
       fonte: 'rotacao',
     };
+  }
+
+  /** Hoje está livre numa semana com ao menos um dia de treino. */
+  async hojeEhDescanso(): Promise<boolean> {
+    if (!this.deps.planoRepository) return false;
+    const hoje = diaSemanaHoje();
+    const conectados = await this.deps.planoRepository.getDiasConectados?.();
+    const plano = await this.deps.planoRepository.getPlano();
+    if (conectados?.[hoje] || plano[hoje]) return false;
+    return this.semanaMontada(plano, conectados);
+  }
+
+  /** Arquivar ou apagar um treino não o tira da semana: só conta o dia cujo treino ainda dá para fazer. */
+  private async semanaMontada(plano: PlanoSemanal, conectados: DiasConectados = {}): Promise<boolean> {
+    if (Object.values(conectados).some(Boolean)) return true;
+    for (const treinoId of new Set(Object.values(plano))) {
+      if (treinoId && await this.deps.dashboardRepository.findTreinoComUltimaSessao(treinoId)) return true;
+    }
+    return false;
   }
 }

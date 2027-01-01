@@ -82,6 +82,7 @@ import { UpdateTreinoUseCase } from '../application/treinos/use-cases/UpdateTrei
 import { API_BASE_URL } from '../config/apiConfig';
 import type { SessaoExercicioPrimitives } from '../domain/sessoes/entities/SessaoExercicio';
 import type { MetodoExercicio } from '../domain/treinos/entities/TreinoExercicio';
+import { repetirEmPrimeiroPlano } from '../infrastructure/app/repetirEmPrimeiroPlano';
 import { AssinaturaProfissionalApi } from '../infrastructure/assinatura-profissional/AssinaturaProfissionalApi';
 import { ReducaoCapacidadeApi } from '../infrastructure/assinatura-profissional/ReducaoCapacidadeApi';
 import { AuthApiClient } from '../infrastructure/auth/AuthApiClient';
@@ -425,7 +426,7 @@ function iniciarSyncPrescricoes() {
   const atualizar = () => {
     if (AppState.currentState === 'active') void prescricoesRecebidas.verificarAvisos();
   };
-  const retomar = () => { sincronizar(); atualizar(); void situacaoDoPersonal.atualizar(); };
+  const retomar = () => { sincronizar(); atualizar(); };
   retomar();
   const cancelarConta = authSession.subscribe(retomar);
   const cancelarPlano = planoSemanalRepository.acompanharAplicacoes(atualizar);
@@ -510,6 +511,7 @@ function acompanharDiasConectados(ouvinte: (contaMudou?: boolean) => void) {
 }
 
 const vinculosApi = new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), buscar);
+const sugerirTreino = new SugerirTreinoUseCase({ dashboardRepository, planoRepository: planoSemanalRepository });
 /** Se a conta tem (ou teve) personal: decide o que do personal aparece nas abas Sessão e Treinos. */
 const situacaoDoPersonal = criarSituacaoDoPersonal({
   contaAtual,
@@ -521,6 +523,7 @@ const situacaoDoPersonal = criarSituacaoDoPersonal({
     gravar: (valor) => syncStorage.setItem('personal.situacao', valor),
   },
   registrarErro: (erro) => logger.error('personal.situacao_failed', erro instanceof Error ? erro : new Error(String(erro))),
+  repetir: (consultar) => repetirEmPrimeiroPlano(consultar, 2 * 60_000),
 });
 const avaliacoesApi = new AvaliacoesApi(API_BASE_URL, () => authSession.getAccessToken(), buscar);
 /** Avaliações publicadas pelos personais da conta: entram nos gráficos do aluno, só para leitura. */
@@ -790,7 +793,8 @@ export const mobileDependencies = {
     getHistoricoAnterior: new GetHistoricoAnteriorDaSessaoUseCase(historicoRepository),
     feature: {
       getSessaoAtiva: new GetSessaoAtivaUseCase(sessaoTreinoRepository),
-      sugerirTreino: new SugerirTreinoUseCase({ dashboardRepository: dashboardRepository, planoRepository: planoSemanalRepository }),
+      sugerirTreino,
+      hojeEhDescanso: () => sugerirTreino.hojeEhDescanso(),
       iniciarSessao: new IniciarSessaoUseCase({
         sessaoTreinoRepository,
         sessaoExercicioRepository,

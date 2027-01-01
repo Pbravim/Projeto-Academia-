@@ -14,6 +14,7 @@ import {
 
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import { SubstituirFichaPlanejada } from '../../prescricoes/SubstituirFichaPlanejada';
+import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
@@ -119,7 +120,8 @@ export function TreinoListScreen({
 
   return (
     <>
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <AreaComTecladoSoAndroid style={styles.screen}>
+    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={styles.screen} contentContainerStyle={styles.content}>
       {fichasRecebidas}
       <PlanoSemanalCard
         plano={plano.plano}
@@ -337,6 +339,7 @@ export function TreinoListScreen({
         )}
       </View>
     </ScrollView>
+    </AreaComTecladoSoAndroid>
 
     <EditarDiaDoPlano plano={plano} treinos={ativos} treinosVazios={treinosVazios} />
 
@@ -449,11 +452,12 @@ function ObjetivoPicker({
         animationType="slide"
         onRequestClose={() => setOpen(false)}
       >
+        <AreaComTecladoSoAndroid style={styles.janela}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
         <View style={styles.sheet}>
           <View style={styles.sheetHandle} />
           <Text style={styles.sheetTitle}>{t('treinos.list.objetivoPicker.sheetTitle')}</Text>
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
             {OBJETIVOS.map((opt) => {
               const active = value === opt;
               return (
@@ -503,6 +507,7 @@ function ObjetivoPicker({
             </View>
           </ScrollView>
         </View>
+        </AreaComTecladoSoAndroid>
       </Modal>
     </View>
   );
@@ -614,6 +619,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     selectValue: { flex: 1, color: c.inputText, fontSize: 15 },
     selectPlaceholder: { color: c.inputPlaceholder },
     selectChevron: { color: c.textSecondary, fontSize: 12, marginLeft: 8 },
+    janela: { flex: 1 },
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
     sheet: {
       backgroundColor: c.card,

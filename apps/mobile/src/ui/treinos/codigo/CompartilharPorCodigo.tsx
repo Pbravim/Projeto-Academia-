@@ -189,11 +189,11 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     cartao: { gap: 8, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.card },
     codigo: { color: c.textPrimary, fontSize: 32, fontWeight: '800', letterSpacing: 3, textAlign: 'center' },
     nome: { color: c.textPrimary, fontSize: 15, fontWeight: '700' },
-    acoes: { flexDirection: 'row', gap: 10 },
+    acoes: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     primario: { minHeight: 50, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent },
     primarioTexto: { color: c.accentText, fontSize: 15, fontWeight: '800' },
     secundario: {
-      paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, alignItems: 'center',
+      minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
       backgroundColor: c.cardAlt, borderWidth: 1, borderColor: c.cardBorder,
     },
     secundarioTexto: { color: c.accentInk, fontSize: 13, fontWeight: '700' },

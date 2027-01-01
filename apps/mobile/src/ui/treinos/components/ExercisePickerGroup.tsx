@@ -121,8 +121,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     thumbnailPlayIcon: { color: '#fff', fontSize: 11, fontWeight: '800' },
     availableName: { color: c.textPrimary, fontSize: 15, fontWeight: '700' },
     availableMeta: { color: c.textSecondary, fontSize: 13, marginTop: 2 },
-    checkmark: { width: 24, height: 24, borderRadius: 12, backgroundColor: c.hero, alignItems: 'center', justifyContent: 'center' },
-    checkmarkText: { color: c.heroText, fontSize: 13, fontWeight: '800' },
+    checkmark: { width: 24, height: 24, borderRadius: 12, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' },
+    checkmarkText: { color: c.accentText, fontSize: 13, fontWeight: '800' },
     flex1: { flex: 1 },
   });
 }
