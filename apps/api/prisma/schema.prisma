@@ -595,6 +595,9 @@ model VersaoPrescricao {
   numero       Int
   nome         String @db.VarChar(120)
   publicadaEm  DateTime @default(now()) @map("publicada_em") @db.Timestamptz
+  objetivo     String?  @db.VarChar(300)
+  vigenciaInicio DateTime? @map("vigencia_inicio") @db.Date
+  vigenciaFim  DateTime? @map("vigencia_fim") @db.Date
   exercicios   ExercicioPrescrito[]
   sessoes      SessaoPrescrita[]
 

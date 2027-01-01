@@ -3,6 +3,9 @@ import { NOME_DO_PERSONAL, nomeDoPersonal, rota, type Tx } from './comum';
 const FICHA = {
   id: true, vinculoId: true, nomeAutor: true, arquivada: true, retiradaEm: true,
 } as const;
+const VERSAO_DA_FICHA = {
+  numero: true, nome: true, publicadaEm: true, objetivo: true, vigenciaInicio: true, vigenciaFim: true,
+} as const;
 const EXERCICIO_DA_FICHA = {
   exercicioId: true, ordem: true, nome: true, tipo: true, recomendacao: true, proprio: true, instrucoes: true, midiaUrl: true,
   midia: { select: { tipo: true } },
@@ -50,7 +53,7 @@ export async function recebidoDoPersonal(tx: Tx, contaId: string) {
       versoes: {
         orderBy: { numero: 'asc' },
         select: {
-          numero: true, nome: true, publicadaEm: true,
+          ...VERSAO_DA_FICHA,
           exercicios: { orderBy: { ordem: 'asc' }, select: EXERCICIO_DA_FICHA },
           sessoes: {
             orderBy: { iniciadaEm: 'asc' },
@@ -136,7 +139,7 @@ export async function enviadoAosAlunos(tx: Tx, contaId: string, meusVinculos: Vi
       ...FICHA,
       versoes: {
         orderBy: { numero: 'asc' },
-        select: { numero: true, nome: true, publicadaEm: true, exercicios: { orderBy: { ordem: 'asc' }, select: EXERCICIO_DA_FICHA } },
+        select: { ...VERSAO_DA_FICHA, exercicios: { orderBy: { ordem: 'asc' }, select: EXERCICIO_DA_FICHA } },
       },
     },
   });

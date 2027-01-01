@@ -2,6 +2,8 @@
 
 O personal habilitado abre **Perfil → Configurações → Cadastro profissional → Publicar ficha**, escolhe um aluno de um vínculo ativo, informa o nome e seleciona exercícios do catálogo global ou exercícios próprios sincronizados pelo Perfil. A tela mostra as fichas já publicadas no vínculo.
 
+A ficha pode dizer para que serve (até 300 caracteres) e em que período vale, com início e fim opcionais e independentes. Os dados ficam em cada versão. Na API (`objetivo`, `vigenciaInicio`, `vigenciaFim`), um campo ausente numa versão nova mantém o valor da anterior, para um app antigo não apagar o que não conhece; `null` tira o valor.
+
 **Usar ficha própria como modelo** copia os exercícios e as recomendações de séries, repetições, carga, duração e descanso compatíveis com o tipo de exercício. O personal pode ajustar esses valores para o aluno antes de publicar. As recomendações ficam na versão da prescrição. Alterar a ficha própria ou publicar uma nova versão para um aluno preserva as outras prescrições.
 
 O personal pode escrever instruções para exercícios próprios. A publicação inclui imagens JPEG, PNG, GIF e WebP ou vídeos MP4 e MOV de até 20 MiB selecionados no aparelho, ou usa a URL já cadastrada. As instruções ficam na versão recebida e podem ser consultadas offline. **Abrir mídia** consulta a versão com conexão e exige acesso à ficha. Após o fim do vínculo, o aluno continua com acesso à mídia da versão recebida.
