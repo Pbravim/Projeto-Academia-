@@ -157,7 +157,7 @@ describe('Fichas conectadas no app', () => {
     await montar(<SubstituirFichaPlanejada dia={hoje} fichaOriginal={ficha} treinosLocais={[]}
       acoes={{ propostas, fichas: () => prescricoes.recebidas(), porTreinoLocal: plano.substituirPorTreinoLocal.bind(plano) }} onClose={fechar} />);
     expect(textoVisivel('Confirmar sugestão · Outro dia · Marina')).toBe(false);
-    expect(textoVisivel('Treino A')).toBe(false);
+    expect(textoVisivel('Treino A · Marina')).toBe(false);
     await tocar('Confirmar sugestão · Treino B · Marina');
     expect(await plano.getDiasConectados()).toEqual({ [hoje]: proposto });
     expect(fechar).toHaveBeenCalledOnce();

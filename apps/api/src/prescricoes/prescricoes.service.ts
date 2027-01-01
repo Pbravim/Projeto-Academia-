@@ -199,7 +199,7 @@ export class PrescricoesService {
 
 const semOmitidos = ({ objetivo = null, vigenciaInicio = null, vigenciaFim = null }: DadosDaFicha) => ({ objetivo, vigenciaInicio, vigenciaFim });
 
-function mesmoConteudo(ficha: Ficha,dados: ConteudoFicha) {
+function mesmoConteudo(ficha: Ficha, dados: ConteudoFicha) {
   const recomendacoes = recomendacoesPorExercicio(dados);
   const detalhes = detalhesPorExercicio(dados);
   return ficha.nome === dados.nome && mesmosDados(ficha, dados) && ficha.exercicios.length === dados.exercicioIds.length &&

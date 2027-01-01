@@ -21,9 +21,11 @@ export function BotaoIcone({ icone, rotulo, onPress, cor, disabled = false, expa
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={rotulo} accessibilityState={{ disabled, expanded: expandido }}
       disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.botao, style, pressed ? { opacity: pressedOpacity } : null]}>
-      <Ionicons name={icone} size={24} color={cor} />    </Pressable>
+      <Ionicons name={icone} size={24} color={cor} />
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  botao: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },});
+  botao: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+});

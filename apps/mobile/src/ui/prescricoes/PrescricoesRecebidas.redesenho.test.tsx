@@ -53,6 +53,7 @@ describe('fichas recebidas redesenhadas', () => {
     await tocar('Treino A');
     await tocar('Voltar');
     expect(textos()).toContain('Treino A');
+    expect(textos()).not.toContain('Iniciar sessão');
     expect(textos()).not.toContain('Ficha nova');
   });
 

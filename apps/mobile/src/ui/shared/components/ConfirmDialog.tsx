@@ -42,7 +42,7 @@ export function ConfirmDialog({
       <Pressable accessible={false} style={styles.overlay} onPress={onCancel}>
         <Pressable accessible={false} style={styles.card} onPress={() => {}}>
           {/* Com fonte grande o corpo rola e os botões continuam na tela. */}
-          <ScrollView style={styles.corpo} contentContainerStyle={styles.conteudo}>
+          <ScrollView style={styles.corpo} contentContainerStyle={styles.conteudo} alwaysBounceVertical={false}>
             <Text style={styles.title}>{title}</Text>
             <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>
             {children}

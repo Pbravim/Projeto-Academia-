@@ -223,7 +223,7 @@ export function TreinoDetailScreen({
 
     const sessaoAtiva = await getSessaoAtiva();
     // Voltar sem alterações não grava nada nem mexe na sessão (#121).
-    if (aoVoltar && !temAlteracoes()) { onBack(); return; }
+    if (aoVoltar && !naoSalvou && !temAlteracoes()) { onBack(); return; }
     if (sessaoAtiva) {
       // Com alterações, dá para descartá-las.
       setSessaoConflito({ id: sessaoAtiva.id, nome: sessaoAtiva.treinoNomeSnapshot, aoVoltar });

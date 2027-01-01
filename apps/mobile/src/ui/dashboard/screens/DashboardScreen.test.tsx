@@ -151,7 +151,7 @@ describe('DashboardScreen', () => {
     expect(onGerenciarSessoes).toHaveBeenCalledWith(null, 'dashboard.home.sessoesLivres');
   });
 
-  it('grupo com treino: keyExtractor usa o nome do treino e"ver evolução" chama onVerEvolucao', async () => {
+  it('grupo com treino: keyExtractor usa o nome do treino e "ver evolução" chama onVerEvolucao', async () => {
     const onVerEvolucao = vi.fn();
     const grupoLivre = {
       treinoId: null, treinoNome: '',
