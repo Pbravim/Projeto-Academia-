@@ -23,6 +23,7 @@ import type { SessaoExercicioPrimitives,SubstituicaoMotivo } from '../../../doma
 import type { SessaoTreinoPrimitives } from '../../../domain/sessoes/entities/SessaoTreino';
 import { SessaoValidationError } from '../../../domain/sessoes/errors/SessaoValidationError';
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
+import { generateId } from '../../../shared/utils/generateId';
 import { translate, useLocale } from '../../shared/i18n';
 
 import { type ExclusaoPendente, useSeriesApagadas } from './useSeriesApagadas';
@@ -48,6 +49,9 @@ export interface SessaoAtivaControllerDependencies {
   logger: AppLogger;
 }
 
+/** `erro`: a série não foi gravada, com a mensagem para mostrar. */
+export type ResultadoDaSerie = true | { erro: string };
+
 export interface SessaoAtivaControllerState {
   detalhe: SessaoDetalhe | null;
   sugestoes: Record<string, SugestaoProgressao | null>;
@@ -62,8 +66,7 @@ export interface SessaoAtivaControllerState {
   temSerieValida: boolean;
   candidatosSubstituicao: CandidatoSubstituto[];
   sessaoExercicioSubstituindo: string | null;
-  /** `false` se a série não foi gravada. */
-  onRegistrarSerie: (input: RegistrarSerieInput) => Promise<boolean | void>;
+  onRegistrarSerie: (input: RegistrarSerieInput) => Promise<ResultadoDaSerie | void>;
   /** `false` se alguma série falhou; as gravadas antes dela já estão em `detalhe`. */
   onRegistrarSeriesEmLote: (inputs: RegistrarSerieInput[]) => Promise<boolean | void>;
   /** `true` em sucesso — os chamadores (form inline de degrau) só fecham/limpam quando `true`. */
@@ -124,10 +127,16 @@ export function useSessaoAtivaController(
       .finally(() => setExerciciosCarregando(false));
   };
 
+  /** Por exercício, o id da série cuja gravação falhou: tentar de novo usa o mesmo, e nunca cria uma segunda linha. */
+  const idsPendentesRef = useRef(new Map<string, string>());
+
   const loadDetalhe = useCallback(async () => {
     try {
       const d = await dependencies.getSessaoDetalhe.execute(sessao.id);
       setDetalhe(d);
+      // Uma tentativa dada como falha que aparece aqui entrou: a próxima série é outra.
+      const gravadas = new Set(d.exercicios.flatMap((ex) => ex.series.map((s) => s.id)));
+      for (const [exercicio, id] of idsPendentesRef.current) if (gravadas.has(id)) idsPendentesRef.current.delete(exercicio);
 
       const inputs = d.exercicios.map(({ sessaoExercicio: se }) => ({
         exercicioId: se.exercicioId,
@@ -207,15 +216,54 @@ export function useSessaoAtivaController(
     }
   };
 
-  const onRegistrarSerie = async (input: RegistrarSerieInput): Promise<boolean> => {
+  type SerieNova = Awaited<ReturnType<RegistrarSerieUseCase['execute']>>;
+
+  /** A série `id`, se ela está no banco com os valores pedidos. */
+  const lerSerieGravada = async (id: string, input: RegistrarSerieInput): Promise<SerieNova | null> => {
+    try {
+      const d = await dependencies.getSessaoDetalhe.execute(sessao.id);
+      const serie = d.exercicios.flatMap((ex) => ex.series).find((s) => s.id === id);
+      // Com outros valores, o que está lá é a tentativa anterior: a correção da pessoa não entrou.
+      const campos = ['cargaKg', 'repeticoes', 'duracaoSegundos', 'distanciaMetros', 'intensidade', 'observacao'] as const;
+      const degraus = (lista: { cargaKg?: number | null; repeticoes?: number | null }[] = []) => lista.map((x) => `${x.cargaKg}x${x.repeticoes}`).join();
+      const igual = serie && campos.every((campo) => (serie[campo] || null) === (input[campo] || null)) && degraus(serie.segmentos) === degraus(input.segmentos);
+      return igual ? serie : null;
+    } catch {
+      return null;
+    }
+  };
+
+  /** Grava uma série. Se o banco acusa erro mas ela está lá, é sucesso: dizer que falhou faria a pessoa repetir. */
+  const registrarUma = async (input: RegistrarSerieInput): Promise<SerieNova> => {
+    const pendentes = idsPendentesRef.current;
+    const id = pendentes.get(input.sessaoExercicioId) ?? generateId('serie');
+    pendentes.set(input.sessaoExercicioId, id);
+    let nova: SerieNova;
+    try {
+      nova = await dependencies.registrarSerie.execute({ ...input, id });
+    } catch (error) {
+      const gravada = error instanceof SessaoValidationError ? null : await lerSerieGravada(id, input);
+      if (!gravada) throw error;
+      dependencies.logger.error('sessao_ativa.serie_gravada_com_erro', error);
+      nova = gravada;
+    }
+    pendentes.delete(input.sessaoExercicioId);
+    return nova;
+  };
+
+  /** Acrescenta as séries gravadas; a que já estava na tela (pedido repetido) é trocada, não repetida. */
+  const comNovas = (series: SessaoDetalhe['exercicios'][number]['series'], novas: SerieNova[]) =>
+    [...series.filter((s) => !novas.some((nova) => nova?.id === s.id)), ...novas];
+
+  const onRegistrarSerie = async (input: RegistrarSerieInput): Promise<ResultadoDaSerie> => {
     setErrorMessage(null);
     try {
-      const nova = await dependencies.registrarSerie.execute(input);
+      const nova = await registrarUma(input);
       const alvo = detalhe?.exercicios.find((ex) => ex.sessaoExercicio.id === input.sessaoExercicioId);
       const carga = alvo ? novaCargaPadrao(alvo.sessaoExercicio, input) : null;
       patchExercicios(new Set([input.sessaoExercicioId]), (ex) => ({
         ...ex,
-        series: [...ex.series, nova],
+        series: comNovas(ex.series, [nova]),
         sessaoExercicio: carga != null ? { ...ex.sessaoExercicio, cargaPadrao: carga } : ex.sessaoExercicio,
       }));
       if ((input.segmentos?.length ?? 0) > 0) {
@@ -227,21 +275,18 @@ export function useSessaoAtivaController(
       return true;
     } catch (error) {
       dependencies.logger.error('sessao_ativa.registrar_serie_failed', error);
-      if (error instanceof SessaoValidationError) {
-        setErrorMessage(error.message);
-      } else {
-        setErrorMessage(translate(locale, 'sessao.errors.registrarSerie'));
-      }
-      return false;
+      const erro = error instanceof SessaoValidationError ? error.message : translate(locale, 'sessao.errors.registrarSerie');
+      setErrorMessage(erro);
+      return { erro };
     }
   };
 
   const onRegistrarSeriesEmLote = async (pedidas: RegistrarSerieInput[]): Promise<boolean> => {
     setErrorMessage(null);
     // Uma de cada vez: a ordem de cada série sai da maior já gravada, e as cargas do lote podem ser diferentes.
-    const novas: Awaited<ReturnType<RegistrarSerieUseCase['execute']>>[] = [];
+    const novas: SerieNova[] = [];
     try {
-      for (const input of pedidas) novas.push(await dependencies.registrarSerie.execute(input));
+      for (const input of pedidas) novas.push(await registrarUma(input));
     } catch (error) {
       dependencies.logger.error('sessao_ativa.registrar_series_lote_failed', error);
       setErrorMessage(translate(locale, 'sessao.errors.registrarSeries'));
@@ -251,7 +296,7 @@ export function useSessaoAtivaController(
     return novas.length === pedidas.length;
   };
 
-  const mostrarSeriesDoLote = async (inputs: RegistrarSerieInput[], novas: Awaited<ReturnType<RegistrarSerieUseCase['execute']>>[]) => {
+  const mostrarSeriesDoLote = async (inputs: RegistrarSerieInput[], novas: SerieNova[]) => {
     const porExercicio = new Map<string, typeof novas>();
     inputs.forEach((input, i) => {
       const lista = porExercicio.get(input.sessaoExercicioId) ?? [];
@@ -268,7 +313,7 @@ export function useSessaoAtivaController(
     }
     patchExercicios(new Set(porExercicio.keys()), (ex) => ({
       ...ex,
-      series: [...ex.series, ...(porExercicio.get(ex.sessaoExercicio.id) ?? [])],
+      series: comNovas(ex.series, porExercicio.get(ex.sessaoExercicio.id) ?? []),
       sessaoExercicio: cargaPorExercicio.has(ex.sessaoExercicio.id)
         ? { ...ex.sessaoExercicio, cargaPadrao: cargaPorExercicio.get(ex.sessaoExercicio.id)! }
         : ex.sessaoExercicio,

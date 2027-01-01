@@ -55,7 +55,7 @@ describe('withTransaction quando o COMMIT falha', () => {
 
     await cliente.withTransaction(() => gravar('a'));
     await expect(cliente.withTransaction(async () => { await gravar('b'); throw new Error('desistiu'); })).rejects.toThrow('desistiu');
-    await cliente.withTransaction(async () => { await gravar('c'); await cliente.withTransaction(() => gravar('d')); });
+    await cliente.withTransaction(async (tx) => { await gravar('c'); await tx.withTransaction(() => gravar('d')); });
     await gravar('e');
 
     expect(await gravadas()).toEqual(['a', 'c', 'd', 'e']);
@@ -103,10 +103,10 @@ describe('withTransaction quando o ROLLBACK também falha', () => {
 describe('transação dentro de transação', () => {
   it('RELEASE que falha desfaz só a de dentro; a de fora ainda pode confirmar', async () => {
     falharEm('RELEASE SAVEPOINT sp1', 'busy');
-    await cliente.withTransaction(async () => {
+    await cliente.withTransaction(async (tx) => {
       await gravar('fora');
-      await expect(cliente.withTransaction(() => gravar('dentro'))).rejects.toThrow('busy');
-      await cliente.withTransaction(() => gravar('outra'));
+      await expect(tx.withTransaction(() => gravar('dentro'))).rejects.toThrow('busy');
+      await tx.withTransaction(() => gravar('outra'));
     });
     await cliente.withTransaction(() => gravar('depois'));
 
@@ -115,12 +115,94 @@ describe('transação dentro de transação', () => {
 
   it('se a de dentro não pôde ser desfeita, a de fora não confirma a metade que sobrou', async () => {
     falharEm('ROLLBACK TO SAVEPOINT sp1', 'io');
-    await expect(cliente.withTransaction(async () => {
+    await expect(cliente.withTransaction(async (tx) => {
       await gravar('fora');
-      await cliente.withTransaction(async () => { await gravar('dentro'); throw new Error('x'); }).catch(() => undefined);
+      await tx.withTransaction(async () => { await gravar('dentro'); throw new Error('x'); }).catch(() => undefined);
     })).rejects.toThrow('io');
     await cliente.withTransaction(() => gravar('depois'));
 
     expect(await gravadas()).toEqual(['depois']);
+  });
+});
+
+describe('transações de origens diferentes', () => {
+  const pausa = () => new Promise((resolve) => { setTimeout(resolve, 1); });
+
+  it('a segunda só começa quando a primeira termina, mesmo que a primeira falhe', async () => {
+    const passos: string[] = [];
+    const transacao = (nome: string, falha = false) => cliente.withTransaction(async () => {
+      passos.push(`${nome} começa`);
+      await gravar(nome);
+      await pausa();
+      passos.push(`${nome} termina`);
+      if (falha) throw new Error(nome);
+    });
+    const resultados = await Promise.allSettled([transacao('a', true), transacao('b'), transacao('c')]);
+
+    expect(resultados.map((x) => x.status)).toEqual(['rejected', 'fulfilled', 'fulfilled']);
+    expect(passos).toEqual(['a começa', 'a termina', 'b começa', 'b termina', 'c começa', 'c termina']);
+    expect(await gravadas()).toEqual(['b', 'c']);
+  });
+
+  it('quem espera demais desiste sem gravar e sem passar à frente nem travar quem vem depois', async () => {
+    cliente = new ExpoSQLiteDatabaseClient('teste.db', logger, 20);
+    let soltar!: () => void;
+    const primeira = cliente.withTransaction(async () => { await gravar('longa'); await new Promise<void>((resolve) => { soltar = resolve; }); });
+    await expect(cliente.withTransaction(() => gravar('desistiu'))).rejects.toThrow('database.transaction_wait_timeout');
+    const terceira = cliente.withTransaction(() => gravar('depois'));
+    await pausa();
+    soltar();
+    await Promise.all([primeira, terceira]);
+
+    expect(await gravadas()).toEqual(['depois', 'longa']);
+  });
+
+  it('aninhar pelo cliente, e não pelo `tx`, falha e desfaz tudo em vez de esperar para sempre', async () => {
+    cliente = new ExpoSQLiteDatabaseClient('teste.db', logger, 20);
+    await expect(cliente.withTransaction(async () => {
+      await gravar('fora');
+      await cliente.withTransaction(() => gravar('dentro'));
+    })).rejects.toThrow('database.transaction_wait_timeout');
+    await cliente.withTransaction(() => gravar('depois'));
+
+    expect(await gravadas()).toEqual(['depois']);
+  });
+});
+
+describe('fechar a transação que ficou presa', () => {
+  const prender = async () => {
+    falharEm('COMMIT', 'busy');
+    falharEm('ROLLBACK', 'io');
+    await expect(cliente.withTransaction(() => gravar('perdida'))).rejects.toThrow('busy');
+  };
+
+  it('se o SQLite já a tinha fechado, segue sem erro', async () => {
+    await prender();
+    db.exec('ROLLBACK');
+
+    await gravar('a');
+    expect(await gravadas()).toEqual(['a']);
+  });
+
+  it('chamadas simultâneas esperam o mesmo ROLLBACK', async () => {
+    await prender();
+    const comandos: string[] = [];
+    antesDe = (sql) => { comandos.push(sql); };
+    await Promise.all([gravar('a'), gravar('b'), gravar('c')]);
+
+    expect(comandos.filter((sql) => sql === 'ROLLBACK')).toHaveLength(1);
+    expect(await gravadas()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('fechar o banco encerra a transação presa: reaberto, não manda ROLLBACK', async () => {
+    await prender();
+    await cliente.close();
+    db = new Database(':memory:');
+    const comandos: string[] = [];
+    antesDe = (sql) => { comandos.push(sql); };
+    await gravar('a');
+
+    expect(comandos).not.toContain('ROLLBACK');
+    expect(await gravadas()).toEqual(['a']);
   });
 });

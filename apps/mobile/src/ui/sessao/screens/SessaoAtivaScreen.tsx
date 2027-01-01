@@ -23,6 +23,7 @@ import { AvisoSeriesApagadas } from '../components/AvisoSeriesApagadas';
 import { ExercicioCard } from '../components/ExercicioCard';
 import { SessaoAndamentoResumo } from '../components/SessaoAndamentoResumo';
 import { SubstituirExercicioModal } from '../components/SubstituirExercicioModal';
+import type { GravacoesEmCurso } from '../hooks/useGravacaoUnica';
 import type { SessaoAtivaControllerState } from '../hooks/useSessaoAtivaController';
 
 import { BiSetDetalheScreen } from './BiSetDetalheScreen';
@@ -113,21 +114,46 @@ export function SessaoAtivaScreen({
   };
   /** Exercícios cuja gravação falhou depois que a pessoa saiu da tela deles. */
   const [falhaForaDaTela, setFalhaForaDaTela] = useState<string[] | null>(null);
-  const avisandoFalha = async (inputs: RegistrarSerieInput[], gravar: () => Promise<boolean | void>) => {
+  const avisandoFalha = async <T,>(inputs: RegistrarSerieInput[], gravar: () => Promise<T>): Promise<T> => {
     const visita = visitaRef.current;
     const ids = [...new Set(inputs.map((i) => i.sessaoExercicioId))];
-    const gravou = await gravar();
-    if (gravou === false) {
-      if (visita !== visitaRef.current) setFalhaForaDaTela(ids);
+    const resultado = await gravar();
+    if (resultado === false || (typeof resultado === 'object' && resultado !== null)) {
+      if (visita !== visitaRef.current) setFalhaForaDaTela((antes) => [...new Set([...(antes ?? []), ...ids])]);
     } else {
-      setFalhaForaDaTela((antes) => (antes?.some((id) => ids.includes(id)) ? null : antes));
+      setFalhaForaDaTela((antes) => {
+        const restam = antes?.filter((id) => !ids.includes(id)) ?? [];
+        return restam.length > 0 ? restam : null;
+      });
     }
-    return gravou;
+    return resultado;
   };
   const registrarSerie = (input: RegistrarSerieInput) => avisandoFalha([input], () => onRegistrarSerie(input));
   const registrarLote = (inputs: RegistrarSerieInput[]) => avisandoFalha(inputs, () => onRegistrarSeriesEmLote(inputs));
   const [mediaViewerItem, setMediaViewerItem] = useState<{ nome: string; mediaLocal: string | null } | null>(null);
   const [confirmCancelarVisible, setConfirmCancelarVisible] = useState(false);
+  /** As gravações em curso de cada exercício, que continuam quando a pessoa sai da tela dele. */
+  const [gravacoes] = useState<GravacoesEmCurso>(() => new Map());
+  const finalizandoRef = useRef(false);
+  const [esperandoGravacao, setEsperandoGravacao] = useState(false);
+  /** Só finaliza depois do que ainda está gravando, e não finaliza se algo falhou ou se a pessoa foi para outra tela. */
+  const finalizar = async () => {
+    if (finalizandoRef.current) return;
+    finalizandoRef.current = true;
+    const visita = visitaRef.current;
+    try {
+      if (gravacoes.size > 0) {
+        setEsperandoGravacao(true);
+        const resultados = await Promise.allSettled(gravacoes.values());
+        if (visita !== visitaRef.current || resultados.some((r) => r.status === 'rejected' || r.value === 'falhou')) return;
+      }
+      await onFinalizar();
+    } finally {
+      finalizandoRef.current = false;
+      setEsperandoGravacao(false);
+    }
+  };
+  const finalizando = isFinalizing || esperandoGravacao;
   // A série não guarda descanso e a tela do exercício desmonta ao voltar: a
   // escolha de cada exercício fica aqui enquanto a sessão está aberta.
   const [descansos, setDescansos] = useState<Record<string, number | null>>({});
@@ -190,6 +216,7 @@ export function SessaoAtivaScreen({
               onEscolherDescanso={onEscolherDescanso}
               registroIncompleto={registrosIncompletos[grupoIds[0]]}
               onRegistroIncompleto={onRegistroIncompleto}
+              gravacoes={gravacoes}
               grupoColor={color}
               sessaoDeFicha={sessaoDeFicha}
               sugestoes={sugestoes}
@@ -203,7 +230,7 @@ export function SessaoAtivaScreen({
               onRegistrarSegmento={onRegistrarSegmento}
               onRemoverSegmento={onRemoverSegmento}
               onProximoExercicio={handleProximoExercicio}
-              onFinalizarSessao={() => { void onFinalizar(); }}
+              onFinalizarSessao={() => { void finalizar(); }}
               onBack={() => irPara(null)}
             />
             {avisoDeFalha}
@@ -229,6 +256,7 @@ export function SessaoAtivaScreen({
             sessaoDeFicha={sessaoDeFicha}
             descansoEscolhido={descansos[selectedExercicioId]}
             onEscolherDescanso={onEscolherDescanso}
+            gravacoes={gravacoes}
             sugestao={sugestoes[selectedExercicioId] ?? null}
             isLastExercicio={isLastExercicio}
             canFinalizar={temSerieValida}
@@ -244,7 +272,7 @@ export function SessaoAtivaScreen({
             onRegistrarSegmento={onRegistrarSegmento}
             onRemoverSegmento={onRemoverSegmento}
             onProximoExercicio={handleProximoExercicio}
-            onFinalizarSessao={() => { void onFinalizar(); }}
+            onFinalizarSessao={() => { void finalizar(); }}
             onBack={() => irPara(null)}
           />
           {avisoDeFalha}
@@ -408,26 +436,26 @@ export function SessaoAtivaScreen({
         ) : null}
 
         <Pressable
-          onPress={() => { void onFinalizar(); }}
-          disabled={isFinalizing || isCanceling || !temSerieValida}
+          onPress={() => { void finalizar(); }}
+          disabled={finalizando || isCanceling || !temSerieValida}
           style={({ pressed }) => [
             styles.finalizarButton,
             pressed ? styles.finalizarButtonPressed : null,
-            (isFinalizing || isCanceling || !temSerieValida) ? styles.finalizarButtonDisabled : null,
+            (finalizando || isCanceling || !temSerieValida) ? styles.finalizarButtonDisabled : null,
           ]}
         >
           <Text style={styles.finalizarButtonText}>
-            {isFinalizing ? t('sessao.ativa.finalizando') : t('sessao.ativa.finalizarSessaoBtn')}
+            {finalizando ? t('sessao.ativa.finalizando') : t('sessao.ativa.finalizarSessaoBtn')}
           </Text>
         </Pressable>
 
         <Pressable
           onPress={handleCancelar}
-          disabled={isFinalizing || isCanceling}
+          disabled={finalizando || isCanceling}
           style={({ pressed }) => [
             styles.cancelarButton,
             pressed ? styles.cancelarButtonPressed : null,
-            (isFinalizing || isCanceling) ? styles.cancelarButtonDisabled : null,
+            (finalizando || isCanceling) ? styles.cancelarButtonDisabled : null,
           ]}
         >
           <Text style={styles.cancelarButtonText}>

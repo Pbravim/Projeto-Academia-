@@ -26,7 +26,8 @@ import { SugestaoDoBloco } from '../components/SugestaoDoBloco';
 import { CampoCargaOpcional } from '../components/CampoCargaOpcional';
 import { useConfirmacaoUnica } from '../hooks/useConfirmacaoUnica';
 import { useDegrauForm } from '../hooks/useDegrauForm';
-import { type ResultadoGravacao, useGravacaoUnica } from '../hooks/useGravacaoUnica';
+import { type GravacoesEmCurso, type ResultadoGravacao, useGravacaoUnica } from '../hooks/useGravacaoUnica';
+import type { ResultadoDaSerie } from '../hooks/useSessaoAtivaController';
 import { formatFaixa } from '../../treinos/presenters/faixaReps';
 import { textoDaSerieComCargaOpcional } from '../presenters/buildUltimaSessaoViewModel';
 import { precisaDegrauPrescrito, mostraDescanso, formatSerieMetric } from '../presenters/segmentosPresentation';
@@ -51,7 +52,7 @@ interface Props {
   canFinalizar?: boolean;
   mediaOnline: string | null;
   mediaLocal: string | null;
-  onRegistrarSerie: (input: RegistrarSerieInput) => Promise<boolean | void>;
+  onRegistrarSerie: (input: RegistrarSerieInput) => Promise<ResultadoDaSerie | void>;
   onRegistrarSeriesEmLote: (inputs: RegistrarSerieInput[]) => Promise<boolean | void>;
   onDeleteSerie: (id: string) => Promise<void>;
   onUpdateSerie: (input: { serieId: string; cargaKg: number; repeticoes: number; observacao?: string | null }) => Promise<void>;
@@ -68,6 +69,8 @@ interface Props {
   onEscolherDescanso?: (sessaoExercicioId: string, segundos: number | null) => void;
   /** A sessão veio de uma ficha do personal: a carga opcional não é enviada a ele. */
   sessaoDeFicha?: boolean;
+  /** Gravações em curso da sessão: reabrir o exercício durante uma delas não deixa gravar de novo. */
+  gravacoes?: GravacoesEmCurso;
 }
 
 interface TimerState { total: number; runId: number }
@@ -111,6 +114,7 @@ export function ExercicioDetalheScreen({
   descansoEscolhido,
   onEscolherDescanso,
   sessaoDeFicha = false,
+  gravacoes,
 }: Props) {
   const c = useTheme();
   const locale = useLocale();
@@ -182,7 +186,7 @@ export function ExercicioDetalheScreen({
 
   const [obs, setObs] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
-  const gravacao = useGravacaoUnica();
+  const gravacao = useGravacaoUnica(sessaoExercicio.id, gravacoes);
   const isSubmittingSerie = gravacao.gravando;
 
   const bestSerieId = useMemo(() => (trackingType === 'reps_load' ? melhorSerieDaSessaoId(series) : null), [series, trackingType]);
@@ -360,9 +364,10 @@ export function ExercicioDetalheScreen({
   };
   /** Grava e só então limpa o formulário e inicia o descanso; na falha, mostra o erro e mantém o que foi digitado. */
   const enviarSerie = async (input: RegistrarSerieInput): Promise<ResultadoGravacao> => {
-    if ((await onRegistrarSerie(input)) === false) {
+    const resultado = await onRegistrarSerie(input);
+    if (typeof resultado === 'object') {
       if (cargaDigitadaRef.current) cargaDigitadaRef.current = { enviadaCom: null };
-      setFormError(t('sessao.errors.registrarSerie'));
+      setFormError(resultado.erro);
       return 'falhou';
     }
     if (input.segmentos) degrau2.prefillFrom(sessaoExercicio, metodo);

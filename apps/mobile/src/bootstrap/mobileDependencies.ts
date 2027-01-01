@@ -172,6 +172,7 @@ import { generateId } from '../shared/utils/generateId';
 import { medidasDoPersonal, pesosDoPersonal } from '../ui/medidas/medidasDoPersonal';
 
 import { databaseClient } from './databaseClient';
+import { emTransacao, salvandoEmTransacao } from './emTransacao';
 
 const peitoPress = peitoPressJson as SeedFile;
 const peitoFly = peitoFlyJson as SeedFile;
@@ -467,11 +468,11 @@ AppState.addEventListener('change', (next) => {
 });
 
 const listExercises = new ListExercisesUseCase(exerciseRepository);
-const cancelarSessaoUC = new CancelarSessaoUseCase({
+const cancelarSessaoUC = emTransacao(databaseClient, new CancelarSessaoUseCase({
   sessaoTreinoRepository,
   sessaoExercicioRepository,
   serieRegistradaRepository,
-});
+}));
 const baixarMidiaExercicio = new BaixarMidiaExercicioUseCase({ exerciseRepository, gerarThumb: gerarThumbMidia });
 const baixarMidiasTreino = new BaixarMidiasTreinoUseCase({
   exerciseRepository,
@@ -848,20 +849,20 @@ export const mobileDependencies = {
         idGenerator: () => generateId('serie'),
         database: databaseClient,
       }),
-      registrarSegmento: new RegistrarSegmentoUseCase({
+      registrarSegmento: emTransacao(databaseClient, new RegistrarSegmentoUseCase({
         serieRegistradaRepository,
         serieSegmentoRepository,
         sessaoExercicioRepository,
         sessaoTreinoRepository,
         idGenerator: () => generateId('segmento'),
-      }),
-      removerSegmento: new RemoverSegmentoUseCase({
+      })),
+      removerSegmento: emTransacao(databaseClient, new RemoverSegmentoUseCase({
         serieSegmentoRepository,
         serieRegistradaRepository,
         sessaoExercicioRepository,
         sessaoTreinoRepository,
-      }),
-      deleteSerie: new DeleteSerieUseCase({ serieRegistradaRepository }),
+      })),
+      deleteSerie: emTransacao(databaseClient, new DeleteSerieUseCase({ serieRegistradaRepository })),
       restaurarSerie: new RestaurarSerieUseCase({
         serieRegistradaRepository,
         serieSegmentoRepository,
@@ -869,15 +870,15 @@ export const mobileDependencies = {
         sessaoTreinoRepository,
         database: databaseClient,
       }),
-      updateSerie: new UpdateSerieUseCase({
+      updateSerie: emTransacao(databaseClient, new UpdateSerieUseCase({
         serieRegistradaRepository,
         sessaoExercicioRepository,
         sessaoTreinoRepository,
-      }),
-      toggleExercicioRealizado: new ToggleExercicioRealizadoUseCase({
+      })),
+      toggleExercicioRealizado: emTransacao(databaseClient, new ToggleExercicioRealizadoUseCase({
         sessaoTreinoRepository,
         sessaoExercicioRepository,
-      }),
+      })),
       addExercicioASessao: new AddExercicioASessaoUseCase({
         sessaoTreinoRepository,
         sessaoExercicioRepository,
@@ -886,7 +887,8 @@ export const mobileDependencies = {
         database: databaseClient,
       }),
       finalizarSessao: new FinalizarSessaoUseCase({
-        sessaoTreinoRepository,
+        // Só o `save`: a finalização ainda fala com a rede, e isso não pode segurar o banco.
+        sessaoTreinoRepository: salvandoEmTransacao(databaseClient, sessaoTreinoRepository),
         now: () => new Date(),
         aoFinalizar: async (sessao) => {
           // O relatório do ciclo do personal acompanha o treino recém-terminado; não segura a finalização.
@@ -903,11 +905,11 @@ export const mobileDependencies = {
         serieRegistradaRepository,
       }),
       cancelarSessao: cancelarSessaoUC,
-      atualizarMetodoSessaoExercicio: async (id: string, metodo: SessaoExercicioPrimitives['metodo']) => {
+      atualizarMetodoSessaoExercicio: (id: string, metodo: SessaoExercicioPrimitives['metodo']) => databaseClient.withTransaction(async () => {
         const se = await sessaoExercicioRepository.findById(id);
         if (!se) return;
         await sessaoExercicioRepository.save(se.withMetodo(metodo));
-      },
+      }),
       sugerirProgressao: new SugerirProgressaoUseCase({ historicoRepository }),
       sugerirSubstitutos: new SugerirSubstitutosUseCase({
         sessaoExercicioRepository,

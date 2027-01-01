@@ -19,6 +19,11 @@ export interface RegistrarSerieSegmentoInput {
 }
 
 export interface RegistrarSerieInput {
+  /**
+   * Id da série, quando quem chama pode precisar repetir o pedido: repetir com o mesmo id grava a mesma série
+   * (com os valores do último pedido), nunca uma segunda.
+   */
+  id?: string;
   sessaoExercicioId: string;
   cargaKg?: number;
   repeticoes?: number;
@@ -52,6 +57,12 @@ export class RegistrarSerieUseCase {
    * @throws {SerieValidationError} cargaKg < 0 ou repeticoes < 1
    */
   async execute(input: RegistrarSerieInput): Promise<SerieRegistradaPrimitives> {
+    // A leitura também fica na transação: enquanto espera a vez, outra gravação pode mudar o exercício ou a sessão.
+    const { database } = this.dependencies;
+    return database ? database.withTransaction(() => this.registrar(input)) : this.registrar(input);
+  }
+
+  private async registrar(input: RegistrarSerieInput): Promise<SerieRegistradaPrimitives> {
     const sessaoExercicio = await this.dependencies.sessaoExercicioRepository.findById(
       input.sessaoExercicioId
     );
@@ -63,59 +74,52 @@ export class RegistrarSerieUseCase {
     if (!sessao?.isAtiva()) throw new SessaoEncerradaError();
 
     // Segmentos (degraus) so existem para reps_load — mesma invariante de
-    // RegistrarSegmentoUseCase. Falha antes de abrir a transacao: nenhuma serie
+    // RegistrarSegmentoUseCase. Falha antes de gravar: nenhuma serie
     // deve ser gravada sob uma mae que nao aceita degrau (achado #3, revisao 1).
     if ((input.segmentos?.length ?? 0) > 0 && sessaoExercicio.toPrimitives().trackingTypeSnapshot !== 'reps_load') {
       throw new SessaoValidationError('Segmentos so existem para exercicios de carga x repeticoes.');
     }
 
-    let serie!: SerieRegistrada;
+    // MAX(ordem)+1, nao COUNT+1: deletar uma serie do meio (soft-delete) deixa um gap;
+    // COUNT+1 reutilizaria um ordem ja existente e duplicaria a coluna `Serie` no CSV.
+    const maxOrdem = await this.dependencies.serieRegistradaRepository.maxOrdemBySessaoExercicioId(
+      input.sessaoExercicioId
+    );
+    // Pedido repetido que na verdade já tinha entrado: a série é a mesma, no mesmo lugar.
+    const anterior = input.id ? await this.dependencies.serieRegistradaRepository.findById(input.id) : null;
+    const sePrimitives = sessaoExercicio.toPrimitives();
+    const serie = SerieRegistrada.create({
+      id: input.id ?? this.dependencies.idGenerator(),
+      sessaoExercicioId: input.sessaoExercicioId,
+      tipoSerie: input.tipoSerie ?? 'valida',
+      ordem: anterior?.toPrimitives().ordem ?? maxOrdem + 1,
+      cargaKg: input.cargaKg,
+      repeticoes: input.repeticoes,
+      duracaoSegundos: input.duracaoSegundos,
+      distanciaMetros: input.distanciaMetros,
+      intensidade: input.intensidade,
+      observacao: input.observacao,
+      trackingType: sePrimitives.trackingTypeSnapshot as 'reps_load' | 'cardio' | 'hold' | 'reps_only',
+      cargaOpcional: ehCargaOpcional(sePrimitives.exercicioId),
+    });
+    await this.dependencies.serieRegistradaRepository.save(serie);
+    if (anterior) await this.dependencies.serieSegmentoRepository.deleteBySerieIds([serie.toPrimitives().id]);
 
-    const saveNew = async () => {
-      // MAX(ordem)+1, nao COUNT+1: deletar uma serie do meio (soft-delete) deixa um gap;
-      // COUNT+1 reutilizaria um ordem ja existente e duplicaria a coluna `Serie` no CSV.
-      const maxOrdem = await this.dependencies.serieRegistradaRepository.maxOrdemBySessaoExercicioId(
-        input.sessaoExercicioId
-      );
-      const sePrimitives = sessaoExercicio.toPrimitives();
-      serie = SerieRegistrada.create({
+    for (const [index, segmentoInput] of (input.segmentos ?? []).entries()) {
+      const segmento = SerieSegmento.create({
         id: this.dependencies.idGenerator(),
-        sessaoExercicioId: input.sessaoExercicioId,
-        tipoSerie: input.tipoSerie ?? 'valida',
-        ordem: maxOrdem + 1,
-        cargaKg: input.cargaKg,
-        repeticoes: input.repeticoes,
-        duracaoSegundos: input.duracaoSegundos,
-        distanciaMetros: input.distanciaMetros,
-        intensidade: input.intensidade,
-        observacao: input.observacao,
-        trackingType: sePrimitives.trackingTypeSnapshot as 'reps_load' | 'cardio' | 'hold' | 'reps_only',
-        cargaOpcional: ehCargaOpcional(sePrimitives.exercicioId),
+        serieId: serie.toPrimitives().id,
+        ordem: index + 2,
+        cargaKg: segmentoInput.cargaKg,
+        repeticoes: segmentoInput.repeticoes,
+        descansoSegundos: segmentoInput.descansoSegundos,
       });
-      await this.dependencies.serieRegistradaRepository.save(serie);
-
-      for (const [index, segmentoInput] of (input.segmentos ?? []).entries()) {
-        const segmento = SerieSegmento.create({
-          id: this.dependencies.idGenerator(),
-          serieId: serie.toPrimitives().id,
-          ordem: index + 2,
-          cargaKg: segmentoInput.cargaKg,
-          repeticoes: segmentoInput.repeticoes,
-          descansoSegundos: segmentoInput.descansoSegundos,
-        });
-        await this.dependencies.serieSegmentoRepository.save(segmento);
-      }
-
-      // Move atualizarCargaSeNecessario inside transaction for atomicity
-      const gravada = { ...input, cargaKg: serie.toPrimitives().cargaKg ?? undefined };
-      await this.atualizarCargaSeNecessario(gravada, sePrimitives, sessao.toPrimitives().treinoId);
-    };
-
-    if (this.dependencies.database) {
-      await this.dependencies.database.withTransaction(saveNew);
-    } else {
-      await saveNew();
+      await this.dependencies.serieSegmentoRepository.save(segmento);
     }
+
+    // Move atualizarCargaSeNecessario inside transaction for atomicity
+    const gravada = { ...input, cargaKg: serie.toPrimitives().cargaKg ?? undefined };
+    await this.atualizarCargaSeNecessario(gravada, sePrimitives, sessao.toPrimitives().treinoId);
 
     return serie.toPrimitives();
   }

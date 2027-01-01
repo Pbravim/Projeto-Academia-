@@ -25,7 +25,7 @@ import { RestTimerBanner } from '../components/RestTimerBanner';
 import { DegrauChip } from '../components/SerieRow';
 import { useConfirmacaoUnica } from '../hooks/useConfirmacaoUnica';
 import { parseDegrauInput, useDegrauForm } from '../hooks/useDegrauForm';
-import { type ResultadoGravacao, useGravacaoUnica } from '../hooks/useGravacaoUnica';
+import { type GravacoesEmCurso, type ResultadoGravacao, useGravacaoUnica } from '../hooks/useGravacaoUnica';
 import { formatSerieMetric, mostraDescanso, precisaDegrauPrescrito } from '../presenters/segmentosPresentation';
 import { aceitaCargaOpcional, cargaParaCampo, lerCargaOpcional, semZeroAEsquerda, valoresIniciais } from '../valoresDoFormulario';
 
@@ -78,6 +78,8 @@ interface Props {
    * porque ela desmonta ao voltar e a retomada se perderia.
    */
   registroIncompleto?: Map<string, number> | null;
+  /** Gravações em curso da sessão: reabrir o grupo durante uma delas não deixa gravar de novo. */
+  gravacoes?: GravacoesEmCurso;
   onRegistroIncompleto?: (primeiroSessaoExercicioId: string, alvos: Map<string, number> | null) => void;
 }
 
@@ -102,6 +104,7 @@ export function BiSetDetalheScreen({
   sessaoDeFicha = false,
   registroIncompleto = null,
   onRegistroIncompleto,
+  gravacoes,
 }: Props) {
   const c = useTheme();
   const locale = useLocale();
@@ -160,7 +163,7 @@ export function BiSetDetalheScreen({
   const degrauVisivel = degrauAberto !== null && grupoItens[degrauAberto.exIdx]?.series[degrauAberto.setIdx] !== undefined;
   useFecharComVoltar(degrauVisivel, () => setDegrauAberto(null));
   const [formError, setFormError] = useState<string | null>(null);
-  const gravacao = useGravacaoUnica();
+  const gravacao = useGravacaoUnica(grupoItens[0]?.sessaoExercicio.id ?? '', gravacoes);
   const isSubmitting = gravacao.gravando;
   const [deletingSetIndexes, setDeletingSetIndexes] = useState<Set<number>>(new Set());
 
