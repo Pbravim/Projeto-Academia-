@@ -473,13 +473,19 @@ interface MediaFieldsProps {
   mediaLocal: string | null;
   onChangeOnline: (value: string) => void;
   onChangeLocal: (value: string | null) => void;
+  /** A cópia continua se este bloco for recolhido: quem guarda o formulário é que sabe que ela não terminou. */
+  emPreparo?: boolean;
+  onIniciarPreparo?: () => () => void;
 }
 
-export function MediaFields({ exercicioId, mediaOnline, mediaLocal, onChangeOnline, onChangeLocal }: MediaFieldsProps) {
+export function MediaFields({
+  exercicioId, mediaOnline, mediaLocal, onChangeOnline, onChangeLocal, emPreparo = false, onIniciarPreparo,
+}: MediaFieldsProps) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeMediaStyles(c), [c]);
-  const [picking, setPicking] = useState(false);
+  const [escolhendo, setEscolhendo] = useState(false);
+  const picking = escolhendo || emPreparo;
   const [permDialogVisible, setPermDialogVisible] = useState(false);
 
   const localFileName = mediaLocal ? nomeVisivelDaMidia(mediaLocal) || t('exercises.media.arquivoFallback') : null;
@@ -490,7 +496,8 @@ export function MediaFields({ exercicioId, mediaOnline, mediaLocal, onChangeOnli
       setPermDialogVisible(true);
       return;
     }
-    setPicking(true);
+    setEscolhendo(true);
+    const terminarPreparo = onIniciarPreparo?.();
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['videos', 'images'],
@@ -502,7 +509,8 @@ export function MediaFields({ exercicioId, mediaOnline, mediaLocal, onChangeOnli
       // Nada do arquivo gravado é tocado aqui: a troca só acontece ao salvar (#297).
       onChangeLocal(await guardarMidiaProvisoria(exercicioId, result.assets[0].uri));
     } finally {
-      setPicking(false);
+      setEscolhendo(false);
+      terminarPreparo?.();
     }
   };
 

@@ -62,6 +62,11 @@ export class InMemoryExerciseRepository implements ExerciseRepository {
     this.exercisesById.set(id, updated);
   }
 
+  async corrigirMidiaLocal(id: string, perdida: string, achada: string): Promise<void> {
+    const p = this.exercisesById.get(id)?.toPrimitives();
+    if (p?.mediaLocal === perdida) this.exercisesById.set(id, Exercise.restore({ ...p, mediaLocal: achada }));
+  }
+
   private readonly alternativasById = new Map<string, Set<string>>();
   private readonly equivalentById = new Map<string, Set<string>>();
   private readonly muscleGroupById = new Map<string, Set<string>>();

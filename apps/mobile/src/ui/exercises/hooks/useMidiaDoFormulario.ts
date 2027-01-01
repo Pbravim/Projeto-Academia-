@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import type { ExerciseRepository } from '../../../domain/exercises/repositories/ExerciseRepository';
 import {
-  apagarMidia, devolverMidia, ehMidiaProvisoria, listarMidiasProvisorias, mesmaMidia, midiaJaPromovida, moverMidia, nomeDaMidiaNova,
+  apagarMidia, devolverMidia, ehMidiaProvisoria, listarMidiasProvisorias, mesmaMidia, moverMidia, nomeDaMidiaNova, procurarMidiasPerdidas,
   promoverMidia,
 } from '../../../infrastructure/exercises/midiaProvisoria';
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
@@ -29,6 +29,13 @@ export function useMidiaDoFormulario({ exerciseRepository, logger }: { exerciseR
   /** Muda a cada formulário aberto ou fechado: uma cópia que termina depois disso já não tem onde entrar. */
   const formularioRef = useRef(0);
   const orfasRef = useRef<string[]>([]);
+  /** Uma mídia está sendo escolhida e copiada: salvar agora gravaria sem ela. A ref vale antes do próximo render. */
+  const emPreparoRef = useRef(false);
+  const [midiaEmPreparo, setMidiaEmPreparo] = useState(false);
+  const marcarPreparo = useCallback((emPreparo: boolean) => {
+    emPreparoRef.current = emPreparo;
+    setMidiaEmPreparo(emPreparo);
+  }, []);
 
   /** Só apaga o que nenhum exercício usa; na dúvida, o arquivo fica. */
   const apagarSeLivre = useCallback(async (uri: string) => {
@@ -51,8 +58,9 @@ export function useMidiaDoFormulario({ exerciseRepository, logger }: { exerciseR
   /** O formulário fechou ou passou a outro exercício: a escolha não salva é descartada. */
   const encerrarFormulario = useCallback(() => {
     formularioRef.current += 1;
+    marcarPreparo(false);
     trocarEscolhida(null);
-  }, [trocarEscolhida]);
+  }, [marcarPreparo, trocarEscolhida]);
 
   useEffect(() => {
     // Antes de qualquer escolha: o que for copiado daqui em diante não entra na lista.
@@ -62,21 +70,30 @@ export function useMidiaDoFormulario({ exerciseRepository, logger }: { exerciseR
   encerrarRef.current = encerrarFormulario;
   useEffect(() => () => encerrarRef.current(), []);
 
-  /** Com o catálogo lido, apaga os provisórios que um formulário interrompido deixou. Uma vez por abertura. */
-  const limparOrfas = useCallback(async (exercicios: ExercisePrimitives[]) => {
-    const orfas = orfasRef.current;
-    orfasRef.current = [];
-    for (const uri of orfas) await apagarSeLivre(uri);
-    for (const { id, mediaOnline, mediaLocal } of exercicios) {
-      const definitiva = midiaJaPromovida(id, mediaLocal);
-      if (!definitiva) continue;
+  /** Liga de novo os exercícios cujo arquivo gravado não existe ao que está no aparelho, e devolve a lista corrigida. */
+  const recuperarPerdidas = useCallback(async (exercicios: ExercisePrimitives[]): Promise<ExercisePrimitives[]> => {
+    const achadas = new Map<string, string>();
+    for (const { id, perdida, achada } of procurarMidiasPerdidas(exercicios)) {
       try {
-        await exerciseRepository.updateMedia(id, mediaOnline, definitiva);
+        await exerciseRepository.corrigirMidiaLocal(id, perdida, achada);
+        invalidateMediaCache(achada);
+        achadas.set(id, achada);
       } catch (error) {
         logger.error('exercise_catalog.recover_media_failed', error, { id });
       }
     }
-  }, [apagarSeLivre, exerciseRepository, logger]);
+    return achadas.size === 0 ? exercicios : exercicios.map((e) => ({ ...e, mediaLocal: achadas.get(e.id) ?? e.mediaLocal }));
+  }, [exerciseRepository, logger]);
+
+  /**
+   * Apaga os provisórios que um formulário interrompido deixou. Uma vez por abertura, com o catálogo lido e depois de
+   * `recuperarPerdidas`.
+   */
+  const limparOrfas = useCallback(async () => {
+    const orfas = orfasRef.current;
+    orfasRef.current = [];
+    for (const uri of orfas) await apagarSeLivre(uri);
+  }, [apagarSeLivre]);
 
   const formularioDoRender = formularioRef.current;
   /** Devolve `false` se o formulário que pediu o arquivo já fechou. */
@@ -88,6 +105,13 @@ export function useMidiaDoFormulario({ exerciseRepository, logger }: { exerciseR
     }
     trocarEscolhida(provisoria);
     return true;
+  };
+
+  /** Chamada ao abrir a galeria; devolve o que chamar quando a cópia terminar, der erro ou a escolha for cancelada. */
+  const iniciarPreparo = (): (() => void) => {
+    if (formularioDoRender !== formularioRef.current) return () => undefined;
+    marcarPreparo(true);
+    return () => { if (formularioDoRender === formularioRef.current) marcarPreparo(false); };
   };
 
   /** Depois de uma falha ao gravar: o arquivo volta ao nome provisório, a não ser que o banco já aponte para ele. */
@@ -158,5 +182,8 @@ export function useMidiaDoFormulario({ exerciseRepository, logger }: { exerciseR
     }
   };
 
-  return { escolher, encerrarFormulario, limparOrfas, salvarEdicao, salvarNovo };
+  return {
+    escolher, encerrarFormulario, recuperarPerdidas, limparOrfas, salvarEdicao, salvarNovo,
+    midiaEmPreparo, emPreparoRef, iniciarPreparo,
+  };
 }

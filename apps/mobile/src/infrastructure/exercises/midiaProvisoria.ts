@@ -63,16 +63,18 @@ export function apagarMidia(uri: string): void {
   } catch { /* a limpeza da próxima abertura tenta de novo */ }
 }
 
-/** Os provisórios que já estão na pasta: na abertura do catálogo, são de um formulário que não chegou ao fim. */
-export function listarMidiasProvisorias(): string[] {
+function listarMidias(): string[] {
   try {
     const dir = pasta();
     if (!dir.exists) return [];
-    return dir.list().filter((item) => item instanceof File).map((item) => item.uri).filter(ehMidiaProvisoria);
+    return dir.list().filter((item) => item instanceof File).map((item) => item.uri);
   } catch {
     return [];
   }
 }
+
+/** Os provisórios que já estão na pasta: na abertura do catálogo, são de um formulário que não chegou ao fim. */
+export const listarMidiasProvisorias = (): string[] => listarMidias().filter(ehMidiaProvisoria);
 
 /** Compara pelo nome: no iOS a pasta do app pode mudar de caminho entre uma versão e outra. */
 export function mesmaMidia(a: string, b: string | null): boolean {
@@ -83,7 +85,7 @@ export function mesmaMidia(a: string, b: string | null): boolean {
  * O app fechou entre mover a mídia de um exercício novo e gravar o caminho: devolve o arquivo definitivo, se o
  * provisório que o banco cita não existe mais.
  */
-export function midiaJaPromovida(exercicioId: string, mediaLocal: string | null): string | null {
+function midiaJaPromovida(exercicioId: string, mediaLocal: string | null): string | null {
   if (!ehMidiaProvisoria(mediaLocal)) return null;
   try {
     const definitiva = new File(Paths.document, 'exercises', nomeDaMidiaNova(exercicioId, mediaLocal));
@@ -91,4 +93,56 @@ export function midiaJaPromovida(exercicioId: string, mediaLocal: string | null)
   } catch {
     return null;
   }
+}
+
+/** O arquivo de mesmo nome neste aparelho; `null` se o caminho, vindo de outro, não leva a nada aqui. */
+export function midiaDesteAparelho(uri: string): string | null {
+  try {
+    const arquivo = new File(pasta(), nomeDoArquivo(uri));
+    return arquivo.exists ? arquivo.uri : null;
+  } catch {
+    return null;
+  }
+}
+
+/** O que vem depois de `<id>_local` no nome definitivo: a data da troca (`promoverMidia`) ou nada, em versões anteriores. */
+const RESTO_DO_NOME = /^(?:-(\d+)-[a-z0-9]+)?\.\w{1,5}$/;
+
+function midiaMaisRecente(exercicioId: string, arquivos: string[]): string | null {
+  let achada: string | null = null;
+  let dataDaAchada = -1;
+  for (const uri of arquivos) {
+    const nome = nomeDoArquivo(uri);
+    const resto = nome.startsWith(`${exercicioId}_local`) ? RESTO_DO_NOME.exec(nome.slice(`${exercicioId}_local`.length)) : null;
+    if (!resto) continue;
+    const data = Number(resto[1] ?? 0);
+    if (data > dataDaAchada) [achada, dataDaAchada] = [uri, data];
+  }
+  return achada;
+}
+
+function naoExiste(uri: string): boolean {
+  try {
+    return !new File(uri).exists;
+  } catch {
+    return false;
+  }
+}
+
+export interface MidiaReencontrada { id: string; perdida: string; achada: string }
+
+/**
+ * Exercícios cujo caminho gravado não existe (backup do banco restaurado depois de uma troca, caminho de outro
+ * aparelho) e que têm um arquivo aqui. Sem arquivo, o exercício fica de fora: nada é inventado nem apagado.
+ */
+export function procurarMidiasPerdidas(exercicios: { id: string; mediaLocal: string | null }[]): MidiaReencontrada[] {
+  let arquivos: string[] | null = null;
+  const reencontradas: MidiaReencontrada[] = [];
+  for (const { id, mediaLocal } of exercicios) {
+    if (!mediaLocal?.startsWith('file://') || !naoExiste(mediaLocal)) continue;
+    arquivos ??= listarMidias();
+    const achada = midiaJaPromovida(id, mediaLocal) ?? arquivos.find((uri) => mesmaMidia(uri, mediaLocal)) ?? midiaMaisRecente(id, arquivos);
+    if (achada) reencontradas.push({ id, perdida: mediaLocal, achada });
+  }
+  return reencontradas;
 }

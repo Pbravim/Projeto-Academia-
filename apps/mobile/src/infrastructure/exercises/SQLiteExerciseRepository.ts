@@ -45,6 +45,8 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
     private readonly database: SQLiteDatabaseClient,
     /** Salvar ou excluir um exercício pode encerrar um aviso de renomeação que está na tela. */
     private readonly aoSalvarOuExcluir: () => void = () => undefined,
+    /** O arquivo daqui para um caminho `file://` recebido da conta; `null` se ele só existe em outro aparelho. */
+    private readonly midiaDesteAparelho: (uri: string) => string | null = () => null,
   ) {}
 
   // Catálogo inteiro já lido (500+ linhas, três JSON.parse cada). Toda tela que
@@ -235,6 +237,12 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
       'UPDATE exercises SET media_online = ?, media_local = ?, updated_at = ?, dirty = 1 WHERE id = ?',
       [mediaOnline, mediaLocal, nowIso(), id]
     );
+  }
+
+  async corrigirMidiaLocal(id: string, perdida: string, achada: string): Promise<void> {
+    await this.gravando(() => this.database.run(
+      'UPDATE exercises SET media_local = ? WHERE id = ? AND media_local = ?', [achada, id, perdida],
+    ));
   }
 
   async listAlternativas(exercicioId: string): Promise<Exercise[]> {
@@ -552,6 +560,10 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
     // UPSERT (não REPLACE): REPLACE dispararia o ON DELETE CASCADE das tabelas
     // de alternativas em cada pull, apagando os links locais.
     // Mídia: no catálogo vale a regra da carga (#137), preenche o vazio e nunca apaga a do aparelho.
+    // O arquivo nunca viaja (#297): o deste aparelho fica, e o caminho de um que só existe em outro não entra.
+    const arquivo = r.mediaLocal?.startsWith('file://') ? r.mediaLocal : null;
+    const mediaLocal = arquivo ? this.midiaDesteAparelho(arquivo) : r.mediaLocal;
+    const soEmOutroAparelho = arquivo !== null && mediaLocal === null;
     await this.database.run(
       `INSERT INTO exercises
          (id, name, normalized_name, group_muscle, category, equipment, load_unit,
@@ -569,7 +581,7 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
          load_unit           = excluded.load_unit,
          is_custom           = excluded.is_custom,
          media_online        = CASE WHEN excluded.is_custom = 0 OR exercises.catalog_version = ${VERSAO_PROVISORIA} THEN COALESCE(exercises.media_online, excluded.media_online) ELSE excluded.media_online END,
-         media_local         = CASE WHEN excluded.is_custom = 0 OR exercises.catalog_version = ${VERSAO_PROVISORIA} THEN COALESCE(exercises.media_local, excluded.media_local) ELSE excluded.media_local END,
+         media_local         = CASE WHEN exercises.media_local LIKE 'file://%' OR ? THEN exercises.media_local WHEN excluded.is_custom = 0 OR exercises.catalog_version = ${VERSAO_PROVISORIA} THEN COALESCE(exercises.media_local, excluded.media_local) ELSE excluded.media_local END,
          musculo_alvo        = excluded.musculo_alvo,
          movement_pattern    = excluded.movement_pattern,
          stabilizers         = excluded.stabilizers,
@@ -588,10 +600,10 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
        WHERE exercises.dirty = 0 OR ${relogio('excluded')} >= ${relogio('exercises')}
           OR exercises.catalog_version = ${VERSAO_PROVISORIA}`,
       [r.id, r.name, r.normalizedName, r.groupMuscle, r.category, r.equipment,
-       r.loadUnit, r.isCustom ? 1 : 0, r.mediaOnline, r.mediaLocal, r.musculoAlvo,
+       r.loadUnit, r.isCustom ? 1 : 0, r.mediaOnline, mediaLocal, r.musculoAlvo,
        r.movementPattern, r.stabilizers, r.executionType, r.nameVariations,
        r.primaryEquipment, r.secondaryEquipment, r.catalogVersion, r.trackingType,
-       r.createdAt, r.updatedAt, r.deletedAt]
+       r.createdAt, r.updatedAt, r.deletedAt, soEmOutroAparelho ? 1 : 0]
     );
     if (nomeAnterior !== null && (r.deletedAt !== null || nomeAnterior !== r.normalizedName)) {
       await devolverNomeAoCatalogo(this.database, nomeAnterior);

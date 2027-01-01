@@ -802,6 +802,7 @@ export const ptBR = {
       arquivoFallback: 'arquivo',
       remover: 'Remover',
       selecionando: 'Selecionando...',
+      preparando: 'Preparando mídia...',
       selecionarGaleria: 'Selecionar da galeria',
       permTitle: 'Permissão necessária',
       permMessage: 'Permita o acesso à galeria nas configurações do dispositivo.',

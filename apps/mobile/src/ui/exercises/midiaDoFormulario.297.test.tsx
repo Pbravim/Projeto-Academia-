@@ -104,6 +104,7 @@ function Formulario({ dependencies }: { dependencies: ExerciseCatalogControllerD
     key: estado.editingExerciseId ?? 'novo',
     exercicioId: estado.editingExerciseId, mediaOnline: estado.draft.mediaOnline, mediaLocal: estado.draft.mediaLocal,
     onChangeOnline: (v: string) => estado.onChangeField('mediaOnline', v), onChangeLocal: estado.onChangeMediaLocal,
+    emPreparo: estado.midiaEmPreparo, onIniciarPreparo: estado.onIniciarPreparoDaMidia,
   });
 }
 
@@ -235,6 +236,70 @@ describe('editar', () => {
     expect(await conteudoGravado()).toBe('nova');
   });
 
+  it('o salvar falha e a pessoa desiste: o arquivo escolhido volta a ser descartável', async () => {
+    await remover();
+    await escolher();
+    vi.spyOn(repo, 'save').mockRejectedValueOnce(new Error('banco ocupado'));
+    await salvar();
+    await cancelar();
+    expect(naPasta()).toEqual([[ANTIGA, 'antiga']]);
+  });
+
+  it('o salvar falha com o formulário já fechado: o arquivo escolhido não sobra', async () => {
+    await remover();
+    await escolher();
+    let falhar!: (erro: Error) => void;
+    vi.spyOn(repo, 'save').mockReturnValueOnce(new Promise((_r, rejeitar) => { falhar = rejeitar; }));
+    let salvando!: Promise<void>;
+    await act(async () => { salvando = estado.onSubmit(); });
+    await esperar();
+    await cancelar();
+    expect(naPasta()).toHaveLength(2);
+    await act(async () => { falhar(new Error('banco ocupado')); await salvando; });
+    await esperar();
+    expect(naPasta()).toEqual([[ANTIGA, 'antiga']]);
+    expect(await midiaGravada()).toBe(ANTIGA);
+  });
+
+  describe('enquanto a mídia é copiada', () => {
+    let responder!: (r: unknown) => void;
+    beforeEach(async () => {
+      await remover();
+      galeria.launchImageLibraryAsync.mockReturnValueOnce(new Promise((r) => { responder = r; }));
+      await escolher();
+    });
+    const terminar = async (resposta: unknown) => { await act(async () => { responder(resposta); }); await esperar(); };
+
+    it('salvar espera: nada é gravado nem apagado, e depois vai com a mídia nova', async () => {
+      expect(estado.midiaEmPreparo).toBe(true);
+      await salvar();
+      expect(estado.editingExerciseId).toBe('meu');
+      expect(await conteudoGravado()).toBe('antiga');
+
+      await terminar({ canceled: false, assets: [{ uri: GALERIA }] });
+      expect(estado.midiaEmPreparo).toBe(false);
+      await salvar();
+      expect(await conteudoGravado()).toBe('nova');
+    });
+
+    it('desistir da escolha libera o salvar', async () => {
+      await terminar({ canceled: true, assets: null });
+      expect(estado.midiaEmPreparo).toBe(false);
+    });
+
+    it('a cópia de um formulário fechado não prende nem libera o seguinte', async () => {
+      await abrirEdicao('outro');
+      expect(estado.midiaEmPreparo).toBe(false);
+      let segunda!: (r: unknown) => void;
+      galeria.launchImageLibraryAsync.mockReturnValueOnce(new Promise((r) => { segunda = r; }));
+      await escolher();
+      await terminar({ canceled: false, assets: [{ uri: GALERIA }] });
+      expect(estado.midiaEmPreparo).toBe(true);
+      await act(async () => { segunda({ canceled: true, assets: null }); });
+      expect(estado.midiaEmPreparo).toBe(false);
+    });
+  });
+
   it('a cópia que termina depois de o formulário fechar não entra no próximo', async () => {
     await remover();
     let responder!: (r: unknown) => void;
@@ -303,6 +368,48 @@ describe('app fechado com o formulário aberto', () => {
     disco.arquivos.set(`${PASTA}/outro.mp4`, 'nova');
     await abrirApp();
     expect(await conteudoGravado('outro')).toBe('nova');
+  });
+});
+
+describe('o caminho gravado não existe neste aparelho', () => {
+  it('backup do banco restaurado depois de uma troca: o exercício volta a apontar para a mídia que ficou', async () => {
+    await abrirApp();
+    await abrirEdicao();
+    await remover();
+    await escolher();
+    await salvar();
+    await act(async () => { tela.unmount(); });
+    await repo.save(exercicio('meu', 'Supino Meu', ANTIGA)); // o banco do backup
+
+    await abrirApp();
+    expect(await conteudoGravado()).toBe('nova');
+    expect(estado.exercises.find((e) => e.id === 'meu')?.mediaLocal).toBe(await midiaGravada());
+    expect(naPasta()).toHaveLength(1);
+  });
+
+  it('fica com a troca mais recente do próprio exercício, nunca com um provisório, e nada é apagado além dele', async () => {
+    disco.arquivos.delete(ANTIGA);
+    const recente = `${PASTA}/meu_local-200-b.mov`;
+    const outras = [`${PASTA}/meu_local-99-a.mp4`, recente, `${PASTA}/meu_local.gif`, `${PASTA}/meu_local2_local-9999-c.mp4`];
+    const provisorio = `${PASTA}/meu_local.mp4.provisorio-5000-d.mp4`;
+    for (const uri of [...outras, provisorio]) disco.arquivos.set(uri, uri);
+    await abrirApp();
+    expect(await midiaGravada()).toBe(recente);
+    expect(naPasta().map(([uri]) => uri).sort()).toEqual([...outras].sort());
+  });
+
+  it('sem nenhum arquivo dele, o exercício fica como está', async () => {
+    disco.arquivos.delete(ANTIGA);
+    disco.arquivos.set(`${PASTA}/outro_local-1-a.mp4`, 'de outro');
+    await abrirApp();
+    expect(await midiaGravada()).toBe(ANTIGA);
+    expect(naPasta()).toHaveLength(1);
+  });
+
+  it('se o arquivo gravado existe, um mais recente não toma o lugar dele', async () => {
+    disco.arquivos.set(`${PASTA}/meu_local-200-b.mp4`, 'x');
+    await abrirApp();
+    expect(await midiaGravada()).toBe(ANTIGA);
   });
 });
 

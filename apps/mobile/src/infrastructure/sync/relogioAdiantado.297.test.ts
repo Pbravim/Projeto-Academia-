@@ -247,6 +247,30 @@ it('envio recusado: a versão velha do servidor não apaga a edição daqui', as
   expect(await a.ler('treinoExercicios')).toEqual({ valor: 77, updated_at: em(125), dirty: 1 });
 });
 
+it.each([
+  ['a edição daqui não vira exclusão confirmada', null, em(0.05)],
+  ['a exclusão daqui não é dada como feita', em(125), null],
+])('envio recusado com o mesmo conteúdo, mas um lado excluído: %s', async (_caso, excluidaAqui, excluidaLa) => {
+  servidor.recusadas.add('te');
+  servidor.linha('treinoExercicios', 'te')!.deletedAt = excluidaLa;
+  await a.db.run(`UPDATE treino_exercicios SET updated_at = ?, deleted_at = ?, dirty = 1 WHERE id = 'te'`, [em(125), excluidaAqui]);
+  servidor.agora = em(0.1);
+  await a.sincronizar();
+  expect(await a.db.getFirst(`SELECT updated_at, deleted_at, dirty FROM treino_exercicios WHERE id = 'te'`))
+    .toEqual({ updated_at: em(125), deleted_at: excluidaAqui, dirty: 1 });
+});
+
+it('treino editado e arquivado: a edição é confirmada mesmo que o arquivamento volte diferente', async () => {
+  await a.editar('treinos', em(125));
+  await new SQLiteTreinoRepository(a.db).setArquivado('tr', true);
+  servidor.agora = em(5);
+  await a.sincronizar();
+  // O servidor daqui devolve o arquivamento como estava nele.
+  expect(a.enviado!.treinos[0]).toMatchObject({ arquivado: true });
+  expect(servidor.linha('treinos', 'tr')).toMatchObject({ arquivado: false });
+  expect(await a.ler('treinos')).toEqual({ valor: 'Editado', updated_at: em(125), dirty: 0 });
+});
+
 it('sessão cuja ficha a conta não conhece: confirmada mesmo voltando sem a ligação', async () => {
   const novo = await new Aparelho(new Servidor()).preparar();
   await novo.criarTudo(em(120));

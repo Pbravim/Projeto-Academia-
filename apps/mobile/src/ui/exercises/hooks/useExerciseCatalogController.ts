@@ -59,6 +59,9 @@ export interface ExerciseCatalogControllerState {
   editingExerciseId: string | null;
   onChangeField: (field: keyof ExerciseDraft, value: string) => void;
   onChangeMediaLocal: (value: string | null) => void;
+  /** Uma mídia está sendo copiada para o formulário: salvar espera por ela. */
+  midiaEmPreparo?: boolean;
+  onIniciarPreparoDaMidia?: () => () => void;
   onSubmit: () => Promise<void>;
   onSelectEdit: (exercise: ExercisePrimitives) => void;
   onCancelEdit: () => void;
@@ -101,7 +104,9 @@ export function useExerciseCatalogController(
   const abertoRef = useRef<ExercisePrimitives | null>(null);
   const midiaLocalEscolhidaRef = useRef(false);
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { escolher: escolherMidia, encerrarFormulario, limparOrfas, salvarEdicao, salvarNovo } = useMidiaDoFormulario(dependencies);
+  const {
+    escolher: escolherMidia, encerrarFormulario, recuperarPerdidas, limparOrfas, salvarEdicao, salvarNovo, midiaEmPreparo, emPreparoRef, iniciarPreparo,
+  } = useMidiaDoFormulario(dependencies);
 
   useEffect(() => () => { if (feedbackTimer.current) clearTimeout(feedbackTimer.current); }, []);
 
@@ -119,15 +124,16 @@ export function useExerciseCatalogController(
 
   const loadExercises = async () => {
     try {
-      const [currentExercises, pesosMap] = await Promise.all([
+      const [lidos, pesosMap] = await Promise.all([
         dependencies.listExercises.execute(),
         dependencies.getUltimasExecucoesValidas.execute(),
       ]);
+      const currentExercises = await recuperarPerdidas(lidos);
       startTransition(() => {
         applyExercises(currentExercises);
         setUltimosPesos(pesosMap);
       });
-      void limparOrfas(currentExercises);
+      void limparOrfas();
     } catch (error) {
       dependencies.logger.error('exercise_catalog.load_failed', error);
       setErrorMessage(translate(locale, 'exercises.errors.load'));
@@ -212,6 +218,7 @@ export function useExerciseCatalogController(
   };
 
   const onSubmit = async () => {
+    if (emPreparoRef.current) return;
     setIsSubmitting(true);
     setErrorMessage(null);
     setFeedbackMessage(null);
@@ -345,6 +352,8 @@ export function useExerciseCatalogController(
       midiaLocalEscolhidaRef.current = value !== null;
       setDraft((d) => ({ ...d, mediaLocal: value }));
     },
+    midiaEmPreparo,
+    onIniciarPreparoDaMidia: iniciarPreparo,
     onSubmit,
     onSelectEdit,
     onCancelEdit,
