@@ -41,3 +41,20 @@ export function montarDados(rascunho: DadosEmRascunho): DadosDaFicha {
     return valor === undefined ? [] : [[campo, valor.trim() || null]];
   }));
 }
+
+/** Apagar o que a ficha publicada não tem não muda nada: o campo não vai, e um servidor antigo aceita o pedido. */
+export function semApagarOVazio<T extends DadosDaFicha>(conteudo: T, ficha?: PrescricaoRecebida): T {
+  const enviado = { ...conteudo };
+  for (const campo of CAMPOS) if (enviado[campo] === null && !ficha?.[campo]) delete enviado[campo];
+  return enviado;
+}
+
+/**
+ * O rascunho guardado pode ser de antes destes campos, e a data pela metade não sobrevive ao recarregar.
+ * Nos dois casos vale o que está publicado: em branco, a tela esconderia o valor ou o apagaria sem aviso.
+ */
+export function retomarDados<T extends DadosEmRascunho & { versaoBase?: number }>(salvo: T, ficha?: PrescricaoRecebida): T {
+  const rascunho = { ...salvo };
+  for (const campo of CAMPOS) if (rascunho[campo] === DATA_INCOMPLETA) delete rascunho[campo];
+  return ficha && salvo.versaoBase === ficha.versao ? { ...dadosDaFichaPublicada(ficha), ...rascunho } : rascunho;
+}

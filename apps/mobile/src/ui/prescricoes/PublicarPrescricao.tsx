@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import type { RelatoriosCicloClient } from '../../infrastructure/plano/RelatoriosCicloApi';
-import { FormatoMidiaPrescritaError, type PrescricoesApi, vinculoEmConsulta } from '../../infrastructure/prescricoes/PrescricoesApi';
+import { DadosDaFichaNaoAceitosError, FormatoMidiaPrescritaError, type PrescricoesApi, vinculoEmConsulta } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { generateId } from '../../shared/utils/generateId';
 import { type AvaliacaoIaClient, AvaliarTreinoIa } from '../ia-treino/AvaliarTreinoIa';
 import { type GeracaoIaClient, GerarTreinoIa } from '../ia-treino/GerarTreinoIa';
@@ -12,7 +12,7 @@ import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 
-import { dadosParaEditar, lerDados } from './dadosDaFicha';
+import { dadosParaEditar, lerDados, semApagarOVazio } from './dadosDaFicha';
 import { EditarDadosDaFicha } from './EditarDadosDaFicha';
 import { EscolherModeloPrescricao, type Modelos } from './EscolherModeloPrescricao';
 import {
@@ -132,7 +132,7 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, rascunho, aoPublicar 
     inicial.exercicios.map(({ id, instrucoes: valor }) => [id, valor ?? '']),
   ));
   const [escolhendoModelo, setEscolhendoModelo] = useState(false);
-  const [estado, setEstado] = useState<'enviando' | 'erro' | 'erroMidia' | 'erroVinculoEmConsulta' | 'publicada'>();
+  const [estado, setEstado] = useState<'enviando' | 'erro' | 'erroMidia' | 'erroVinculoEmConsulta' | 'erroServidorSemDadosDaFicha' | 'publicada'>();
   const tentativa = useRef<ReturnType<typeof generateId> | undefined>(undefined);
   const emEnvio = useRef(false);
   const enviando = estado === 'enviando';
@@ -150,7 +150,7 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, rascunho, aoPublicar 
     setEstado('enviando');
     tentativa.current ??= generateId();
     try {
-      const conteudo = { nome: nome.trim(), ...dadosLidos, exercicioIds: selecionados.map(({ id }) => id),
+      const conteudo = { nome: nome.trim(), ...semApagarOVazio(dadosLidos, edicao), exercicioIds: selecionados.map(({ id }) => id),
         ...(recomendacoes.length ? { recomendacoes } : {}), ...detalhesComInstrucoes(selecionados, instrucoes) };
       const ficha = edicao ? await api.atualizar(edicao.id, { ...conteudo, versaoBase: edicao.versao })
         : await api.publicar({ ...conteudo, id: tentativa.current, vinculoId: vinculo.id });
@@ -163,7 +163,7 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, rascunho, aoPublicar 
       setEstado('publicada');
       aoPublicar(ficha);
     } catch (erro) {
-      setEstado(erro instanceof FormatoMidiaPrescritaError ? 'erroMidia' : vinculoEmConsulta(erro) ? 'erroVinculoEmConsulta' : 'erro');
+      setEstado(estadoDaFalha(erro));
     } finally {
       emEnvio.current = false;
     }
@@ -225,11 +225,18 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, rascunho, aoPublicar 
         onPress={() => { void publicar(); }} />
       {estado === 'erro' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroPublicar}</Text> : null}
       {estado === 'erroMidia' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroMidia}</Text> : null}
+      {estado === 'erroServidorSemDadosDaFicha' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroServidorSemDadosDaFicha}</Text> : null}
       {estado === 'erroVinculoEmConsulta' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroVinculoEmConsulta}</Text> : null}
       {recomendacoes === null ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroRecomendacoes}</Text> : null}
       {estado === 'publicada' ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.publicada}</Text> : null}
     </>
   );
+}
+
+function estadoDaFalha(erro: unknown) {
+  if (erro instanceof FormatoMidiaPrescritaError) return 'erroMidia';
+  if (erro instanceof DadosDaFichaNaoAceitosError) return 'erroServidorSemDadosDaFicha';
+  return vinculoEmConsulta(erro) ? 'erroVinculoEmConsulta' : 'erro';
 }
 
 function detalhesComInstrucoes(exercicios: ExercicioDePrescricao[], instrucoes: Record<string, string>) {

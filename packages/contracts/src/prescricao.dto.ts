@@ -53,7 +53,8 @@ export interface DetalhesExercicioPrescrito {
 
 /**
  * O que a ficha é e quando vale, gravado em cada versão. Ao publicar: ausente numa versão nova mantém o
- * valor da versão anterior (app antigo não apaga o que não conhece); `null` ou texto vazio deixa sem valor.
+ * valor da versão anterior (app antigo não apaga o que não conhece); `null` deixa sem valor.
+ * Texto vazio vale como `null` só no objetivo; numa data é recusado.
  */
 export interface DadosDaFicha {
   /** Para que serve a ficha, nas palavras do personal. Até 300 caracteres. */

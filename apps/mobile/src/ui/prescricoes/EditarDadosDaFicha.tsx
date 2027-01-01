@@ -32,13 +32,14 @@ function CampoDeData({ rotulo, valor = '', erro, bloqueado, mudar }: {
   const { texto, estilos } = usePrescricaoUi();
   const [digitando, setDigitando] = useState(false);
   // A data pela metade só é erro quando a pessoa sai do campo.
-  const visivel = erro && !(digitando && valor.length < DATA_COMPLETA);
+  const mensagem = erro && (erro === 'ordem' ? texto.erroPeriodo : texto.erroDataDaFicha);
+  const visivel = mensagem && !(digitando && valor.length < DATA_COMPLETA);
   return (
     <View style={estilos.grupo}>
       <CampoPrescricao label={rotulo} value={valor} placeholder={texto.formatoDaData} keyboardType="number-pad" maxLength={DATA_COMPLETA}
-        editable={!bloqueado} onFocus={() => setDigitando(true)} onBlur={() => setDigitando(false)}
+        accessibilityHint={mensagem} editable={!bloqueado} onFocus={() => setDigitando(true)} onBlur={() => setDigitando(false)}
         onChangeText={(novo) => mudar(mascararData(novo))} />
-      {visivel ? <Text accessibilityRole="alert" style={estilos.erro}>{erro === 'ordem' ? texto.erroPeriodo : texto.erroDataDaFicha}</Text> : null}
+      {visivel ? <Text accessibilityRole="alert" style={estilos.erro}>{mensagem}</Text> : null}
     </View>
   );
 }

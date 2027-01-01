@@ -13,8 +13,15 @@ type CampoDeData = 'vigenciaInicio' | 'vigenciaFim';
 export const MAXIMO_DO_OBJETIVO = 300;
 const doisDigitos = (valor: string) => [valor.slice(0, 2), valor.slice(2, 4), valor.slice(4)];
 
-/** Só números, com as barras nos lugares. */
-export const mascararData = (texto: string) => doisDigitos(texto.replace(/\D/g, '').slice(0, 8)).filter(Boolean).join('/');
+/** Partes separadas por barras, mesmo que falte um dígito em alguma. */
+const DATA_EM_CORRECAO = /^\d{0,2}\/(\d{1,2}|\d{0,2}\/\d{1,4})$/;
+
+/**
+ * Só números, com as barras nos lugares. Quem corrige um dígito no meio tem o texto mantido: reescrevê-lo
+ * passaria dígitos de uma parte para outra e levaria o cursor para o fim.
+ */
+export const mascararData = (texto: string) => DATA_EM_CORRECAO.test(texto) ? texto
+  : doisDigitos(texto.replace(/\D/g, '').slice(0, 8)).filter(Boolean).join('/');
 
 /** `DD/MM/AAAA` (ou `MM/DD/YYYY` em inglês) → `AAAA-MM-DD`; `null` se não for uma data do calendário neste século. */
 function dataIso(texto: string, locale: AppLocale) {
@@ -58,3 +65,7 @@ export function lerDados(dados: DadosEmEdicao, locale: AppLocale): DadosDaFicha 
     ...(vigenciaFim === undefined ? {} : { vigenciaFim: vigenciaFim ? dataIso(vigenciaFim, locale) : null }),
   };
 }
+
+/** Apagar o que a ficha publicada não tem não muda nada: o campo não vai, e um servidor antigo aceita o pedido. */
+export const semApagarOVazio = (dados: DadosDaFicha, ficha?: PrescricaoRecebida): DadosDaFicha =>
+  Object.fromEntries(Object.entries(dados).filter(([campo, valor]) => valor !== null || ficha?.[campo as keyof DadosDaFicha]));

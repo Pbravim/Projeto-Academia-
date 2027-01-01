@@ -17,7 +17,10 @@ export const comSessao = {
   registros: { orderBy: [{ exercicioId: 'asc' }, { ordem: 'asc' }] },
 } satisfies Prisma.SessaoPrescritaInclude;
 
-export type Ficha = Omit<Prisma.VersaoPrescricaoGetPayload<{ include: typeof comFicha }>, keyof DadosDaVersao> & DadosDaVersao;
+/** A versão como está no banco, com tudo o que a próxima versão precisa manter. */
+export type FichaGravada = Prisma.VersaoPrescricaoGetPayload<{ include: typeof comFicha }>;
+/** O bastante para exibir. */
+export type Ficha = Omit<FichaGravada, keyof DadosDaVersao> & DadosDaVersao;
 export type Sessao = Omit<Prisma.SessaoPrescritaGetPayload<{ include: typeof comSessao }>, 'ficha'> & { ficha: Ficha };
 
 export function identidadeAluno(aluno: { id: string; name: string | null; email: string }) {

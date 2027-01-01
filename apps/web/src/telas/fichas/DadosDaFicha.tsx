@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 
 import { type CampoDeDados, DATA_INCOMPLETA, type DadosEmRascunho, errosDosDados, lerDataDaFicha, MAXIMO_DO_OBJETIVO } from './dados';
 
@@ -37,10 +37,6 @@ function CampoDeData({ campo, rotulo, valor = '', erro, min, bloqueado, onMudar 
     const lido = entrada.current && lerDataDaFicha(entrada.current);
     if (lido !== null && lido !== valor) onMudar(campo, lido);
   };
-  // O rascunho retomado não traz o pedaço digitado: o campo volta vazio, sem erro preso.
-  useEffect(() => {
-    if (valor === DATA_INCOMPLETA) conferir();
-  }, []);
   return (
     <div className="numero">
       <label htmlFor={`ficha-${campo}`}>{rotulo}</label>
