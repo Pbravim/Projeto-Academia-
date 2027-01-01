@@ -3,15 +3,15 @@ import { ErroDaApi } from './cliente';
 
 /** A API do Nest devolve `{ message }` como texto ou lista de textos. */
 async function erroDaResposta(resposta: Response): Promise<ErroDaApi> {
-  let mensagem: unknown;
+  let motivos: string[] = [];
   let code: unknown;
   try {
     const corpo = (await resposta.json()) as { message?: unknown; code?: unknown };
-    mensagem = Array.isArray(corpo.message) ? corpo.message[0] : corpo.message;
+    motivos = [corpo.message].flat().filter((motivo) => typeof motivo === 'string');
     code = corpo.code;
   } catch { /* corpo vazio ou não-JSON: fica a mensagem genérica */ }
   return new ErroDaApi(
-    resposta.status, typeof mensagem === 'string' ? mensagem : `A API respondeu ${resposta.status}.`, typeof code === 'string' ? code : undefined,
+    resposta.status, motivos[0] ?? `A API respondeu ${resposta.status}.`, typeof code === 'string' ? code : undefined, motivos,
   );
 }
 

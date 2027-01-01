@@ -2,6 +2,7 @@ import type { PlanoBlocoSyncRow, PlanoSemanaSync, PlanoSyncRow } from '@academia
 import type { Prisma } from '@prisma/client';
 
 import { guardadaVence, lwwUpdate, type Relogio } from '../lww';
+import { travarTabela } from '../trava';
 
 import type { ApplyCtx } from './types';
 
@@ -22,6 +23,7 @@ function semanaCompleta(semana: Partial<PlanoSemanaSync> | null | undefined): Pl
 export async function applyPlanos(ctx: ApplyCtx, rows: PlanoSyncRow[]) {
   const { tx, userId, now } = ctx;
   if (rows.length === 0) return;
+  await travarTabela(ctx, 'planos');
   const existing = await tx.plano.findMany({
     where: { userId, id: { in: rows.map((r) => r.id) } },
   });
@@ -41,12 +43,14 @@ export async function applyPlanos(ctx: ApplyCtx, rows: PlanoSyncRow[]) {
       create: { userId, id: row.id, createdAt: winner.createdAt, ...campos },
       update: campos,
     });
+    existingMap.set(row.id, winner);
   }
 }
 
 export async function applyPlanoBlocos(ctx: ApplyCtx, rows: PlanoBlocoSyncRow[]) {
   const { tx, userId, now, log } = ctx;
   if (rows.length === 0) return;
+  await travarTabela(ctx, 'plano_blocos');
 
   // Bloco sem o plano na conta é pulado com log (nunca aborta o sync, ver lww.ts).
   const planos = await tx.plano.findMany({
