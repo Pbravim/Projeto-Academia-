@@ -716,6 +716,7 @@ export const mobileDependencies = {
         planoSemanalRepository,
         database: databaseClient,
       }),
+      temSessaoEmAndamento: (treinoId: string) => sessaoTreinoRepository.temEmAndamentoDoTreino(treinoId),
       duplicarTreino: new DuplicarTreinoUseCase({
         treinoRepository,
         treinoExercicioRepository,

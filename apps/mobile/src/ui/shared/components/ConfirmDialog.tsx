@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useMemo } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '../i18n';
 import { useTheme } from '../theme';
@@ -13,6 +13,8 @@ interface Props {
   destructive?: boolean;
   /** Oculta o botão de cancelar — vira um aviso com um único botão (estilo "OK"). */
   hideCancel?: boolean;
+  /** Entre a mensagem e os botões: aviso extra, caixa de seleção. */
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -26,6 +28,7 @@ export function ConfirmDialog({
   cancelLabel,
   destructive = false,
   hideCancel = false,
+  children,
   onConfirm,
   onCancel,
 }: Props) {
@@ -34,15 +37,27 @@ export function ConfirmDialog({
   const styles = useMemo(() => makeStyles(c), [c]);
   const resolvedCancelLabel = cancelLabel ?? t('common.back');
 
+  const corpo = (
+    <>
+      <Text style={styles.title}>{title}</Text>
+      <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>
+    </>
+  );
+
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onCancel}>
-      <Pressable style={styles.overlay} onPress={onCancel}>
-        <Pressable style={styles.card} onPress={() => {}}>
-          <Text style={styles.title}>{title}</Text>
-          <Text style={styles.message}>{message}</Text>
+      <Pressable accessible={false} style={styles.overlay} onPress={onCancel}>
+        <Pressable accessible={false} style={styles.card} onPress={() => {}}>
+          {/* Com fonte grande o corpo rola e os botões continuam na tela. */}
+          {children ? (
+            <ScrollView style={styles.corpo} contentContainerStyle={styles.conteudo}>{corpo}{children}</ScrollView>
+          ) : (
+            <View style={[styles.corpo, styles.conteudo]}>{corpo}</View>
+          )}
           <View style={styles.buttonRow}>
             {!hideCancel ? (
               <Pressable
+                accessibilityRole="button"
                 onPress={onCancel}
                 style={({ pressed }) => [styles.cancelBtn, pressed ? styles.cancelBtnPressed : null]}
               >
@@ -50,6 +65,7 @@ export function ConfirmDialog({
               </Pressable>
             ) : null}
             <Pressable
+              accessibilityRole="button"
               onPress={onConfirm}
               style={({ pressed }) => [
                 styles.confirmBtn,
@@ -83,12 +99,17 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       borderColor: c.cardBorder,
       padding: 22,
       gap: 10,
+      maxHeight: '90%',
     },
+    corpo: { flexGrow: 0, flexShrink: 1, overflow: 'hidden' },
+    conteudo: { gap: 10 },
     title: { color: c.textPrimary, fontSize: 18, fontWeight: '800' },
     message: { color: c.textSecondary, fontSize: 14, lineHeight: 21 },
     buttonRow: { flexDirection: 'row', gap: 10, marginTop: 8 },
     cancelBtn: {
       flex: 1,
+      minHeight: 48,
+      justifyContent: 'center',
       borderRadius: 14,
       paddingVertical: 12,
       alignItems: 'center',
@@ -100,6 +121,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     cancelBtnPressed: { opacity: c.pressedOpacity },
     confirmBtn: {
       flex: 1,
+      minHeight: 48,
+      justifyContent: 'center',
       borderRadius: 14,
       paddingVertical: 12,
       alignItems: 'center',

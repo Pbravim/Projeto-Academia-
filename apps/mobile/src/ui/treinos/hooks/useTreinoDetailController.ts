@@ -211,7 +211,9 @@ export function useTreinoDetailController(
       const antes = await dependencies.listTreinoExercicios.execute(treino.id);
       // If removing from a 2-member group, dissolve the group so the last member isn't orphaned
       const te = antes.find((x) => x.id === treinoExercicioId);
-      if (te?.grupoId) {
+      // Já saiu do treino e a tela ainda não se refez: não há o que remover, nem erro a mostrar.
+      if (!te) { await loadData(); return; }
+      if (te.grupoId) {
         const grupoMembers = antes.filter((x) => x.grupoId === te.grupoId);
         if (grupoMembers.length === 2) {
           const restante = grupoMembers.find((x) => x.id !== treinoExercicioId);
@@ -222,7 +224,7 @@ export function useTreinoDetailController(
       }
 
       await dependencies.removeExercicioDoTreino.execute(treinoExercicioId);
-      if (te && dependencies.desfazerRemocao) {
+      if (dependencies.desfazerRemocao) {
         registrarRemocao({ id: te.id, nome: exercisesById.get(te.exercicioId)?.name ?? '', antes });
       }
       await loadData();

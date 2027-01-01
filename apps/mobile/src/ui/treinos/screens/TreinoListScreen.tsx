@@ -15,11 +15,11 @@ import {
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import { SubstituirFichaPlanejada } from '../../prescricoes/SubstituirFichaPlanejada';
 import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
-import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 import { useFecharComVoltar } from '../../shared/voltar';
 import { CartaoDoTreino } from '../components/CartaoDoTreino';
+import { ConfirmarExclusaoTreino } from '../components/ConfirmarExclusaoTreino';
 import { PlanoPickerModal } from '../components/PlanoPickerModal';
 import { PlanoSemanalCard } from '../components/PlanoSemanalCard';
 import type { PlanoControllerState } from '../hooks/usePlanoController';
@@ -52,6 +52,7 @@ export function TreinoListScreen({
   onChangeField,
   onSubmit,
   onDelete,
+  temSessaoEmAndamento,
   onDuplicate,
   onSetArquivado,
   onSelectTreino,
@@ -295,16 +296,12 @@ export function TreinoListScreen({
 
     <EditarDiaDoPlano plano={plano} treinos={ativos} treinosVazios={treinosVazios} />
 
-    <ConfirmDialog
-      visible={confirmDeleteId !== null}
-      title={t('treinos.list.confirmDeleteTitle')}
-      message={t('treinos.list.confirmDeleteMessage')}
-      confirmLabel={t('common.delete')}
-      destructive
-      onConfirm={() => {
-        const id = confirmDeleteId;
+    <ConfirmarExclusaoTreino
+      treinoId={confirmDeleteId}
+      temSessaoEmAndamento={temSessaoEmAndamento}
+      onConfirm={(...escolha) => {
         setConfirmDeleteId(null);
-        if (id) void onDelete(id);
+        void onDelete(...escolha);
       }}
       onCancel={() => setConfirmDeleteId(null)}
     />

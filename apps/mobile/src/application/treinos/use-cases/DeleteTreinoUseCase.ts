@@ -20,21 +20,28 @@ interface DeleteTreinoUseCaseDependencies {
   database: TransactionPort;
 }
 
+export interface ExcluirTreinoOpcoes {
+  /** Leva junto todas as sessões do treino, também as finalizadas. Sem isto, o histórico fica. */
+  apagarHistorico?: boolean;
+}
+
+/** Exclui o treino. O histórico fica, com o nome que o treino tinha; a sessão em andamento é descartada. */
 export class DeleteTreinoUseCase {
   constructor(private readonly dependencies: DeleteTreinoUseCaseDependencies) {}
 
-  async execute(id: string): Promise<void> {
+  async execute(id: string, { apagarHistorico = false }: ExcluirTreinoOpcoes = {}): Promise<void> {
     const treino = await this.dependencies.treinoRepository.findById(id);
 
     if (!treino) {
       throw new TreinoNotFoundError(id);
     }
 
+    const status = apagarHistorico ? undefined : 'em_andamento';
     await this.dependencies.database.withTransaction(async () => {
       // Filhos primeiro: séries -> sessão_exercicios -> sessões.
-      await this.dependencies.serieRegistradaRepository.deleteByTreinoId(id);
-      await this.dependencies.sessaoExercicioRepository.deleteByTreinoId(id);
-      await this.dependencies.sessaoTreinoRepository.deleteByTreinoId(id);
+      await this.dependencies.serieRegistradaRepository.deleteByTreinoId(id, status);
+      await this.dependencies.sessaoExercicioRepository.deleteByTreinoId(id, status);
+      await this.dependencies.sessaoTreinoRepository.deleteByTreinoId(id, status);
       await this.dependencies.treinoExercicioRepository.deleteByTreinoId(id);
       await this.dependencies.treinoRepository.delete(id);
       await this.dependencies.planoSemanalRepository.clearTreino(id);

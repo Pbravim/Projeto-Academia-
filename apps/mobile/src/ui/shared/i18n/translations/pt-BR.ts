@@ -368,6 +368,9 @@ export const ptBR = {
     },
     gerenciarSessoes: {
       eyebrow: 'Gerenciar sessões',
+      arquivarSessaoLabel: 'Arquivar a sessão de %{data}',
+      restaurarSessaoLabel: 'Restaurar a sessão de %{data}',
+      excluirSessaoLabel: 'Excluir a sessão de %{data}',
       description:
         'Arquivar tira a sessão do dashboard mantendo os dados — dá para restaurar depois. Excluir apaga a sessão e as séries de forma permanente.',
       emptyText: 'Nenhuma sessão registrada para este treino.',
@@ -485,6 +488,11 @@ export const ptBR = {
       excluindo: 'Excluindo...',
       confirmDeleteTitle: 'Excluir treino?',
       confirmDeleteMessage: 'O treino e a configuração de exercícios dele serão removidos. As sessões já realizadas continuam no histórico.',
+      confirmDeleteMessageComHistorico:
+        'O treino, a configuração de exercícios dele e todas as sessões já realizadas serão apagados. O histórico, os gráficos e os recordes deixam de contar com elas. Não dá para desfazer.',
+      confirmDeleteEmAndamento: 'Há uma sessão deste treino em andamento. Ela será descartada, com as séries já registradas.',
+      confirmDeleteTalvezEmAndamento: 'Se houver uma sessão deste treino em andamento, ela será descartada, com as séries já registradas.',
+      apagarHistorico: 'Apagar também as sessões deste treino do histórico',
       feedback: {
         excluido: 'Treino excluído com sucesso.',
       },

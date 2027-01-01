@@ -151,6 +151,7 @@ export function TreinoDetailScreen({
   };
 
   const [naoSalvou, setNaoSalvou] = useState(false);
+  const removendo = useRef(new Set<string>());
   const [avisarSaida, setAvisarSaida] = useState(false);
 
   const salvarExercicio = async (te: TreinoExercicio): Promise<boolean> => {
@@ -179,8 +180,17 @@ export function TreinoDetailScreen({
 
   /** O "Desfazer" devolve o que está salvo: o que foi digitado é salvo antes; se não der, o exercício fica no treino. */
   const remover = async (te: TreinoExercicio) => {
-    if (foiAlterado(te) && !(await salvarExercicio(te))) { setNaoSalvou(true); return; }
-    await onRemoveExercicio(te.id);
+    // O cartão só sai no fim: um segundo toque no ✕ tentaria remover o que já saiu.
+    if (removendo.current.has(te.id)) return;
+    removendo.current.add(te.id);
+    try {
+      if (foiAlterado(te) && !(await salvarExercicio(te))) { setNaoSalvou(true); return; }
+      await onRemoveExercicio(te.id);
+      // Só continua avisando se sobrou outro exercício com algo por salvar.
+      if (!treinoExercicios.some((outro) => outro.id !== te.id && foiAlterado(outro))) setNaoSalvou(false);
+    } finally {
+      removendo.current.delete(te.id);
+    }
   };
 
   /** Devolve se tudo foi salvo; se não, o rodapé avisa e o que foi digitado continua na tela. */
