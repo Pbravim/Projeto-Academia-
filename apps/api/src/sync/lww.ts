@@ -12,17 +12,25 @@ export function skip(logger: Logger, table: string, userId: string, ids: Iterabl
   );
 }
 
-export function lwwUpdate<T extends { updatedAt: string | null; deletedAt: string | null }>(
-  incoming: T,
-  existing: { updatedAt: string | null; deletedAt: string | null } | undefined,
-): T {
-  if (!existing) return incoming;
-  return lwwTime(incoming) >= lwwTime(existing) ? incoming : (existing as T);
+export interface Relogio { updatedAt: string | null; deletedAt: string | null }
+
+// Quando a guardada vence, o applier grava só `serverUpdatedAt`: basta para o pull (que relê o
+// banco na mesma transação) devolvê-la ao aparelho atrasado. Regravar a cópia lida apagaria a
+// edição que outro aparelho tivesse confirmado entre a leitura e a escrita.
+export function guardadaVence(incoming: Relogio, guardada: Relogio | undefined): boolean {
+  return guardada !== undefined && lwwTime(incoming) < lwwTime(guardada);
+}
+
+// `existing` precisa ter todos os campos que o chamador grava: quando a guardada vence, é ela que
+// vai para o upsert, e o Prisma valida o `create` mesmo ao atualizar. Linha parcial derrubava o
+// sync inteiro com PrismaClientValidationError (issue #221).
+export function lwwUpdate<T extends Relogio>(incoming: T, existing: T | undefined): T {
+  return existing && guardadaVence(incoming, existing) ? existing : incoming;
 }
 
 // Effective LWW timestamp: deletes carry their time in deletedAt (updatedAt may lag),
 // so the row's logical clock is the max of the two. ISO-8601 compares lexicographically.
-export function lwwTime(row: { updatedAt: string | null; deletedAt: string | null }): string {
+export function lwwTime(row: Relogio): string {
   const updated = row.updatedAt ?? '';
   const deleted = row.deletedAt ?? '';
   return updated >= deleted ? updated : deleted;

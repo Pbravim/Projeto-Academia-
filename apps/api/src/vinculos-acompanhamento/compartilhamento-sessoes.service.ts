@@ -27,7 +27,11 @@ interface Concessao {
   revogadoEm: Date | null;
 }
 /** `escopo` combina as concessões vigentes (período e retorno); qualquer troca invalida o cursor. */
-interface Cursor { escopo: string; sessaoId: string }
+interface Cursor { escopo: string; sessaoId: string; ordem?: OrdemDasSessoes }
+
+/** `antigas` (padrão): da mais antiga para a mais nova. `recentes`: da mais nova para a mais antiga. */
+export const ordensDasSessoes = ['antigas', 'recentes'] as const;
+export type OrdemDasSessoes = (typeof ordensDasSessoes)[number];
 const uuid = /^[0-9a-f-]{36}$/i;
 const escopoValido = /^(?:[0-9a-f-]{36}|-)\.(?:[0-9a-f-]{36}|-)$/i;
 interface Marcador { id: string; concluidaEm: Date }
@@ -105,7 +109,8 @@ function decodificarCursor(valor?: string): Cursor | null {
   try {
     const cursor = escopoLegado(JSON.parse(Buffer.from(valor, 'base64url').toString('utf8')) as Partial<Cursor & { concessaoId: string }>);
     if (typeof cursor.escopo !== 'string' || typeof cursor.sessaoId !== 'string' ||
-      !escopoValido.test(cursor.escopo) || !uuid.test(cursor.sessaoId)) {
+      !escopoValido.test(cursor.escopo) || !uuid.test(cursor.sessaoId) ||
+      (cursor.ordem !== undefined && cursor.ordem !== 'recentes')) {
       throw new Error('Formato inválido');
     }
     return cursor as Cursor;
@@ -147,20 +152,23 @@ export function sessoesAutorizadas({ periodo, retorno }: FontesVigentes, alunoId
   return { concluidaEm: { not: null }, OR: fontes };
 }
 
-function depoisDoMarcador(base: Prisma.SessaoPrescritaWhereInput, marcador: Marcador | null): Prisma.SessaoPrescritaWhereInput {
+function depoisDoMarcador(
+  base: Prisma.SessaoPrescritaWhereInput, marcador: Marcador | null, ordem: OrdemDasSessoes,
+): Prisma.SessaoPrescritaWhereInput {
   if (!marcador) return base;
+  const adiante = ordem === 'recentes' ? 'lt' : 'gt';
   return { AND: [base, { OR: [
-    { concluidaEm: { gt: marcador.concluidaEm } },
-    { concluidaEm: marcador.concluidaEm, id: { gt: marcador.id } },
+    { concluidaEm: { [adiante]: marcador.concluidaEm } },
+    { concluidaEm: marcador.concluidaEm, id: { [adiante]: marcador.id } },
   ] }] };
 }
 
-function paginar(rows: Sessao[], escopo: string) {
+function paginar(rows: Sessao[], escopo: string, ordem: OrdemDasSessoes) {
   const pagina = rows.slice(0, quantidadePorPagina);
   const temMais = rows.length > quantidadePorPagina && pagina.length > 0;
   return {
     sessoes: pagina.map(sessaoDto),
-    proximoCursor: temMais ? codificarCursor({ escopo, sessaoId: pagina[pagina.length - 1].id }) : null,
+    proximoCursor: temMais ? codificarCursor({ escopo, sessaoId: pagina[pagina.length - 1].id, ...(ordem === 'recentes' && { ordem }) }) : null,
   };
 }
 
@@ -252,7 +260,9 @@ export class CompartilhamentoSessoesService {
     }, { isolationLevel: 'ReadCommitted' });
   }
 
-  listar(personalId: string, vinculoId: string, cursorTexto?: string): Promise<PaginaSessoesCompartilhadas> {
+  listar(
+    personalId: string, vinculoId: string, cursorTexto?: string, ordem: OrdemDasSessoes = 'antigas',
+  ): Promise<PaginaSessoesCompartilhadas> {
     return this.prisma.$transaction(async (tx) => {
       const par = await this.vinculos.exigirAcompanhamentoDoPersonal(tx, personalId, vinculoId, 'consulta');
       const concessao = await tx.compartilhamentoSessoes.findUnique({ where: { vinculoId } });
@@ -263,22 +273,25 @@ export class CompartilhamentoSessoesService {
 
       const escopo = escopoDoCursor(vigentes);
       const base = sessoesAutorizadas(vigentes, par.alunoId);
-      const marcador = await this.marcadorDoCursor(tx, base, escopo, cursorTexto);
+      const marcador = await this.marcadorDoCursor(tx, base, escopo, ordem, cursorTexto);
       const rows = await tx.sessaoPrescrita.findMany({
-        where: depoisDoMarcador(base, marcador), orderBy: [{ concluidaEm: 'asc' }, { id: 'asc' }],
+        where: depoisDoMarcador(base, marcador, ordem),
+        orderBy: ordem === 'recentes' ? [{ concluidaEm: 'desc' }, { id: 'desc' }] : [{ concluidaEm: 'asc' }, { id: 'asc' }],
         take: quantidadePorPagina + 1, select: selecaoSessao,
       });
-      return { autorizado: true, ...resumo, ...paginar(rows, escopo) };
+      return { autorizado: true, ...resumo, ...paginar(rows, escopo, ordem) };
     }, { isolationLevel: 'ReadCommitted' });
   }
 
   /** Resolve o cursor dentro do escopo vigente; fora dele (ou sessão fora das fontes) responde 400. */
   private async marcadorDoCursor(
-    tx: Prisma.TransactionClient, base: Prisma.SessaoPrescritaWhereInput, escopo: string, cursorTexto?: string,
+    tx: Prisma.TransactionClient, base: Prisma.SessaoPrescritaWhereInput, escopo: string, ordem: OrdemDasSessoes, cursorTexto?: string,
   ): Promise<Marcador | null> {
     const cursor = decodificarCursor(cursorTexto);
     if (!cursor) return null;
     if (cursor.escopo !== escopo) throw new BadRequestException('Cursor fora do escopo da autorização atual.');
+    // O cursor só continua a leitura na ordem em que foi emitido.
+    if ((cursor.ordem ?? 'antigas') !== ordem) throw new BadRequestException('Cursor inválido.');
     const marcador = await tx.sessaoPrescrita.findFirst({ where: { ...base, id: cursor.sessaoId }, select: { id: true, concluidaEm: true } });
     if (!marcador?.concluidaEm) throw new BadRequestException('Cursor fora do escopo da autorização atual.');
     return marcador as Marcador;

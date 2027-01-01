@@ -11,7 +11,10 @@ export interface SessaoComVolume {
 export interface EvolucaoPorTreino {
   treinoId: string | null;
   treinoNome: string;
+  /** As dez mais recentes, as que o gráfico mostra. */
   sessoes: SessaoComVolume[];
+  /** As mais antigas que essas dez. */
+  sessoesAnteriores?: SessaoComVolume[];
   sessoesArquivadas: SessaoComVolume[];
 }
 
@@ -66,7 +69,8 @@ export interface TreinoComUltimaSessao {
 
 export interface DashboardRepository {
   getStats(): Promise<DashboardStats>;
-  getEvolucaoExercicios(treinoId: string): Promise<ExercicioEvolucao[]>;
+  /** `treinoId` ausente ou nulo: exercícios de todas as sessões, de qualquer treino e das livres. */
+  getEvolucaoExercicios(treinoId?: string | null): Promise<ExercicioEvolucao[]>;
   arquivarSessao(sessaoId: string): Promise<number>; // Returns rowsAffected
   desarquivarSessao(sessaoId: string): Promise<number>; // Returns rowsAffected
   deletarSessao(sessaoId: string): Promise<void>;

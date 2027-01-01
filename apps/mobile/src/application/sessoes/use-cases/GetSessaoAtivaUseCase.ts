@@ -10,4 +10,9 @@ export class GetSessaoAtivaUseCase {
     const sessao = await this.sessaoTreinoRepository.findAtiva();
     return sessao ? sessao.toPrimitives() : null;
   }
+
+  /** Aquela sessão ainda está em andamento? Pode haver outra mais nova, vinda da sincronização. */
+  async continuaAberta(sessaoId: string): Promise<boolean> {
+    return (await this.sessaoTreinoRepository.findById(sessaoId))?.isAtiva() ?? false;
+  }
 }

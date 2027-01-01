@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import type {
   AvaliacaoTreinoIaConcluida, AvaliarTreinoIa, CodigoErroAvaliacaoTreinoIa, DecidirPropostaAlteracaoIa, ExercicioDePrescricao,
-  PrescricaoRecebida, ProblemaAvaliacaoIa, PropostaAlteracaoIa, ResultadoAvaliacaoTreinoIa,
+  ParametrosPrescricao, PrescricaoRecebida, ProblemaAvaliacaoIa, PropostaAlteracaoIa, ResultadoAvaliacaoTreinoIa,
 } from '@academia/contracts';
 import {
   BadRequestException, ConflictException, ForbiddenException, HttpException, Inject, Injectable, Logger, NotFoundException,
@@ -65,6 +65,35 @@ function concluida(avaliacao: AvaliacaoTreinoIa): AvaliacaoTreinoIaConcluida {
 
 const semRecomendacao = ({ id }: ExercicioDePrescricao) => ({ exercicioId: id });
 
+/**
+ * A IA só propõe os valores numéricos básicos. Método, grupo e teto da faixa de repetições são do
+ * personal e continuam no exercício, enquanto ainda couberem no tipo e nas repetições propostas.
+ */
+function comOQueOPersonalDefiniu(
+  proposta: ParametrosPrescricao | undefined, anterior: ExercicioDePrescricao, tipo: ExercicioDePrescricao['tipo'],
+): ParametrosPrescricao | undefined {
+  const { metodo, grupo, repeticoesMax } = anterior.recomendacao ?? {};
+  const porTempo = tipo === 'cardio' || tipo === 'hold';
+  const metodoCabe = metodo !== undefined && !porTempo && (metodo === 'rest_pause' || tipo === 'reps_load');
+  const repeticoes = proposta?.repeticoes;
+  const tetoCabe = repeticoesMax !== undefined && !porTempo && repeticoes !== undefined && repeticoesMax > repeticoes;
+  const valores: ParametrosPrescricao = {
+    ...proposta, ...(tetoCabe ? { repeticoesMax } : {}), ...(metodoCabe ? { metodo } : {}), ...(grupo !== undefined ? { grupo } : {}),
+  };
+  return Object.keys(valores).length ? valores : undefined;
+}
+
+/** Grupo que ficou com um exercício só (o vizinho saiu da ficha) deixa de ser grupo: a publicação o recusaria. */
+function semGrupoDeUmSo(exercicios: ExercicioDePrescricao[]): ExercicioDePrescricao[] {
+  return exercicios.map((item, indice) => {
+    const grupo = item.recomendacao?.grupo;
+    if (grupo === undefined || exercicios[indice - 1]?.recomendacao?.grupo === grupo || exercicios[indice + 1]?.recomendacao?.grupo === grupo) return item;
+    const { grupo: _solto, ...resto } = item.recomendacao!;
+    const { recomendacao: _antiga, ...semRecomendacaoAntiga } = item;
+    return Object.keys(resto).length ? { ...item, recomendacao: resto } : semRecomendacaoAntiga;
+  });
+}
+
 /** O conteúdo da ficha vigente com UMA proposta aplicada; tudo o mais (ordem, recomendações, instruções) fica como está. */
 export function conteudoComProposta(vigente: PrescricaoRecebida, proposta: PropostaAlteracaoIa): ConteudoFicha {
   const alvo = proposta.exercicio?.id;
@@ -74,9 +103,10 @@ export function conteudoComProposta(vigente: PrescricaoRecebida, proposta: Propo
     ? { ...proposta.novoExercicio, ...(proposta.recomendacao ? { recomendacao: proposta.recomendacao } : {}) } : undefined;
   let exercicios = vigente.exercicios;
   if (proposta.tipo === 'remover') exercicios = exercicios.filter(({ id }) => id !== alvo);
-  if (proposta.tipo === 'ajustar') exercicios = exercicios.map((item) => item.id === alvo ? { ...item, recomendacao: proposta.recomendacao } : item);
-  if (proposta.tipo === 'substituir') exercicios = exercicios.map((item) => item.id === alvo ? novo! : item);
+  if (proposta.tipo === 'ajustar') exercicios = exercicios.map((item) => item.id === alvo ? { ...item, recomendacao: comOQueOPersonalDefiniu(proposta.recomendacao, item, item.tipo) } : item);
+  if (proposta.tipo === 'substituir') exercicios = exercicios.map((item) => item.id === alvo ? { ...novo!, recomendacao: comOQueOPersonalDefiniu(novo!.recomendacao, item, novo!.tipo) } : item);
   if (proposta.tipo === 'adicionar') exercicios = [...exercicios, novo!];
+  exercicios = semGrupoDeUmSo(exercicios);
   return {
     nome: vigente.nome,
     exercicioIds: exercicios.map(({ id }) => id),

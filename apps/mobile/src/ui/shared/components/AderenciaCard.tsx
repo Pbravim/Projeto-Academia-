@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { DiaAderencia } from '../../../application/dashboard/use-cases/GetDashboardStatsUseCase';
+import { DIAS_SEMANA } from '../../../domain/plano/entities/DiaSemana';
 import { useT } from '../i18n';
 import { useTheme } from '../theme';
 
@@ -95,7 +96,9 @@ export function AderenciaCard({ semanal, mensal, anual }: AderenciaCardProps) {
   const MAX_BAR_H = 56;
   const MIN_BAR_H = 3;
   const subtitle = t(`aderencia.subtitle.${mode}`);
-  const footerUnit = mode === 'anual' ? t('aderencia.footerUnit.meses') : t('aderencia.footerUnit.dias');
+  const footerUnit = mode === 'anual'
+    ? t(totalAtivas === 1 ? 'aderencia.footerUnit.mes' : 'aderencia.footerUnit.meses')
+    : t(totalAtivas === 1 ? 'aderencia.footerUnit.dia' : 'aderencia.footerUnit.dias');
 
   return (
     <View style={styles.card}>
@@ -146,9 +149,10 @@ export function AderenciaCard({ semanal, mensal, anual }: AderenciaCardProps) {
             })}
           </View>
           <View style={styles.labelRow}>
-            {dados.map((d) => (
+            {dados.map((d, i) => (
               <View key={d.label} style={styles.labelCol}>
-                <Text style={styles.label} numberOfLines={1}>{d.label}</Text>
+                {/* A semana vem sempre de segunda a domingo; o rótulo do banco é fixo em português, sem acento. */}
+                <Text style={styles.label} numberOfLines={1}>{mode === 'semanal' && DIAS_SEMANA[i] ? t(`treinos.plano.dia.${DIAS_SEMANA[i]}`) : d.label}</Text>
               </View>
             ))}
           </View>
@@ -156,7 +160,7 @@ export function AderenciaCard({ semanal, mensal, anual }: AderenciaCardProps) {
       )}
 
       <View style={styles.footer}>
-        <Text style={styles.footerText}>{totalSessoes} {t('aderencia.footer.treinos')}</Text>
+        <Text style={styles.footerText}>{totalSessoes} {t(totalSessoes === 1 ? 'aderencia.footer.treino' : 'aderencia.footer.treinos')}</Text>
         <Text style={styles.footerDot}>·</Text>
         <Text style={styles.footerText}>{totalAtivas} {footerUnit}</Text>
       </View>

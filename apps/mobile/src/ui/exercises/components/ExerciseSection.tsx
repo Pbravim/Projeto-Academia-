@@ -5,7 +5,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import { resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
+import { exerciseNameLabel } from '../exerciseNameLabel';
+import { muscleGroupLabel } from '../muscleGroupLabel';
 import type { ExerciseCardViewModel } from '../presenters/buildExerciseCatalogViewModel';
 
 // ── Header de seção (usado como renderSectionHeader da SectionList) ──
@@ -21,6 +24,7 @@ interface SectionHeaderProps {
 
 export const ExerciseSectionHeader = memo(function ExerciseSectionHeader({ groupMuscle, count, isOpen, onToggle }: SectionHeaderProps) {
   const c = useTheme();
+  const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
 
   return (
@@ -29,7 +33,7 @@ export const ExerciseSectionHeader = memo(function ExerciseSectionHeader({ group
       style={({ pressed }) => [styles.sectionHeader, pressed ? styles.sectionHeaderPressed : null]}
     >
       <View style={styles.sectionHeaderLeft}>
-        <Text style={styles.sectionHeaderTitle}>{groupMuscle}</Text>
+        <Text style={styles.sectionHeaderTitle}>{muscleGroupLabel(groupMuscle, locale)}</Text>
         <View style={styles.countBadge}>
           <Text style={styles.countBadgeText}>{count}</Text>
         </View>
@@ -55,10 +59,12 @@ interface CardRowProps {
   onSelectEdit: (exercise: ExercisePrimitives) => void;
   onViewHistorico: (id: string, name: string) => void;
   onViewMedia: (id: string) => void;
+  /** Abre a página do exercício; sem ela, tocar no nome abre o histórico. */
+  onViewDetalhe?: (id: string) => void;
   onDelete: (id: string) => Promise<void>;
 }
 
-export const ExerciseCardRow = memo(function ExerciseCardRow({ card, isFirst, isLast, isEditing, isDeleting, anyDeleting, exercise, onSelectEdit, onViewHistorico, onViewMedia, onDelete }: CardRowProps) {
+export const ExerciseCardRow = memo(function ExerciseCardRow({ card, isFirst, isLast, isEditing, isDeleting, anyDeleting, exercise, onSelectEdit, onViewHistorico, onViewMedia, onViewDetalhe, onDelete }: CardRowProps) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -77,14 +83,19 @@ export const ExerciseCardRow = memo(function ExerciseCardRow({ card, isFirst, is
               </View>
             ) : null}
           </Pressable>
-          <View style={styles.exerciseInfo}>
-            <Text style={styles.exerciseTitle}>{card.title}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${exerciseNameLabel(card.title)}, ${t(onViewDetalhe ? 'exercises.card.detalhes' : 'exercises.card.historico')}`}
+            onPress={() => (onViewDetalhe ? onViewDetalhe(card.id) : onViewHistorico(card.id, card.title))}
+            style={({ pressed }) => [styles.exerciseInfo, pressed ? styles.actionButtonPressed : null]}
+          >
+            <Text style={styles.exerciseTitle}>{exerciseNameLabel(card.title)}</Text>
             <Text style={styles.exerciseSubtitle}>{card.subtitle}</Text>
             <Text style={styles.exerciseMeta}>{card.meta}</Text>
             {card.ultimoPeso ? (
               <Text style={styles.exerciseUltimoPeso}>{card.ultimoPeso}</Text>
             ) : null}
-          </View>
+          </Pressable>
         </View>
 
         <View style={styles.cardActions}>
@@ -151,11 +162,13 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     cardActions: { flexDirection: 'row', gap: 8, marginTop: 8 },
     actionButton: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10, backgroundColor: c.cardAlt },
     actionButtonPressed: { opacity: 0.75 },
-    deleteButton: { backgroundColor: c.errorBg },
+    // Excluir é raro e destrutivo: discreto e afastado de Editar/Histórico, para
+    // não disputar atenção em todo cartão nem ser tocado por engano.
+    deleteButton: { backgroundColor: 'transparent', marginLeft: 'auto' },
     historicoButton: { backgroundColor: c.cardAlt },
     deleteButtonLoading: { opacity: 0.6 },
     editButtonText: { color: c.textPrimary, fontSize: 13, fontWeight: '700' },
-    deleteButtonText: { color: c.error, fontSize: 13, fontWeight: '700' },
+    deleteButtonText: { color: c.textSecondary, fontSize: 13, fontWeight: '600' },
     historicoButtonText: { color: c.textPrimary, fontSize: 13, fontWeight: '700' },
   });
 }

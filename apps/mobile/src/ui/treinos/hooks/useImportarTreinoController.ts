@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { DuplicateExerciseError } from '../../../application/exercises/errors/DuplicateExerciseError';
 import type { CreateExerciseUseCase } from '../../../application/exercises/use-cases/CreateExerciseUseCase';
@@ -7,7 +7,9 @@ import { DuplicateTreinoError } from '../../../application/treinos/errors/Duplic
 import { ExercicioJaNoTreinoError } from '../../../application/treinos/errors/ExercicioJaNoTreinoError';
 import type { ConfirmarImportacaoTreinoUseCase } from '../../../application/treinos/use-cases/ConfirmarImportacaoTreinoUseCase';
 import type { ImportarTreinoUseCase } from '../../../application/treinos/use-cases/ImportarTreinoUseCase';
+import type { ListTreinosUseCase } from '../../../application/treinos/use-cases/ListTreinosUseCase';
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
+import { nomeLivre } from '../../../domain/treinos/codigo/nomeLivre';
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import { TreinoValidationError } from '../../../domain/treinos/errors/TreinoValidationError';
 import type { ItemProposta } from '../../../domain/treinos/treino-json/casarExercicios';
@@ -33,6 +35,8 @@ export interface UseImportarTreinoControllerDependencies {
   confirmarImportacao: ConfirmarImportacaoTreinoUseCase;
   createExercise: CreateExerciseUseCase;
   listExercises: ListExercisesUseCase;
+  /** Para sugerir um nome livre quando o recebido já existe. */
+  listTreinos?: Pick<ListTreinosUseCase, 'execute'>;
   lerArquivoTexto: () => Promise<string | null>;
   logger: AppLogger;
 }
@@ -40,6 +44,9 @@ export interface UseImportarTreinoControllerDependencies {
 export interface ImportarTreinoControllerState {
   texto: string;
   etapa: 'entrada' | 'revisao';
+  /** Nome com que o treino será salvo. */
+  nome: string;
+  onChangeNome: (nome: string) => void;
   itens: ItemRevisao[];
   catalogo: ExercisePrimitives[];
   errorMessage: string | null;
@@ -49,6 +56,8 @@ export interface ImportarTreinoControllerState {
   onChangeTexto: (texto: string) => void;
   escolherArquivo: () => Promise<void>;
   analisar: () => Promise<void>;
+  /** Um documento que chegou de fora (código): segue como se tivesse sido colado. */
+  analisarDocumento: (conteudo: string) => Promise<void>;
   resolverItem: (index: number, exercicioId: string) => void;
   criarCustom: (index: number, input: CriarCustomInput) => Promise<void>;
   salvar: () => Promise<void>;
@@ -99,17 +108,29 @@ export function useImportarTreinoController(
     }
   };
 
-  const analisar = async () => {
-    if (texto.trim().length === 0) {
+  // Refs: quem busca um código chama de uma renderização antiga.
+  const analisando = useRef(false);
+  const emRevisao = useRef(false);
+
+  const onChangeNome = (novoNome: string) => {
+    setNome(novoNome);
+    if (errorMessage) setErrorMessage(null);
+  };
+
+  const analisarTexto = async (conteudo: string) => {
+    if (conteudo.trim().length === 0) {
       setErrorMessage(translate(locale, 'treinos.importar.erros.vazio'));
       return;
     }
 
+    analisando.current = true;
     setIsAnalisando(true);
     setErrorMessage(null);
     try {
-      const proposta = await dependencies.importarTreino.execute(texto);
-      setNome(proposta.nome);
+      const proposta = await dependencies.importarTreino.execute(conteudo);
+      const existentes = await dependencies.listTreinos?.execute().catch(() => []) ?? [];
+      setNome(nomeLivre(proposta.nome, existentes.map((treino) => treino.name)));
+      emRevisao.current = true;
       setObjetivo(proposta.objetivo);
       setItens(
         proposta.itens.map((it) => ({
@@ -129,7 +150,18 @@ export function useImportarTreinoController(
         setErrorMessage(translate(locale, 'treinos.importar.erros.leitura'));
       }
     } finally {
+      analisando.current = false;
       setIsAnalisando(false);
+    }
+  };
+
+  const analisar = () => analisarTexto(texto);
+
+  const analisarDocumento = async (conteudo: string) => {
+    // Resposta atrasada não toma o lugar da importação que a pessoa começou enquanto esperava.
+    if (!analisando.current && !emRevisao.current) {
+      setTexto(conteudo);
+      await analisarTexto(conteudo);
     }
   };
 
@@ -189,6 +221,8 @@ export function useImportarTreinoController(
   return {
     texto,
     etapa,
+    nome,
+    onChangeNome,
     itens,
     catalogo,
     errorMessage,
@@ -198,6 +232,7 @@ export function useImportarTreinoController(
     onChangeTexto,
     escolherArquivo,
     analisar,
+    analisarDocumento,
     resolverItem,
     criarCustom,
     salvar,

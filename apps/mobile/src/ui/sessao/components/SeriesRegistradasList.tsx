@@ -8,8 +8,11 @@ import { useT } from '../../shared/i18n';
 import type { AppLocale } from '../../shared/i18n/core';
 import { formatNumber } from '../../shared/i18n/formatters';
 import { useTheme } from '../../shared/theme';
+import { useFecharComVoltar } from '../../shared/voltar';
+import { cargaEstaNoSeletor, KG_VALUES } from '../cargaValues';
 import { useDegrauForm } from '../hooks/useDegrauForm';
 import { buildProgressaoExercicioViewModel } from '../presenters/buildProgressaoExercicioViewModel';
+import { buildUltimaSessaoViewModel } from '../presenters/buildUltimaSessaoViewModel';
 import { volumeComDegraus } from '../presenters/segmentosPresentation';
 
 import { ProgressaoCard } from './ProgressaoCard';
@@ -17,7 +20,6 @@ import { SerieEditor } from './SerieEditor';
 import { SerieRow } from './SerieRow';
 import { SessaoProgressaoContext } from './SessaoProgressaoContext';
 
-const KG_VALUES = Array.from({ length: 81 }, (_, i) => i * 2.5);
 
 interface Props {
   series: SerieComSegmentos[];
@@ -51,6 +53,9 @@ export function SeriesRegistradasList({
   const progressao = useMemo(() => historico && trackingType === 'reps_load'
     ? buildProgressaoExercicioViewModel(series, historico, locale) : null, [series, historico, trackingType, locale]);
 
+  const comparacoes = useMemo(() => historico && trackingType === 'reps_load'
+    ? buildUltimaSessaoViewModel(series, historico, locale)?.comparacoes : undefined, [series, historico, trackingType, locale]);
+
   const [editingSerieId, setEditingSerieId] = useState<string | null>(null);
   const [editKg, setEditKg] = useState(0);
   const [editReps, setEditReps] = useState(0);
@@ -58,8 +63,12 @@ export function SeriesRegistradasList({
   const [deletingSerieIds, setDeletingSerieIds] = useState<Set<string>>(new Set());
   const [degrauAbertoSerieId, setDegrauAbertoSerieId] = useState<string | null>(null);
   const degrauForm = useDegrauForm(locale);
+  // Só o que está na tela: uma série apagada com o painel aberto não segura o voltar.
+  const naLista = (id: string | null) => series.some((s) => s.id === id);
+  useFecharComVoltar(naLista(editingSerieId), () => setEditingSerieId(null));
+  useFecharComVoltar(naLista(degrauAbertoSerieId) && degrauAbertoSerieId !== editingSerieId, () => setDegrauAbertoSerieId(null));
 
-  const formatKgItem = useCallback((i: number) => String(KG_VALUES[i]), []);
+  const formatKgItem = useCallback((i: number) => formatNumber(KG_VALUES[i], locale), [locale]);
   const formatRepsItem = useCallback((i: number) => String(i + 1), []);
 
   if (series.length === 0) return null;
@@ -129,13 +138,14 @@ export function SeriesRegistradasList({
               trackingType={trackingType}
               realizado={realizado}
               locale={locale}
+              comparacao={comparacoes?.get(serie.id)}
               deleting={deletingSerieIds.has(serie.id)}
               onLongPress={() => {
                 if (!realizado && trackingType === 'reps_load' && serie.cargaKg != null && serie.repeticoes != null) {
                   setEditingSerieId(serie.id);
                   setEditKg(serie.cargaKg);
                   setEditReps(serie.repeticoes);
-                  setEditKgText(serie.cargaKg % 2.5 !== 0 ? String(serie.cargaKg) : null);
+                  setEditKgText(cargaEstaNoSeletor(serie.cargaKg) ? null : String(serie.cargaKg));
                 }
               }}
               onDelete={() => {

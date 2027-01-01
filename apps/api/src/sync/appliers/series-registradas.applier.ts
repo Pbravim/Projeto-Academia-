@@ -1,6 +1,7 @@
 import type { SyncRequest } from '@academia/contracts';
 
-import { lwwUpdate, skip } from '../lww';
+import { guardadaVence, type Relogio, skip } from '../lww';
+import { travarTabela } from '../trava';
 
 import type { ApplyCtx } from './types';
 
@@ -9,6 +10,7 @@ export async function applySeriesRegistradas(
   rows: SyncRequest['changes']['seriesRegistradas'],
 ) {
   const { tx, userId, now, log } = ctx;
+  if (rows.length > 0) await travarTabela(ctx, 'series_registradas');
   // Validate grandparent ownership via sessaoExercicio -> sessaoTreino
   const sessaoExercicioIds = [...new Set(rows.map((r) => r.sessaoExercicioId))];
   const ownedSessaoExercicios = sessaoExercicioIds.length === 0 ? [] : await tx.sessaoExercicio.findMany({
@@ -35,33 +37,38 @@ export async function applySeriesRegistradas(
     where: { id: { in: rows.map((r) => r.id) } },
     select: { id: true, updatedAt: true, deletedAt: true },
   });
-  const existingMap = new Map<string, { updatedAt: string | null; deletedAt: string | null }>(
+  const existingMap = new Map<string, Relogio>(
     existing.map((r: any) => [r.id, r]),
   );
   for (const row of rows) {
     if (rejected.has(row.id)) continue;
-    const winner = lwwUpdate(row, existingMap.get(row.id));
+    if (guardadaVence(row, existingMap.get(row.id))) {
+      // Só o carimbo, nunca a cópia lida (ver guardadaVence).
+      await tx.serieRegistrada.updateMany({ where: { id: row.id }, data: { serverUpdatedAt: now } });
+      continue;
+    }
     await tx.serieRegistrada.upsert({
       where: { id: row.id },
       create: {
-        id: winner.id, sessaoExercicioId: winner.sessaoExercicioId,
-        tipoSerie: winner.tipoSerie, ordem: winner.ordem,
-        cargaKg: winner.cargaKg, repeticoes: winner.repeticoes,
-        duracaoSegundos: winner.duracaoSegundos, distanciaMetros: winner.distanciaMetros,
-        intensidade: winner.intensidade,
-        observacao: winner.observacao, createdAt: winner.createdAt,
-        updatedAt: winner.updatedAt, deletedAt: winner.deletedAt,
+        id: row.id, sessaoExercicioId: row.sessaoExercicioId,
+        tipoSerie: row.tipoSerie, ordem: row.ordem,
+        cargaKg: row.cargaKg, repeticoes: row.repeticoes,
+        duracaoSegundos: row.duracaoSegundos, distanciaMetros: row.distanciaMetros,
+        intensidade: row.intensidade,
+        observacao: row.observacao, createdAt: row.createdAt,
+        updatedAt: row.updatedAt, deletedAt: row.deletedAt,
         dirty: false, serverUpdatedAt: now,
       },
       update: {
-        tipoSerie: winner.tipoSerie, ordem: winner.ordem,
-        cargaKg: winner.cargaKg, repeticoes: winner.repeticoes,
-        duracaoSegundos: winner.duracaoSegundos, distanciaMetros: winner.distanciaMetros,
-        intensidade: winner.intensidade,
-        observacao: winner.observacao, updatedAt: winner.updatedAt,
-        deletedAt: winner.deletedAt, dirty: false, serverUpdatedAt: now,
+        tipoSerie: row.tipoSerie, ordem: row.ordem,
+        cargaKg: row.cargaKg, repeticoes: row.repeticoes,
+        duracaoSegundos: row.duracaoSegundos, distanciaMetros: row.distanciaMetros,
+        intensidade: row.intensidade,
+        observacao: row.observacao, updatedAt: row.updatedAt,
+        deletedAt: row.deletedAt, dirty: false, serverUpdatedAt: now,
       },
     });
+    existingMap.set(row.id, row);
   }
 }
 

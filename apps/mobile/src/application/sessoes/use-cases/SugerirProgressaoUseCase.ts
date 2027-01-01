@@ -1,3 +1,4 @@
+import { ehCargaOpcional } from '../../../domain/exercises/cargaOpcional';
 import type { ExecucaoExercicio, HistoricoRepository } from '../../../domain/historico/repositories/HistoricoRepository';
 
 /** Incremento de carga sugerido ao atingir a meta de repetições. */
@@ -12,6 +13,8 @@ export interface SugerirProgressaoInput {
   exercicioId: string;
   execucoesRecomendadas: number | null;
   cargaPadrao: number | null;
+  /** Snapshot do exercício na sessão; só `reps_load` recebe sugestão. */
+  trackingType?: string;
 }
 
 interface SugerirProgressaoUseCaseDeps {
@@ -21,7 +24,8 @@ interface SugerirProgressaoUseCaseDeps {
 /**
  * Sugere aumento de carga quando o usuário atingiu todas as reps recomendadas
  * nas últimas 2 sessões finalizadas do exercício.
- * Retorna null quando não há dados suficientes ou a meta não foi atingida.
+ * Retorna null quando não há dados suficientes, a meta não foi atingida ou o
+ * exercício não é de carga × repetições: somar carga em reabilitação é perigoso (#286).
  */
 export class SugerirProgressaoUseCase {
   constructor(private readonly deps: SugerirProgressaoUseCaseDeps) {}
@@ -48,6 +52,7 @@ export class SugerirProgressaoUseCase {
   private _avaliar(input: SugerirProgressaoInput, execucoes: ExecucaoExercicio[]): SugestaoProgressao | null {
     const meta = input.execucoesRecomendadas;
     if (meta == null) return null;
+    if ((input.trackingType ?? 'reps_load') !== 'reps_load' || ehCargaOpcional(input.exercicioId)) return null;
 
     const ultimas2 = execucoes.slice(0, 2);
     if (ultimas2.length < 2) return null;

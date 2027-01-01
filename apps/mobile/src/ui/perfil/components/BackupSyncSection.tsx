@@ -9,14 +9,18 @@ import { AtendimentoProfissional } from '../../assinatura-profissional/Atendimen
 import { type ReducaoCapacidadeClient, ReducaoCapacidadeSection } from '../../assinatura-profissional/ReducaoCapacidadeSection';
 import { type CadastroProfissionalClient, CadastroProfissionalSection } from '../../cadastro-profissional/CadastroProfissionalSection';
 import type { ChatClient } from '../../chat-acompanhamento/useConversaAcompanhamento';
+import { DadosGuardadosDaConta } from '../../conta/DadosGuardadosDaConta';
+import { MinhaContaNaNuvem } from '../../conta/MinhaContaNaNuvem';
 import { EnviarConviteNoPiloto } from '../../convites-acompanhamento/EnviarConviteForm';
 import { type CotaProfissionalIaClient, CotaProfissionalIaSection } from '../../cota-profissional-ia/CotaProfissionalIaSection';
 import { type EmailVerificationActions, EmailVerificationSection } from '../../email-verification/EmailVerificationSection';
 import type { AvaliacaoIaClient } from '../../ia-treino/AvaliarTreinoIa';
 import type { GeracaoIaClient } from '../../ia-treino/GerarTreinoIa';
 import { PublicarPrescricao } from '../../prescricoes/PublicarPrescricao';
+import { TrocarSenha } from '../../senha/TrocarSenha';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
+import type { RelatoriosCicloDoCartao } from '../../vinculos-acompanhamento/RelatorioCicloVinculo';
 import { VinculosAcompanhamentoSection, type VinculosClient } from '../../vinculos-acompanhamento/VinculosAcompanhamentoSection';
 import { type BackupSyncDependencies, useBackupSync } from '../hooks/useBackupSync';
 
@@ -33,6 +37,7 @@ export interface ContaPerfilDependencies extends BackupSyncDependencies {
   reducaoCapacidade?: ReducaoCapacidadeClient;
   vinculos?: VinculosClient;
   avaliacoes?: AvaliacoesClient;
+  relatoriosCiclo?: RelatoriosCicloDoCartao;
   chat?: ChatClient;
   prescricoes?: PrescricoesApi;
   modelosPrescricao?: ModelosPrescricao;
@@ -42,7 +47,7 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
   const c = useTheme();
   const t = useT();
   const styles = makeStyles(c);
-  const { authenticated, email: accountEmail, busy, status, login, register, logout, syncNow } =
+  const { authenticated, email: accountEmail, busy, status, login, register, logout, syncNow, senha, excluirConta } =
     useBackupSync(backup);
 
   return (
@@ -61,18 +66,26 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
           >
             {busy ? <ActivityIndicator size="small" color={c.accentText} /> : <Text style={styles.primaryBtnText}>{t('perfil.backup.sincronizarAgora')}</Text>}
           </Pressable>
+          {senha ? <TrocarSenha key={`senha:${accountEmail}`} trocar={senha.trocar} /> : null}
           <Pressable onPress={() => { void logout(); }} style={styles.linkBtn}>
             <Text style={styles.linkText}>{t('perfil.backup.sair')}</Text>
           </Pressable>
+          {backup.conta ? (
+            <MinhaContaNaNuvem
+              key={`conta:${accountEmail}`} excluir={excluirConta}
+              baixarDados={backup.conta.baixarDados} compartilharDados={backup.conta.compartilharDados}
+            />
+          ) : null}
         </View>
       ) : (
         <View style={styles.card}>
           <Text style={styles.help}>{t('perfil.backup.help')}</Text>
-          <ContaAccessForm {...{ busy, status, login, register }} />
+          <ContaAccessForm {...{ busy, status, login, register, senha }} />
+          {backup.conta ? <DadosGuardadosDaConta acoes={backup.conta} entrando={busy} /> : null}
         </View>
       )}
       {authenticated && backup.vinculos ? (
-        <VinculosAcompanhamentoSection key={accountEmail} api={backup.vinculos} assinatura={backup.assinaturaProfissional} avisos={backup.convites ? () => backup.convites!.avisos() : undefined} resumo={backup.prescricoes} avaliacoes={backup.avaliacoes} chat={backup.chat} pecasDivulgacao={backup.prescricoes} />
+        <VinculosAcompanhamentoSection key={accountEmail} api={backup.vinculos} assinatura={backup.assinaturaProfissional} avisos={backup.convites ? () => backup.convites!.avisos() : undefined} resumo={backup.prescricoes} avaliacoes={backup.avaliacoes} chat={backup.chat} pecasDivulgacao={backup.prescricoes} relatoriosCiclo={backup.relatoriosCiclo} />
       ) : null}
       {backup.cadastroProfissional ? (
         <CadastroProfissionalSection
@@ -85,7 +98,7 @@ export function BackupSyncSection({ backup }: { backup: ContaPerfilDependencies 
                 assinatura={backup.assinaturaProfissional}
                 cotaIa={backup.cotaProfissionalIa ? <CotaProfissionalIaSection api={backup.cotaProfissionalIa} /> : null}
                 convites={backup.convites ? <EnviarConviteNoPiloto api={backup.convites} /> : null}
-                fichas={backup.prescricoes ? <PublicarPrescricao api={backup.prescricoes} modelos={backup.modelosPrescricao} ia={backup.geracaoTreinoIa} avaliacaoIa={backup.avaliacaoTreinoIa} /> : null}
+                fichas={backup.prescricoes ? <PublicarPrescricao api={backup.prescricoes} modelos={backup.modelosPrescricao} ia={backup.geracaoTreinoIa} avaliacaoIa={backup.avaliacaoTreinoIa} relatorios={backup.relatoriosCiclo?.api} /> : null}
               />
               {backup.reducaoCapacidade ? <ReducaoCapacidadeSection api={backup.reducaoCapacidade} /> : null}
             </>

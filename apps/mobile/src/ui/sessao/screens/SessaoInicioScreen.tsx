@@ -1,20 +1,24 @@
-import { useMemo } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { SugestaoTreino } from '../../../application/sessoes/use-cases/SugerirTreinoUseCase';
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
+import { CicloSemanaCard } from '../components/CicloSemanaCard';
 
 interface Props {
   treinos: TreinoPrimitives[];
   treinosComExercicios: Set<string>;
   sugestao: SugestaoTreino | null;
+  hojeEhDescanso?: boolean;
   errorMessage: string | null;
   isIniciando: boolean;
   onIniciar: (treinoId: string) => Promise<void>;
   onIniciarLivre: () => Promise<void>;
   onGoToTreinos?: () => void;
+  /** Atalhos para o personal, para quem tem um. */
+  cartaoDoPersonal?: ReactNode;
 }
 
 function labelUltimaSessao(ultimaSessao: string | null, t: ReturnType<typeof useT>): string {
@@ -28,7 +32,7 @@ function labelUltimaSessao(ultimaSessao: string | null, t: ReturnType<typeof use
   return t('sessao.inicio.haDias', { count: dias });
 }
 
-export function SessaoInicioScreen({ treinos, treinosComExercicios, sugestao, errorMessage, isIniciando, onIniciar, onIniciarLivre, onGoToTreinos }: Props) {
+export function SessaoInicioScreen({ treinos, treinosComExercicios, sugestao, hojeEhDescanso = false, errorMessage, isIniciando, onIniciar, onIniciarLivre, onGoToTreinos, cartaoDoPersonal }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -42,6 +46,9 @@ export function SessaoInicioScreen({ treinos, treinosComExercicios, sugestao, er
           {t('sessao.inicio.description')}
         </Text>
       </View>
+
+      <CicloSemanaCard />
+      {cartaoDoPersonal}
 
       <View style={styles.livreCard}>
         <Text style={styles.livreTitulo}>{t('sessao.inicio.sessaoLivreTitulo')}</Text>
@@ -86,6 +93,13 @@ export function SessaoInicioScreen({ treinos, treinosComExercicios, sugestao, er
         </View>
       ) : null}
 
+      {hojeEhDescanso && !sugestao ? (
+        <View style={styles.livreCard}>
+          <Text style={styles.livreTitulo}>{t('sessao.inicio.descansoTitulo')}</Text>
+          <Text style={styles.livreDesc}>{t(treinos.length ? 'sessao.inicio.descansoDesc' : 'sessao.inicio.descansoDescSemTreinos')}</Text>
+        </View>
+      ) : null}
+
       {errorMessage ? <Text style={styles.errorMessage}>{errorMessage}</Text> : null}
 
       {treinos.length === 0 ? (
@@ -112,7 +126,7 @@ export function SessaoInicioScreen({ treinos, treinosComExercicios, sugestao, er
             const buttonDisabled = isIniciando || semExercicios;
             return (
               <View key={treino.id} style={styles.treinoCard}>
-                <View>
+                <View style={styles.treinoInfo}>
                   <Text style={styles.treinoName}>{treino.name}</Text>
                   {treino.objetivo ? (
                     <Text style={styles.treinoObjetivo}>{treino.objetivo}</Text>
@@ -148,12 +162,12 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     screen: { flex: 1, backgroundColor: c.background },
     content: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 40, gap: 18 },
     sugestaoCard: { backgroundColor: c.card, borderRadius: 20, padding: 18, borderWidth: 2, borderColor: c.accent, flexDirection: 'row', alignItems: 'center', gap: 14 },
-    sugestaoInfo: { flex: 1, gap: 2 },
+    sugestaoInfo: { flex: 1, minWidth: 0, gap: 2 },
     sugestaoLabel: { color: c.accentInk, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.8 },
     sugestaoNome: { color: c.textPrimary, fontSize: 17, fontWeight: '800', marginTop: 2 },
     sugestaoObjetivo: { color: c.textLabel, fontSize: 13 },
     sugestaoUltimo: { color: c.textSecondary, fontSize: 12, marginTop: 4 },
-    sugestaoBtn: { backgroundColor: c.accent, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 14 },
+    sugestaoBtn: { flexShrink: 0, backgroundColor: c.accent, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 14 },
     sugestaoBtnText: { color: c.accentText, fontSize: 14, fontWeight: '800' },
     heroCard: { backgroundColor: c.hero, borderRadius: 24, padding: 22, gap: 10 },
     eyebrow: { color: c.heroSubtext, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1 },
@@ -173,11 +187,12 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     emptyCtaText: { color: c.accentText, fontSize: 15, fontWeight: '800' },
     listCard: { backgroundColor: c.card, borderRadius: 24, padding: 20, gap: 14, borderWidth: 1, borderColor: c.cardBorder },
     sectionTitle: { color: c.textPrimary, fontSize: 20, fontWeight: '800' },
-    treinoCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: c.cardAlt, borderRadius: 16, padding: 16 },
+    treinoCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: c.cardAlt, borderRadius: 16, padding: 16, gap: 12 },
+    treinoInfo: { flex: 1, minWidth: 0 },
     treinoName: { color: c.textPrimary, fontSize: 15, fontWeight: '800' },
     treinoObjetivo: { color: c.textLabel, fontSize: 13, marginTop: 2 },
     treinoSemExercicios: { color: c.error, fontSize: 12, marginTop: 3 },
-    iniciarButton: { backgroundColor: c.accent, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12 },
+    iniciarButton: { flexShrink: 0, backgroundColor: c.accent, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12 },
     iniciarButtonPressed: { opacity: 0.85 },
     iniciarButtonDisabled: { opacity: 0.5 },
     iniciarButtonText: { color: c.accentText, fontSize: 14, fontWeight: '800' },

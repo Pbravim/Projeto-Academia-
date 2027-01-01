@@ -9,6 +9,7 @@ import type {
   SessaoExercicioEvolucao,
   TreinoComUltimaSessao,
 } from '../../domain/dashboard/repositories/DashboardRepository';
+import { VERSAO_PROVISORIA } from '../../domain/exercises/entities/Exercise';
 import { calcularEstimativa1rm, estimativa1rmSql } from '../../shared/utils/estimativa1rm';
 import { nowIso } from '../../shared/utils/syncStamp';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
@@ -100,7 +101,7 @@ export class SqliteDashboardRepository implements DashboardRepository {
          ORDER BY st.data_hora_inicio DESC`
       ),
       this.database.getAll<{ exercicio_nome: string; melhor_orm: number }>(
-        `SELECT e.name AS exercicio_nome,
+        `SELECT CASE WHEN e.catalog_version = ${VERSAO_PROVISORIA} THEN se.nome_snapshot ELSE e.name END AS exercicio_nome,
                 MAX(${estimativa1rmSql()}) AS melhor_orm
          FROM series_registradas sr
          JOIN sessao_exercicios se ON sr.sessao_exercicio_id = se.id AND se.deleted_at IS NULL
@@ -172,6 +173,7 @@ export class SqliteDashboardRepository implements DashboardRepository {
         treinoId,
         treinoNome: treinoId === null ? '' : treinoNome,
         sessoes: sessoesDoTreino.slice(0, 10),
+        sessoesAnteriores: sessoesDoTreino.slice(10),
         sessoesArquivadas,
       }));
 
@@ -215,7 +217,7 @@ export class SqliteDashboardRepository implements DashboardRepository {
     };
   }
 
-  async getEvolucaoExercicios(treinoId: string): Promise<ExercicioEvolucao[]> {
+  async getEvolucaoExercicios(treinoId: string | null = null): Promise<ExercicioEvolucao[]> {
     const rows = await this.database.getAll<{
       exercicio_id: string;
       exercicio_nome: string;
@@ -227,7 +229,7 @@ export class SqliteDashboardRepository implements DashboardRepository {
     }>(
       `SELECT
          se.exercicio_id,
-         se.nome_snapshot           AS exercicio_nome,
+         COALESCE(e.name, se.nome_snapshot) AS exercicio_nome,
          se.grupo_muscular_snapshot AS group_muscle,
          st.id                      AS sessao_id,
          st.data_hora_inicio,
@@ -237,11 +239,18 @@ export class SqliteDashboardRepository implements DashboardRepository {
        JOIN sessao_exercicios se ON se.sessao_treino_id = st.id AND se.deleted_at IS NULL
        JOIN series_registradas sr
          ON sr.sessao_exercicio_id = se.id AND sr.deleted_at IS NULL
-       WHERE st.treino_id = ? AND st.status = 'finalizada' AND st.arquivado = 0 AND st.deleted_at IS NULL
+       LEFT JOIN exercises e ON e.id = se.exercicio_id AND e.deleted_at IS NULL AND e.catalog_version <> ${VERSAO_PROVISORIA}
+       WHERE (? IS NULL OR st.treino_id = ?
+           -- Mesmo critério do cartão (getStats): treino excluído e criado de novo com o mesmo nome é um histórico só.
+           OR (st.treino_id IS NOT NULL AND st.treino_nome_snapshot = (
+             SELECT ultima.treino_nome_snapshot FROM sessao_treinos ultima
+             WHERE ultima.treino_id = ? AND ultima.status = 'finalizada' AND ultima.deleted_at IS NULL
+             ORDER BY ultima.data_hora_inicio DESC LIMIT 1
+           ))) AND st.status = 'finalizada' AND st.arquivado = 0 AND st.deleted_at IS NULL
          AND sr.tipo_serie = 'valida'
          AND sr.carga_kg IS NOT NULL AND sr.repeticoes IS NOT NULL
-       ORDER BY se.nome_snapshot ASC, st.data_hora_inicio DESC, sr.ordem ASC`,
-      [treinoId]
+       ORDER BY exercicio_nome ASC, st.data_hora_inicio DESC, sr.ordem ASC`,
+      [treinoId, treinoId, treinoId]
     );
 
     interface ExAccum {

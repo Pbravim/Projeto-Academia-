@@ -56,6 +56,7 @@ vi.mock('../../shared/i18n', () => ({
   useLocalePreference: () => ({ preference: 'system', setPreference: vi.fn() }),
 }));
 
+vi.mock('@expo/vector-icons', () => ({ Ionicons: host('Ionicons') }));
 vi.mock('../../shared/components/ConfirmDialog', () => ({ ConfirmDialog: host('ConfirmDialog') }));
 vi.mock('../../shared/components/LanguagePickerModal', () => ({ LanguagePickerModal: host('LanguagePickerModal') }));
 
@@ -116,6 +117,22 @@ describe('PerfilScreen', () => {
     const renderer = await render(baseProps());
     const texts = renderer.root.findAllByType('Text').map((n) => n.props.children);
     expect(texts).toContain('Ana');
+  });
+
+  it('sem nome, o avatar mostra o ícone de pessoa em vez de "?"', async () => {
+    const props = baseProps();
+    props.perfil.displayName = '   ';
+    const renderer = await render(props);
+    const texts = renderer.root.findAllByType('Text').map((n) => n.props.children);
+    expect(texts).not.toContain('?');
+    expect(renderer.root.findAllByType('Ionicons' as never).map((n) => n.props.name)).toContain('person');
+  });
+
+  it('com nome, o avatar mostra as iniciais e nenhum ícone de pessoa', async () => {
+    const renderer = await render(baseProps());
+    const texts = renderer.root.findAllByType('Text').map((n) => n.props.children);
+    expect(texts).toContain('A');
+    expect(renderer.root.findAllByType('Ionicons' as never).map((n) => n.props.name)).not.toContain('person');
   });
 
   it('abre o painel de configurações e mostra o botão exportar histórico', async () => {

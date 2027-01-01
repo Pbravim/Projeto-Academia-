@@ -33,5 +33,8 @@ export interface ExerciseRepository {
   removeAlternativa(exercicioId: string, alternativaId: string): Promise<void>;
 
   // Seed upsert — only used by ExerciseSeedLoader; never overwrites is_custom=true exercises
-  upsertCatalogExercise(exercise: Exercise, equivalentIds: string[], muscleGroupIds: string[]): Promise<void>;
+  // `idsDaCarga`: exercícios que a mesma carga grava; só eles podem ceder o nome, porque o recebem de volta.
+  upsertCatalogExercise(
+    exercise: Exercise, equivalentIds: string[], muscleGroupIds: string[], idsDaCarga?: ReadonlySet<string>
+  ): Promise<void>;
 }

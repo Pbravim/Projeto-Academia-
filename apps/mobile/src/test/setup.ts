@@ -26,6 +26,8 @@ vi.mock('expo-file-system', () => ({
   },
 }));
 vi.mock('expo-image', () => ({ Image: () => null }));
+// O pacote de ícones carrega expo-font e react-native de verdade; quem confere ícone faz o próprio mock.
+vi.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 vi.mock('expo-network', () => ({
   getNetworkStateAsync: vi.fn(async () => ({ isConnected: true, isInternetReachable: true })),
   addNetworkStateListener: vi.fn(() => ({ remove: vi.fn() })),

@@ -1,33 +1,57 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput } from 'react-native';
 
+import { RecuperarSenha } from '../../senha/RecuperarSenha';
+import { senhaText } from '../../senha/translations';
 import { PrimaryButton } from '../../shared/components/PrimaryButton';
 import { SecondaryButton } from '../../shared/components/SecondaryButton';
-import { useT } from '../../shared/i18n';
+import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 import type { useBackupSync } from '../hooks/useBackupSync';
 
-type Props = Pick<ReturnType<typeof useBackupSync>, 'busy' | 'status' | 'login' | 'register'>;
+type Conta = ReturnType<typeof useBackupSync>;
+type Props = Pick<Conta, 'busy' | 'status' | 'login' | 'register'> & Partial<Pick<Conta, 'senha'>>;
 
-export function ContaAccessForm({ busy, status, login, register }: Props) {
+export function ContaAccessForm({ busy, status, login, register, senha }: Props) {
   const t = useT();
+  const textoSenha = senhaText[useLocale()];
   const styles = makeStyles(useTheme());
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [recuperando, setRecuperando] = useState(false);
+  const [redefinida, setRedefinida] = useState(false);
   const registering = mode === 'register';
   const canSubmit = email.trim().length > 0 && password.length > 0 && !busy;
   const label = t(registering ? 'perfil.backup.criarConta' : 'perfil.backup.entrar');
 
   const submit = () => {
     if (!canSubmit) return;
+    setRedefinida(false);
     if (registering) void register(email, password, name);
     else void login(email, password);
   };
 
+  if (senha && recuperando) {
+    return (
+      <RecuperarSenha
+        emailInicial={email}
+        acoes={senha}
+        onVoltar={() => setRecuperando(false)}
+        onRedefinida={(conta) => {
+          setEmail(conta);
+          setPassword('');
+          setRedefinida(true);
+          setRecuperando(false);
+        }}
+      />
+    );
+  }
+
   return (
     <>
+      {redefinida ? <Text accessibilityLiveRegion="polite" style={styles.label}>{textoSenha.redefinida}</Text> : null}
       {registering ? (
         <>
           <Text style={styles.label}>{t('perfil.backup.nomePlaceholder')}</Text>
@@ -64,9 +88,16 @@ export function ContaAccessForm({ busy, status, login, register }: Props) {
         editable={!busy}
         onSubmitEditing={submit}
       />
-      {status ? <Text accessibilityRole="alert" style={styles.error}>{status}</Text> : null}
+      {status && !redefinida ? <Text accessibilityRole="alert" style={styles.error}>{status}</Text> : null}
       <PrimaryButton label={label} disabled={!canSubmit} onPress={submit} />
       {busy ? <Text accessibilityLiveRegion="polite" style={styles.label}>{t('common.loading')}</Text> : null}
+      {senha && !registering ? (
+        <SecondaryButton
+          label={textoSenha.esqueci}
+          disabled={busy}
+          onPress={() => { setRedefinida(false); setRecuperando(true); }}
+        />
+      ) : null}
       <SecondaryButton
         label={t(registering ? 'perfil.backup.jaTemConta' : 'perfil.backup.semConta')}
         disabled={busy}

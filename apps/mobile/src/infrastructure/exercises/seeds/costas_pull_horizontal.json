@@ -1,5 +1,5 @@
 {
-  "catalog_version": 2,
+  "catalog_version": 4,
   "exercises": [
     {
       "id": "seed-ex-011",
@@ -77,7 +77,8 @@
       "equivalent_alternatives": [
         "gif-ex-045",
         "gif-ex-064",
-        "gif-ex-060"
+        "gif-ex-060",
+        "seed-ex-417"
       ],
       "muscle_group_alternatives": [
         "seed-ex-010",
@@ -272,7 +273,8 @@
       "equivalent_alternatives": [
         "seed-ex-013",
         "gif-ex-043",
-        "gif-ex-047"
+        "gif-ex-047",
+        "seed-ex-417"
       ],
       "muscle_group_alternatives": [
         "seed-ex-010"
@@ -310,7 +312,8 @@
       "equivalent_alternatives": [
         "seed-ex-012",
         "gif-ex-060",
-        "gif-ex-066"
+        "gif-ex-066",
+        "seed-ex-417"
       ],
       "muscle_group_alternatives": [
         "seed-ex-010",
@@ -503,7 +506,7 @@
         "seed-ex-012",
         "gif-ex-045",
         "seed-ex-013"
-      ],
+      , "seed-ex-417"],
       "muscle_group_alternatives": [
         "seed-ex-010",
         "seed-ex-009"
@@ -895,6 +898,47 @@
       ],
       "muscle_group_alternatives": [
         "seed-ex-010"
+      ]
+    },
+    {
+      "id": "seed-ex-417",
+      "name": "Remada Articulada Unilateral",
+      "name_variations": [
+        "Iso-Lateral Row",
+        "Single-Arm Machine Row",
+        "Hammer Strength Iso-Lateral Row",
+        "Remada Unilateral na Maquina",
+        "Remada Isolateral"
+      ],
+      "group_muscles": [
+        "Costas",
+        "Biceps"
+      ],
+      "category": "Composto",
+      "equipment": "Maquina",
+      "primary_equipment": "Plate-Loaded Machine",
+      "secondary_equipment": null,
+      "movement_pattern": "Horizontal Pull",
+      "musculo_alvo": [
+        "grande_dorsal",
+        "romboides",
+        "trapezio_medio"
+      ],
+      "stabilizers": [
+        "biceps_braquial",
+        "braquial",
+        "deltoide_posterior",
+        "core"
+      ],
+      "execution_type": "Unilateral",
+      "equivalent_alternatives": [
+        "gif-ex-044",
+        "seed-ex-012",
+        "gif-ex-045"
+      , "gif-ex-060"],
+      "muscle_group_alternatives": [
+        "seed-ex-010",
+        "seed-ex-418"
       ]
     }
   ]

@@ -7,6 +7,7 @@ import { formatCarga } from '../../shared/components/sessionSeriesTableModel';
 import { useT } from '../../shared/i18n';
 import type { AppLocale } from '../../shared/i18n/core';
 import { useTheme } from '../../shared/theme';
+import type { ComparacaoDaSerie } from '../presenters/buildUltimaSessaoViewModel';
 import { formatSerieMetric } from '../presenters/segmentosPresentation';
 
 import type { DegrauFormFieldsState } from './DegrauForm';
@@ -78,7 +79,7 @@ export function DegrauChip({ segmento, ordemExibicao, realizado, locale, onRemov
           accessibilityRole="button"
           accessibilityLabel={t('sessao.degrau.removerN', {
             n: ordemExibicao,
-            carga: segmento.cargaKg ?? 0,
+            carga: formatCarga(segmento.cargaKg ?? 0, locale),
             reps: segmento.repeticoes ?? 0,
           })}
           onPress={() => onRemoverSegmento(segmento.id)}
@@ -139,6 +140,8 @@ interface Props {
   trackingType: string;
   realizado: boolean;
   locale: AppLocale;
+  /** Como a série ficou contra a da mesma posição na última sessão (#179). */
+  comparacao?: ComparacaoDaSerie;
   deleting: boolean;
   onLongPress: () => void;
   onDelete: () => void;
@@ -163,6 +166,7 @@ export function SerieRow({
   trackingType,
   realizado,
   locale,
+  comparacao,
   deleting,
   onLongPress,
   onDelete,
@@ -189,6 +193,11 @@ export function SerieRow({
         <Pressable style={styles.serieMetricPressable} onLongPress={onLongPress}>
           <SerieMetricContent serie={serie} trackingType={trackingType} isBest={isBest} locale={locale} styles={styles} />
           {serie.observacao ? <Text style={styles.serieObs}>{serie.observacao}</Text> : null}
+          {comparacao ? (
+            <Text style={[styles.serieComparacao, comparacao.tendencia === 'acima' ? styles.serieComparacaoAcima : null]}>
+              {comparacao.texto}
+            </Text>
+          ) : null}
         </Pressable>
         {isBest ? <Text style={styles.serieBestStar}>★</Text> : null}
         {!realizado ? (
@@ -254,6 +263,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     serieLabelBest: { color: c.accentInk, fontWeight: '800' },
     serieRowBest: { borderWidth: 1, borderColor: c.accent },
     serieObs: { color: c.textSecondary, fontSize: 12, flexShrink: 1 },
+    serieComparacao: { color: c.textSecondary, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+    serieComparacaoAcima: { color: c.success },
     deleteSerieBtn: { padding: 4 },
     deleteSerieBtnText: { color: c.error, fontSize: 15, fontWeight: '700' },
     degrausRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingLeft: 36 },

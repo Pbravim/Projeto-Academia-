@@ -1,13 +1,20 @@
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
+import { ConfirmarSaida } from '../../shared/components/ConfirmarSaida';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
+import { useFecharComVoltar } from '../../shared/voltar';
 import { EscolherExercicioModal } from '../components/EscolherExercicioModal';
 import type { ImportarTreinoControllerState } from '../hooks/useImportarTreinoController';
 
-interface Props extends ImportarTreinoControllerState {
+interface Props extends Omit<ImportarTreinoControllerState, 'analisarDocumento' | 'nome' | 'onChangeNome'> {
+  nome?: string;
+  onChangeNome?: (nome: string) => void;
   onCancelar: () => void;
+  /** "Tenho um código", quando o app tem conta para isso. */
+  campoCodigo?: ReactNode;
 }
 
 export function ImportarTreinoScreen({
@@ -26,23 +33,35 @@ export function ImportarTreinoScreen({
   criarCustom,
   salvar,
   onCancelar,
+  campoCodigo,
+  nome,
+  onChangeNome,
 }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
   const [pickerFor, setPickerFor] = useState<number | null>(null);
+  const [confirmandoSaida, setConfirmandoSaida] = useState(false);
+  const sair = () => {
+    if (isSalvando) return;
+    if (etapa === 'revisao' || texto.trim().length > 0) setConfirmandoSaida(true);
+    else onCancelar();
+  };
+  useFecharComVoltar(true, sair);
 
   return (
     <View style={styles.screen}>
+      {confirmandoSaida ? <ConfirmarSaida onSair={onCancelar} onFicar={() => setConfirmandoSaida(false)} /> : null}
       <View style={styles.header}>
-        <Pressable onPress={onCancelar} accessibilityRole="button" style={({ pressed }) => [styles.backBtn, pressed ? { opacity: 0.6 } : null]}>
+        <Pressable onPress={sair} accessibilityRole="button" style={({ pressed }) => [styles.backBtn, pressed ? { opacity: 0.6 } : null]}>
           <Text style={styles.backBtnText}>{t('common.backArrow')}</Text>
         </Pressable>
         <Text style={styles.title}>{etapa === 'entrada' ? t('treinos.importar.titulo') : t('treinos.importar.revisaoTitulo')}</Text>
       </View>
 
       {etapa === 'entrada' ? (
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {campoCodigo}
           <Text style={styles.label}>{t('treinos.importar.colarLabel')}</Text>
           <TextInput
             style={styles.textarea}
@@ -83,7 +102,18 @@ export function ImportarTreinoScreen({
         </ScrollView>
       ) : (
         <>
-          <ScrollView contentContainerStyle={styles.content}>
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            {onChangeNome ? (
+              <>
+                <Text style={styles.label}>{t('treinos.importar.nomeLabel')}</Text>
+                <TextInput
+                  style={styles.nomeInput}
+                  value={nome}
+                  onChangeText={onChangeNome}
+                  accessibilityLabel={t('treinos.importar.nomeLabel')}
+                />
+              </>
+            ) : null}
             {errorMessage ? <Text style={styles.errorMessage}>{errorMessage}</Text> : null}
 
             {itens.map((it, index) => {
@@ -91,7 +121,7 @@ export function ImportarTreinoScreen({
               return (
               <View key={index} style={styles.itemCard}>
                 <View style={styles.itemHeader}>
-                  <Text style={styles.itemNome}>{it.item.nome}</Text>
+                  <Text style={styles.itemNome}>{exerciseNameLabel(it.item.nome)}</Text>
                   <View style={[styles.badge, resolvido ? styles.badgeCasado : styles.badgeNaoCasado]}>
                     <Text style={[styles.badgeText, resolvido ? styles.badgeTextCasado : styles.badgeTextNaoCasado]}>
                       {resolvido ? t('treinos.importar.casado') : t('treinos.importar.naoCasado')}
@@ -187,6 +217,16 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       paddingVertical: 12,
       color: c.inputText,
       fontSize: 14,
+    },
+    nomeInput: {
+      height: 46,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.inputBorder,
+      backgroundColor: c.inputBg,
+      paddingHorizontal: 14,
+      color: c.inputText,
+      fontSize: 15,
     },
     secondaryButton: {
       minHeight: 46,

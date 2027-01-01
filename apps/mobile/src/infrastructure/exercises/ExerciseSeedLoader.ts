@@ -40,67 +40,45 @@ export class ExerciseSeedLoader {
    * exercícios adiante no mesmo arquivo e em outros arquivos — em fase única
    * a primeira referência "para frente" derruba o seeding inteiro.
    *
-   * Instalações antigas podem ter o mesmo nome sob OUTRO id (catálogo legado
-   * ou exercício custom) — normalized_name é UNIQUE, então o seed reaproveita
-   * essa linha em vez de inserir, e as alternativas são remapeadas para ela.
+   * Instalações antigas podem ter o mesmo nome sob OUTRO id. Se for de um catálogo
+   * legado, o seed reaproveita essa linha e as alternativas são remapeadas para ela.
+   * Se for um exercício do usuário, o repositório grava o do catálogo com outro nome.
    */
   async loadSeedFiles(seeds: SeedFile[]): Promise<void> {
     // id do seed -> id efetivo no banco (difere quando o nome já existe sob outro id)
     const idMap = new Map<string, string>();
     // entries cujo alvo é um exercício custom: não recebem alternativas do seed
     const customBlocked = new Set<string>();
-
+    const doCatalogo = new Map<string, { entry: SeedExerciseEntry; versao: number }>();
     for (const seed of seeds) {
-      for (const entry of seed.exercises) {
-        const existing = await this.repository.findById(entry.id);
-        if (existing && existing.toPrimitives().isCustom) {
-          idMap.set(entry.id, entry.id);
-          customBlocked.add(entry.id);
-          continue;
-        }
-
-        let targetId = entry.id;
-        if (!existing) {
-          const byName = await this.repository.findByNormalizedName(normalizeText(entry.name));
-          if (byName) {
-            const bp = byName.toPrimitives();
-            idMap.set(entry.id, bp.id);
-            if (bp.isCustom) {
-              customBlocked.add(entry.id);
-              continue;
-            }
-            targetId = bp.id;
-          }
-        }
-
-        const exercise = Exercise.restore({
-          id: targetId,
-          name: entry.name,
-          normalizedName: normalizeText(entry.name),
-          groupMuscles: entry.group_muscles,
-          category: entry.category,
-          equipment: entry.equipment,
-          loadUnit: 'kg',
-          isCustom: false,
-          createdAt: '2024-01-01T00:00:00.000Z',
-          updatedAt: new Date().toISOString(),
-          mediaOnline: entry.media_online ?? null,
-          mediaLocal: entry.media_local ?? null,
-          musculoAlvo: entry.musculo_alvo,
-          movementPattern: entry.movement_pattern,
-          stabilizers: entry.stabilizers,
-          executionType: entry.execution_type,
-          nameVariations: entry.name_variations,
-          primaryEquipment: entry.primary_equipment,
-          secondaryEquipment: entry.secondary_equipment,
-          catalogVersion: seed.catalog_version,
-          trackingType: entry.tracking_type ?? 'reps_load',
-        });
-
-        await this.repository.upsertCatalogExercise(exercise, [], []);
-        idMap.set(entry.id, targetId);
-      }
+      for (const entry of seed.exercises) doCatalogo.set(entry.id, { entry, versao: seed.catalog_version });
     }
+
+    const idsDaCarga = new Set(doCatalogo.keys());
+
+    const carregar = async (entry: SeedExerciseEntry, versao: number): Promise<void> => {
+      const existing = await this.repository.findById(entry.id);
+      if (existing && existing.toPrimitives().isCustom) {
+        idMap.set(entry.id, entry.id);
+        customBlocked.add(entry.id);
+        return;
+      }
+
+      const donoDoNome = existing ? null : await this.repository.findByNormalizedName(normalizeText(entry.name));
+      const dono = donoDoNome?.toPrimitives();
+      // Dono que também está nos seeds só tem este nome porque o usuário o renomeou: não é o mesmo exercício.
+      const targetId = dono && !dono.isCustom && !idsDaCarga.has(dono.id) ? dono.id : entry.id;
+
+      await this.repository.upsertCatalogExercise(paraExercicio(entry, targetId, versao), [], [], idsDaCarga);
+      if (dono?.isCustom && !(await this.repository.findById(entry.id))) {
+        idMap.set(entry.id, dono.id);
+        customBlocked.add(entry.id);
+        return;
+      }
+      idMap.set(entry.id, targetId);
+    };
+
+    for (const { entry, versao } of doCatalogo.values()) await carregar(entry, versao);
 
     // Referência pendurada (id fora de todos os seeds e ausente no banco)
     // é ignorada em vez de derrubar o seeding — já houve exercícios removidos
@@ -131,4 +109,30 @@ export class ExerciseSeedLoader {
       }
     }
   }
+}
+
+function paraExercicio(entry: SeedExerciseEntry, id: string, catalogVersion: number): Exercise {
+  return Exercise.restore({
+    id,
+    name: entry.name,
+    normalizedName: normalizeText(entry.name),
+    groupMuscles: entry.group_muscles,
+    category: entry.category,
+    equipment: entry.equipment,
+    loadUnit: 'kg',
+    isCustom: false,
+    createdAt: '2024-01-01T00:00:00.000Z',
+    updatedAt: new Date().toISOString(),
+    mediaOnline: entry.media_online ?? null,
+    mediaLocal: entry.media_local ?? null,
+    musculoAlvo: entry.musculo_alvo,
+    movementPattern: entry.movement_pattern,
+    stabilizers: entry.stabilizers,
+    executionType: entry.execution_type,
+    nameVariations: entry.name_variations,
+    primaryEquipment: entry.primary_equipment,
+    secondaryEquipment: entry.secondary_equipment,
+    catalogVersion,
+    trackingType: entry.tracking_type ?? 'reps_load',
+  });
 }

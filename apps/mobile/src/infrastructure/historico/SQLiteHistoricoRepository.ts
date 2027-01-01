@@ -2,6 +2,7 @@ import type {
   ExecucaoExercicio,
   ExecucaoExercicioSegmento,
   ExecucaoExercicioSerie,
+  ExecucaoExercicioSerieSoExibicao,
   HistoricoRepository,
   UltimaExecucaoValida,
 } from '../../domain/historico/repositories/HistoricoRepository';
@@ -26,6 +27,8 @@ interface HistoricoRow {
   serie_id: string | null;
   carga_kg: number | null;
   repeticoes: number | null;
+  duracao_segundos: number | null;
+  tracking_type_snapshot: string | null;
   observacao: string | null;
   ordem: number | null;
   tipo_serie: string | null;
@@ -60,6 +63,7 @@ export class SQLiteHistoricoRepository implements HistoricoRepository {
            AND st.status = 'finalizada' AND st.data_hora_fim IS NOT NULL AND st.deleted_at IS NULL
          JOIN series_registradas sr ON sr.sessao_exercicio_id = se.id
            AND sr.deleted_at IS NULL AND sr.tipo_serie = 'valida'
+           AND sr.carga_kg IS NOT NULL AND sr.repeticoes IS NOT NULL
          WHERE se.deleted_at IS NULL
        ) WHERE rn = 1`
     );
@@ -82,7 +86,7 @@ export class SQLiteHistoricoRepository implements HistoricoRepository {
        INNER JOIN sessao_exercicios se ON sr.sessao_exercicio_id = se.id AND se.deleted_at IS NULL
        INNER JOIN sessao_treinos st ON se.sessao_treino_id = st.id AND st.deleted_at IS NULL
        WHERE se.exercicio_id = ? AND st.status = 'finalizada' AND sr.deleted_at IS NULL
-         AND sr.tipo_serie = 'valida'
+         AND sr.tipo_serie = 'valida' AND sr.carga_kg IS NOT NULL AND sr.repeticoes IS NOT NULL
        ORDER BY st.data_hora_fim DESC, ${estimativa1rmSql()} DESC
        LIMIT 1`,
       [exercicioId]
@@ -95,7 +99,8 @@ export class SQLiteHistoricoRepository implements HistoricoRepository {
     const rows = await this.database.getAll<HistoricoRow>(
       `SELECT se.exercicio_id, se.sessao_treino_id, se.nome_snapshot, st.data_hora_fim,
               se.nome_original_snapshot, se.substituicao_motivo,
-              sr.id as serie_id, sr.carga_kg, sr.repeticoes, sr.observacao, sr.ordem, sr.tipo_serie
+              sr.id as serie_id, sr.carga_kg, sr.repeticoes, sr.duracao_segundos, se.tracking_type_snapshot,
+              sr.observacao, sr.ordem, sr.tipo_serie
        FROM sessao_exercicios se
        INNER JOIN sessao_treinos st ON se.sessao_treino_id = st.id AND st.deleted_at IS NULL
        INNER JOIN series_registradas sr ON sr.sessao_exercicio_id = se.id AND sr.deleted_at IS NULL
@@ -142,7 +147,8 @@ export class SQLiteHistoricoRepository implements HistoricoRepository {
       const rows = await this.database.getAll<HistoricoRow>(
         `SELECT se.exercicio_id, se.sessao_treino_id, se.nome_snapshot, st.data_hora_fim,
                 se.nome_original_snapshot, se.substituicao_motivo,
-                sr.id as serie_id, sr.carga_kg, sr.repeticoes, sr.observacao, sr.ordem, sr.tipo_serie
+                sr.id as serie_id, sr.carga_kg, sr.repeticoes, sr.duracao_segundos, se.tracking_type_snapshot,
+              sr.observacao, sr.ordem, sr.tipo_serie
          FROM sessao_exercicios se
          INNER JOIN sessao_treinos st ON se.sessao_treino_id = st.id AND st.deleted_at IS NULL
          INNER JOIN series_registradas sr ON sr.sessao_exercicio_id = se.id AND sr.deleted_at IS NULL
@@ -227,8 +233,26 @@ function groupBySession(rows: HistoricoRow[]): ExecucaoExercicio[] {
         tipoSerie: row.tipo_serie === 'aquecimento' ? 'aquecimento' : 'valida',
       };
       sessaoMap.get(row.sessao_treino_id)!.series.push(serie);
+    } else {
+      anexarSoExibicao(sessaoMap.get(row.sessao_treino_id)!, row);
     }
   }
 
   return sessaoOrder.map((id) => sessaoMap.get(id)!);
+}
+
+/** Cardio fica de fora: só duração não descreve o que foi feito. */
+function anexarSoExibicao(sessao: ExecucaoExercicio, row: HistoricoRow): void {
+  if (row.serie_id === null || row.tracking_type_snapshot === 'cardio') return;
+  if (row.repeticoes === null && row.duracao_segundos === null) return;
+  const serie: ExecucaoExercicioSerieSoExibicao = {
+    id: row.serie_id,
+    cargaKg: row.carga_kg,
+    repeticoes: row.repeticoes,
+    duracaoSegundos: row.duracao_segundos,
+    observacao: row.observacao,
+    ordem: row.ordem!,
+    tipoSerie: row.tipo_serie === 'aquecimento' ? 'aquecimento' : 'valida',
+  };
+  (sessao.seriesSoExibicao ??= []).push(serie);
 }

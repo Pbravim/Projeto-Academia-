@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { DiaSemana } from '../../../domain/plano/entities/DiaSemana';
 import { DIAS_SEMANA, diaSemanaHoje } from '../../../domain/plano/entities/DiaSemana';
 import type { DiasConectados, PlanoSemanal } from '../../../domain/plano/repositories/PlanoSemanalRepository';
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
+import { Chevron } from '../../shared/components/Chevron';
 import { SecondaryButton } from '../../shared/components/SecondaryButton';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
@@ -16,9 +17,13 @@ interface Props {
   isLoading: boolean;
   onSelectDia: (dia: DiaSemana) => void;
   onAbrirFichaPlanejada?: (id: string) => void;
+  /** "Semana 2 de 4 · Acumulação"; ausente para quem treina sem periodizar. */
+  resumoCiclo?: string | null;
+  /** Abre o editor do plano em blocos; sem ele o cartão fica como sempre foi. */
+  onEditarPlano?: () => void;
 }
 
-export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, onSelectDia, onAbrirFichaPlanejada }: Props) {
+export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, onSelectDia, onAbrirFichaPlanejada, resumoCiclo, onEditarPlano }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -29,11 +34,22 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
 
   return (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>{t('treinos.plano.title')}</Text>
+      <View style={styles.header}>
+        <View style={styles.headerTextos}>
+          <Text style={styles.cardTitle}>{t('treinos.plano.title')}</Text>
+          {resumoCiclo ? <Text style={styles.ciclo}>{resumoCiclo}</Text> : null}
+        </View>
+        {onEditarPlano ? (
+          <Pressable testID="editar-plano" accessibilityRole="button" onPress={onEditarPlano} hitSlop={8}
+            style={({ pressed }) => [styles.editar, pressed ? styles.cellPressed : null]}>
+            <Text style={styles.editarText}>{t(resumoCiclo ? 'plano.ciclo.editar' : 'plano.ciclo.periodizar')}</Text>
+          </Pressable>
+        ) : null}
+      </View>
       {isLoading ? (
         <ActivityIndicator size="small" color={c.accent} style={styles.loader} />
       ) : (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+      <View style={styles.dias}>
         {DIAS_SEMANA.map((dia) => {
           const treinoId = plano[dia];
           const conectado = diasConectados?.[dia];
@@ -49,6 +65,7 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
               key={dia}
               accessibilityRole="button"
               accessibilityLabel={`${rotuloDia} · ${rotuloTreino}`}
+              accessibilityHint={isHoje ? t('treinos.plano.hoje') : undefined}
               onPress={() => onSelectDia(dia)}
               style={({ pressed }) => [
                 styles.cell,
@@ -56,24 +73,18 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
                 pressed ? styles.cellPressed : null,
               ]}
             >
-              <Text style={[styles.dayLabel, isHoje ? styles.dayLabelHoje : null]}>
-                {rotuloDia}
-              </Text>
-              <View style={[styles.badge, nomeTreino ? styles.badgeFilled : styles.badgeEmpty]}>
-                <Text
-                  style={[styles.badgeText, nomeTreino ? styles.badgeTextFilled : styles.badgeTextEmpty]}
-                  numberOfLines={1}
-                >
-                  {nomeTreino ? nomeTreino.substring(0, 3).toUpperCase() : '—'}
-                </Text>
+              <View style={styles.dia}>
+                <Text style={[styles.dayLabel, isHoje ? styles.dayLabelHoje : null]}>{rotuloDia}</Text>
+                {isHoje ? <Text style={styles.hoje}>{t('treinos.plano.hoje')}</Text> : null}
               </View>
-              <Text style={[styles.treinoName, !nomeTreino ? styles.treinoNameEmpty : null]} numberOfLines={pendente ? 2 : 1}>
-                {pendente ? t('treinos.plano.aguardandoSubstituicaoAbrev') : nomeTreino || t('treinos.plano.descansoAbrev')}
+              <Text style={[styles.treinoName, !nomeTreino ? styles.treinoNameEmpty : null]} numberOfLines={2}>
+                {rotuloTreino}
               </Text>
+              <Chevron cor={c.textSecondary} />
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
       )}
       {diaHoje?.aguardandoSubstituicao ? <SecondaryButton label={t('treinos.plano.substituirFichaHoje')}
         onPress={() => onSelectDia(hoje)} /> : null}
@@ -86,25 +97,26 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     card: { backgroundColor: c.card, borderRadius: 24, padding: 20, gap: 14, borderWidth: 1, borderColor: c.cardBorder },
-    cardTitle: { color: c.textPrimary, fontSize: 16, fontWeight: '800' },
+    header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    headerTextos: { flex: 1, gap: 2 },
+    cardTitle: { color: c.textPrimary, fontSize: 20, fontWeight: '800' },
+    ciclo: { color: c.accentInk, fontSize: 13, fontWeight: '700' },
+    editar: { minHeight: 44, justifyContent: 'center' },
+    editarText: { color: c.accentInk, fontSize: 13, fontWeight: '700' },
     loader: { marginVertical: 16 },
-    row: { gap: 8, paddingBottom: 4 },
+    // Um dia por linha: o nome do treino cabe inteiro em tela estreita e com a fonte do sistema grande.
+    dias: { gap: 6 },
     cell: {
-      alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 10,
-      borderRadius: 14, borderWidth: 1.5, borderColor: c.cardBorder,
-      backgroundColor: c.cardAlt, minWidth: 58,
+      flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingVertical: 8, paddingHorizontal: 14,
+      borderRadius: 14, borderWidth: 1.5, borderColor: c.cardBorder, backgroundColor: c.cardAlt,
     },
     cellHoje: { borderColor: c.accent },
     cellPressed: { opacity: 0.7 },
-    dayLabel: { color: c.textSecondary, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+    dia: { minWidth: 44, flexShrink: 0 },
+    dayLabel: { color: c.textSecondary, fontSize: 14, fontWeight: '800', letterSpacing: 0.5 },
     dayLabelHoje: { color: c.accentInk },
-    badge: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-    badgeFilled: { backgroundColor: c.accent },
-    badgeEmpty: { backgroundColor: c.background, borderWidth: 1, borderColor: c.cardBorder },
-    badgeText: { fontSize: 11, fontWeight: '800' },
-    badgeTextFilled: { color: c.accentText },
-    badgeTextEmpty: { color: c.textSecondary },
-    treinoName: { color: c.textPrimary, fontSize: 10, fontWeight: '600', maxWidth: 58, textAlign: 'center' },
-    treinoNameEmpty: { color: c.textSecondary },
+    hoje: { color: c.accentInk, fontSize: 12, fontWeight: '700' },
+    treinoName: { flex: 1, minWidth: 0, color: c.textPrimary, fontSize: 16, fontWeight: '700' },
+    treinoNameEmpty: { color: c.textSecondary, fontWeight: '500' },
   });
 }

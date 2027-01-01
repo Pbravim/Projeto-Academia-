@@ -31,6 +31,8 @@ function buildItem(entry: TreinoJsonExportItem, letraPorGrupoId: Map<string, str
     ...(exercise.equipment && { equipamento: exercise.equipment }),
     ...(te.seriesRecomendadas !== null && { seriesAlvo: te.seriesRecomendadas }),
     ...(te.execucoesRecomendadas !== null && { repsAlvo: te.execucoesRecomendadas }),
+    ...(te.execucoesMaximas != null && { repsMax: te.execucoesMaximas }),
+    ...(te.rirAlvo != null && { rirAlvo: te.rirAlvo }),
     metodo: te.metodo,
     ...(te.tempoDescansoSegundos !== null && { descansoSegundos: te.tempoDescansoSegundos }),
     ...(grupo && { grupo }),

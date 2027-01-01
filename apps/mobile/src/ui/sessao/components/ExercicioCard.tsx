@@ -6,7 +6,8 @@ import type { SerieRegistradaPrimitives } from '../../../domain/sessoes/entities
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
 import { ExerciseMediaViewer } from '../../exercises/components/ExerciseMediaViewer';
 import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
-import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
+import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useLocale, useT } from '../../shared/i18n';
 import { METODO_CONFIG, metodoLabel } from '../../shared/metodoPresentation';
@@ -18,13 +19,12 @@ interface Props {
   mediaLocal?: string | null;
   mediaOnline?: string | null;
   onPress: () => void;
-  onToggleRealizado?: () => void;
   hideProgress?: boolean;
 }
 
 const MAX_DOTS = 8;
 
-export function ExercicioCard({ sessaoExercicio, series, mediaLocal, mediaOnline, onPress, onToggleRealizado, hideProgress }: Props) {
+export function ExercicioCard({ sessaoExercicio, series, mediaLocal, mediaOnline, onPress, hideProgress }: Props) {
   const c = useTheme();
   const locale = useLocale();
   const t = useT();
@@ -42,7 +42,6 @@ export function ExercicioCard({ sessaoExercicio, series, mediaLocal, mediaOnline
 
   const gifSource = resolveThumbSource(mediaLocal);
   const [mediaVisible, setMediaVisible] = useState(false);
-  const [confirmConcluirVisible, setConfirmConcluirVisible] = useState(false);
 
   return (
     <Pressable
@@ -77,9 +76,9 @@ export function ExercicioCard({ sessaoExercicio, series, mediaLocal, mediaOnline
         />
       ) : null}
       <View style={styles.info}>
-        <Text style={styles.name}>{sessaoExercicio.nomeSnapshot}</Text>
+        <Text style={styles.name}>{exerciseNameLabel(sessaoExercicio.nomeSnapshot)}</Text>
         <Text style={styles.meta}>
-          {sessaoExercicio.grupoMuscularSnapshot} · {metadataLabel('category', sessaoExercicio.categoriaSnapshot, locale)}
+          {muscleGroupLabel(sessaoExercicio.grupoMuscularSnapshot, locale)} · {metadataLabel('category', sessaoExercicio.categoriaSnapshot, locale)}
         </Text>
         {metodoConfig ? (
           <View style={[styles.metodoBadge, { backgroundColor: metodoConfig.color }]}>
@@ -88,7 +87,7 @@ export function ExercicioCard({ sessaoExercicio, series, mediaLocal, mediaOnline
         ) : null}
         {sessaoExercicio.nomeOriginalSnapshot ? (
           <Text style={styles.substituicaoBadge} numberOfLines={1}>
-            ↔ {sessaoExercicio.nomeOriginalSnapshot}
+            ↔ {exerciseNameLabel(sessaoExercicio.nomeOriginalSnapshot)}
           </Text>
         ) : null}
       </View>
@@ -118,49 +117,9 @@ export function ExercicioCard({ sessaoExercicio, series, mediaLocal, mediaOnline
             </Text>
           )
         ) : null}
-        {onToggleRealizado ? (
-          <Pressable
-            onPress={() => {
-              if (finalizado) {
-                onToggleRealizado();
-              } else {
-                setConfirmConcluirVisible(true);
-              }
-            }}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: finalizado }}
-            accessibilityLabel={t('sessao.a11y.concluirExercicio')}
-            style={({ pressed }) => [
-              styles.checkBtn,
-              finalizado ? styles.checkBtnDone : styles.checkBtnPending,
-              pressed ? { opacity: 0.7 } : null,
-            ]}
-            hitSlop={8}
-          >
-            <Text style={[styles.checkBtnText, finalizado ? styles.checkBtnTextDone : styles.checkBtnTextPending]}>
-              {finalizado ? '✓' : ''}
-            </Text>
-          </Pressable>
-        ) : (
-          finalizado ? <Text style={styles.finalizadoBadge}>✓</Text> : null
-        )}
+        {finalizado ? <Text style={styles.finalizadoBadge}>✓</Text> : null}
         <Text style={styles.arrow}>›</Text>
       </View>
-
-      {onToggleRealizado ? (
-        <ConfirmDialog
-          visible={confirmConcluirVisible}
-          title={t('sessao.card.concluirTitle')}
-          message={t('sessao.card.concluirMessage', { nome: sessaoExercicio.nomeSnapshot })}
-          confirmLabel={t('sessao.common.concluir')}
-          cancelLabel={t('common.cancel')}
-          onConfirm={() => {
-            setConfirmConcluirVisible(false);
-            onToggleRealizado();
-          }}
-          onCancel={() => setConfirmConcluirVisible(false)}
-        />
-      ) : null}
     </Pressable>
   );
 }
@@ -192,12 +151,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     seriesCount: { color: c.textLabel, fontSize: 13, fontWeight: '600' },
     seriesCountDone: { color: c.accentInk },
     finalizadoBadge: { color: c.accentInk, fontSize: 15, fontWeight: '800' },
-    checkBtn: { width: 26, height: 26, borderRadius: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
-    checkBtnPending: { borderColor: c.cardBorder, backgroundColor: 'transparent' },
-    checkBtnDone: { borderColor: c.success, backgroundColor: c.success },
-    checkBtnText: { fontSize: 14, fontWeight: '800' },
-    checkBtnTextPending: { color: c.textLabel },
-    checkBtnTextDone: { color: '#fff' },
     arrow: { color: c.textLabel, fontSize: 20, fontWeight: '300' },
   });
 }

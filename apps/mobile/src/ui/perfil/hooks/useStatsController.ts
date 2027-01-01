@@ -10,6 +10,8 @@ export interface StatsControllerState {
 
 export function useStatsController(
   getDashboardStats: GetDashboardStatsUseCase,
+  /** Os números são de quem está usando o app: avisa quando a conta muda, para reler. */
+  aoMudarConta?: (ouvinte: () => void) => () => void,
 ): StatsControllerState {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -24,6 +26,10 @@ export function useStatsController(
       .finally(() => setIsLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- getDashboardStats é injetado uma vez por tela (DI); o efeito deve rodar só quando a aba (des)ativa
   }, [tabActive]);
+
+  useEffect(() => aoMudarConta?.(() => { void getDashboardStats.execute().then(setStats, () => undefined); }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dependências injetadas uma vez por tela (DI)
+    []);
 
   return { stats, isLoading };
 }

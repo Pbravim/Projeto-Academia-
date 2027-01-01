@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseEnumPipe, ParseUUIDPipe, Put, Query, Res, UseGuards } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiBearerAuth, ApiForbiddenResponse, ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -8,7 +8,7 @@ import {
   ConfiguracaoCompartilhamentoDto, ConfiguracaoCompartilhamentoResponseDto, ConfiguracaoRetornoSessoesResponseDto,
   ErroCompartilhamentoDto, PaginaSessoesCompartilhadasDto,
 } from './compartilhamento-sessoes.dto';
-import { CompartilhamentoSessoesService } from './compartilhamento-sessoes.service';
+import { CompartilhamentoSessoesService, type OrdemDasSessoes, ordensDasSessoes } from './compartilhamento-sessoes.service';
 
 interface Conta { id: string }
 interface RespostaHttp { status(statusCode: number): RespostaHttp }
@@ -94,7 +94,11 @@ export class CompartilhamentoSessoesController {
   @ApiBadRequestResponse({ type: ErroCompartilhamentoDto })
   @ApiForbiddenResponse({ type: ErroCompartilhamentoDto })
   @ApiNotFoundResponse({ type: ErroCompartilhamentoDto })
-  listar(@CurrentUser() conta: Conta, @Param('id', ParseUUIDPipe) id: string, @Query('cursor') cursor?: string) {
-    return this.service.listar(conta.id, id, cursor);
+  @ApiQuery({ name: 'ordem', required: false, enum: ordensDasSessoes, description: 'antigas (default): oldest first; recentes: newest first. A cursor only continues in the order it was issued for.' })
+  listar(
+    @CurrentUser() conta: Conta, @Param('id', ParseUUIDPipe) id: string, @Query('cursor') cursor?: string,
+    @Query('ordem', new ParseEnumPipe(ordensDasSessoes, { optional: true })) ordem?: OrdemDasSessoes,
+  ) {
+    return this.service.listar(conta.id, id, cursor, ordem);
   }
 }

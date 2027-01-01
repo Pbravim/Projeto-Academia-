@@ -1,6 +1,8 @@
 /** Pure geometry for LineChart/Sparkline — no React, unit-testable. */
 
 export const CHART_PAD_V = 18;
+/** Largura média de uma letra dos rótulos do eixo (fonte 10, seminegrito), com folga. */
+const LETRA_DO_EIXO = 6.5;
 
 export interface ChartPoint {
   value: number;
@@ -20,6 +22,28 @@ export interface ChartGeometry {
   yLabels: { text: string; y: number }[];
   xLabels: { text: string; x: number }[];
   maxIndex: number;
+  /** Linha da série secundária (ex.: média móvel), na mesma escala; só existe quando a série é passada. */
+  secondaryPath?: string;
+}
+
+/**
+ * A série secundária entra na escala para a linha dela nunca sair da área do gráfico. `meioV` é só
+ * rótulo: arredondado, para a média não aparecer como 42.400000000000006.
+ */
+function escala(vals: number[], secondaryValues?: readonly (number | null)[]) {
+  const todos = [...vals, ...(secondaryValues ?? []).filter((v): v is number => v !== null)];
+  const minV = Math.min(...todos);
+  const maxV = Math.max(...todos);
+  return { minV, maxV, meioV: round((minV + maxV) / 2) };
+}
+
+/** Largura da faixa reservada aos rótulos do eixo Y, à direita do desenho: nenhum ponto fica embaixo deles. */
+export function larguraDoEixoY(
+  points: ChartPoint[], formatValue: (v: number) => string, secondaryValues?: readonly (number | null)[],
+): number {
+  const { minV, maxV, meioV } = escala(points.map((p) => p.value), secondaryValues);
+  const letras = Math.max(...[minV, meioV, maxV].map((v) => formatValue(v).length));
+  return clamp(letras * LETRA_DO_EIXO + 6, 28, 84);
 }
 
 export function buildChartGeometry(
@@ -27,17 +51,16 @@ export function buildChartGeometry(
   width: number,
   height: number,
   formatValue: (v: number) => string,
+  secondaryValues?: readonly (number | null)[],
 ): ChartGeometry | null {
   if (points.length < 2) return null;
 
   const plotH = height - CHART_PAD_V * 2;
   const vals = points.map((p) => p.value);
-  const minV = Math.min(...vals);
-  const maxV = Math.max(...vals);
-  const range = maxV === minV ? 1 : maxV - minV;
-
+  const { minV, maxV, meioV } = escala(vals, secondaryValues);
   const getX = (i: number) => (i / (points.length - 1)) * width;
-  const getY = (v: number) => CHART_PAD_V + (1 - (v - minV) / range) * plotH;
+  // Todos os valores iguais: a linha vai ao meio; na base ela parecia zero, com a área vazia em cima (#170).
+  const getY = (v: number) => CHART_PAD_V + (1 - (maxV === minV ? 0.5 : (v - minV) / (maxV - minV))) * plotH;
 
   const dots = points.map((p, i) => ({ x: getX(i), y: getY(p.value) }));
 
@@ -51,13 +74,21 @@ export function buildChartGeometry(
     ? [{ text: formatValue(maxV), y: getY(maxV) }]
     : [
         { text: formatValue(maxV), y: CHART_PAD_V },
-        { text: formatValue((minV + maxV) / 2), y: CHART_PAD_V + plotH / 2 },
+        { text: formatValue(meioV), y: CHART_PAD_V + plotH / 2 },
         { text: formatValue(minV), y: CHART_PAD_V + plotH },
       ];
 
   const xLabels = selectXLabelIndexes(points).map((i) => ({ text: points[i].label, x: getX(i) }));
 
-  return { linePath, areaPath, dots, gridYs, yLabels, xLabels, maxIndex: lastMaxIndex(vals) };
+  const geometry: ChartGeometry = { linePath, areaPath, dots, gridYs, yLabels, xLabels, maxIndex: lastMaxIndex(vals) };
+  if (secondaryValues) {
+    // Alinhada por índice com `points`; posição sem valor (null) é pulada, nunca tratada como zero.
+    const secondaryDots = secondaryValues
+      .slice(0, points.length)
+      .flatMap((v, i) => (v === null ? [] : [{ x: getX(i), y: getY(v) }]));
+    geometry.secondaryPath = secondaryDots.length > 1 ? buildSmoothPath(secondaryDots) : '';
+  }
+  return geometry;
 }
 
 export function selectXLabelIndexes(points: ChartPoint[]): number[] {
@@ -71,6 +102,11 @@ export function lastMaxIndex(vals: number[]): number {
     if (vals[i] >= vals[idx]) idx = i;
   }
   return idx;
+}
+
+/** O recorde é a primeira vez que o maior valor apareceu: repetir a marca não é recorde novo. */
+export function firstMaxIndex(vals: number[]): number {
+  return vals.indexOf(Math.max(...vals));
 }
 
 export function nearestDotIndex(dots: { x: number }[], x: number): number {

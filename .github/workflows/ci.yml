@@ -28,6 +28,22 @@ jobs:
       - run: npm --prefix apps/mobile run typecheck
       - run: npm --prefix apps/mobile run test
 
+  web:
+    name: Web (tsc + vitest + build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # O typecheck do web cobre a suíte no navegador, que usa o Prisma Client da API.
+      - run: npx prisma generate --schema apps/api/prisma/schema.prisma
+      - run: npm --prefix apps/web run typecheck
+      - run: npm --prefix apps/web run test
+      - run: npm --prefix apps/web run build
+
   api:
     name: API (tsc + jest)
     runs-on: ubuntu-latest

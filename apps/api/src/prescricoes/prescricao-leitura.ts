@@ -2,6 +2,7 @@ import type { ParametrosPrescricao, PrescricaoRecebida, RegistroExercicioPrescri
 import type { Prisma } from '@prisma/client';
 
 import { tipoPrescrito } from './prescricao-catalogo';
+import { type DadosDaVersao, dadosRecebidos } from './prescricao-dados';
 
 const identidade = { id: true, name: true, email: true } as const;
 export const alunoDaPrescricao = { select: identidade } as const;
@@ -16,8 +17,11 @@ export const comSessao = {
   registros: { orderBy: [{ exercicioId: 'asc' }, { ordem: 'asc' }] },
 } satisfies Prisma.SessaoPrescritaInclude;
 
-export type Ficha = Prisma.VersaoPrescricaoGetPayload<{ include: typeof comFicha }>;
-export type Sessao = Prisma.SessaoPrescritaGetPayload<{ include: typeof comSessao }>;
+/** A versão como está no banco, com tudo o que a próxima versão precisa manter. */
+export type FichaGravada = Prisma.VersaoPrescricaoGetPayload<{ include: typeof comFicha }>;
+/** O bastante para exibir. */
+export type Ficha = Omit<FichaGravada, keyof DadosDaVersao> & DadosDaVersao;
+export type Sessao = Omit<Prisma.SessaoPrescritaGetPayload<{ include: typeof comSessao }>, 'ficha'> & { ficha: Ficha };
 
 export function identidadeAluno(aluno: { id: string; name: string | null; email: string }) {
   return { id: aluno.id, nome: aluno.name?.trim() || aluno.email };
@@ -33,6 +37,7 @@ export function fichaRecebida(ficha: Ficha, incluirEstado = true): PrescricaoRec
     nome: ficha.nome,
     versao: ficha.numero,
     publicadaEm: ficha.publicadaEm.toISOString(),
+    ...dadosRecebidos(ficha),
     ...(incluirEstado && estadoRev ? { arquivada, estadoRev } : {}),
     ...(incluirEstado && retiradaEm ? { retiradaEm: retiradaEm.toISOString() } : {}),
     exercicios: ficha.exercicios.map((exercicio) => ({

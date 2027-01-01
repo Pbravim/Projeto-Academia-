@@ -1,10 +1,15 @@
-import type { Avaliacao, CircunferenciaAvaliacao, CorrigirAvaliacao, FotoAvaliacao, RevisaoAvaliacao, SalvarAvaliacao, TesteAvaliacao } from '@academia/contracts';
+import type {
+  Avaliacao, CircunferenciaAvaliacao, ComposicaoAvaliacao, CorrigirAvaliacao, FotoAvaliacao, GorduraAvaliacao, PoseFotoAvaliacao,
+  RevisaoAvaliacao, SalvarAvaliacao, SexoAvaliacao, TesteAvaliacao,
+} from '@academia/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsArray, IsInt, IsISO8601, IsNumber, IsObject, IsPositive, IsString, IsUUID, Length,
+  ArrayMaxSize, IsArray, IsIn, IsInt, IsISO8601, IsNumber, IsObject, IsPositive, IsString, IsUUID, Length,
   Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
+
+import { LIMITE_DOBRA_MM, POSES_FOTO_AVALIACAO } from './composicao-avaliacao';
 
 const dataCalendario = /^(?!0000)\d{4}-\d{2}-\d{2}$/;
 const trim = Transform(({ value }) => typeof value === 'string' ? value.trim() : value);
@@ -44,6 +49,57 @@ export class TesteAvaliacaoDto implements TesteAvaliacao {
   @IsString()
   @Length(1, 40)
   unidade!: string;
+}
+
+const dobra = { type: Number, minimum: 0, exclusiveMinimum: true, maximum: LIMITE_DOBRA_MM, description: 'Milímetros.' };
+
+export class DobrasAvaliacaoDto implements NonNullable<ComposicaoAvaliacao['dobrasMm']> {
+  @ApiPropertyOptional(dobra)
+  @opcional @numero @positiva @Max(LIMITE_DOBRA_MM)
+  peito?: number;
+
+  @ApiPropertyOptional(dobra)
+  @opcional @numero @positiva @Max(LIMITE_DOBRA_MM)
+  axilar_media?: number;
+
+  @ApiPropertyOptional(dobra)
+  @opcional @numero @positiva @Max(LIMITE_DOBRA_MM)
+  triceps?: number;
+
+  @ApiPropertyOptional(dobra)
+  @opcional @numero @positiva @Max(LIMITE_DOBRA_MM)
+  subescapular?: number;
+
+  @ApiPropertyOptional(dobra)
+  @opcional @numero @positiva @Max(LIMITE_DOBRA_MM)
+  abdomen?: number;
+
+  @ApiPropertyOptional(dobra)
+  @opcional @numero @positiva @Max(LIMITE_DOBRA_MM)
+  supra_iliaca?: number;
+
+  @ApiPropertyOptional(dobra)
+  @opcional @numero @positiva @Max(LIMITE_DOBRA_MM)
+  coxa?: number;
+}
+
+export class ComposicaoAvaliacaoDto implements ComposicaoAvaliacao {
+  @ApiPropertyOptional({ type: DobrasAvaliacaoDto })
+  @opcional @IsObject() @ValidateNested() @Type(() => DobrasAvaliacaoDto)
+  dobrasMm?: DobrasAvaliacaoDto;
+
+  @ApiPropertyOptional({ enum: ['masculino', 'feminino'] })
+  @opcional @IsIn(['masculino', 'feminino'])
+  sexo?: SexoAvaliacao;
+
+  @ApiPropertyOptional({ format: 'date', pattern: dataCalendario.source, example: '1990-05-17' })
+  @opcional @Matches(dataCalendario) @IsISO8601({ strict: true })
+  nascimento?: string;
+}
+
+export class GorduraAvaliacaoDto implements GorduraAvaliacao {
+  @ApiProperty({ minimum: 2, maximum: 70 }) percentual!: number;
+  @ApiProperty({ enum: ['jp7', 'jp3'] }) protocolo!: 'jp7' | 'jp3';
 }
 
 export class SalvarAvaliacaoDto implements SalvarAvaliacao {
@@ -109,9 +165,23 @@ export class SalvarAvaliacaoDto implements SalvarAvaliacao {
   @ValidateNested({ each: true })
   @Type(() => TesteAvaliacaoDto)
   testes?: TesteAvaliacaoDto[];
+
+  @ApiPropertyOptional({ type: ComposicaoAvaliacaoDto })
+  @opcional @IsObject() @ValidateNested() @Type(() => ComposicaoAvaliacaoDto)
+  composicao?: ComposicaoAvaliacaoDto;
+
+  @ApiPropertyOptional({
+    minimum: 1, maximum: 2147483647,
+    description: 'Draft only. Response: stored draft version. Request (optional): version the edit started from; a stale version gets 409.',
+  })
+  @opcional @IsInt() @Min(1) @Max(2147483647)
+  versaoDoRascunho?: number;
 }
 
 export class AvaliacaoDto extends SalvarAvaliacaoDto implements Avaliacao {
+  @ApiPropertyOptional({ type: GorduraAvaliacaoDto, description: 'Calculado pelo servidor quando dobras, sexo e nascimento bastam.' })
+  gordura?: GorduraAvaliacaoDto;
+
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
@@ -173,6 +243,10 @@ export class CorrigirAvaliacaoDto implements CorrigirAvaliacao {
   @opcional @IsArray() @ArrayMaxSize(30) @IsObject({ each: true })
   @ValidateNested({ each: true }) @Type(() => TesteAvaliacaoDto)
   testes?: TesteAvaliacaoDto[];
+
+  @ApiPropertyOptional({ type: ComposicaoAvaliacaoDto })
+  @opcional @IsObject() @ValidateNested() @Type(() => ComposicaoAvaliacaoDto)
+  composicao?: ComposicaoAvaliacaoDto;
 }
 
 export class RevisaoAvaliacaoDto implements RevisaoAvaliacao {
@@ -186,6 +260,8 @@ export class RevisaoAvaliacaoDto implements RevisaoAvaliacao {
   @ApiPropertyOptional() alturaCm?: number;
   @ApiProperty({ type: [CircunferenciaAvaliacaoDto] }) circunferencias!: CircunferenciaAvaliacaoDto[];
   @ApiProperty({ type: [TesteAvaliacaoDto] }) testes!: TesteAvaliacaoDto[];
+  @ApiPropertyOptional({ type: ComposicaoAvaliacaoDto }) composicao?: ComposicaoAvaliacaoDto;
+  @ApiPropertyOptional({ type: GorduraAvaliacaoDto }) gordura?: GorduraAvaliacaoDto;
   @ApiProperty({ format: 'date-time' }) publicadaEm!: string;
   @ApiProperty({ format: 'date-time' }) corrigidaEm!: string;
   @ApiProperty({ type: () => FotoAvaliacaoDto, isArray: true }) fotos!: FotoAvaliacaoDto[];
@@ -206,6 +282,9 @@ export class FotoAvaliacaoDto implements FotoAvaliacao {
 
   @ApiProperty({ type: Number, minimum: 1, maximum: 20971520 })
   tamanho!: number;
+
+  @ApiPropertyOptional({ enum: [...POSES_FOTO_AVALIACAO] })
+  pose?: PoseFotoAvaliacao;
 }
 
 export class FotoAvaliacaoRecebidaDto {

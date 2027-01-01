@@ -3,14 +3,26 @@ import { memo, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { EvolucaoPorTreino, SessaoComVolume } from '../../../application/dashboard/use-cases/GetDashboardStatsUseCase';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
+import type { PesoResumoDependencies } from '../../peso/hooks/usePesoResumo';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useLocale, useT } from '../../shared/i18n';
-import { formatCompactDate, formatNumber,formatShortDate } from '../../shared/i18n/formatters';
+import { formatCompactDate, formatKgCompacto, formatNumber, formatShortDate, formatVolumeCompacto } from '../../shared/i18n/formatters';
 import { LineChart } from '../../shared/LineChart';
 import { useTheme } from '../../shared/theme';
+import { ExerciciosEvolucaoCard } from '../components/ExerciciosEvolucaoCard';
+import { PesoResumoConectado } from '../components/PesoResumoConectado';
 import type { DashboardControllerState } from '../hooks/useDashboardController';
+import type { ExercicioEvolucaoItem } from '../presenters/buildExerciciosEvolucaoViewModel';
 
 type DashboardChartMode = 'orm' | 'volume';
+
+/** Treino renomeado tem um cartão por nome, todos com o mesmo id: aí o nome entra na chave. */
+function chaveDoCartao(grupo: EvolucaoPorTreino, grupos: EvolucaoPorTreino[]): string {
+  if (grupo.treinoId === null) return '__livres__';
+  const repetido = grupos.some((outro) => outro.treinoId === grupo.treinoId && outro.treinoNome !== grupo.treinoNome);
+  return repetido ? `${grupo.treinoId}:${grupo.treinoNome}` : grupo.treinoId;
+}
 
 export function DashboardScreen({
   stats,
@@ -25,12 +37,23 @@ export function DashboardScreen({
   onVerRecordes,
   onGerenciarSessoes,
   onGoToSessao,
+  peso,
+  onAbrirPeso,
+  exerciciosEvolucao,
+  onAbrirExercicio,
 }: DashboardControllerState & {
   onGerenciarSessoes: (treinoId: string | null, treinoNome: string) => void;
   onGoToSessao?: () => void;
+  /** Peso corporal para o cartão-resumo; ausente = o cartão não aparece. */
+  peso?: PesoResumoDependencies;
+  onAbrirPeso?: () => void;
+  /** Evolução por exercício no topo da aba; ausente = a lista não aparece. */
+  exerciciosEvolucao?: ExercicioEvolucaoItem[];
+  onAbrirExercicio?: (exercicioId: string, nome: string) => void;
 }) {
   const c = useTheme();
   const t = useT();
+  const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
 
   const [confirmResetVisible, setConfirmResetVisible] = useState(false);
@@ -54,6 +77,10 @@ export function DashboardScreen({
         <Text style={styles.description}>{t('dashboard.home.description')}</Text>
       </View>
 
+      {exerciciosEvolucao && onAbrirExercicio ? <ExerciciosEvolucaoCard itens={exerciciosEvolucao} onAbrir={onAbrirExercicio} /> : null}
+
+      {peso ? <PesoResumoConectado dependencies={peso} onPress={onAbrirPeso} /> : null}
+
       <View style={styles.actionRow}>
         <Pressable
           onPress={() => { void onExportar(); }}
@@ -61,13 +88,6 @@ export function DashboardScreen({
           style={({ pressed }) => [styles.exportBtn, pressed ? { opacity: 0.8 } : null, (isExporting || isLoading || isResetting) ? styles.exportBtnDisabled : null]}
         >
           <Text style={styles.exportBtnText}>{isExporting ? t('dashboard.home.exportando') : t('dashboard.home.exportarHistorico')}</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setConfirmResetVisible(true)}
-          disabled={isResetting || isLoading || isExporting}
-          style={({ pressed }) => [styles.resetBtn, pressed ? { opacity: 0.8 } : null, (isResetting || isLoading || isExporting) ? styles.resetBtnDisabled : null]}
-        >
-          <Text style={styles.resetBtnText}>{isResetting ? t('dashboard.home.resetando') : t('dashboard.home.resetarHistorico')}</Text>
         </Pressable>
       </View>
 
@@ -99,12 +119,12 @@ export function DashboardScreen({
                 ) : null}
               </View>
               {stats.recordesPessoais.slice(0, 3).map((r, i) => (
-                <View key={r.exercicioNome} style={styles.recordeRow}>
+                <View key={exerciseNameLabel(r.exercicioNome)} style={styles.recordeRow}>
                   <Text style={[styles.recordeRank, i === 0 ? styles.recordeRank1 : i === 1 ? styles.recordeRank2 : styles.recordeRank3]}>
                     {i + 1}
                   </Text>
-                  <Text style={styles.recordeNome} numberOfLines={1}>{r.exercicioNome}</Text>
-                  <Text style={styles.recordeValor}>{r.melhorOrmKg} kg</Text>
+                  <Text style={styles.recordeNome} numberOfLines={1}>{exerciseNameLabel(r.exercicioNome)}</Text>
+                  <Text style={styles.recordeValor}>{formatKgCompacto(r.melhorOrmKg, locale)}</Text>
                 </View>
               ))}
               {stats.recordesPessoais.length > 3 ? (
@@ -123,7 +143,7 @@ export function DashboardScreen({
               <Text style={styles.groupLabel}>{t('dashboard.home.evolucaoPorTreinoTitle')}</Text>
               <FlatList
                 data={stats.evolucaoPorTreino}
-                keyExtractor={(item) => item.treinoId ?? '__livres__'}
+                keyExtractor={(item) => chaveDoCartao(item, stats.evolucaoPorTreino)}
                 renderItem={({ item: grupo }) => {
                   const treinoIdFixo = grupo.treinoId;
                   // Achado 4 (review-33a-1): label resolvido AQUI (uma vez) e repassado
@@ -181,6 +201,15 @@ export function DashboardScreen({
           ) : null}
         </View>
       ) : null}
+
+      {/* Apagar tudo fica no fim da tela, longe de "Exportar" (#164). */}
+      <Pressable
+        onPress={() => setConfirmResetVisible(true)}
+        disabled={isResetting || isLoading || isExporting}
+        style={({ pressed }) => [styles.resetBtn, pressed ? { opacity: 0.8 } : null, (isResetting || isLoading || isExporting) ? styles.resetBtnDisabled : null]}
+      >
+        <Text style={styles.resetBtnText}>{isResetting ? t('dashboard.home.resetando') : t('dashboard.home.resetarHistorico')}</Text>
+      </Pressable>
 
       <ConfirmDialog
         visible={confirmResetVisible}
@@ -254,8 +283,8 @@ const TreinoEvolucaoCard = memo(function TreinoEvolucaoCard({
   const activePoints = chartMode === 'orm' ? ormChartPoints : volumeChartPoints;
   const activeColor = chartMode === 'orm' ? undefined : c.success;
   const activeFormat = chartMode === 'orm'
-    ? (v: number) => `${v} kg`
-    : (v: number) => v >= 1000 ? `${(v / 1000).toFixed(1)}t` : `${v}kg`;
+    ? (v: number) => formatKgCompacto(v, locale)
+    : (v: number) => formatVolumeCompacto(v, locale);
 
   return (
     <View style={styles.card}>
@@ -328,7 +357,7 @@ const TreinoEvolucaoCard = memo(function TreinoEvolucaoCard({
           <View style={styles.chartPlaceholderStats}>
             {sessoes[0].melhorOrm > 0 ? (
               <View style={styles.statPill}>
-                <Text style={styles.statPillValue}>{sessoes[0].melhorOrm} kg</Text>
+                <Text style={styles.statPillValue}>{formatNumber(sessoes[0].melhorOrm, locale)} kg</Text>
                 <Text style={styles.statPillLabel}>{t('dashboard.common.ormEstimado')}</Text>
               </View>
             ) : null}
@@ -419,7 +448,7 @@ function SessaoRow({
         {temVolume ? (
           <View style={[styles.volCell, styles.flex2]}>
             <Text style={[styles.sessaoVolText, sessao.arquivado ? styles.sessaoTextArquivada : null]}>
-              {sessao.volumeTotal > 0 ? `${formatNumber(sessao.volumeTotal, locale)}kg` : '—'}
+              {sessao.volumeTotal > 0 ? `${formatNumber(sessao.volumeTotal, locale)} kg` : '—'}
             </Text>
             {volDiff != null ? (
               <Text style={[styles.volDiff, volDiff > 0 ? styles.volDiffUp : volDiff < 0 ? styles.volDiffDown : styles.volDiffEqual]}>
@@ -448,9 +477,9 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     exportBtn: { flex: 1, borderRadius: 16, paddingVertical: 12, alignItems: 'center', borderWidth: 1.5, borderColor: c.accent },
     exportBtnDisabled: { opacity: 0.5 },
     exportBtnText: { color: c.accentInk, fontSize: 14, fontWeight: '700' },
-    resetBtn: { flex: 1, borderRadius: 16, paddingVertical: 12, alignItems: 'center', borderWidth: 1.5, borderColor: c.error },
+    resetBtn: { alignSelf: 'center', minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' },
     resetBtnDisabled: { opacity: 0.5 },
-    resetBtnText: { color: c.error, fontSize: 14, fontWeight: '700' },
+    resetBtnText: { color: c.error, fontSize: 13, fontWeight: '600' },
     title: { color: c.heroText, fontSize: 30, fontWeight: '800' },
     description: { color: c.heroDescription, fontSize: 15, lineHeight: 22 },
     loader: { marginTop: 40 },
@@ -528,10 +557,10 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       borderWidth: 1,
       borderColor: c.cardBorder,
     },
-    chartToggleBtnActive: { backgroundColor: c.hero, borderColor: c.hero },
+    chartToggleBtnActive: { backgroundColor: c.accent, borderColor: c.accent },
     chartToggleBtnActiveVolume: { backgroundColor: c.successBg, borderColor: c.success },
     chartToggleBtnText: { color: c.textSecondary, fontSize: 13, fontWeight: '700' },
-    chartToggleBtnTextActive: { color: c.heroText },
+    chartToggleBtnTextActive: { color: c.accentText },
     // Placeholder shown while the treino has a single session (no chart yet)
     chartPlaceholder: {
       backgroundColor: c.cardAlt,

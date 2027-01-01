@@ -1,4 +1,6 @@
-import type { Avaliacao, CorrigirAvaliacao, PapelNoVinculo, RevisaoAvaliacao, SalvarAvaliacao } from '@academia/contracts';
+import type {
+  Avaliacao, CorrigirAvaliacao, PapelNoVinculo, PoseFotoAvaliacao, RevisaoAvaliacao, SalvarAvaliacao,
+} from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
 import { codigoDaRecusa, type CodigoRecusa, RecusaApiError } from '../vinculos-acompanhamento/recusaVinculoEmConsulta';
@@ -30,12 +32,16 @@ export class AvaliacoesApi {
     return this.request<Avaliacao>(vinculoId, `/${encodeURIComponent(id)}`, 'PUT', dados);
   }
 
-  publicar(vinculoId: string, id: string) {
-    return this.request<Avaliacao>(vinculoId, `/${encodeURIComponent(id)}/publicar`, 'POST');
+  /** Com `versaoDoRascunho`, só publica se o rascunho ainda estiver nela. */
+  publicar(vinculoId: string, id: string, versaoDoRascunho?: number) {
+    const versao = versaoDoRascunho === undefined ? '' : `?versaoDoRascunho=${versaoDoRascunho}`;
+    return this.request<Avaliacao>(vinculoId, `/${encodeURIComponent(id)}/publicar${versao}`, 'POST');
   }
 
-  async anexarFoto(vinculoId: string, id: string, foto: FotoAvaliacaoParaEnvio) {
+  async anexarFoto(vinculoId: string, id: string, foto: FotoAvaliacaoParaEnvio, pose?: PoseFotoAvaliacao) {
     const corpo = new FormData();
+    // A pose vai antes do arquivo: o servidor lê os campos na ordem em que chegam.
+    if (pose) corpo.append('pose', pose);
     corpo.append('foto', foto as unknown as Blob);
     return await this.request<{ id: string }>(vinculoId, `/${encodeURIComponent(id)}/fotos`, 'POST', corpo);
   }

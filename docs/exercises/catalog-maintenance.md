@@ -390,3 +390,61 @@ O plano/escopo de cada sessão bloqueada está registrado no manifest (`pending_
 → `new_categories.readiness_review` + `sessions`). Os movimentos já roteados das sessões de força
 (jump rope, mountain climber, ball slam, bird dog, superman, tibialis raise, carries, alongamentos)
 aguardam ali. ~~**Nenhum seed de `new_categories` foi criado.**~~ → ver atualização 2026-06-22 no topo desta seção: 8 das 9 já criadas; falta só `reabilitacao_lombar_core`.
+
+---
+
+## 14. Variantes com registro próprio e renomeações — 2026-12-31
+
+- **Decisão do dono:** variante que o aluno procura pelo nome (unilateral, articulada de anilhas, Smith,
+  polia) tem registro próprio, mesmo com estímulo parecido. Substitui, para esses casos, a regra que as
+  tratava como execução ou sinônimo. Primeiros: seed-ex-412 a seed-ex-423.
+- **Renomear:** o ID não muda, o nome antigo entra em `name_variations` e o `catalog_version` do arquivo
+  sobe. A soma das versões e o total de exercícios formam a assinatura que faz o aparelho já instalado
+  recarregar o catálogo no próximo início. O histórico guarda o nome da época; as demais telas leem o atual.
+- **Nome já usado por um exercício do usuário:** o que já está no aparelho fica intacto quando o do catálogo
+  chega, na carga ou no sync. O do catálogo entra como "<nome> (catálogo)", com o nome de verdade nos sinônimos,
+  e o recebe de volta quando o do usuário é excluído ou renomeado. Ver `reservarNomeDoCatalogo.ts`.
+  **Exceção:** um personalizado que CHEGA pelo sync a um aparelho onde o catálogo já ocupa o nome ganha ali um
+  sufixo com o fim do ID. É só naquele aparelho, mas, se o usuário editar o exercício nele, o nome com sufixo
+  sobe ao servidor e vale para todos.
+- **Exercício do catálogo editado pelo usuário:** a recarga devolve nome e textos do catálogo; a mídia fica. A
+  exclusão também resiste à recarga, mas não à troca de conta: ela zera a marca de pendência (`dirty`), e o pull
+  completo seguinte traz o exercício de volta.
+- **Servidor:** `scripts/importar-catalogo-global.mjs` cria os exercícios que faltam e atualiza os que estão numa
+  versão menor, sem tocar nos de usuários; rodar de novo não muda nada. Mudou um exercício sem subir o
+  `catalog_version` do arquivo, o servidor não recebe a mudança.
+- **Renomeação só chega com o app:** as linhas criadas pelas migrations têm `dirty = 1` e data mais nova que a do
+  servidor, então recusam a linha dele. O nome muda no aparelho quando o app atualizado recarrega o catálogo.
+- **Ordem de publicação:** app anterior a esta seção, ao receber do servidor um exercício novo, renomeia o
+  personalizado de mesmo nome e envia a mudança. Com app antigo em uso, publique o app ANTES de rodar o import;
+  sem app antigo em uso, a ordem é indiferente.
+  O custo dessa ordem: quem tem dois aparelhos e atualizou só um pode montar um treino com exercício novo, e o
+  sync do outro falha até ele ser atualizado ou o import rodar. O provisório abaixo só existe no app novo.
+- **Treino recebido com exercício que o app não conhece:** entra com um provisório, "Exercício indisponível (ID)",
+  reconhecido por `catalog_version = -1`. O servidor ou a próxima carga do catálogo o preenche, mesmo que o usuário
+  o tenha editado ou excluído. Relatórios usam o nome gravado na sessão, e a ficha do personal o trata como ausente.
+- **Flexão de braço, seed-ex-007 unificado no seed-ex-045:** era o mesmo exercício com dois IDs; fica o do catálogo.
+  A migração (`unificarFlexao.ts`) passa treinos, histórico, substituições, alternativas e mídia para o 045 e deixa
+  o 007 como linha excluída e sem nome. Vale também para um backup antigo, migrado ao abrir.
+  - **Na entrada:** o 007 que vier do servidor ou de dados guardados por conta é trocado por 045.
+  - **Não sobe:** numa linha que já existe, a API ignora `exercicioId`, mas grava `substituidoPorExercicioId`. Nas
+    alternativas o ID faz parte da chave: o par com 045 entra como linha nova e o do 007 continua lá. As linhas
+    antigas citam o 007 no servidor, e os registros novos citam o 045: lá, são dois exercícios.
+  - **Treino com os dois:** fica um item e o outro sobe como excluído. Desempate, nesta ordem: em uso; em grupo, para
+    preservar o bi-set montado; mais campos preenchidos entre séries, repetições e carga; menor ID. A data da
+    alteração não entra, porque um aparelho pode não ter a última edição do outro. Grupo que fica com um
+    exercício só é desfeito, como ao remover um exercício no app. A mesma ordem está em `unificarFlexao.ts` e em
+    `itemRepetidoDaFlexao.ts` (sync): mude as duas juntas.
+  - **Mudança por enviar:** edição ou exclusão local mais nova que a linha do servidor vence, antes do desempate.
+  - **045 provisório:** recebe os dados do 007 na migração, e a mídia que o usuário pôs nele fica.
+  - **Limites aceitos:**
+    - Com o 045 já no aparelho, nome e categoria que o usuário editou no 007 se perdem, como na recarga do catálogo.
+    - Com app antigo e novo na mesma conta, o antigo ainda mostra o 007 e pode recolocá-lo no treino; o novo junta de
+      novo quando o recebe.
+    - Se um aparelho migra sem ter baixado uma mudança de grupo ou de campos preenchidos feita no outro, mesmo já
+      enviada, os dois podem escolher itens diferentes. Cada um exclui o que o outro manteve, e a flexão some do
+      treino até o usuário adicioná-la de novo. O histórico não muda.
+    - Um terceiro item de flexão no mesmo treino, recebido enquanto outro repetido ainda não subiu, pode ficar fora
+      do aparelho até um pull completo. No servidor nada é apagado.
+  - **App antigo:** só entende um treino com o 045 se já o recebeu do servidor, no primeiro sync ou pelo import.
+  - **Novo caso igual:** `seeds/homonimosLegados.test.ts` o impede. Não mude o ID de um exercício já publicado.

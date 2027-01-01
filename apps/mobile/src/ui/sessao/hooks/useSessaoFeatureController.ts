@@ -27,6 +27,10 @@ export interface SessaoFeatureControllerDependencies {
   listTreinos: ListTreinosUseCase;
   listTreinoExercicios: ListTreinoExerciciosUseCase;
   onTreinosSincronizados: (listener: () => void) => () => void;
+  /** Hoje está livre numa semana montada: é dia de descanso. */
+  hojeEhDescanso?: () => Promise<boolean>;
+  /** O treino em andamento é de quem está usando o app: avisa quando a conta muda, para conferir de novo. */
+  aoMudarConta?: (ouvinte: () => void) => () => void;
   logger: AppLogger;
 }
 
@@ -38,6 +42,7 @@ export interface SessaoFeatureControllerState {
   treinos: TreinoPrimitives[];
   treinosComExercicios: Set<string>;
   sugestao: SugestaoTreino | null;
+  hojeEhDescanso?: boolean;
   errorMessage: string | null;
   isIniciando: boolean;
   onIniciarSessao: (treinoId: string) => Promise<void>;
@@ -46,6 +51,8 @@ export interface SessaoFeatureControllerState {
   onSessaoCancelada: () => void;
   onFecharResumo: () => void;
   onDecisaoConcluida: () => void;
+  /** Uma sessão começou ou foi cancelada por outro caminho (ficha do personal, detalhe do treino): relê qual está aberta. */
+  onSessaoIniciadaFora?: () => Promise<void>;
 }
 
 export function useSessaoFeatureController(
@@ -59,16 +66,20 @@ export function useSessaoFeatureController(
   const [treinos, setTreinos] = useState<TreinoPrimitives[]>([]);
   const [treinosComExercicios, setTreinosComExercicios] = useState<Set<string>>(new Set());
   const [sugestao, setSugestao] = useState<SugestaoTreino | null>(null);
+  const [hojeEhDescanso, setHojeEhDescanso] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isIniciando, setIsIniciando] = useState(false);
   const leitura = useRef(0);
+  // Qual sessão está aberta: só vale a última leitura, e nenhuma feita antes de começar ou encerrar aqui.
+  const conferencia = useRef(0);
 
   const carregarOpcoesTreino = useCallback(async () => {
     const atual = ++leitura.current;
     try {
-      const [listaTreinos, sugestaoResult] = await Promise.all([
+      const [listaTreinos, sugestaoResult, descanso] = await Promise.all([
         dependencies.listTreinos.execute(),
         dependencies.sugerirTreino.execute(),
+        dependencies.hojeEhDescanso?.() ?? false,
       ]);
       const treinosAtivos = listaTreinos.filter((treino) => !treino.arquivado);
       const exerciciosPorTreino = await Promise.all(
@@ -77,6 +88,7 @@ export function useSessaoFeatureController(
       if (atual !== leitura.current) return;
       setTreinos(treinosAtivos);
       setSugestao(sugestaoResult);
+      setHojeEhDescanso(descanso);
       setTreinosComExercicios(new Set(
         treinosAtivos.filter((_, i) => exerciciosPorTreino[i].length > 0).map((treino) => treino.id)
       ));
@@ -90,12 +102,14 @@ export function useSessaoFeatureController(
 
   useEffect(() => {
     void checkSessaoAtiva();
+    // Troca de conta: o treino na tela era de outra pessoa (ou o desta conta acabou de voltar).
+    return dependencies.aoMudarConta?.(() => { void checkSessaoAtiva(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- checkSessaoAtiva é recriada a cada render; este efeito é só de montagem (roda 1x)
   }, []);
 
   // Keep-alive: recarrega lista de treinos/sugestão ao reativar a aba (ex.:
-  // treino criado em outra aba). Só na view 'inicio' — recarregar durante
-  // sessão ativa ou resumo resetaria o estado em andamento.
+  // treino criado em outra aba). Com sessão na tela, só confere se ela ainda é a
+  // que está aberta; resumo e decisão ficam como estão.
   const tabActive = useTabActive();
   const firstActivationRef = useRef(true);
   useEffect(() => {
@@ -104,27 +118,52 @@ export function useSessaoFeatureController(
       firstActivationRef.current = false; // load inicial do mount já cobre
       return;
     }
-    if (view !== 'inicio') return;
-    void checkSessaoAtiva();
+    if (view === 'inicio') void checkSessaoAtiva();
+    else if (view === 'ativa') void conferirSessaoNaTela();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 'view' é só guarda de leitura (não deve reexecutar ao mudar) e checkSessaoAtiva é recriada a cada render; o efeito deve rodar só ao (des)ativar a aba
   }, [tabActive]);
 
-  const checkSessaoAtiva = async () => {
+  const mostrarSessao = (sessao: SessaoTreinoPrimitives) => {
+    conferencia.current += 1;
+    setSessaoAtiva((atual) => (atual?.id === sessao.id ? atual : sessao));
+    setSessaoResumo(null);
+    setDecisaoPendente(null);
+    setView('ativa');
+  };
+
+  const conferirSessaoNaTela = async () => {
+    const atual = ++conferencia.current;
+    try {
+      // Pergunta por esta sessão, não pela mais recente: a sincronização pode trazer outra, e trocar
+      // de tela perderia o que está sendo digitado.
+      const aberta = sessaoAtiva !== null && await dependencies.getSessaoAtiva.continuaAberta(sessaoAtiva.id);
+      if (atual === conferencia.current && !aberta) void checkSessaoAtiva();
+    } catch (error) {
+      // Sem conseguir conferir, o treino em andamento continua na tela.
+      dependencies.logger.error('sessao_feature.check_failed', error);
+    }
+  };
+
+  /** `manterResumo`: sem sessão aberta, o resumo e a pergunta do treino que terminou ficam na tela. */
+  const checkSessaoAtiva = async (manterResumo = false) => {
+    const atual = ++conferencia.current;
+    const irParaInicio = () => setView((v) => (manterResumo && (v === 'resumo' || v === 'decisao') ? v : 'inicio'));
     try {
       const [sessao] = await Promise.all([
         dependencies.getSessaoAtiva.execute(),
         carregarOpcoesTreino(),
       ]);
 
+      if (atual !== conferencia.current) return;
       if (sessao) {
-        setSessaoAtiva(sessao);
-        setView('ativa');
+        mostrarSessao(sessao);
       } else {
-        setView('inicio');
+        setSessaoAtiva(null);
+        irParaInicio();
       }
     } catch (error) {
       dependencies.logger.error('sessao_feature.check_failed', error);
-      setView('inicio');
+      if (atual === conferencia.current) irParaInicio();
     }
   };
 
@@ -134,8 +173,7 @@ export function useSessaoFeatureController(
 
     try {
       const sessao = await dependencies.iniciarSessao.execute(treinoId);
-      setSessaoAtiva(sessao);
-      setView('ativa');
+      mostrarSessao(sessao);
     } catch (error) {
       dependencies.logger.error('sessao_feature.iniciar_failed', error);
 
@@ -156,8 +194,7 @@ export function useSessaoFeatureController(
     try {
       const nome = translate(locale, 'sessao.livre.nomeSugerido', { data: formatShortDate(new Date(), locale) });
       const sessao = await dependencies.iniciarSessaoLivre.execute({ nome });
-      setSessaoAtiva(sessao);
-      setView('ativa');
+      mostrarSessao(sessao);
     } catch (error) {
       dependencies.logger.error('sessao_feature.iniciar_livre_failed', error);
 
@@ -172,6 +209,7 @@ export function useSessaoFeatureController(
   };
 
   const onSessaoFinalizada = (detalhe: SessaoDetalhe, decisao: DecisaoFinalizacao) => {
+    conferencia.current += 1;
     setSessaoAtiva(null);
     setSessaoResumo(detalhe);
     if (decisao.tipo === 'nenhuma') {
@@ -184,10 +222,12 @@ export function useSessaoFeatureController(
 
   const onDecisaoConcluida = () => {
     setDecisaoPendente(null);
-    setView('resumo');
+    // A gravação pode terminar depois de outro treino já ter começado: a tela dele fica.
+    setView((v) => (v === 'decisao' ? 'resumo' : v));
   };
 
   const onSessaoCancelada = () => {
+    conferencia.current += 1;
     setSessaoAtiva(null);
     setView('inicio');
     void carregarOpcoesTreino();
@@ -207,6 +247,7 @@ export function useSessaoFeatureController(
     treinos,
     treinosComExercicios,
     sugestao,
+    hojeEhDescanso,
     errorMessage,
     isIniciando,
     onIniciarSessao,
@@ -215,5 +256,6 @@ export function useSessaoFeatureController(
     onSessaoCancelada,
     onFecharResumo,
     onDecisaoConcluida,
+    onSessaoIniciadaFora: () => checkSessaoAtiva(true),
   };
 }

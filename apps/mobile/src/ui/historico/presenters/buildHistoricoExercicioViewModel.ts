@@ -1,8 +1,10 @@
 import type { ExecucaoExercicio } from '../../../domain/historico/repositories/HistoricoRepository';
 import { calcularEstimativa1rm } from '../../../shared/utils/estimativa1rm';
+import { formatSerieMetric } from '../../sessao/presenters/segmentosPresentation';
 import {
   buildSessionTableRows,
   type SessionTableRowVM,
+  type SessionTableSetVM,
 } from '../../shared/components/sessionSeriesTableModel';
 import type { AppLocale } from '../../shared/i18n';
 import { translate } from '../../shared/i18n/core';
@@ -71,7 +73,7 @@ export function buildHistoricoExercicioViewModel(
         })),
     })),
     locale,
-  );
+  ).map((row, i) => comSeriesSoExibicao(row, execucoes[i], locale));
 
   return {
     exercicioNome,
@@ -80,6 +82,43 @@ export function buildHistoricoExercicioViewModel(
     emptyStateMessage: null,
     rm1ChartPoints,
     plateau: detectarPlateau(execucoes, locale),
+  };
+}
+
+/**
+ * Intercala, na ordem em que foram feitas, as séries que ficam fora das contas.
+ * Entram só como texto (e na contagem de séries): volume, 1RM e melhor série
+ * já saíram de `buildSessionTableRows`, que não as recebe.
+ */
+function comSeriesSoExibicao(row: SessionTableRowVM, execucao: ExecucaoExercicio, locale: AppLocale): SessionTableRowVM {
+  const extras = execucao.seriesSoExibicao;
+  if (!extras) return row;
+
+  const comCarga = [...execucao.series].sort((a, b) => a.ordem - b.ordem);
+  const chips: { ordem: number; set: SessionTableSetVM }[] = [
+    ...row.sets.map((set, i) => ({ ordem: comCarga[i].ordem, set })),
+    ...extras.map((s) => ({
+      ordem: s.ordem,
+      set: {
+        cargaLabel: '',
+        repsLabel: '',
+        isBest: false,
+        muted: s.tipoSerie !== 'valida',
+        // A tabela mostra este texto no lugar de "kg × reps".
+        degrausLabel: formatSerieMetric(
+          { ...s, distanciaMetros: null, intensidade: null },
+          s.repeticoes === null ? 'hold' : 'reps_only',
+          locale,
+        ),
+      },
+    })),
+  ];
+  const validas = [...execucao.series, ...extras].filter((s) => s.tipoSerie === 'valida').length;
+
+  return {
+    ...row,
+    sets: chips.sort((a, b) => a.ordem - b.ordem).map((chip) => chip.set),
+    setsCountLabel: validas > 0 ? translate(locale, 'common.seriesCount', { count: validas }) : null,
   };
 }
 

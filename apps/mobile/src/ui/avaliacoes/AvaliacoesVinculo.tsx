@@ -9,6 +9,7 @@ import { formatNumber } from '../shared/i18n/formatters';
 import type { Suspensao } from '../shared/suspensao';
 import { useTheme } from '../shared/theme';
 
+import { CompararAvaliacoes } from './CompararAvaliacoes';
 import { DadosAvaliacao } from './DadosAvaliacao';
 import { EditarAvaliacao } from './EditarAvaliacao';
 import { FotoProtegida } from './FotoProtegida';
@@ -27,6 +28,8 @@ function mesclarAvaliacoes(atuais: Avaliacao[], recebidas: Avaliacao[], vistas: 
   return recebidas.map((recebida) => {
     const atual = atuais.find((item) => item.id === recebida.id);
     if (atual && atual.revisao > recebida.revisao) return atual;
+    // Rascunhos têm sempre a revisão 1: uma lista pedida antes do último salvamento traz a versão anterior.
+    if (atual && !recebida.publicadaEm && (atual.versaoDoRascunho ?? 0) > (recebida.versaoDoRascunho ?? 0)) return atual;
     const vista = vistas.get(recebida.id);
     const confirmadaLocalmente = vista !== undefined && vista >= recebida.revisao;
     if (atual && atual.revisao === recebida.revisao && atual.correcaoNaoVista === false) {
@@ -38,18 +41,22 @@ function mesclarAvaliacoes(atuais: Avaliacao[], recebidas: Avaliacao[], vistas: 
 
 export function AvaliacoesVinculo({ api, vinculoId, papel, suspenso }: Props) {
   const [aberto, setAberto] = useState(false);
+  const [escolhaPendente, setEscolhaPendente] = useState(false);
   const text = avaliacaoText[useLocale()];
   const styles = estilos(useTheme());
   const titulo = papel === 'personal' ? text.avaliacoes : text.recebidas;
   return (
     <View style={styles.grupo}>
-      <Alternar label={aberto ? text.fechar : titulo} aberto={aberto} onPress={() => setAberto(!aberto)} />
-      {aberto ? <AvaliacoesConteudo key={`${vinculoId}/${papel}`} {...{ api, vinculoId, papel, suspenso }} /> : null}
+      <Alternar label={aberto ? text.fechar : titulo} aberto={aberto} desabilitado={escolhaPendente} onPress={() => setAberto(!aberto)} />
+      {aberto ? <AvaliacoesConteudo key={`${vinculoId}/${papel}`} {...{ api, vinculoId, papel, suspenso }}
+        onEscolhaPendente={setEscolhaPendente} /> : null}
     </View>
   );
 }
 
-function AvaliacoesConteudo({ api, vinculoId, papel, suspenso: motivoSuspensao = false }: Props) {
+function AvaliacoesConteudo({ api, vinculoId, papel, suspenso: motivoSuspensao = false, onEscolhaPendente }: Props & {
+  onEscolhaPendente: (pendente: boolean) => void;
+}) {
   const suspenso = Boolean(motivoSuspensao);
   const text = avaliacaoText[useLocale()];
   const styles = estilos(useTheme());
@@ -60,6 +67,7 @@ function AvaliacoesConteudo({ api, vinculoId, papel, suspenso: motivoSuspensao =
   selecaoAtual.current = selecao;
   const revisoesVistas = useRef(new Map<string, number>());
   const [publicada, setPublicada] = useState<'publicada' | 'corrigida' | false>(false);
+  const [comparando, setComparando] = useState(false);
   const personal = papel === 'personal';
 
   useEffect(() => {
@@ -123,7 +131,12 @@ function AvaliacoesConteudo({ api, vinculoId, papel, suspenso: motivoSuspensao =
       </> : null}
       {consulta.estado === 'erro' ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text.erroConsulta}</Text> : null}
       <EditarAvaliacao api={api} vinculoId={vinculoId} avaliacao={selecao.avaliacao} modoCorrecao={selecao.corrigir} onSalvar={guardar}
-        onVoltar={() => setSelecao(null)}
+        anterior={consulta.estado === 'pronto' ? consulta.avaliacoes.find((item) => item.composicao?.sexo || item.composicao?.nascimento) : undefined}
+        onEscolhaPendente={onEscolhaPendente}
+        onVoltar={(salvamentoFalhou) => {
+          setSelecao(null);
+          if (salvamentoFalhou) setTentativa((n) => n + 1);
+        }}
         onPublicar={(avaliacao) => { guardar(avaliacao); setSelecao(null); setPublicada(selecao.corrigir ? 'corrigida' : 'publicada'); }} />
     </>;
   }
@@ -159,6 +172,11 @@ function AvaliacoesConteudo({ api, vinculoId, papel, suspenso: motivoSuspensao =
           setSelecao({ avaliacao });
         }} onCorrigir={() => { setPublicada(false); setSelecao({ avaliacao, corrigir: true }); }} />
       ))}
+      {consulta.avaliacoes.filter((item) => item.publicadaEm).length >= 2 ? <>
+        <SecondaryButton label={comparando ? text.fecharComparacao : text.comparar} onPress={() => setComparando(!comparando)} />
+        {comparando ? <CompararAvaliacoes api={api} vinculoId={vinculoId} papel={papel}
+          avaliacoes={consulta.avaliacoes.filter((item) => item.publicadaEm)} /> : null}
+      </> : null}
       {personal ? <SecondaryButton label={text.nova} disabled={suspenso} onPress={() => { setPublicada(false); setSelecao({}); }} /> : null}
       {personal && suspenso ? <Text accessibilityLiveRegion="polite" style={styles.texto}>{text[motivoSuspensao === 'vinculo-em-consulta' ? 'suspensaVinculo' : 'suspensaAssinatura']}</Text> : null}
     </>
@@ -222,18 +240,21 @@ function Detalhes({ avaliacao, api, vinculoId, papel }: {
   return (
     <DadosAvaliacao avaliacao={avaliacao}>
       {(avaliacao.fotos ?? []).map((foto, index) => (
-        <FotoProtegida key={`${vinculoId}/${papel}/${avaliacao.id}/${foto.id}`} rotulo={`${text.foto} ${index + 1}`}
+        <FotoProtegida key={`${vinculoId}/${papel}/${avaliacao.id}/${foto.id}`} rotulo={`${text.foto} ${index + 1}${foto.pose ? ` · ${text.pose[foto.pose]}` : ''}`}
           carregar={() => api.abrirFoto(vinculoId, papel, avaliacao.id, foto.id)} />
       ))}
     </DadosAvaliacao>
   );
 }
 
-function Alternar({ label, aberto, onPress }: { label: string; aberto: boolean; onPress: () => void }) {
+function Alternar({ label, aberto, desabilitado = false, onPress }: {
+  label: string; aberto: boolean; desabilitado?: boolean; onPress: () => void;
+}) {
   const c = useTheme();
   const styles = estilos(c);
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: aberto }} onPress={onPress}
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: aberto, disabled: desabilitado }} disabled={desabilitado}
+      onPress={onPress}
       style={({ pressed }) => [styles.botao, pressed ? { opacity: c.pressedOpacity } : null]}>
       <Text style={styles.botaoTexto}>{label}</Text>
     </Pressable>

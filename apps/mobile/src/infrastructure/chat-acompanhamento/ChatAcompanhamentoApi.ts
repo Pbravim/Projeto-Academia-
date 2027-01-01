@@ -4,6 +4,7 @@ import type {
 } from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
+import { enviarRenovando, type RenovacaoDeToken } from '../../application/auth/buscaAutenticada';
 
 import type { AnexosChatLocais, ArquivoAnexoLocal } from './AnexosChat';
 import type { ChatPushNotifications } from './ChatPushNotifications';
@@ -21,6 +22,8 @@ export class ChatAcompanhamentoApi {
     private readonly fetchFn: typeof fetch = fetch,
     private readonly push?: ChatPushNotifications,
     private readonly anexos?: AnexosChatLocais,
+    /** O anexo sai por um envio nativo, que não passa por `fetchFn`: a renovação após o 401 é feita aqui. */
+    private readonly sessao: RenovacaoDeToken = { renovarRecusado: async () => null },
   ) {}
 
   /** Recursos locais de anexo; ausentes quando a plataforma não oferece pickers e cache privado. */
@@ -44,11 +47,12 @@ export class ChatAcompanhamentoApi {
   }
 
   async enviarAnexo(papel: PapelNoVinculo, vinculoId: string, tentativaId: string, arquivo: ArquivoAnexoLocal, aoProgredir?: (fracao: number) => void) {
-    if (!this.anexos) throw new AnexoRecusadoError('Anexos indisponíveis neste dispositivo.');
-    const { status, corpo } = await this.anexos.transmitir({
+    const { anexos } = this;
+    if (!anexos) throw new AnexoRecusadoError('Anexos indisponíveis neste dispositivo.');
+    const { status, corpo } = await enviarRenovando(this.sessao, await this.getAccessToken(), (token) => anexos.transmitir({
       url: `${this.baseUrl}/chat-acompanhamento/${papel}/${encodeURIComponent(vinculoId)}/anexos`,
-      token: await this.getAccessToken(), tentativaId, arquivo, aoProgredir,
-    });
+      token, tentativaId, arquivo, aoProgredir,
+    }));
     return await this.interpretar<MensagemAcompanhamento>(new Response(corpo, { status }), true);
   }
 

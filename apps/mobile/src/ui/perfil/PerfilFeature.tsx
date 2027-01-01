@@ -6,6 +6,7 @@ import type { GetDashboardStatsUseCase } from '../../application/dashboard/use-c
 import type { ImportarBancoUseCase } from '../../application/dashboard/use-cases/ImportarBancoUseCase';
 import type { ResetHistoricoUseCase } from '../../application/dashboard/use-cases/ResetHistoricoUseCase';
 import type { AppLogger } from '../../infrastructure/logging/AppLogger';
+import type { MedidasDependencies } from '../medidas/MedidasCard';
 import type { PesoControllerDependencies } from '../peso/hooks/usePesoController';
 import { usePesoController } from '../peso/hooks/usePesoController';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
@@ -14,6 +15,7 @@ import { useExportarHistorico } from '../shared/hooks/useExportarHistorico';
 import { useT } from '../shared/i18n';
 
 import { BackupSyncSection, type ContaPerfilDependencies } from './components/BackupSyncSection';
+import { useContaConectada } from './hooks/useContaConectada';
 import { usePerfilController } from './hooks/usePerfilController';
 import { useStatsController } from './hooks/useStatsController';
 import { PerfilScreen } from './screens/PerfilScreen';
@@ -27,19 +29,24 @@ export interface PerfilDependencies {
   resetHistorico: ResetHistoricoUseCase;
   logger: AppLogger;
   backup: ContaPerfilDependencies;
+  /** Ausente = perfil sem o cartão de medidas corporais. */
+  medidas?: MedidasDependencies;
 }
 
 interface PerfilFeatureProps {
   dependencies: PerfilDependencies;
   onNameChange?: (name: string) => void;
   onPhotoChange?: (uri: string | null) => void;
+  /** Muda de valor a cada pedido de abrir a seção de peso. */
+  abrirPesoSinal?: number;
 }
 
-export function PerfilFeature({ dependencies, onNameChange, onPhotoChange }: PerfilFeatureProps) {
+export function PerfilFeature({ dependencies, onNameChange, onPhotoChange, abrirPesoSinal }: PerfilFeatureProps) {
   const t = useT();
   const peso = usePesoController(dependencies.peso);
   const perfil = usePerfilController(onNameChange, onPhotoChange);
-  const statsState = useStatsController(dependencies.getDashboardStats);
+  const statsState = useStatsController(dependencies.getDashboardStats, dependencies.peso.aoMudarConta);
+  const contaConectada = useContaConectada(dependencies.backup?.session);
 
   const [isResetting, setIsResetting] = useState(false);
   const [isBackingUp, setIsBackingUp] = useState(false);
@@ -102,6 +109,7 @@ export function PerfilFeature({ dependencies, onNameChange, onPhotoChange }: Per
       <PerfilScreen
         perfil={perfil}
         peso={peso}
+        abrirPesoSinal={abrirPesoSinal}
         statsState={statsState}
         isExporting={exp.isExporting}
         isResetting={isResetting}
@@ -112,6 +120,8 @@ export function PerfilFeature({ dependencies, onNameChange, onPhotoChange }: Per
         onBackup={onBackup}
         onImport={() => setConfirmImportVisible(true)}
         backupSection={<BackupSyncSection backup={dependencies.backup} />}
+        semBackup={contaConectada === false}
+        medidas={dependencies.medidas}
       />
 
       <ExportFormatDialog

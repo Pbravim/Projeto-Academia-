@@ -1,5 +1,5 @@
 {
-  "catalog_version": 3,
+  "catalog_version": 5,
   "exercises": [
     {
       "id": "seed-ex-001",
@@ -33,7 +33,8 @@
       "equivalent_alternatives": [
         "seed-ex-004",
         "gif-ex-004",
-        "gif-ex-018"
+        "gif-ex-018",
+        "seed-ex-419"
       ],
       "muscle_group_alternatives": [
         "seed-ex-005",
@@ -74,7 +75,8 @@
         "gif-ex-006",
         "gif-ex-007",
         "gif-ex-032",
-        "gif-ex-033"
+        "gif-ex-033",
+        "seed-ex-420"
       ],
       "muscle_group_alternatives": [
         "gif-ex-009",
@@ -271,7 +273,8 @@
       "equivalent_alternatives": [
         "seed-ex-001",
         "seed-ex-004",
-        "gif-ex-018"
+        "gif-ex-018",
+        "seed-ex-419"
       ],
       "muscle_group_alternatives": []
     },
@@ -339,7 +342,8 @@
       "equivalent_alternatives": [
         "seed-ex-002",
         "gif-ex-005",
-        "gif-ex-007"
+        "gif-ex-007",
+        "seed-ex-420"
       ],
       "muscle_group_alternatives": []
     },
@@ -408,8 +412,7 @@
       "name": "Press Peitoral na Maquina",
       "name_variations": [
         "Chest Press Machine",
-        "Maquina de Supino",
-        "Hammer Strength Chest Press"
+        "Maquina de Supino"
       ],
       "group_muscles": [
         "Peito",
@@ -430,7 +433,8 @@
       "equivalent_alternatives": [
         "seed-ex-001",
         "seed-ex-004",
-        "gif-ex-004"
+        "gif-ex-004",
+        "seed-ex-419"
       ],
       "muscle_group_alternatives": [
         "gif-ex-021",
@@ -788,8 +792,7 @@
       "name": "Press Peitoral Inclinado na Maquina",
       "name_variations": [
         "Incline Machine Chest Press",
-        "Maquina de Supino Inclinado",
-        "Incline Hammer Strength Press"
+        "Maquina de Supino Inclinado"
       ],
       "group_muscles": [
         "Peito",
@@ -812,7 +815,8 @@
       "equivalent_alternatives": [
         "seed-ex-002",
         "gif-ex-005",
-        "gif-ex-006"
+        "gif-ex-006",
+        "seed-ex-420"
       ],
       "muscle_group_alternatives": [
         "gif-ex-009",
@@ -1408,10 +1412,86 @@
       "equivalent_alternatives": [
         "gif-ex-018",
         "gif-ex-019",
-        "gif-ex-002"
+        "gif-ex-002",
+        "seed-ex-419"
       ],
       "muscle_group_alternatives": [
         "gif-ex-028"
+      ]
+    },
+    {
+      "id": "seed-ex-419",
+      "name": "Supino Reto Articulado",
+      "name_variations": [
+        "Plate-Loaded Chest Press",
+        "Hammer Strength Chest Press",
+        "Lever Chest Press",
+        "Supino Articulado",
+        "Supino Reto na Maquina Articulada"
+      , "Iso-Lateral Bench Press"],
+      "group_muscles": [
+        "Peito",
+        "Triceps"
+      ],
+      "category": "Composto",
+      "equipment": "Maquina",
+      "primary_equipment": "Plate-Loaded Machine",
+      "secondary_equipment": null,
+      "movement_pattern": "Horizontal Push",
+      "musculo_alvo": [
+        "peitoral_medio",
+        "peitoral_esternal"
+      ],
+      "stabilizers": [
+        "serratus_anterior"
+      , "deltoide_anterior"],
+      "execution_type": "Bilateral",
+      "equivalent_alternatives": [
+        "gif-ex-018",
+        "seed-ex-065",
+        "seed-ex-001",
+        "gif-ex-004"
+      ],
+      "muscle_group_alternatives": [
+        "gif-ex-021",
+        "gif-ex-028"
+      ]
+    },
+    {
+      "id": "seed-ex-420",
+      "name": "Supino Inclinado Articulado",
+      "name_variations": [
+        "Plate-Loaded Incline Chest Press",
+        "Incline Hammer Strength Press",
+        "Lever Incline Chest Press",
+        "Supino Inclinado na Maquina Articulada"
+      , "Iso-Lateral Incline Press"],
+      "group_muscles": [
+        "Peito",
+        "Ombros",
+        "Triceps"
+      ],
+      "category": "Composto",
+      "equipment": "Maquina",
+      "primary_equipment": "Plate-Loaded Machine",
+      "secondary_equipment": null,
+      "movement_pattern": "Horizontal Push",
+      "musculo_alvo": [
+        "peitoral_superior",
+        "peitoral_clavicular"
+      ],
+      "stabilizers": [
+        "serratus_anterior"
+      , "deltoide_anterior"],
+      "execution_type": "Bilateral",
+      "equivalent_alternatives": [
+        "seed-ex-049",
+        "seed-ex-002",
+        "gif-ex-006"
+      ],
+      "muscle_group_alternatives": [
+        "gif-ex-009",
+        "gif-ex-014"
       ]
     }
   ]

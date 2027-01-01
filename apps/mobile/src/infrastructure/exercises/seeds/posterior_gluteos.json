@@ -1,5 +1,5 @@
 {
-  "catalog_version": 1,
+  "catalog_version": 3,
   "exercises": [
     {
       "id": "seed-ex-014",
@@ -19,8 +19,8 @@
     },
     {
       "id": "seed-ex-038",
-      "name": "Leg Curl",
-      "name_variations": ["Lying Leg Curl", "Mesa Flexora", "Flexora Deitado", "Leg Curl"],
+      "name": "Mesa Flexora",
+      "name_variations": ["Lying Leg Curl", "Flexora Deitado", "Leg Curl"],
       "group_muscles": ["Posterior"],
       "category": "Isolado",
       "equipment": "Maquina",
@@ -30,13 +30,13 @@
       "musculo_alvo": ["isquiotibiais"],
       "stabilizers": ["panturrilha", "core"],
       "execution_type": "Bilateral",
-      "equivalent_alternatives": ["seed-ex-118", "gif-ex-144", "gif-ex-157", "gif-ex-143"],
+      "equivalent_alternatives": ["seed-ex-118", "gif-ex-144", "gif-ex-157", "gif-ex-143", "seed-ex-416"],
       "muscle_group_alternatives": ["seed-ex-039", "seed-ex-014", "seed-ex-120"]
     },
     {
       "id": "seed-ex-039",
       "name": "Stiff com Barra",
-      "name_variations": ["Stiff-Leg Deadlift", "Romanian Deadlift", "RDL com Barra", "Stiff"],
+      "name_variations": ["Stiff-Leg Deadlift", "Romanian Deadlift", "RDL com Barra", "Stiff", "RDL", "Terra Romeno", "Levantamento Terra Romeno"],
       "group_muscles": ["Posterior", "Gluteos"],
       "category": "Composto",
       "equipment": "Barra olimpica",
@@ -62,7 +62,7 @@
       "musculo_alvo": ["gluteos"],
       "stabilizers": ["isquiotibiais", "core", "lombar"],
       "execution_type": "Bilateral",
-      "equivalent_alternatives": ["gif-ex-138", "gif-ex-147", "seed-ex-121", "gif-ex-140"],
+      "equivalent_alternatives": ["gif-ex-138", "gif-ex-147", "seed-ex-121", "gif-ex-140", "seed-ex-421"],
       "muscle_group_alternatives": ["seed-ex-039", "seed-ex-014", "gif-ex-142"]
     },
     {
@@ -182,7 +182,7 @@
       "musculo_alvo": ["gluteos"],
       "stabilizers": ["isquiotibiais", "core", "lombar"],
       "execution_type": "Bilateral",
-      "equivalent_alternatives": ["seed-ex-040", "gif-ex-147", "gif-ex-140"],
+      "equivalent_alternatives": ["seed-ex-040", "gif-ex-147", "gif-ex-140", "seed-ex-421"],
       "muscle_group_alternatives": ["seed-ex-039", "gif-ex-142"]
     },
     {
@@ -278,7 +278,7 @@
       "musculo_alvo": ["isquiotibiais"],
       "stabilizers": ["gluteos", "core", "panturrilha"],
       "execution_type": "Unilateral",
-      "equivalent_alternatives": ["seed-ex-038", "seed-ex-118", "gif-ex-157"],
+      "equivalent_alternatives": ["seed-ex-038", "seed-ex-118", "gif-ex-157", "seed-ex-415", "seed-ex-416"],
       "muscle_group_alternatives": ["seed-ex-039", "seed-ex-014"]
     },
     {
@@ -310,7 +310,7 @@
       "musculo_alvo": ["gluteos"],
       "stabilizers": ["isquiotibiais", "core", "lombar"],
       "execution_type": "Bilateral",
-      "equivalent_alternatives": ["gif-ex-138", "gif-ex-145", "seed-ex-040"],
+      "equivalent_alternatives": ["gif-ex-138", "gif-ex-145", "seed-ex-040", "seed-ex-421"],
       "muscle_group_alternatives": ["seed-ex-039", "gif-ex-142"]
     },
     {
@@ -422,7 +422,7 @@
       "musculo_alvo": ["isquiotibiais"],
       "stabilizers": ["panturrilha", "core"],
       "execution_type": "Bilateral",
-      "equivalent_alternatives": ["seed-ex-038", "gif-ex-144", "gif-ex-157", "gif-ex-143"],
+      "equivalent_alternatives": ["seed-ex-038", "gif-ex-144", "gif-ex-157", "gif-ex-143", "seed-ex-415"],
       "muscle_group_alternatives": ["seed-ex-039", "seed-ex-014", "seed-ex-120"]
     },
     {
@@ -438,7 +438,7 @@
       "musculo_alvo": ["gluteos"],
       "stabilizers": ["core"],
       "execution_type": "Bilateral",
-      "equivalent_alternatives": ["gif-ex-142", "gif-ex-134"],
+      "equivalent_alternatives": ["gif-ex-142", "gif-ex-134", "seed-ex-422"],
       "muscle_group_alternatives": ["seed-ex-040", "gif-ex-147"]
     },
     {
@@ -472,6 +472,70 @@
       "execution_type": "Unilateral",
       "equivalent_alternatives": ["gif-ex-142", "gif-ex-134", "gif-ex-141"],
       "muscle_group_alternatives": ["seed-ex-040", "gif-ex-147"]
+    },
+    {
+      "id": "seed-ex-415",
+      "name": "Cadeira Flexora Unilateral",
+      "name_variations": ["Single-Leg Seated Leg Curl", "One-Leg Seated Leg Curl", "Single-Leg Seated Hamstring Curl", "Flexora Sentado Unilateral"],
+      "group_muscles": ["Posterior"],
+      "category": "Isolado",
+      "equipment": "Maquina",
+      "primary_equipment": "Selectorized Machine",
+      "secondary_equipment": null,
+      "movement_pattern": "Knee Flexion",
+      "musculo_alvo": ["isquiotibiais"],
+      "stabilizers": ["panturrilha", "core"],
+      "execution_type": "Unilateral",
+      "equivalent_alternatives": ["seed-ex-118", "seed-ex-416", "gif-ex-144"],
+      "muscle_group_alternatives": ["seed-ex-039", "seed-ex-014"]
+    },
+    {
+      "id": "seed-ex-416",
+      "name": "Mesa Flexora Unilateral",
+      "name_variations": ["Single-Leg Lying Leg Curl", "One-Leg Lying Leg Curl", "Leg Curl Unilateral", "Flexora Deitado Unilateral"],
+      "group_muscles": ["Posterior"],
+      "category": "Isolado",
+      "equipment": "Maquina",
+      "primary_equipment": "Selectorized Machine",
+      "secondary_equipment": null,
+      "movement_pattern": "Knee Flexion",
+      "musculo_alvo": ["isquiotibiais"],
+      "stabilizers": ["panturrilha", "core"],
+      "execution_type": "Unilateral",
+      "equivalent_alternatives": ["seed-ex-038", "seed-ex-415", "gif-ex-144"],
+      "muscle_group_alternatives": ["seed-ex-039", "seed-ex-014"]
+    },
+    {
+      "id": "seed-ex-421",
+      "name": "Elevacao Pelvica na Maquina",
+      "name_variations": ["Machine Hip Thrust", "Hip Thrust Machine", "Hip Thrust na Maquina", "Plate-Loaded Glute Drive", "Elevacao Pelvica Articulada", "Glute Drive"],
+      "group_muscles": ["Gluteos"],
+      "category": "Composto",
+      "equipment": "Maquina",
+      "primary_equipment": "Plate-Loaded Machine",
+      "secondary_equipment": null,
+      "movement_pattern": "Hip Extension",
+      "musculo_alvo": ["gluteos"],
+      "stabilizers": ["isquiotibiais", "adutores", "core", "quadriceps"],
+      "execution_type": "Bilateral",
+      "equivalent_alternatives": ["seed-ex-040", "gif-ex-138", "gif-ex-147"],
+      "muscle_group_alternatives": ["seed-ex-039", "seed-ex-014", "gif-ex-142"]
+    },
+    {
+      "id": "seed-ex-422",
+      "name": "Abducao de Quadril na Polia",
+      "name_variations": ["Cable Hip Abduction", "Cable Standing Hip Abduction", "Abducao de Quadril no Cabo", "Abdutora na Polia", "Abdutora no Cabo"],
+      "group_muscles": ["Gluteos"],
+      "category": "Isolado",
+      "equipment": "Cabo",
+      "primary_equipment": "Cable",
+      "secondary_equipment": "Caneleira",
+      "movement_pattern": null,
+      "musculo_alvo": ["gluteos"],
+      "stabilizers": ["core"],
+      "execution_type": "Unilateral",
+      "equivalent_alternatives": ["seed-ex-119", "seed-ex-292"],
+      "muscle_group_alternatives": ["seed-ex-040", "gif-ex-142"]
     }
   ]
 }

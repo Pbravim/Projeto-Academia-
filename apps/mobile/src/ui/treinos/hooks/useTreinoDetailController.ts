@@ -3,6 +3,7 @@ import { startTransition, useEffect, useRef, useState } from 'react';
 import type { ListExercisesUseCase } from '../../../application/exercises/use-cases/ListExercisesUseCase';
 import { ExercicioJaNoTreinoError } from '../../../application/treinos/errors/ExercicioJaNoTreinoError';
 import type { AddExercicioAoTreinoUseCase } from '../../../application/treinos/use-cases/AddExercicioAoTreinoUseCase';
+import type { DesfazerRemocaoDoTreinoUseCase } from '../../../application/treinos/use-cases/DesfazerRemocaoDoTreinoUseCase';
 import type { ExportarTreinoUseCase } from '../../../application/treinos/use-cases/ExportarTreinoUseCase';
 import type { ListTreinoExerciciosUseCase } from '../../../application/treinos/use-cases/ListTreinoExerciciosUseCase';
 import type { RemoveExercicioDoTreinoUseCase } from '../../../application/treinos/use-cases/RemoveExercicioDoTreinoUseCase';
@@ -14,14 +15,20 @@ import type { MetodoExercicio , TreinoExercicioPrimitives } from '../../../domai
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
 import { translate, useLocale } from '../../shared/i18n';
 
+import { type RemocaoPendente, useRemocaoPendente } from './useRemocaoPendente';
+
 export interface TreinoDetailControllerDependencies {
   listTreinoExercicios: ListTreinoExerciciosUseCase;
   addExercicioAoTreino: AddExercicioAoTreinoUseCase;
   removeExercicioDoTreino: RemoveExercicioDoTreinoUseCase;
+  /** Ausente = remover um exercício não oferece "Desfazer". */
+  desfazerRemocao?: DesfazerRemocaoDoTreinoUseCase;
   reordenarExercicios: ReordenarExerciciosUseCase;
   updateTreino: UpdateTreinoUseCase;
   listExercises: ListExercisesUseCase;
   updateRecomendacoes: (id: string, series: number | null, execucoes: number | null, cargaPadrao: number | null, tempoDescansoSegundos: number | null) => Promise<void>;
+  /** Faixa de repetições (teto) e esforço alvo; ausente = a tela não oferece os campos. */
+  updateFaixa?: (id: string, execucoesMaximas: number | null, rirAlvo: number | null) => Promise<void>;
   updateMetodoGrupo: (id: string, metodo: MetodoExercicio, grupoId: string | null) => Promise<void>;
   listAlternativas: (exercicioId: string) => Promise<ExercisePrimitives[]>;
   addAlternativa: (exercicioId: string, alternativaId: string) => Promise<void>;
@@ -47,11 +54,16 @@ export interface TreinoDetailControllerState {
   onAddExercicio: (exercicioId: string) => Promise<void>;
   onAddMultiplosExercicios: (exercicioIds: string[]) => Promise<void>;
   onRemoveExercicio: (treinoExercicioId: string) => Promise<void>;
+  /** O exercício recém-removido, enquanto ainda dá para devolvê-lo ao treino. */
+  remocaoPendente?: RemocaoPendente | null;
+  onDesfazerRemocao?: () => Promise<void>;
   onMoveUp: (treinoExercicioId: string) => Promise<void>;
   onMoveDown: (treinoExercicioId: string) => Promise<void>;
   onMoveUpInGroup: (treinoExercicioId: string) => Promise<void>;
   onMoveDownInGroup: (treinoExercicioId: string) => Promise<void>;
-  onUpdateRecomendacoes: (treinoExercicioId: string, series: number | null, execucoes: number | null, cargaPadrao: number | null, tempoDescansoSegundos: number | null) => Promise<void>;
+  /** `false` = não salvou (o erro já está em `errorMessage`). */
+  onUpdateRecomendacoes: (treinoExercicioId: string, series: number | null, execucoes: number | null, cargaPadrao: number | null, tempoDescansoSegundos: number | null) => Promise<boolean | void>;
+  onUpdateFaixa?: (treinoExercicioId: string, execucoesMaximas: number | null, rirAlvo: number | null) => Promise<boolean>;
   onUpdateMetodoGrupo: (treinoExercicioId: string, metodo: MetodoExercicio, grupoId: string | null) => Promise<void>;
   onUpdateNome: (novoNome: string) => Promise<void>;
   onUpdateObjetivo: (novoObjetivo: string | null) => Promise<void>;
@@ -185,15 +197,24 @@ export function useTreinoDetailController(
     }
   };
 
+  const { pendente: remocaoPendente, registrar: registrarRemocao, desfazer: onDesfazerRemocao } = useRemocaoPendente(async ({ id, antes }) => {
+    await dependencies.desfazerRemocao?.execute({ removidoId: id, antes });
+    await loadData();
+  }, (error) => dependencies.logger.error('treino_detail.desfazer_remocao_failed', error));
+
   const onRemoveExercicio = async (treinoExercicioId: string) => {
     setErrorMessage(null);
     setFeedbackMessage(null);
 
     try {
+      // O que está salvo, e não o da tela: ela pode não ter se refeito desde a última remoção ou gravação.
+      const antes = await dependencies.listTreinoExercicios.execute(treino.id);
       // If removing from a 2-member group, dissolve the group so the last member isn't orphaned
-      const te = treinoExercicios.find((x) => x.id === treinoExercicioId);
-      if (te?.grupoId) {
-        const grupoMembers = treinoExercicios.filter((x) => x.grupoId === te.grupoId);
+      const te = antes.find((x) => x.id === treinoExercicioId);
+      // Já saiu do treino e a tela ainda não se refez: não há o que remover, nem erro a mostrar.
+      if (!te) { await loadData(); return; }
+      if (te.grupoId) {
+        const grupoMembers = antes.filter((x) => x.grupoId === te.grupoId);
         if (grupoMembers.length === 2) {
           const restante = grupoMembers.find((x) => x.id !== treinoExercicioId);
           if (restante) {
@@ -203,6 +224,9 @@ export function useTreinoDetailController(
       }
 
       await dependencies.removeExercicioDoTreino.execute(treinoExercicioId);
+      if (dependencies.desfazerRemocao) {
+        registrarRemocao({ id: te.id, nome: exercisesById.get(te.exercicioId)?.name ?? '', antes });
+      }
       await loadData();
     } catch (error) {
       dependencies.logger.error('treino_detail.remove_exercicio_failed', error, { treinoExercicioId });
@@ -304,6 +328,19 @@ export function useTreinoDetailController(
     await reorder(newIds);
   };
 
+  const updateFaixa = dependencies.updateFaixa;
+  const onUpdateFaixa = updateFaixa ? async (treinoExercicioId: string, execucoesMaximas: number | null, rirAlvo: number | null) => {
+    try {
+      await updateFaixa(treinoExercicioId, execucoesMaximas, rirAlvo);
+      setTreinoExercicios((prev) => prev.map((te) => (te.id === treinoExercicioId ? { ...te, execucoesMaximas, rirAlvo } : te)));
+      return true;
+    } catch (error) {
+      dependencies.logger.error('treino_detail.update_faixa_failed', error);
+      setErrorMessage(translate(locale, 'treinos.detail.errors.updateRecomendacoes'));
+      return false;
+    }
+  } : undefined;
+
   const onUpdateRecomendacoes = async (treinoExercicioId: string, series: number | null, execucoes: number | null, cargaPadrao: number | null, tempoDescansoSegundos: number | null) => {
     try {
       await dependencies.updateRecomendacoes(treinoExercicioId, series, execucoes, cargaPadrao, tempoDescansoSegundos);
@@ -314,9 +351,11 @@ export function useTreinoDetailController(
             : te
         )
       );
+      return true;
     } catch (error) {
       dependencies.logger.error('treino_detail.update_recomendacoes_failed', error);
       setErrorMessage(translate(locale, 'treinos.detail.errors.updateRecomendacoes'));
+      return false;
     }
   };
 
@@ -411,11 +450,14 @@ export function useTreinoDetailController(
     onAddExercicio,
     onAddMultiplosExercicios,
     onRemoveExercicio,
+    remocaoPendente,
+    onDesfazerRemocao,
     onMoveUp,
     onMoveDown,
     onMoveUpInGroup,
     onMoveDownInGroup,
     onUpdateRecomendacoes,
+    onUpdateFaixa,
     onUpdateMetodoGrupo,
     onUpdateNome,
     onUpdateObjetivo,

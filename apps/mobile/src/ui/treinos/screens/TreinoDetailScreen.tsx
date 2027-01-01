@@ -1,23 +1,28 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { normalizeText } from '../../../shared/utils/normalizeText';
+import { gruposComExatosPrimeiro, matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
 import { parseDecimalInput } from '../../../shared/utils/parseDecimalInput';
 import { ExerciseMediaViewer } from '../../exercises/components/ExerciseMediaViewer';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
 import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
+import { AvisoNaoSalvo } from '../codigo/avisos';
+import { AvisoExercicioRemovido } from '../components/AvisoExercicioRemovido';
 import { ExercicioCardTreino } from '../components/ExercicioCardTreino';
 import { ExercisePickerGroup } from '../components/ExercisePickerGroup';
 import { SubstitutosPickerModal } from '../components/SubstitutosPickerModal';
 import { TreinoDetailHeader } from '../components/TreinoDetailHeader';
+import { TreinoDetailRodape } from '../components/TreinoDetailRodape';
 import type { TreinoDetailControllerState } from '../hooks/useTreinoDetailController';
 import { buildTreinoDetailViewModel } from '../presenters/buildTreinoDetailViewModel';
+import { faixaComoTexto, type FaixaTexto, interpretarFaixa } from '../presenters/faixaReps';
 import { groupExercisesByMuscle } from '../presenters/groupExercisesByMuscle';
 
 interface Recs { series: string; execucoes: string; carga: string; descanso: string }
-type Recomendacoes = Pick<TreinoDetailControllerState['treinoExercicios'][number],
+type TreinoExercicio = TreinoDetailControllerState['treinoExercicios'][number];
+type Recomendacoes = Pick<TreinoExercicio,
   'seriesRecomendadas' | 'execucoesRecomendadas' | 'cargaPadrao' | 'tempoDescansoSegundos'>;
 
 const comoTexto = (valor: number | null) => (valor != null ? String(valor) : '');
@@ -63,11 +68,14 @@ export function TreinoDetailScreen({
   onAddExercicio,
   onAddMultiplosExercicios,
   onRemoveExercicio,
+  remocaoPendente,
+  onDesfazerRemocao,
   onMoveUp,
   onMoveDown,
   onMoveUpInGroup,
   onMoveDownInGroup,
   onUpdateRecomendacoes,
+  onUpdateFaixa,
   onUpdateMetodoGrupo,
   onUpdateNome,
   onUpdateObjetivo,
@@ -80,7 +88,16 @@ export function TreinoDetailScreen({
   onExportar,
   onBack,
   onGoToSessao,
-}: TreinoDetailControllerState) {
+  acaoDeCompartilhar,
+  registrarPendencias,
+  onComecar,
+}: TreinoDetailControllerState & {
+  acaoDeCompartilhar?: ReactNode;
+  /** Quem monta a tela pergunta, por aqui, se há recomendações digitadas e não salvas. */
+  registrarPendencias?: (tem: (() => boolean) | null) => void;
+  /** Inicia a sessão deste treino. */
+  onComecar?: () => Promise<void>;
+}) {
   const c = useTheme();
   const t = useT();
   const locale = useLocale();
@@ -103,39 +120,99 @@ export function TreinoDetailScreen({
   const [mediaViewerInfo, setMediaViewerInfo] = useState<{ name: string; mediaLocal: string | null; mediaOnline: string | null } | null>(null);
 
   const recsRef = useRef<Map<string, Recs>>(new Map());
+  // Faixa de repetições e esforço alvo: só o que o aluno mexeu entra aqui.
+  const faixaRef = useRef<Map<string, FaixaTexto>>(new Map());
   useEffect(() => {
     for (const te of treinoExercicios) {
       if (!recsRef.current.has(te.id)) recsRef.current.set(te.id, recsIniciais(te));
     }
   }, [treinoExercicios]);
   // #121: só há o que salvar se alguma recomendação mudou desde a abertura.
-  const temAlteracoes = () => treinoExercicios.some((te) => {
+  const foiAlterado = (te: TreinoExercicio) => {
     const atual = recsRef.current.get(te.id);
-    return atual !== undefined && !recsIguais(atual, recsIniciais(te));
+    if (atual !== undefined && !recsIguais(atual, recsIniciais(te))) return true;
+    const faixa = faixaRef.current.get(te.id);
+    const inicial = faixaComoTexto(te);
+    return faixa !== undefined && (faixa.max !== inicial.max || faixa.rir !== inicial.rir);
+  };
+  const temAlteracoes = () => treinoExercicios.some(foiAlterado);
+
+  useEffect(() => {
+    registrarPendencias?.(temAlteracoes);
+    return () => registrarPendencias?.(null);
   });
 
   const [isSaving, setIsSaving] = useState(false);
+  // O arquivo sai do que está salvo: com algo digitado, a pessoa escolhe antes.
+  const [avisarExportacao, setAvisarExportacao] = useState(false);
+  const exportar = () => {
+    if (temAlteracoes()) setAvisarExportacao(true);
+    else void onExportar();
+  };
 
-  const performSave = async () => {
+  const [naoSalvou, setNaoSalvou] = useState(false);
+  const removendo = useRef(new Set<string>());
+  const [avisarSaida, setAvisarSaida] = useState(false);
+
+  const salvarExercicio = async (te: TreinoExercicio): Promise<boolean> => {
+    const vals = recsRef.current.get(te.id);
+    if (!vals) return true;
+    const s = parseInt(vals.series, 10);
+    const e = parseInt(vals.execucoes, 10);
+    const cv = parseDecimalInput(vals.carga);
+    const d = parseInt(vals.descanso, 10);
+    const salvou = await onUpdateRecomendacoes(
+      te.id,
+      Number.isInteger(s) && s > 0 ? s : null,
+      Number.isInteger(e) && e > 0 ? e : null,
+      // Carga 0 é válida (peso corporal) — SerieRegistrada aceita >= 0; descartar
+      // silenciosamente quebrava a sugestão de progressão de barra fixa etc.
+      Number.isFinite(cv) && cv >= 0 ? cv : null,
+      Number.isInteger(d) && d > 0 ? d : null,
+    );
+    if (salvou === false) return false;
+    // O teto depende do piso recém-salvo: mexer só nas repetições também revalida a faixa.
+    if (!onUpdateFaixa) return true;
+    const faixa = interpretarFaixa(vals.execucoes, faixaRef.current.get(te.id) ?? faixaComoTexto(te));
+    if (faixa.execucoesMaximas === (te.execucoesMaximas ?? null) && faixa.rirAlvo === (te.rirAlvo ?? null)) return true;
+    return await onUpdateFaixa(te.id, faixa.execucoesMaximas, faixa.rirAlvo) !== false;
+  };
+
+  /** O "Desfazer" devolve o que está salvo: o que foi digitado é salvo antes; se não der, o exercício fica no treino. */
+  const remover = async (te: TreinoExercicio) => {
+    // O cartão só sai no fim: um segundo toque no ✕ tentaria remover o que já saiu.
+    if (removendo.current.has(te.id)) return;
+    removendo.current.add(te.id);
+    try {
+      if (foiAlterado(te) && !(await salvarExercicio(te))) { setNaoSalvou(true); return; }
+      await onRemoveExercicio(te.id);
+      // Só continua avisando se sobrou outro exercício com algo por salvar.
+      if (!treinoExercicios.some((outro) => outro.id !== te.id && foiAlterado(outro))) setNaoSalvou(false);
+    } finally {
+      removendo.current.delete(te.id);
+    }
+  };
+
+  /** Devolve se tudo foi salvo; se não, o rodapé avisa e o que foi digitado continua na tela. */
+  const salvarRecomendacoes = async (): Promise<boolean> => {
     setIsSaving(true);
+    setNaoSalvou(false);
+    let tudoSalvo = true;
     for (const te of treinoExercicios) {
-      const vals = recsRef.current.get(te.id);
-      if (!vals) continue;
-      const s = parseInt(vals.series, 10);
-      const e = parseInt(vals.execucoes, 10);
-      const cv = parseDecimalInput(vals.carga);
-      const d = parseInt(vals.descanso, 10);
-      await onUpdateRecomendacoes(
-        te.id,
-        Number.isInteger(s) && s > 0 ? s : null,
-        Number.isInteger(e) && e > 0 ? e : null,
-        // Carga 0 é válida (peso corporal) — SerieRegistrada aceita >= 0; descartar
-        // silenciosamente quebrava a sugestão de progressão de barra fixa etc.
-        Number.isFinite(cv) && cv >= 0 ? cv : null,
-        Number.isInteger(d) && d > 0 ? d : null,
-      );
+      if (!(await salvarExercicio(te))) tudoSalvo = false;
     }
     setIsSaving(false);
+    setNaoSalvou(!tudoSalvo);
+    return tudoSalvo;
+  };
+  const performSave = async (aoVoltar: boolean) => {
+    const mudou = temAlteracoes();
+    if (await salvarRecomendacoes() || (aoVoltar && !mudou)) onBack();
+    else if (aoVoltar) setAvisarSaida(true); // Quem quer sair não fica preso a um salvamento que falha.
+  };
+  const comecar = async () => {
+    if (temAlteracoes() && !(await salvarRecomendacoes())) return;
+    await onComecar?.();
     onBack();
   };
 
@@ -153,19 +230,21 @@ export function TreinoDetailScreen({
       return;
     }
 
-    await performSave();
+    await performSave(aoVoltar);
   };
   const handleVoltar = () => { void handleSaveAll(true); };
 
-  const filteredExercises = useMemo(() => {
-    const normalizedSearch = normalizeText(search);
-    return notAddedExercises.filter((e) =>
-      normalizeText(e.name).includes(normalizedSearch) ||
-      normalizeText(e.groupMuscles.join(', ')).includes(normalizedSearch)
-    );
-  }, [notAddedExercises, search]);
+  const filteredExercises = useMemo(
+    () => notAddedExercises.filter((e) => matchesExerciseQuery(search, e)),
+    [notAddedExercises, search]
+  );
 
-  const groupedExercises = useMemo(() => groupExercisesByMuscle(filteredExercises), [filteredExercises]);
+  const groupedExercises = useMemo(
+    () => gruposComExatosPrimeiro(
+      search, groupExercisesByMuscle(filteredExercises, { todosOsGrupos: search.trim() === '' }), 'items', (ex) => ex,
+    ),
+    [filteredExercises, search],
+  );
 
   const toggleSelect = (id: string) => {
     setSelected((prev) => {
@@ -251,7 +330,8 @@ export function TreinoDetailScreen({
         onSaveAll={handleVoltar}
         onUpdateNome={onUpdateNome}
         onUpdateObjetivo={onUpdateObjetivo}
-        onExportar={() => { void onExportar(); }}
+        onExportar={exportar}
+        acaoDeCompartilhar={acaoDeCompartilhar}
       />
 
       <View style={styles.card}>
@@ -285,11 +365,14 @@ export function TreinoDetailScreen({
                   execucoesRecomendadas={te.execucoesRecomendadas}
                   cargaPadrao={te.cargaPadrao}
                   tempoDescansoSegundos={te.tempoDescansoSegundos}
+                  execucoesMaximas={te.execucoesMaximas}
+                  rirAlvo={te.rirAlvo}
+                  onChangeFaixa={onUpdateFaixa ? (max, rir) => { faixaRef.current.set(te.id, { max, rir }); } : undefined}
                   alternativas={alternativasByExercicioId.get(te.exercicioId) ?? []}
                   canVincular={canVincular}
                   onMoveUp={() => { void onMoveUp(te.id); }}
                   onMoveDown={() => { void onMoveDown(te.id); }}
-                  onDesvincular={() => { void onRemoveExercicio(te.id); }}
+                  onDesvincular={() => { void remover(te); }}
                   onChangeRecs={(series, execucoes, carga, descanso) => {
                     recsRef.current.set(te.id, { series, execucoes, carga, descanso });
                   }}
@@ -402,6 +485,9 @@ export function TreinoDetailScreen({
                           execucoesRecomendadas={te.execucoesRecomendadas}
                           cargaPadrao={te.cargaPadrao}
                           tempoDescansoSegundos={te.tempoDescansoSegundos}
+                  execucoesMaximas={te.execucoesMaximas}
+                  rirAlvo={te.rirAlvo}
+                  onChangeFaixa={onUpdateFaixa ? (max, rir) => { faixaRef.current.set(te.id, { max, rir }); } : undefined}
                           alternativas={alternativasByExercicioId.get(te.exercicioId) ?? []}
                           inGroup
                           isFirstInGroup={idx === 0}
@@ -411,7 +497,7 @@ export function TreinoDetailScreen({
                           onMoveDown={() => { void onMoveDown(te.id); }}
                           onMoveUpInGroup={() => { void onMoveUpInGroup(te.id); }}
                           onMoveDownInGroup={() => { void onMoveDownInGroup(te.id); }}
-                          onDesvincular={() => { void onRemoveExercicio(te.id); }}
+                          onDesvincular={() => { void remover(te); }}
                           onChangeRecs={(_series, execucoes, carga, _descanso) => {
                             const existing = recsRef.current.get(te.id) ?? { series: '', execucoes: '', carga: '', descanso: '' };
                             recsRef.current.set(te.id, { ...existing, execucoes, carga });
@@ -445,24 +531,6 @@ export function TreinoDetailScreen({
             );
           })
         )}
-
-        {treinoExercicios.length > 0 ? (
-          <View style={styles.saveRow}>
-            <Pressable
-              onPress={() => { void handleSaveAll(); }}
-              disabled={isSaving}
-              style={({ pressed }) => [
-                styles.saveTreinoBtn,
-                pressed ? styles.saveTreinoBtnPressed : null,
-                isSaving ? styles.saveTreinoBtnDisabled : null,
-              ]}
-            >
-              <Text style={styles.saveTreinoBtnText}>
-                {isSaving ? t('treinos.detail.salvando') : t('treinos.detail.salvarTreino')}
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
       </View>
 
       {notAddedExercises.length > 0 ? (
@@ -521,6 +589,17 @@ export function TreinoDetailScreen({
         />
       ) : null}
 
+      {avisarExportacao ? (
+        <AvisoNaoSalvo
+          mensagem="treinos.naoSalvo.exportar"
+          onContinuar={() => { setAvisarExportacao(false); void onExportar(); }}
+          onVoltar={() => setAvisarExportacao(false)}
+        />
+      ) : null}
+      {avisarSaida ? (
+        <AvisoNaoSalvo mensagem="treinos.naoSalvo.sair" onContinuar={() => { setAvisarSaida(false); onBack(); }} onVoltar={() => setAvisarSaida(false)} />
+      ) : null}
+
       <ConfirmDialog
         visible={sessaoConflito !== null}
         title={t('treinos.detail.sessaoConflito.title')}
@@ -536,7 +615,7 @@ export function TreinoDetailScreen({
           if (conflito) {
             void (async () => {
               await cancelarSessao(conflito.id);
-              await performSave();
+              await performSave(conflito.aoVoltar);
             })();
           }
         }}
@@ -548,6 +627,18 @@ export function TreinoDetailScreen({
         }}
       />
     </ScrollView>
+    {remocaoPendente ? (
+      <AvisoExercicioRemovido remocao={remocaoPendente} onDesfazer={() => {
+        // O cartão volta com o que está salvo, que inclui o que estava digitado ao remover.
+        recsRef.current.delete(remocaoPendente.id);
+        faixaRef.current.delete(remocaoPendente.id);
+        void onDesfazerRemocao?.();
+      }} />
+    ) : null}
+    {treinoExercicios.length > 0 ? (
+      <TreinoDetailRodape salvando={isSaving} naoSalvou={naoSalvou} onSalvar={() => { void handleSaveAll(); }} onComecar={onComecar ? comecar : undefined}
+        getSessaoAtiva={getSessaoAtiva} onGoToSessao={onGoToSessao} />
+    ) : null}
     </KeyboardAvoidingView>
     {mediaViewerInfo ? (
       <ExerciseMediaViewer
@@ -576,19 +667,14 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     searchInput: { height: 44, borderRadius: 14, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg, paddingHorizontal: 14, color: c.inputText, fontSize: 14 },
     addSelectedBtn: { backgroundColor: c.hero, borderRadius: 14, paddingVertical: 12, alignItems: 'center' },
     addSelectedBtnText: { color: c.heroText, fontSize: 14, fontWeight: '700' },
-    saveRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
-    saveTreinoBtn: { flex: 1, minHeight: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent },
-    saveTreinoBtnPressed: { opacity: 0.9 },
-    saveTreinoBtnDisabled: { opacity: 0.6 },
-    saveTreinoBtnText: { color: c.accentText, fontSize: 16, fontWeight: '800' },
     // Group visual blocks
     grupoContainer: { borderRadius: 16, borderWidth: 3, overflow: 'hidden' },
-    grupoHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10 },
+    grupoHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 6 },
     grupoHeaderText: { color: '#fff', fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.8, flex: 1 },
     grupoHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    grupoArrowBtn: { width: 26, height: 26, borderRadius: 7, backgroundColor: 'rgba(0,0,0,0.22)', alignItems: 'center', justifyContent: 'center' },
+    grupoArrowBtn: { width: 44, height: 44, borderRadius: 7, backgroundColor: 'rgba(0,0,0,0.22)', alignItems: 'center', justifyContent: 'center' },
     grupoArrowText: { color: '#fff', fontSize: 13, fontWeight: '800' },
-    desfazerBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.22)' },
+    desfazerBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.22)' },
     desfazerBtnText: { color: '#fff', fontSize: 11, fontWeight: '700' },
     // Series/Descanso strip — card-coloured background with group-colour accents (set via inline style)
     grupoRecs: { flexDirection: 'row', gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: c.card },

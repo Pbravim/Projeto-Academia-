@@ -349,7 +349,7 @@ describe('ExercicioDetalheScreen', () => {
     await act(async () => { mediaBtn.props.onPress(); });
     expect(pressableWithText(renderer, 'sessao.common.fechar')).toBeDefined();
 
-    const off = pressableWithText(renderer, 'Off')!;
+    const off = pressableWithText(renderer, 'sessao.detalhe.descansoOff')!;
     await act(async () => { off.props.onPress(); });
 
     const customChip = pressableWithText(renderer, 'sessao.detalhe.descansoCustomChip')!;
@@ -378,7 +378,7 @@ describe('ExercicioDetalheScreen', () => {
     expect(cargaInput.props.value).toBe('45');
   });
 
-  it('fires onAbrirSubstituicao and onToggleRealizado from the header', async () => {
+  it('fires onAbrirSubstituicao from the header, which no longer has a done toggle', async () => {
     const onAbrirSubstituicao = vi.fn().mockResolvedValue(undefined);
     const onToggleRealizado = vi.fn().mockResolvedValue(undefined);
     let renderer!: ReactTestRenderer;
@@ -389,7 +389,28 @@ describe('ExercicioDetalheScreen', () => {
     });
     await act(async () => { await pressableWithText(renderer, 'sessao.common.trocarExercicio')!.props.onPress(); });
     expect(onAbrirSubstituicao).toHaveBeenCalledWith('se1');
-    await act(async () => { await pressableWithText(renderer, 'sessao.common.finalizar')!.props.onPress(); });
+    expect(pressableWithText(renderer, 'sessao.common.finalizar')).toBeUndefined();
+    expect(pressableWithText(renderer, 'sessao.common.retomarExercicio')).toBeUndefined();
+    expect(onToggleRealizado).not.toHaveBeenCalled();
+  });
+
+  it('exercício concluído: "Retomar exercício" fica abaixo do próximo e reabre o exercício', async () => {
+    const onToggleRealizado = vi.fn().mockResolvedValue(undefined);
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(
+        createElement(ExercicioDetalheScreen, baseProps({
+          sessaoExercicio: sessaoExercicio({ realizado: true }), onToggleRealizado,
+        })),
+      );
+    });
+    const botoes = renderer.root.findAll((node) => node.type === 'Pressable').map((p) => extractText(p.props.children));
+    const proximo = botoes.findIndex((texto) => texto.includes('sessao.common.proximoExercicio'));
+    const retomar = botoes.findIndex((texto) => texto.includes('sessao.common.retomarExercicio'));
+    expect(proximo).toBeGreaterThanOrEqual(0);
+    expect(retomar).toBe(proximo + 1);
+
+    await act(async () => { await pressableWithText(renderer, 'sessao.common.retomarExercicio')!.props.onPress(); });
     expect(onToggleRealizado).toHaveBeenCalledWith('se1');
   });
 

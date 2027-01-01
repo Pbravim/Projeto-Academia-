@@ -3,9 +3,11 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { GetHistoricoAnteriorDaSessaoUseCase } from '../../../application/historico/use-cases/GetHistoricoAnteriorDaSessaoUseCase';
 import type { SessaoDetalhe } from '../../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { useLocale, useT } from '../../shared/i18n';
 import { formatNumber } from '../../shared/i18n/formatters';
 import { useTheme } from '../../shared/theme';
+import { useFecharComVoltar } from '../../shared/voltar';
 import { useHistoricoAnteriorDaSessao } from '../hooks/useHistoricoAnteriorDaSessao';
 import { buildSessaoResumoViewModel } from '../presenters/buildSessaoResumoViewModel';
 
@@ -20,6 +22,7 @@ export function SessaoResumoScreen({ detalhe, onFechar, getHistoricoAnterior }: 
   const locale = useLocale();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
+  useFecharComVoltar(true, onFechar);
   const { historico, failed } = useHistoricoAnteriorDaSessao(detalhe, getHistoricoAnterior);
   const vm = buildSessaoResumoViewModel(detalhe, locale, historico ?? undefined);
 
@@ -43,7 +46,7 @@ export function SessaoResumoScreen({ detalhe, onFechar, getHistoricoAnterior }: 
           <Text style={styles.sectionTitle}>{t('progressao.dayPRs')}</Text>
           {vm.exercicios.filter((item) => item.prs?.length).map((item, i) => (
             <View key={i} style={styles.exercicioInfo}>
-              <Text style={styles.exercicioNome}>{item.nome}</Text>
+              <Text style={styles.exercicioNome}>{exerciseNameLabel(item.nome)}</Text>
               {item.prs.map((pr) => <Text key={`${pr.serieId}-${pr.tipo}`} style={styles.exercicioMelhor}>{pr.label}: {pr.value}</Text>)}
             </View>
           ))}
@@ -56,7 +59,7 @@ export function SessaoResumoScreen({ detalhe, onFechar, getHistoricoAnterior }: 
         {vm.exercicios.map((item, index) => (
           <View key={index} style={[styles.exercicioRow, !item.realizado ? styles.exercicioRowNaoRealizado : null]}>
             <View style={styles.exercicioInfo}>
-              <Text style={styles.exercicioNome}>{item.nome}</Text>
+              <Text style={styles.exercicioNome}>{exerciseNameLabel(item.nome)}</Text>
               {item.realizado ? (
                 <>
                   <Text style={styles.exercicioStats}>

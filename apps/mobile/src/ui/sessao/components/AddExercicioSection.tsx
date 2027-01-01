@@ -1,52 +1,45 @@
 import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
+import { gruposComExatosPrimeiro, matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
+import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
+import { muscleGroupLabel, muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
+import { ListaEmPartes } from '../../shared/components/ListaEmPartes';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
-
-const GROUP_ORDER = [
-  'Peito', 'Costas', 'Ombros', 'Biceps', 'Triceps',
-  'Quadriceps', 'Posterior', 'Gluteos', 'Panturrilha',
-  'Abdomen', 'Trapezio', 'Antebraco',
-];
-
-function primaryGroup(groupMuscles: string[]): string {
-  return groupMuscles[0] ?? 'Outros';
-}
-
-function groupExercises(exercises: ExercisePrimitives[]): { group: string; items: ExercisePrimitives[] }[] {
-  const byGroup = new Map<string, ExercisePrimitives[]>();
-  for (const ex of exercises) {
-    const group = primaryGroup(ex.groupMuscles);
-    const list = byGroup.get(group) ?? [];
-    list.push(ex);
-    byGroup.set(group, list);
-  }
-  return Array.from(byGroup.entries())
-    .sort(([a], [b]) => {
-      const ai = GROUP_ORDER.indexOf(a), bi = GROUP_ORDER.indexOf(b);
-      const ao = ai === -1 ? GROUP_ORDER.length : ai;
-      const bo = bi === -1 ? GROUP_ORDER.length : bi;
-      return ao !== bo ? ao - bo : a.localeCompare(b);
-    })
-    .map(([group, items]) => ({
-      group,
-      items: [...items].sort((a, b) => a.name.localeCompare(b.name)),
-    }));
-}
+import { groupExercisesByMuscle } from '../../treinos/presenters/groupExercisesByMuscle';
 
 interface Props {
   availableExercises: ExercisePrimitives[];
+  /** Catálogo ainda sendo lido: lista vazia aqui não significa "tudo já está na sessão". */
+  carregando?: boolean;
   onAdd: (id: string) => Promise<void>;
 }
 
-export function AddExercicioSection({ availableExercises, onAdd }: Props) {
+export function AddExercicioSection({ availableExercises, carregando = false, onAdd }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
+  // Agrupar e ordenar 500+ exercícios a cada render travava a sessão; só refaz quando a lista muda.
+  const [busca, setBusca] = useState('');
+  // #169: a busca só filtra a partir de 2 letras — com 1 letra abriria quase o catálogo inteiro.
+  const buscaAtiva = busca.trim().length >= 2;
+  const grupos = useMemo(
+    () => gruposComExatosPrimeiro(buscaAtiva ? busca : '', groupExercisesByMuscle(
+      buscaAtiva ? availableExercises.filter((ex) => matchesExerciseQuery(busca, ex)) : availableExercises,
+      { todosOsGrupos: !buscaAtiva },
+    ), 'items', (ex) => ex),
+    [availableExercises, busca, buscaAtiva],
+  );
+
+  if (carregando) {
+    return <Text style={styles.emptyAddText}>{t('sessao.addExercicio.carregando')}</Text>;
+  }
 
   if (availableExercises.length === 0) {
     return <Text style={styles.emptyAddText}>{t('sessao.addExercicio.empty')}</Text>;
@@ -54,8 +47,19 @@ export function AddExercicioSection({ availableExercises, onAdd }: Props) {
 
   return (
     <View style={styles.addExercicioList}>
-      {groupExercises(availableExercises).map(({ group, items }) => (
-        <ExerciseGroup key={group} group={group} items={items} onAdd={onAdd} />
+      <TextInput
+        style={styles.searchInput}
+        placeholder={t('exercises.catalog.searchPlaceholder')}
+        placeholderTextColor={c.inputPlaceholder}
+        value={busca}
+        onChangeText={setBusca}
+        clearButtonMode="while-editing"
+      />
+      {buscaAtiva && grupos.length === 0 ? (
+        <Text style={styles.emptyAddText}>{t('exercises.catalog.noneFound')}</Text>
+      ) : null}
+      {grupos.map(({ group, items }) => (
+        <ExerciseGroup key={group} group={group} items={items} onAdd={onAdd} aberto={buscaAtiva} />
       ))}
     </View>
   );
@@ -65,12 +69,16 @@ interface ExerciseGroupProps {
   group: string;
   items: ExercisePrimitives[];
   onAdd: (id: string) => Promise<void>;
+  /** Busca ativa: o grupo aparece aberto para mostrar os resultados. */
+  aberto: boolean;
 }
 
-function ExerciseGroup({ group, items, onAdd }: ExerciseGroupProps) {
+function ExerciseGroup({ group, items, onAdd, aberto }: ExerciseGroupProps) {
   const c = useTheme();
+  const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
-  const [expanded, setExpanded] = useState(false);
+  const [expandido, setExpanded] = useState(false);
+  const expanded = aberto || expandido;
   const [playingId, setPlayingId] = useState<string | null>(null);
 
   return (
@@ -80,7 +88,7 @@ function ExerciseGroup({ group, items, onAdd }: ExerciseGroupProps) {
         style={({ pressed }) => [styles.groupHeader, pressed ? { opacity: 0.85 } : null]}
       >
         <View style={styles.groupHeaderLeft}>
-          <Text style={styles.groupTitle}>{group}</Text>
+          <Text style={styles.groupTitle}>{muscleGroupLabel(group, locale)}</Text>
           <View style={styles.groupBadge}>
             <Text style={styles.groupBadgeText}>{items.length}</Text>
           </View>
@@ -90,7 +98,7 @@ function ExerciseGroup({ group, items, onAdd }: ExerciseGroupProps) {
 
       {expanded ? (
         <View style={styles.groupBody}>
-          {items.map((ex) => {
+          <ListaEmPartes itens={items}>{(ex) => {
             const playing = playingId === ex.id;
             const thumbSource = resolveThumbSource(ex.mediaLocal, ex.id);
             const gifSource = playing ? (resolveFullMediaSource(ex.mediaLocal) ?? thumbSource) : thumbSource;
@@ -115,12 +123,12 @@ function ExerciseGroup({ group, items, onAdd }: ExerciseGroupProps) {
                   </View>
                 )}
                 <View style={styles.exerciseInfo}>
-                  <Text style={styles.exerciseName}>{ex.name}</Text>
-                  <Text style={styles.exerciseMeta}>{ex.category ? `${ex.groupMuscles.join(', ')} · ${ex.category}` : ex.groupMuscles.join(', ')}</Text>
+                  <Text style={styles.exerciseName}>{exerciseNameLabel(ex.name)}</Text>
+                  <Text style={styles.exerciseMeta}>{ex.category ? `${muscleGroupsLabel(ex.groupMuscles, locale)} · ${metadataLabel('category', ex.category, locale)}` : muscleGroupsLabel(ex.groupMuscles, locale)}</Text>
                 </View>
               </Pressable>
             );
-          })}
+          }}</ListaEmPartes>
         </View>
       ) : null}
     </View>
@@ -130,6 +138,7 @@ function ExerciseGroup({ group, items, onAdd }: ExerciseGroupProps) {
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     addExercicioList: { gap: 4 },
+    searchInput: { minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.card, color: c.inputText, paddingHorizontal: 12, fontSize: 14, marginBottom: 4 },
     emptyAddText: { color: c.textSecondary, fontSize: 13 },
     groupHeader: { flexDirection: 'row', alignItems: 'center', backgroundColor: c.hero, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 2 },
     groupHeaderLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },

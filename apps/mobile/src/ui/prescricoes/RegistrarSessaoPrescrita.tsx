@@ -4,6 +4,7 @@ import { Text, View } from 'react-native';
 
 import type { PrescricoesApi } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { generateId } from '../../shared/utils/generateId';
+import { exerciseNameLabel } from '../exercises/exerciseNameLabel';
 import { ContentCard } from '../shared/components/ContentCard';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
@@ -80,7 +81,7 @@ function SeriesDoExercicio({ item, series, bloqueado, podeAdicionar, alterar }: 
     alterar(series.map((serie) => serie.id === id ? { ...serie, [campo]: valor } : serie));
   return (
     <ContentCard>
-      <Text accessibilityRole="header" style={estilos.titulo}>{item.nome}</Text>
+      <Text accessibilityRole="header" style={estilos.titulo}>{exerciseNameLabel(item.nome)}</Text>
       {series.map((serie, indice) => (
         <View key={serie.id} style={estilos.grupo}>
           <Text style={estilos.texto}>{texto.series} · {indice + 1}</Text>

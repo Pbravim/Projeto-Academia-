@@ -1,7 +1,10 @@
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import type { UltimaExecucaoValida } from '../../../domain/historico/repositories/HistoricoRepository';
+import { ordenarPorTexto } from '../../../domain/shared/ordenarPorTexto';
 import { type AppLocale,translate } from '../../shared/i18n/core';
+import { formatNumber } from '../../shared/i18n/formatters';
 import { metadataLabel } from '../exerciseMetadataLabels';
+import { muscleGroupsLabel } from '../muscleGroupLabel';
 
 export interface ExerciseCardViewModel {
   id: string;
@@ -70,7 +73,7 @@ export function buildExerciseCatalogViewModel(
 
   for (const exercise of exercises) {
     const groups = exercise.groupMuscles;
-    const groupLabel = exercise.groupMuscles.join(', ');
+    const groupLabel = muscleGroupsLabel(exercise.groupMuscles, locale);
     const ultima = ultimosPesos.get(exercise.id);
     const card: ExerciseCardViewModel = {
       id: exercise.id,
@@ -80,7 +83,7 @@ export function buildExerciseCatalogViewModel(
         ? translate(locale, 'exercises.catalog.equipamentoLabel', { equipamento: metadataLabel('equipment', exercise.equipment, locale) })
         : translate(locale, 'exercises.catalog.equipamentoLivre'),
       ultimoPeso: ultima
-        ? translate(locale, 'exercises.catalog.ultimoLabel', { carga: ultima.cargaKg, reps: ultima.repeticoes })
+        ? translate(locale, 'exercises.catalog.ultimoLabel', { carga: formatNumber(ultima.cargaKg, locale), reps: ultima.repeticoes })
         : null,
       nameVariations: exercise.nameVariations,
       equipment: exercise.equipment,
@@ -102,15 +105,16 @@ export function buildExerciseCatalogViewModel(
     .map(([groupMuscle, cards]) => ({
       groupMuscle,
       cards: sortMode === 'ultimo_uso'
-        ? [...cards].sort((a, b) => {
+        ? // Já em ordem alfabética; a ordenação estável por data preserva essa ordem entre os sem uso.
+          ordenarPorTexto(cards, (card) => card.title).sort((a, b) => {
             const da = ultimosPesos.get(a.id)?.dataExecucao ?? '';
             const db = ultimosPesos.get(b.id)?.dataExecucao ?? '';
-            if (!da && !db) return a.title.localeCompare(b.title);
+            if (da === db) return 0;
             if (!da) return 1;
             if (!db) return -1;
-            return db.localeCompare(da);
+            return da < db ? 1 : -1;
           })
-        : [...cards].sort((a, b) => a.title.localeCompare(b.title)),
+        : ordenarPorTexto(cards, (card) => card.title),
     }));
 
   return {

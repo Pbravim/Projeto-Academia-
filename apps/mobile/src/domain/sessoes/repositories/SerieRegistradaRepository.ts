@@ -1,4 +1,5 @@
 import type { SerieRegistrada } from '../entities/SerieRegistrada';
+import type { SessaoStatus } from '../entities/SessaoTreino';
 
 export interface SerieRegistradaRepository {
   save(serie: SerieRegistrada): Promise<void>;
@@ -16,6 +17,7 @@ export interface SerieRegistradaRepository {
   deleteBySessaoExercicioIds(ids: string[]): Promise<void>;
   deleteByExercicioId(exercicioId: string): Promise<void>;
   /** Tombstona as series de TODAS as sessoes do treino (cascata do DeleteTreino). */
-  deleteByTreinoId(treinoId: string): Promise<void>;
+  /** Com `status`, só as sessões do treino naquela situação. */
+  deleteByTreinoId(treinoId: string, status?: SessaoStatus): Promise<void>;
   update(id: string, patch: { cargaKg: number; repeticoes: number; observacao?: string | null }): Promise<void>;
 }

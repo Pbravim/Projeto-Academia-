@@ -15,16 +15,23 @@ model User {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
   emailVerifiedAt DateTime? @map("email_verified_at")
+  /// Última redefinição ou troca de senha. Vai nos tokens de acesso: os emitidos antes dela são recusados.
+  senhaAlteradaEm DateTime? @map("senha_alterada_em") @db.Timestamptz
+  // 'usuario' | 'administrador'. Administrador revisa cadastros de personal e administra o piloto.
+  papel     String   @default("usuario")
 
   exercises      Exercise[]
   treinos        Treino[]
   sessaoTreinos  SessaoTreino[]
   registrosPeso  RegistroPeso[]
+  medidasCorporais MedidaCorporal[]
+  planos         Plano[]
   settings       UserSetting[]
   refreshTokens  RefreshToken[]
   exerciseAlternatives ExerciseAlternative[]
   cadastroProfissional CadastroProfissional?
   emailVerification EmailVerificationChallenge?
+  redefinicaoSenha RedefinicaoSenha?
   liberacoesPilotoProfissional LiberacaoPilotoProfissional[]
   convitesEnviados ConviteAcompanhamento[]
   convitesAguardandoVaga ConviteAcompanhamento[] @relation("AlunoAguardandoVaga")
@@ -44,6 +51,7 @@ model User {
   eventosAssinaturaProfissional EventoAssinaturaProfissional[]
   blocosAdicionais BlocoAdicional[]
   eventosBlocoAdicional EventoBlocoAdicional[]
+  codigosTreino CodigoTreino[]
 
   @@map("users")
 }
@@ -100,6 +108,20 @@ model EmailVerificationChallenge {
   delivery  EmailVerificationDelivery
 
   @@map("email_verification_challenges")
+}
+
+/// Código de uso único para redefinir a senha: um por conta, só o hash. O reenvio substitui o anterior.
+model RedefinicaoSenha {
+  userId     String   @id @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email      String
+  codigoHash String   @map("codigo_hash")
+  criadoEm   DateTime @map("criado_em") @db.Timestamptz
+  expiraEm   DateTime @map("expira_em") @db.Timestamptz
+  /// Envios da última hora, para limitar quantos e-mails a conta recebe.
+  envios     DateTime[] @default([]) @db.Timestamptz
+
+  @@map("redefinicoes_senha")
 }
 
 model CipCadastroProfissional {
@@ -191,6 +213,8 @@ model VinculoAcompanhamento {
   convites    ConviteAcompanhamento[]
   prescricoes Prescricao[]
   propostasPlano PropostaPlanoSemanal[]
+  planosPrescritos PlanoPrescrito[]
+  compartilhamentoRelatorioCiclo CompartilhamentoRelatorioCiclo?
   avaliacoes  Avaliacao[]
   conversa    ConversaAcompanhamento?
   compartilhamentoSessoes CompartilhamentoSessoes?
@@ -252,6 +276,7 @@ model PecaDivulgacao {
   @@unique([id, alunoId])
   @@index([personalId, criadaEm])
   @@index([alunoId, criadaEm])
+  @@index([revogadaPorId])
   @@map("pecas_divulgacao")
 }
 
@@ -287,6 +312,53 @@ model PropostaPlanoSemanal {
   @@map("propostas_plano_semanal")
 }
 
+/// Plano periodizado publicado pelo personal para o aluno do vínculo. Uma linha por versão:
+/// a vigente é a de maior `versao`. Os blocos (objetivo, duração, regra e a ficha de cada dia) vão em JSON.
+model PlanoPrescrito {
+  id           String
+  versao       Int
+  vinculoId    String @map("vinculo_id")
+  vinculo      VinculoAcompanhamento @relation(fields: [vinculoId], references: [id], onDelete: Cascade)
+  nomePersonal String @map("nome_personal")
+  publicadoEm  DateTime @default(now()) @map("publicado_em") @db.Timestamptz
+  nome         String
+  blocos       Json
+  /// Onde o aluno continua ao aplicar a versão (índice do bloco e semana nele) e a versão em que o
+  /// personal fez a escolha; as versões sem escolha herdam as três da anterior. Nulos = nunca houve.
+  posicaoBloco  Int? @map("posicao_bloco")
+  posicaoSemana Int? @map("posicao_semana")
+  posicaoDesde  Int? @map("posicao_desde")
+
+  @@id([id, versao])
+  @@index([vinculoId, publicadoEm])
+  @@map("planos_prescritos")
+}
+
+/// P5: o aluno liga, por vínculo, o compartilhamento do relatório de ciclo com o personal.
+/// Começa sem linha (desligado); desligar apaga a linha e, por cascata, as cópias enviadas.
+model CompartilhamentoRelatorioCiclo {
+  vinculoId   String @id @map("vinculo_id")
+  vinculo     VinculoAcompanhamento @relation(fields: [vinculoId], references: [id], onDelete: Cascade)
+  concedidoEm DateTime @default(now()) @map("concedido_em") @db.Timestamptz
+  relatorios  RelatorioCiclo[]
+
+  @@map("compartilhamentos_relatorio_ciclo")
+}
+
+/// Cópia do relatório de ciclo calculado no aparelho do aluno, uma por plano prescrito do vínculo.
+/// Só existe enquanto o compartilhamento está ligado: a chave estrangeira garante.
+model RelatorioCiclo {
+  vinculoId        String @map("vinculo_id")
+  compartilhamento CompartilhamentoRelatorioCiclo @relation(fields: [vinculoId], references: [vinculoId], onDelete: Cascade)
+  planoId          String @map("plano_id")
+  versao           Int
+  conteudo         Json
+  atualizadoEm     DateTime @map("atualizado_em") @db.Timestamptz
+
+  @@id([vinculoId, planoId])
+  @@map("relatorios_ciclo")
+}
+
 model Avaliacao {
   id              String                 @id
   vinculoId       String                 @map("vinculo_id")
@@ -300,9 +372,15 @@ model Avaliacao {
   alturaCm        Float?                 @map("altura_cm")
   circunferencias Json                   @default("[]")
   testes          Json                   @default("[]")
+  /// Dobras cutâneas (mm), sexo e nascimento informados pelo personal (P4).
+  composicao      Json?
+  /// % de gordura calculado ao salvar: { percentual, protocolo }.
+  gordura         Json?
   publicadaEm     DateTime?              @map("publicada_em") @db.Timestamptz
   fotos           FotoAvaliacao[]
   revisaoAtual    Int                    @default(1) @map("revisao_atual")
+  /// Sobe a cada gravação do rascunho: quem salva pode dizer de qual versão partiu.
+  versaoRascunho  Int                    @default(1) @map("versao_rascunho")
   revisoes        RevisaoAvaliacao[]
   leituras        LeituraAvaliacao[]
   compartilhamentos CompartilhamentoAvaliacao[]
@@ -330,6 +408,8 @@ model RevisaoAvaliacao {
   alturaCm          Float?    @map("altura_cm")
   circunferencias   Json
   testes            Json
+  composicao        Json?
+  gordura           Json?
   fotosIds          Json      @map("fotos_ids")
   publicadaEm       DateTime  @map("publicada_em") @db.Timestamptz
   corrigidaEm       DateTime  @map("corrigida_em") @db.Timestamptz
@@ -348,6 +428,7 @@ model LeituraAvaliacao {
   vistoRevisao Int      @default(1) @map("visto_revisao")
 
   @@id([avaliacaoId, contaId])
+  @@index([contaId])
   @@map("leituras_avaliacao")
 }
 
@@ -358,6 +439,8 @@ model FotoAvaliacao {
   tipo         String
   tamanho      Int
   hash         String
+  /// frente | costas | ladoDireito | ladoEsquerdo; nulo = sem pose marcada.
+  pose         String?
   partes       ParteFotoAvaliacao[]
   compartilhamentos CompartilhamentoFoto[]
 
@@ -460,6 +543,7 @@ model PushEvento {
   tentativas PushTentativa[]
 
   @@index([criadoEm])
+  @@index([destinatarioId])
   @@map("push_eventos")
 }
 
@@ -487,6 +571,7 @@ model PushTentativa {
 
   @@id([eventoId, instalacaoId])
   @@index([estado, tentarApos])
+  @@index([instalacaoId])
   @@map("push_tentativas")
 }
 
@@ -510,6 +595,9 @@ model VersaoPrescricao {
   numero       Int
   nome         String @db.VarChar(120)
   publicadaEm  DateTime @default(now()) @map("publicada_em") @db.Timestamptz
+  objetivo     String?  @db.VarChar(300)
+  vigenciaInicio DateTime? @map("vigencia_inicio") @db.Date
+  vigenciaFim  DateTime? @map("vigencia_fim") @db.Date
   exercicios   ExercicioPrescrito[]
   sessoes      SessaoPrescrita[]
 
@@ -534,6 +622,7 @@ model ExercicioPrescrito {
 
   @@id([prescricaoId, versao, exercicioId])
   @@unique([prescricaoId, versao, ordem])
+  @@index([midiaId])
   @@map("exercicios_prescritos")
 }
 
@@ -667,6 +756,7 @@ model RefreshToken {
   expiresAt DateTime @map("expires_at")
   createdAt DateTime @default(now()) @map("created_at")
 
+  @@index([userId])
   @@map("refresh_tokens")
 }
 
@@ -700,6 +790,7 @@ model Exercise {
   user            User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([serverUpdatedAt])
+  @@index([userId])
   @@map("exercises")
 }
 
@@ -724,6 +815,7 @@ model Treino {
   sessaoTreinos    SessaoTreino[]
 
   @@index([serverUpdatedAt])
+  @@index([userId])
   @@map("treinos")
 }
 
@@ -735,6 +827,8 @@ model TreinoExercicio {
   ordem                 Int
   seriesRecomendadas    Int?      @map("series_recomendadas")
   execucoesRecomendadas Int?      @map("execucoes_recomendadas")
+  execucoesMaximas      Int?      @map("execucoes_maximas")
+  rirAlvo               Int?      @map("rir_alvo")
   cargaPadrao           Float?    @map("carga_padrao")
   tempoDescansoSegundos Int?      @map("tempo_descanso_segundos")
   metodo                String    @default("normal")
@@ -749,6 +843,7 @@ model TreinoExercicio {
   serverUpdatedAt       DateTime? @map("server_updated_at") @db.Timestamptz
 
   @@index([serverUpdatedAt])
+  @@index([treinoId])
   @@map("treino_exercicios")
 }
 
@@ -773,6 +868,8 @@ model SessaoTreino {
   sessaoExercicios SessaoExercicio[]
 
   @@index([serverUpdatedAt])
+  @@index([treinoId])
+  @@index([userId])
   @@map("sessao_treinos")
 }
 
@@ -792,6 +889,8 @@ model SessaoExercicio {
   realizado                Boolean   @default(true)
   seriesRecomendadas       Int?      @map("series_recomendadas")
   execucoesRecomendadas    Int?      @map("execucoes_recomendadas")
+  execucoesMaximas         Int?      @map("execucoes_maximas")
+  rirAlvo                  Int?      @map("rir_alvo")
   cargaPadrao              Float?    @map("carga_padrao")
   tempoDescansoSegundos    Int?      @map("tempo_descanso_segundos")
   metodo                   String    @default("normal")
@@ -812,6 +911,7 @@ model SessaoExercicio {
   seriesRegistradas SerieRegistrada[]
 
   @@index([serverUpdatedAt])
+  @@index([sessaoTreinoId])
   @@map("sessao_exercicios")
 }
 
@@ -837,6 +937,7 @@ model SerieRegistrada {
   segmentos SerieSegmento[]
 
   @@index([serverUpdatedAt])
+  @@index([sessaoExercicioId])
   @@map("series_registradas")
 }
 
@@ -860,6 +961,27 @@ model SerieSegmento {
   @@map("serie_segmentos")
 }
 
+/// Medição corporal do aluno (circunferências e dobras), sincronizada como o peso.
+model MedidaCorporal {
+  id              String    @id
+  dataRegistro    String    @map("data_registro")
+  /// Só as medidas preenchidas: `circ.<local>` em cm, `dobra.<local>` em mm.
+  valores         Json
+  observacao      String?
+  createdAt       String    @map("created_at")
+  updatedAt       String    @map("updated_at")
+  deletedAt       String?   @map("deleted_at")
+  dirty           Boolean   @default(true)
+  serverRev       String?   @map("server_rev")
+  serverUpdatedAt DateTime? @map("server_updated_at") @db.Timestamptz
+  userId          String    @map("user_id")
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([serverUpdatedAt])
+  @@index([userId])
+  @@map("medidas_corporais")
+}
+
 model RegistroPeso {
   id              String    @id
   pesoKg          Float     @map("peso_kg")
@@ -875,7 +997,53 @@ model RegistroPeso {
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([serverUpdatedAt])
+  @@index([userId])
   @@map("registros_peso")
+}
+
+// Plano de treino em blocos do aluno. O id vem do aparelho e todo aparelho
+// nasce com o mesmo plano padrão ("plano-padrao"), então a chave é por usuário.
+model Plano {
+  userId          String    @map("user_id")
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id              String
+  nome            String
+  dataInicio      String?   @map("data_inicio")
+  /// Trechos do ciclo anteriores a uma mudança de posição do aluno (issue #254).
+  historicoDoInicio Json?    @map("historico_inicio")
+  ativo           Boolean   @default(true)
+  createdAt       String    @map("created_at")
+  updatedAt       String    @map("updated_at")
+  deletedAt       String?   @map("deleted_at")
+  serverUpdatedAt DateTime? @map("server_updated_at") @db.Timestamptz
+  blocos          PlanoBloco[]
+
+  @@id([userId, id])
+  @@index([serverUpdatedAt])
+  @@map("planos")
+}
+
+model PlanoBloco {
+  userId          String    @map("user_id")
+  id              String
+  planoId         String    @map("plano_id")
+  plano           Plano     @relation(fields: [userId, planoId], references: [userId, id], onDelete: Cascade)
+  ordem           Int
+  nome            String
+  objetivo        String    @default("livre")
+  semanas         Int?
+  regra           String    @default("livre")
+  regraParams     String?   @map("regra_params")
+  // Treino de cada dia da semana do bloco: { seg: id | null, ..., dom: id | null }.
+  semana          Json
+  updatedAt       String    @map("updated_at")
+  deletedAt       String?   @map("deleted_at")
+  serverUpdatedAt DateTime? @map("server_updated_at") @db.Timestamptz
+
+  @@id([userId, id])
+  @@index([serverUpdatedAt])
+  @@index([userId, planoId])
+  @@map("plano_blocos")
 }
 
 model ExerciseAlternative {
@@ -1104,4 +1272,19 @@ model EventoBlocoAdicional {
   @@unique([provedor, eventoId])
   @@index([userId, blocoId])
   @@map("eventos_bloco_adicional")
+}
+
+/// Treino compartilhado por código (#256): cópia do conteúdo do arquivo de exportação no momento em
+/// que o código foi gerado. Cancelar apaga a linha; nada além do conteúdo é guardado.
+model CodigoTreino {
+  codigo   String   @id
+  donoId   String   @map("dono_id")
+  dono     User     @relation(fields: [donoId], references: [id], onDelete: Cascade)
+  conteudo Json
+  criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz
+  expiraEm DateTime @map("expira_em") @db.Timestamptz
+
+  @@index([donoId])
+  @@index([expiraEm])
+  @@map("codigos_treino")
 }

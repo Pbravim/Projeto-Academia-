@@ -45,6 +45,10 @@ export interface TreinoExercicioSyncRow extends SyncRow {
   ordem: number;
   seriesRecomendadas: number | null;
   execucoesRecomendadas: number | null;
+  /** Teto da faixa de repetições; `execucoesRecomendadas` é o piso. Ausente = sem faixa. */
+  execucoesMaximas?: number | null;
+  /** Esforço alvo: repetições na reserva (0 a 5). */
+  rirAlvo?: number | null;
   cargaPadrao: number | null;
   tempoDescansoSegundos: number | null;
   metodo: string;
@@ -78,6 +82,10 @@ export interface SessaoExercicioSyncRow extends SyncRow {
   realizado: boolean;
   seriesRecomendadas: number | null;
   execucoesRecomendadas: number | null;
+  /** Teto da faixa de repetições; `execucoesRecomendadas` é o piso. Ausente = sem faixa. */
+  execucoesMaximas?: number | null;
+  /** Esforço alvo: repetições na reserva (0 a 5). */
+  rirAlvo?: number | null;
   cargaPadrao: number | null;
   tempoDescansoSegundos: number | null;
   metodo: string;
@@ -120,6 +128,18 @@ export interface RegistroPesoSyncRow extends SyncRow {
   createdAt: string;
 }
 
+/** Uma medição do aluno: as circunferências e dobras que ele preencheu num dia. */
+export interface MedidaCorporalSyncRow extends SyncRow {
+  dataRegistro: string;
+  /**
+   * Só as medidas preenchidas: `circ.<local>` em centímetros ou `dobra.<local>`
+   * em milímetros (lados com `_d` / `_e`). De 1 a 60 chaves, valores entre 0 e 500.
+   */
+  valores: Record<string, number>;
+  observacao: string | null;
+  createdAt: string;
+}
+
 export interface UserSettingSyncRow {
   key: string;
   value: string;
@@ -135,6 +155,74 @@ export interface ExerciseAlternativeSyncRow {
   deletedAt: string | null;
 }
 
+/** Treino de cada dia da semana de um bloco (`null` = descanso). */
+export interface PlanoSemanaSync {
+  seg: string | null;
+  ter: string | null;
+  qua: string | null;
+  qui: string | null;
+  sex: string | null;
+  sab: string | null;
+  dom: string | null;
+}
+
+/** Um bloco como era num trecho já vivido do ciclo, com os dias da semana que tinham treino previsto. */
+export interface BlocoDoTrecho {
+  nome: string;
+  objetivo: string;
+  /** `null` = sem fim. */
+  semanas: number | null;
+  /** `null` = não se sabe: o aparelho que guardou o trecho não tinha as fichas de cada dia. */
+  dias: string[] | null;
+}
+
+/**
+ * Um trecho do ciclo anterior a uma mudança de posição do aluno no plano (issue #254). Datas
+ * `AAAA-MM-DD`. O `de` do primeiro trecho é o dia em que o aluno de fato começou.
+ */
+export interface TrechoDoHistorico {
+  /** Primeiro dia vivido neste trecho. */
+  de: string;
+  /** Último dia vivido; a véspera de `de` quando a mudança veio antes de qualquer dia. */
+  ate: string;
+  /** Data de início que o plano usava para contar as semanas neste trecho. */
+  inicio: string;
+  blocos: BlocoDoTrecho[];
+}
+
+/** Plano de treino em blocos. O id é único por usuário, não global. */
+export interface PlanoSyncRow {
+  id: string;
+  updatedAt: string;
+  deletedAt: string | null;
+  nome: string;
+  /** Data local (AAAA-MM-DD) em que o ciclo começa; `null` em plano sem calendário. */
+  dataInicio: string | null;
+  ativo: boolean;
+  createdAt: string;
+  /**
+   * Trechos já vividos, do mais antigo ao mais novo. Ausente = o cliente nada tem a dizer (o
+   * servidor mantém o que guarda); lista vazia = o aluno recomeçou a contagem.
+   */
+  historicoDoInicio?: TrechoDoHistorico[];
+}
+
+/** Bloco de um plano, com a sua semana modelo. O id é único por usuário, não global. */
+export interface PlanoBlocoSyncRow {
+  id: string;
+  updatedAt: string;
+  deletedAt: string | null;
+  planoId: string;
+  ordem: number;
+  nome: string;
+  objetivo: string;
+  /** Duração em semanas; `null` = sem fim. */
+  semanas: number | null;
+  regra: string;
+  regraParams: string | null;
+  semana: PlanoSemanaSync;
+}
+
 export interface SyncChanges {
   exercises: ExerciseSyncRow[];
   treinos: TreinoSyncRow[];
@@ -146,6 +234,12 @@ export interface SyncChanges {
   registrosPeso: RegistroPesoSyncRow[];
   userSettings: UserSettingSyncRow[];
   exerciseAlternatives: ExerciseAlternativeSyncRow[];
+  /** Opcional: clientes e servidores anteriores ao plano em blocos não enviam. */
+  planos?: PlanoSyncRow[];
+  /** Opcional: clientes e servidores anteriores ao plano em blocos não enviam. */
+  planoBlocos?: PlanoBlocoSyncRow[];
+  /** Opcional: clientes e servidores anteriores às medidas corporais não enviam. */
+  medidasCorporais?: MedidaCorporalSyncRow[];
 }
 
 export interface SyncRequest {

@@ -9,7 +9,8 @@ import { usePrescricaoUi } from '../prescricoes/PrescricaoUi';
 import { ProporPlanoSemanal } from '../prescricoes/ProporPlanoSemanal';
 import { ContentCard } from '../shared/components/ContentCard';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
-import { useLocale, useT } from '../shared/i18n';
+import { type AppLocale, useLocale, useT } from '../shared/i18n';
+import { formatNumber } from '../shared/i18n/formatters';
 
 import { geracaoIaText } from './geracaoIaText';
 
@@ -29,7 +30,8 @@ interface Props {
  * personal revisar e editar; o plano semanal só pode ser enviado com as fichas já publicadas.
  */
 export function PropostaTreinoIa({ geracao, editor, enviarPlano }: Props) {
-  const texto = geracaoIaText[useLocale()];
+  const locale = useLocale();
+  const texto = geracaoIaText[locale];
   const { estilos } = usePrescricaoUi();
   const [situacoes, setSituacoes] = useState<Record<number, Situacao>>({});
   const [revisando, setRevisando] = useState<number>();
@@ -60,7 +62,7 @@ export function PropostaTreinoIa({ geracao, editor, enviarPlano }: Props) {
             <Text accessibilityRole="header" style={estilos.titulo}>{situacao?.estado === 'publicada' ? situacao.ficha.nome : ficha.nome}</Text>
             {situacao ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto[situacao.estado]}</Text> : (
               <>
-                {ficha.exercicios.map((exercicio) => <Text key={exercicio.id} style={estilos.texto}>{linhaDoExercicio(exercicio)}</Text>)}
+                {ficha.exercicios.map((exercicio) => <Text key={exercicio.id} style={estilos.texto}>{linhaDoExercicio(exercicio, locale)}</Text>)}
                 <SecondaryButton label={`${texto.revisar} · ${ficha.nome}`} onPress={() => setRevisando(posicao)} />
                 <SecondaryButton label={`${texto.descartar} · ${ficha.nome}`}
                   onPress={() => setSituacoes((atual) => ({ ...atual, [posicao]: { estado: 'descartada' } }))} />
@@ -74,10 +76,10 @@ export function PropostaTreinoIa({ geracao, editor, enviarPlano }: Props) {
   );
 }
 
-function linhaDoExercicio({ nome, recomendacao }: ExercicioDePrescricao): string {
+function linhaDoExercicio({ nome, recomendacao }: ExercicioDePrescricao, locale: AppLocale): string {
   const { series, repeticoes, cargaKg, duracaoSegundos } = recomendacao ?? {};
   const volume = [series, repeticoes ?? (duracaoSegundos === undefined ? undefined : `${duracaoSegundos} s`)].filter((valor) => valor !== undefined).join(' × ');
-  return [nome, volume, cargaKg === undefined ? '' : `${cargaKg} kg`].filter(Boolean).join(' · ');
+  return [nome, volume, cargaKg === undefined ? '' : `${formatNumber(cargaKg, locale)} kg`].filter(Boolean).join(' · ');
 }
 
 function PlanoProposto({ geracao, situacoes, enviarPlano }: Pick<Props, 'geracao' | 'enviarPlano'> & { situacoes: Record<number, Situacao> }) {

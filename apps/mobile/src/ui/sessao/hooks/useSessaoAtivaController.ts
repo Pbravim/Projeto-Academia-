@@ -11,11 +11,13 @@ import type { GetSessaoDetalheUseCase, SessaoDetalhe } from '../../../applicatio
 import type { RegistrarSegmentoInput, RegistrarSegmentoUseCase } from '../../../application/sessoes/use-cases/RegistrarSegmentoUseCase';
 import type { RegistrarSerieInput, RegistrarSerieUseCase } from '../../../application/sessoes/use-cases/RegistrarSerieUseCase';
 import type { RemoverSegmentoUseCase } from '../../../application/sessoes/use-cases/RemoverSegmentoUseCase';
+import type { RestaurarSerieUseCase } from '../../../application/sessoes/use-cases/RestaurarSerieUseCase';
 import type { SubstituirExercicioSessaoUseCase } from '../../../application/sessoes/use-cases/SubstituirExercicioSessaoUseCase';
 import type { SugerirProgressaoUseCase,SugestaoProgressao } from '../../../application/sessoes/use-cases/SugerirProgressaoUseCase';
 import type { CandidatoSubstituto,SugerirSubstitutosUseCase } from '../../../application/sessoes/use-cases/SugerirSubstitutosUseCase';
 import type { ToggleExercicioRealizadoUseCase } from '../../../application/sessoes/use-cases/ToggleExercicioRealizadoUseCase';
 import type { UpdateSerieInput, UpdateSerieUseCase } from '../../../application/sessoes/use-cases/UpdateSerieUseCase';
+import { cargaGravada } from '../../../domain/exercises/cargaOpcional';
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import type { SessaoExercicioPrimitives,SubstituicaoMotivo } from '../../../domain/sessoes/entities/SessaoExercicio';
 import type { SessaoTreinoPrimitives } from '../../../domain/sessoes/entities/SessaoTreino';
@@ -23,12 +25,15 @@ import { SessaoValidationError } from '../../../domain/sessoes/errors/SessaoVali
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
 import { translate, useLocale } from '../../shared/i18n';
 
+import { type ExclusaoPendente, useSeriesApagadas } from './useSeriesApagadas';
+
 export interface SessaoAtivaControllerDependencies {
   getSessaoDetalhe: GetSessaoDetalheUseCase;
   registrarSerie: RegistrarSerieUseCase;
   registrarSegmento: RegistrarSegmentoUseCase;
   removerSegmento: RemoverSegmentoUseCase;
   deleteSerie: DeleteSerieUseCase;
+  restaurarSerie?: RestaurarSerieUseCase;
   updateSerie: UpdateSerieUseCase;
   toggleExercicioRealizado: ToggleExercicioRealizadoUseCase;
   addExercicioASessao: AddExercicioASessaoUseCase;
@@ -47,6 +52,8 @@ export interface SessaoAtivaControllerState {
   detalhe: SessaoDetalhe | null;
   sugestoes: Record<string, SugestaoProgressao | null>;
   availableExercises: ExercisePrimitives[];
+  /** Catálogo do sheet "adicionar exercício" ainda sendo lido. */
+  exerciciosCarregando?: boolean;
   showAddExercise: boolean;
   errorMessage: string | null;
   feedbackMessage: string | null;
@@ -62,6 +69,8 @@ export interface SessaoAtivaControllerState {
   onRemoverSegmento: (segmentoId: string) => Promise<void>;
   onDeleteSerie: (serieId: string) => Promise<void>;
   onDeleteSeries: (serieIds: string[]) => Promise<void>;
+  exclusoesPendentes?: ExclusaoPendente[];
+  onDesfazerExclusao?: (id: string) => Promise<void>;
   onUpdateSerie: (input: UpdateSerieInput) => Promise<void>;
   onToggleRealizado: (sessaoExercicioId: string) => Promise<void>;
   onToggleRealizadoGrupo: (sessaoExercicioIds: string[]) => Promise<void>;
@@ -97,10 +106,20 @@ export function useSessaoAtivaController(
   // na primeira abertura do sheet "adicionar exercício" — não no mount de toda
   // sessão, que é o caminho mais quente do app.
   const exercisesLoadedRef = useRef(false);
+  const [exerciciosCarregando, setExerciciosCarregando] = useState(false);
   const ensureExercisesLoaded = () => {
     if (exercisesLoadedRef.current) return;
     exercisesLoadedRef.current = true;
-    void dependencies.listExercises.execute().then(setAllExercises);
+    setExerciciosCarregando(true);
+    dependencies.listExercises
+      .execute()
+      .then(setAllExercises)
+      .catch((error: unknown) => {
+        // Sem isto a falha ficava muda e o sheet nunca mais tentava carregar.
+        exercisesLoadedRef.current = false;
+        dependencies.logger.error('sessao_ativa.load_exercicios_failed', error);
+      })
+      .finally(() => setExerciciosCarregando(false));
   };
 
   const loadDetalhe = useCallback(async () => {
@@ -112,6 +131,7 @@ export function useSessaoAtivaController(
         exercicioId: se.exercicioId,
         execucoesRecomendadas: se.execucoesRecomendadas,
         cargaPadrao: se.cargaPadrao,
+        trackingType: se.trackingTypeSnapshot,
       }));
       const sugestaoMap = await dependencies.sugerirProgressao.executeLote(inputs);
       const sugestoesEntries = d.exercicios.map(({ sessaoExercicio: se }) => [
@@ -158,23 +178,25 @@ export function useSessaoAtivaController(
 
   // Espelha RegistrarSerieUseCase.atualizarCargaSeNecessario para o snapshot local.
   const novaCargaPadrao = (
-    se: { execucoesRecomendadas: number | null; cargaPadrao: number | null },
+    se: { exercicioId: string; trackingTypeSnapshot: string; execucoesRecomendadas: number | null; cargaPadrao: number | null },
     input: RegistrarSerieInput,
   ): number | null => {
-    if (input.repeticoes == null || input.cargaKg == null) return null;
+    const cargaKg = cargaGravada(se.trackingTypeSnapshot, se.exercicioId, input.cargaKg);
+    if (input.repeticoes == null || cargaKg == null) return null;
     if (se.execucoesRecomendadas == null) return null;
     if (input.repeticoes < se.execucoesRecomendadas) return null;
-    if (se.cargaPadrao != null && input.cargaKg <= se.cargaPadrao) return null;
-    return input.cargaKg;
+    if (se.cargaPadrao != null && cargaKg <= se.cargaPadrao) return null;
+    return cargaKg;
   };
 
-  const refreshSugestao = async (se: { id: string; exercicioId: string; execucoesRecomendadas: number | null; cargaPadrao: number | null }, cargaAtualizada: number | null) => {
+  const refreshSugestao = async (se: { id: string; exercicioId: string; trackingTypeSnapshot: string; execucoesRecomendadas: number | null; cargaPadrao: number | null }, cargaAtualizada: number | null) => {
     try {
       const map = await dependencies.sugerirProgressao.executeLote([
         {
           exercicioId: se.exercicioId,
           execucoesRecomendadas: se.execucoesRecomendadas,
           cargaPadrao: cargaAtualizada ?? se.cargaPadrao,
+          trackingType: se.trackingTypeSnapshot,
         },
       ]);
       setSugestoes((prev) => ({ ...prev, [se.id]: map.get(se.exercicioId) ?? null }));
@@ -266,11 +288,33 @@ export function useSessaoAtivaController(
     );
   };
 
+  const exclusoes = useSeriesApagadas({
+    restaurar: async (serie) => { await dependencies.restaurarSerie?.execute(serie); },
+    onRestaurada: (series) => {
+      const ids = new Set(series.map((s) => s.id));
+      patchExercicios(new Set(series.map((s) => s.sessaoExercicioId)), (ex) => ({
+        ...ex,
+        series: [
+          ...ex.series.filter((s) => !ids.has(s.id)),
+          ...series.filter((s) => s.sessaoExercicioId === ex.sessaoExercicio.id),
+        ].sort((a, b) => a.ordem - b.ordem),
+      }));
+    },
+    onErro: (error) => dependencies.logger.error('sessao_ativa.restaurar_serie_failed', error),
+  });
+
+  /** Retrato das séries tirado ANTES de apagar — é o que o "Desfazer" regrava. */
+  const retratoDasSeries = (serieIds: string[]) => (dependencies.restaurarSerie
+    ? (detalhe?.exercicios ?? []).flatMap((ex) => ex.series).filter((s) => serieIds.includes(s.id))
+    : []);
+
   const onDeleteSerie = async (serieId: string) => {
     setErrorMessage(null);
+    const retrato = retratoDasSeries([serieId]);
     try {
       await dependencies.deleteSerie.execute(serieId);
       removerSeriesDoEstado(new Set([serieId]));
+      exclusoes.registrar(retrato);
     } catch (error) {
       dependencies.logger.error('sessao_ativa.delete_serie_failed', error);
       setErrorMessage(translate(locale, 'sessao.errors.removerSerie'));
@@ -279,9 +323,11 @@ export function useSessaoAtivaController(
 
   const onDeleteSeries = async (serieIds: string[]) => {
     setErrorMessage(null);
+    const retrato = retratoDasSeries(serieIds);
     try {
       await Promise.all(serieIds.map((id) => dependencies.deleteSerie.execute(id)));
       removerSeriesDoEstado(new Set(serieIds));
+      exclusoes.registrar(retrato);
     } catch (error) {
       dependencies.logger.error('sessao_ativa.delete_series_failed', error);
       setErrorMessage(translate(locale, 'sessao.errors.removerSeries'));
@@ -391,6 +437,8 @@ export function useSessaoAtivaController(
         novoExercicioId,
         motivo,
       });
+      // A substituição apaga as séries: restaurar depois as anexaria ao exercício novo.
+      exclusoes.descartarDoExercicio(sessaoExercicioSubstituindo);
       setSessaoExercicioSubstituindo(null);
       setCandidatosSubstituicao([]);
       await loadDetalhe();
@@ -482,6 +530,7 @@ export function useSessaoAtivaController(
     detalhe,
     sugestoes,
     availableExercises,
+    exerciciosCarregando,
     showAddExercise,
     errorMessage,
     feedbackMessage,
@@ -496,6 +545,8 @@ export function useSessaoAtivaController(
     onRemoverSegmento,
     onDeleteSerie,
     onDeleteSeries,
+    exclusoesPendentes: exclusoes.pendentes,
+    onDesfazerExclusao: exclusoes.desfazer,
     onUpdateSerie,
     onToggleRealizado,
     onToggleRealizadoGrupo,

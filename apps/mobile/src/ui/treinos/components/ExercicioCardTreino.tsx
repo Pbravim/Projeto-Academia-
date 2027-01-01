@@ -4,9 +4,14 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import type { MetodoExercicio } from '../../../domain/treinos/entities/TreinoExercicio';
+import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
+import { muscleGroupLabel, muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
 import { resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
+import { ATALHOS_DESCANSO, formatDescanso, resumoPrescricao } from '../presenters/resumoPrescricao';
 
 function useTecnicas(): { value: Exclude<MetodoExercicio, 'normal'>; label: string; color: string }[] {
   const t = useT();
@@ -36,6 +41,10 @@ interface Props {
   execucoesRecomendadas: number | null;
   cargaPadrao: number | null;
   tempoDescansoSegundos: number | null;
+  /** Teto da faixa de repetições e esforço alvo (A3); sem `onChangeFaixa` os campos não aparecem. */
+  execucoesMaximas?: number | null;
+  rirAlvo?: number | null;
+  onChangeFaixa?: (max: string, rir: string) => void;
   // When true: this card is inside a group — series+descanso are handled at group level
   inGroup?: boolean;
   isFirstInGroup?: boolean;
@@ -56,12 +65,27 @@ interface Props {
   onViewMedia: () => void;
 }
 
+/**
+ * Os botões são pequenos para sobrar largura para o nome (ver `row`); a folga completa 44 dp
+ * de toque sem que dois vizinhos disputem o mesmo ponto.
+ */
+const FOLGA = {
+  subir: { top: 8, bottom: 8, left: 14, right: 2 },
+  descer: { top: 8, bottom: 8, left: 2, right: 14 },
+  remover: { top: 8, bottom: 8, left: 2, right: 14 },
+  subirNoGrupo: { top: 8, bottom: 1, left: 10, right: 6 },
+  descerNoGrupo: { top: 1, bottom: 8, left: 10, right: 6 },
+};
+
 export function ExercicioCardTreino({
   item,
   seriesRecomendadas,
   execucoesRecomendadas,
   cargaPadrao,
   tempoDescansoSegundos,
+  execucoesMaximas,
+  rirAlvo,
+  onChangeFaixa,
   inGroup = false,
   isFirstInGroup = false,
   isLastInGroup = false,
@@ -81,6 +105,7 @@ export function ExercicioCardTreino({
   onViewMedia,
 }: Props) {
   const c = useTheme();
+  const locale = useLocale();
   const t = useT();
   const TECNICAS = useTecnicas();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -89,9 +114,19 @@ export function ExercicioCardTreino({
   const [execText,     setExecText]     = useState(execucoesRecomendadas != null ? String(execucoesRecomendadas) : '');
   const [cargaText,    setCargaText]    = useState(cargaPadrao           != null ? String(cargaPadrao)           : '');
   const [descansoText, setDescansoText] = useState(tempoDescansoSegundos != null ? String(tempoDescansoSegundos) : '');
+  const [maxText, setMaxText] = useState(execucoesMaximas != null ? String(execucoesMaximas) : '');
+  const [rirText, setRirText] = useState(rirAlvo != null ? String(rirAlvo) : '');
+
+  // Recolhido por padrão: com tudo aberto cada exercício ocupava quase uma tela
+  // e o treino inteiro virava uma rolagem longa.
+  const [aberto, setAberto] = useState(false);
+  const resumo = resumoPrescricao(
+    { series: seriesText, repeticoes: execText, carga: cargaText, descanso: descansoText, repeticoesMax: maxText, rir: rirText }, locale, inGroup,
+  );
 
   const tecnicaAtiva = TECNICAS.find((tec) => tec.value === item.metodo);
   const isNormal = item.metodo === 'normal';
+  const nome = exerciseNameLabel(item.name);
   const gifSource = resolveThumbSource(item.mediaLocal, item.exercicioId);
 
   function toggleTecnica(value: Exclude<MetodoExercicio, 'normal'>) {
@@ -106,11 +141,13 @@ export function ExercicioCardTreino({
         {/* Within-group reorder arrows (left side) */}
         {inGroup ? (
           <View style={styles.groupArrows}>
-            <Pressable onPress={onMoveUpInGroup} disabled={isFirstInGroup}
+            <Pressable onPress={onMoveUpInGroup} disabled={isFirstInGroup} hitSlop={FOLGA.subirNoGrupo}
+              accessibilityRole="button" accessibilityLabel={t('treinos.card.moverCima', { nome })}
               style={[styles.groupArrowBtn, isFirstInGroup ? styles.dimmed : null]}>
               <Text style={styles.groupArrowText}>↑</Text>
             </Pressable>
-            <Pressable onPress={onMoveDownInGroup} disabled={isLastInGroup}
+            <Pressable onPress={onMoveDownInGroup} disabled={isLastInGroup} hitSlop={FOLGA.descerNoGrupo}
+              accessibilityRole="button" accessibilityLabel={t('treinos.card.moverBaixo', { nome })}
               style={[styles.groupArrowBtn, isLastInGroup ? styles.dimmed : null]}>
               <Text style={styles.groupArrowText}>↓</Text>
             </Pressable>
@@ -131,9 +168,9 @@ export function ExercicioCardTreino({
         </Pressable>
 
         <View style={styles.nameBlock}>
-          <Text style={styles.name} numberOfLines={2}>{item.name}</Text>
+          <Text style={styles.name}>{nome}</Text>
           <Text style={styles.meta} numberOfLines={1}>
-            {item.groupMuscle}{item.category ? ` · ${item.category}` : ''}
+            {muscleGroupLabel(item.groupMuscle, locale)}{item.category ? ` · ${metadataLabel('category', item.category, locale)}` : ''}
           </Text>
         </View>
 
@@ -141,23 +178,43 @@ export function ExercicioCardTreino({
         <View style={styles.actions}>
           {!inGroup ? (
             <>
-              <Pressable onPress={onMoveUp} disabled={item.isFirst}
+              <Pressable onPress={onMoveUp} disabled={item.isFirst} hitSlop={FOLGA.subir}
+                accessibilityRole="button" accessibilityLabel={t('treinos.card.moverCima', { nome })}
                 style={[styles.iconBtn, item.isFirst ? styles.dimmed : null]}>
                 <Text style={styles.iconBtnText}>↑</Text>
               </Pressable>
-              <Pressable onPress={onMoveDown} disabled={item.isLast}
+              <Pressable onPress={onMoveDown} disabled={item.isLast} hitSlop={FOLGA.descer}
+                accessibilityRole="button" accessibilityLabel={t('treinos.card.moverBaixo', { nome })}
                 style={[styles.iconBtn, item.isLast ? styles.dimmed : null]}>
                 <Text style={styles.iconBtnText}>↓</Text>
               </Pressable>
             </>
           ) : null}
-          <Pressable onPress={onDesvincular}
+          <Pressable onPress={onDesvincular} hitSlop={FOLGA.remover}
+            accessibilityRole="button" accessibilityLabel={t('treinos.card.remover', { nome })}
             style={({ pressed }) => [styles.removeBtn, pressed ? { opacity: 0.5 } : null]}>
             <Text style={styles.removeBtnText}>✕</Text>
           </Pressable>
         </View>
       </View>
 
+      {/* ── Resumo da prescrição: toque para abrir/fechar a edição ── */}
+      <Pressable
+        testID={`resumo-${item.treinoExercicioId}`}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: aberto }}
+        accessibilityLabel={t(aberto ? 'treinos.card.recolher' : 'treinos.card.editar')}
+        onPress={() => setAberto((v) => !v)}
+        style={({ pressed }) => [styles.resumoRow, pressed ? { opacity: 0.7 } : null]}
+      >
+        <Text style={[styles.resumoText, !resumo ? styles.resumoVazio : null]} numberOfLines={1}>
+          {[resumo ?? t('treinos.card.semPrescricao'), tecnicaAtiva?.label].filter(Boolean).join(' · ')}
+        </Text>
+        <Text style={styles.resumoAcao}>{t(aberto ? 'treinos.card.recolher' : 'treinos.card.editar')}</Text>
+      </Pressable>
+
+      {aberto ? (
+      <>
       {/* ── Técnica de série (toggle chips) ── */}
       <View style={styles.tecnicaRow}>
         <Pressable
@@ -207,7 +264,30 @@ export function ExercicioCardTreino({
             />
           </View>
         </View>
-      ) : (
+      ) : null}
+      {inGroup && onChangeFaixa ? (
+        <View style={styles.recsRow}>
+          <View style={styles.recCellHalf}>
+            <Text style={styles.recLabel}>{t('treinos.rec.repsMax')}</Text>
+            <TextInput
+              style={styles.recInput} testID="rec-reps-max"
+              value={maxText}
+              onChangeText={(v) => { setMaxText(v); onChangeFaixa?.(v, rirText); }}
+              keyboardType="number-pad" placeholder="—" placeholderTextColor={c.inputPlaceholder}
+            />
+          </View>
+          <View style={styles.recCellHalf}>
+            <Text style={styles.recLabel}>{t('treinos.rec.rir')}</Text>
+            <TextInput
+              style={styles.recInput} testID="rec-rir"
+              value={rirText}
+              onChangeText={(v) => { setRirText(v); onChangeFaixa?.(maxText, v); }}
+              keyboardType="number-pad" placeholder="—" placeholderTextColor={c.inputPlaceholder} maxLength={1}
+            />
+          </View>
+        </View>
+      ) : null}
+      {inGroup ? null : (
         // Standalone: full 2×2 grid
         <View style={styles.recsGrid}>
           <View style={styles.recCell}>
@@ -228,6 +308,28 @@ export function ExercicioCardTreino({
               keyboardType="number-pad" placeholder="—" placeholderTextColor={c.inputPlaceholder}
             />
           </View>
+          {onChangeFaixa ? (
+            <>
+            <View style={styles.recCell}>
+              <Text style={styles.recLabel}>{t('treinos.rec.repsMax')}</Text>
+              <TextInput
+                style={styles.recInput} testID="rec-reps-max"
+                value={maxText}
+                onChangeText={(v) => { setMaxText(v); onChangeFaixa?.(v, rirText); }}
+                keyboardType="number-pad" placeholder="—" placeholderTextColor={c.inputPlaceholder}
+              />
+            </View>
+            <View style={styles.recCell}>
+              <Text style={styles.recLabel}>{t('treinos.rec.rir')}</Text>
+              <TextInput
+                style={styles.recInput} testID="rec-rir"
+                value={rirText}
+                onChangeText={(v) => { setRirText(v); onChangeFaixa?.(maxText, v); }}
+                keyboardType="number-pad" placeholder="—" placeholderTextColor={c.inputPlaceholder} maxLength={1}
+              />
+            </View>
+            </>
+          ) : null}
           <View style={styles.recCell}>
             <Text style={styles.recLabel}>{t('treinos.rec.cargaKg')}</Text>
             <TextInput
@@ -245,6 +347,28 @@ export function ExercicioCardTreino({
               onChangeText={(v) => { setDescansoText(v); onChangeRecs(seriesText, execText, cargaText, v); }}
               keyboardType="number-pad" placeholder="—" placeholderTextColor={c.inputPlaceholder}
             />
+          </View>
+          {/* Atalhos em minutos: ninguém pensa "180" para três minutos de descanso. */}
+          <View style={styles.atalhosRow}>
+            {ATALHOS_DESCANSO.map((segundos) => {
+              const ativo = descansoText === String(segundos);
+              return (
+                <Pressable
+                  key={segundos}
+                  testID={`descanso-${segundos}-${item.treinoExercicioId}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: ativo }}
+                  onPress={() => {
+                    const v = String(segundos);
+                    setDescansoText(v);
+                    onChangeRecs(seriesText, execText, cargaText, v);
+                  }}
+                  style={({ pressed }) => [styles.atalho, ativo ? styles.atalhoAtivo : null, pressed ? { opacity: 0.7 } : null]}
+                >
+                  <Text style={[styles.atalhoText, ativo ? styles.atalhoTextAtivo : null]}>{formatDescanso(segundos)}</Text>
+                </Pressable>
+              );
+            })}
           </View>
         </View>
       )}
@@ -285,8 +409,8 @@ export function ExercicioCardTreino({
             {alternativas.map((alt) => (
               <View key={alt.id} style={styles.substitutoRow}>
                 <View style={styles.substitutoInfo}>
-                  <Text style={styles.substitutoName} numberOfLines={1}>{alt.name}</Text>
-                  <Text style={styles.substitutoMeta} numberOfLines={1}>{alt.groupMuscles.join(', ')}</Text>
+                  <Text style={styles.substitutoName} numberOfLines={1}>{exerciseNameLabel(alt.name)}</Text>
+                  <Text style={styles.substitutoMeta} numberOfLines={1}>{muscleGroupsLabel(alt.groupMuscles, locale)}</Text>
                 </View>
                 <Pressable
                   onPress={() => onRemoveAlternativa(alt.id)}
@@ -300,6 +424,8 @@ export function ExercicioCardTreino({
           </View>
         ) : null}
       </View>
+      </>
+      ) : null}
 
     </View>
   );
@@ -309,23 +435,33 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     card: { borderRadius: 12, padding: 12, backgroundColor: c.cardAlt, gap: 10 },
 
-    row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    thumbnailWrap: { width: 44, height: 44, flexShrink: 0 },
-    thumbnail: { width: 44, height: 44, borderRadius: 8, backgroundColor: c.card },
+    // Folga apertada de propósito: em tela de 384 dp com fonte do sistema maior,
+    // "Agachamento" não cabia na coluna do nome e quebrava no meio da palavra.
+    row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    thumbnailWrap: { width: 40, height: 40, flexShrink: 0 },
+    thumbnail: { width: 40, height: 40, borderRadius: 8, backgroundColor: c.card },
     thumbnailOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.30)', alignItems: 'center', justifyContent: 'center' },
     thumbnailPlayIcon: { color: '#fff', fontSize: 11, fontWeight: '800' },
     groupArrows: { flexDirection: 'column', gap: 2 },
-    groupArrowBtn: { width: 22, height: 22, borderRadius: 5, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' },
+    groupArrowBtn: { width: 28, height: 36, borderRadius: 5, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' },
     groupArrowText: { color: c.textSecondary, fontSize: 11, fontWeight: '700' },
-    ordem: { color: c.accentInk, fontSize: 14, fontWeight: '800', minWidth: 16 },
-    nameBlock: { flex: 1 },
+    ordem: { color: c.accentInk, fontSize: 14, fontWeight: '800', minWidth: 14 },
+    nameBlock: { flex: 1, minWidth: 0 },
     name: { color: c.textPrimary, fontSize: 14, fontWeight: '800' },
     meta: { color: c.textSecondary, fontSize: 11, marginTop: 1 },
-    actions: { flexDirection: 'row', gap: 4 },
-    iconBtn: { width: 26, height: 26, borderRadius: 6, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' },
+    actions: { flexDirection: 'row', flexShrink: 0, gap: 4 },
+    iconBtn: { width: 28, height: 28, borderRadius: 6, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' },
     iconBtnText: { color: c.textPrimary, fontSize: 13, fontWeight: '700' },
-    removeBtn: { width: 26, height: 26, borderRadius: 6, backgroundColor: c.errorBg, alignItems: 'center', justifyContent: 'center' },
+    removeBtn: { marginLeft: 12, width: 28, height: 28, borderRadius: 6, backgroundColor: c.errorBg, alignItems: 'center', justifyContent: 'center' },
     removeBtnText: { color: c.error, fontSize: 13, fontWeight: '800' },
+
+    resumoRow: {
+      flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44,
+      paddingHorizontal: 10, borderRadius: 8, backgroundColor: c.card,
+    },
+    resumoText: { flex: 1, color: c.textPrimary, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+    resumoVazio: { color: c.textSecondary, fontWeight: '500' },
+    resumoAcao: { color: c.accentInk, fontSize: 12, fontWeight: '700' },
 
     tecnicaRow: { flexDirection: 'row', gap: 5 },
     tecnicaChip: {
@@ -350,6 +486,15 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg,
       textAlign: 'center', color: c.inputText, fontSize: 14, fontWeight: '700',
     },
+
+    atalhosRow: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    atalho: {
+      paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999, minHeight: 30, justifyContent: 'center',
+      borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.card,
+    },
+    atalhoAtivo: { backgroundColor: c.accent, borderColor: c.accent },
+    atalhoText: { color: c.textSecondary, fontSize: 11, fontWeight: '700' },
+    atalhoTextAtivo: { color: c.accentText },
 
     footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
     sairBtn: {

@@ -1,7 +1,6 @@
 import type { ConsultaConviteAcompanhamento } from '@academia/contracts';
 import { useCallback, useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
 import type { ConviteAcompanhamentoApi } from '../../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
@@ -9,6 +8,7 @@ import { type EmailVerificationActions, EmailVerificationSection } from '../emai
 import type { ContaPerfilDependencies } from '../perfil/components/BackupSyncSection';
 import { ContaAccessForm } from '../perfil/components/ContaAccessForm';
 import { useBackupSync } from '../perfil/hooks/useBackupSync';
+import { JanelaDoApp } from '../shared/components/JanelaDoApp';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
@@ -27,15 +27,17 @@ interface Convite {
 interface Props {
   backup: ContaPerfilDependencies;
   api: Api;
+  /** O convite virou vínculo: quem mostra o personal precisa conferir de novo. */
+  aoVincular?: () => void;
 }
 
-export function EntradaConvite({ backup, api }: Props) {
+export function EntradaConvite({ backup, api, aoVincular }: Props) {
   const { convite, fechar, descartar, guardarEspera } = useConvitePendente();
   if (!convite) return null;
-  return <ConviteModal key={convite.id} {...{ convite, backup, api, fechar, descartar, guardarEspera }} />;
+  return <ConviteModal key={convite.id} {...{ convite, backup, api, aoVincular, fechar, descartar, guardarEspera }} />;
 }
 
-function ConviteModal({ convite, backup, api, fechar, descartar, guardarEspera }: Props & {
+function ConviteModal({ convite, backup, api, aoVincular, fechar, descartar, guardarEspera }: Props & {
   convite: Convite;
   fechar: (id: number, preservar: boolean) => void;
   descartar: (id: number) => void;
@@ -57,26 +59,23 @@ function ConviteModal({ convite, backup, api, fechar, descartar, guardarEspera }
   const sair = () => fechar(convite.id, aguardandoVaga);
 
   return (
-    <Modal visible onRequestClose={sair}>
-      <SafeAreaView style={styles.safe}>
-        <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-            <View style={styles.content} accessibilityViewIsModal>
-              <Text accessibilityRole="header" style={styles.title}>{text.titulo}</Text>
-              <ConviteConta {...{ conta, api, convite, concluir, manterEspera }} verification={backup.emailVerification} />
-              <SecondaryButton label={encerrado || aguardandoVaga ? text.fechar : text.descartar} onPress={sair} />
-            </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </Modal>
+    // Sem "voltar" no topo: sair pode descartar o convite, e quem diz isso é o botão do cartão.
+    <JanelaDoApp teclado="sempre" titulo={text.titulo} onVoltar={sair}>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <View style={styles.content}>
+          <ConviteConta {...{ conta, api, aoVincular, convite, concluir, manterEspera }} verification={backup.emailVerification} />
+          <SecondaryButton label={encerrado || aguardandoVaga ? text.fechar : text.descartar} onPress={sair} />
+        </View>
+      </ScrollView>
+    </JanelaDoApp>
   );
 }
 
 type Conta = ReturnType<typeof useBackupSync>;
-function ConviteConta({ conta, api, convite, verification, concluir, manterEspera }: {
+function ConviteConta({ conta, api, aoVincular, convite, verification, concluir, manterEspera }: {
   conta: Conta;
   api: Api;
+  aoVincular?: () => void;
   convite: Convite;
   verification: EmailVerificationActions;
   concluir: () => void;
@@ -99,18 +98,19 @@ function ConviteConta({ conta, api, convite, verification, concluir, manterEsper
       token={convite.token}
       email={conta.email}
       logout={conta.logout}
-      {...{ api, verification, concluir, manterEspera }}
+      {...{ api, aoVincular, verification, concluir, manterEspera }}
     />
   );
 }
 
 type Situacao = ConsultaConviteAcompanhamento | { estado: 'carregando' | 'erro' };
 type Escolha = Parameters<Api['aceitar']>[1];
-function AceiteConvite({ token, email, logout, api, verification, concluir, manterEspera }: {
+function AceiteConvite({ token, email, logout, api, aoVincular, verification, concluir, manterEspera }: {
   token: string;
   email: string;
   logout: () => Promise<void>;
   api: Api;
+  aoVincular?: () => void;
   verification: EmailVerificationActions;
   concluir: () => void;
   manterEspera: (expiraEm: string) => void;
@@ -127,12 +127,13 @@ function AceiteConvite({ token, email, logout, api, verification, concluir, mant
       const result = operation === 'aceitar' && escolha ? await api.aceitar(token, escolha) : await api[operation](token);
       setSituacao(result);
       if (result.estado === 'aguardando-vaga') manterEspera(result.expiraEm);
+      if ('vinculoId' in result) aoVincular?.();
       if ('vinculoId' in result || result.estado === 'expirado' || result.estado === 'invalido') concluir();
     } catch (error) {
       if (error instanceof NotAuthenticatedError) await logout().catch(() => undefined);
       setSituacao({ estado: 'erro' });
     }
-  }, [api, token, concluir, logout, manterEspera]);
+  }, [api, token, aoVincular, concluir, logout, manterEspera]);
   const consultar = useCallback(() => { void atualizar('consultar'); }, [atualizar]);
   useEffect(consultar, [consultar]);
 
@@ -186,13 +187,11 @@ function AceiteConvite({ token, email, logout, api, verification, concluir, mant
 
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
-    safe: { flex: 1, backgroundColor: c.background },
-    scroll: { padding: 24 },
+    scroll: { padding: 20 },
     content: {
       alignSelf: 'center', width: '100%', maxWidth: 520, padding: 16, gap: 12,
       backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: 1, borderRadius: 16,
     },
-    title: { color: c.textPrimary, fontSize: 23, fontWeight: '800' },
     name: { color: c.textPrimary, fontSize: 17, fontWeight: '700' },
     message: { color: c.textSecondary, fontSize: 16, lineHeight: 22 },
   });

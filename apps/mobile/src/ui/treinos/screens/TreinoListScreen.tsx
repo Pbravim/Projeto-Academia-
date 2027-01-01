@@ -14,26 +14,34 @@ import {
 
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import { SubstituirFichaPlanejada } from '../../prescricoes/SubstituirFichaPlanejada';
-import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
+import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
+import { SecondaryButton } from '../../shared/components/SecondaryButton';
 import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
+import { useFecharComVoltar } from '../../shared/voltar';
+import { CartaoDoTreino } from '../components/CartaoDoTreino';
+import { ConfirmarExclusaoTreino } from '../components/ConfirmarExclusaoTreino';
 import { PlanoPickerModal } from '../components/PlanoPickerModal';
 import { PlanoSemanalCard } from '../components/PlanoSemanalCard';
 import type { PlanoControllerState } from '../hooks/usePlanoController';
 import type { TreinoListControllerState } from '../hooks/useTreinoListController';
 import { buildTreinoListViewModel } from '../presenters/buildTreinoListViewModel';
+import { treinoCardMeta } from '../presenters/treinoCardMeta';
 
 interface TreinoListScreenProps extends TreinoListControllerState {
   plano: PlanoControllerState;
   onImportar: () => void;
   fichasRecebidas?: React.ReactNode;
   onAbrirFichaPlanejada?: (id: string) => void;
+  resumoCiclo?: string | null;
+  onEditarPlano?: () => void;
 }
 
 export function TreinoListScreen({
   draft,
   treinos,
   treinosVazios,
+  resumos,
   errorMessage,
   feedbackMessage,
   isLoading,
@@ -45,6 +53,7 @@ export function TreinoListScreen({
   onChangeField,
   onSubmit,
   onDelete,
+  temSessaoEmAndamento,
   onDuplicate,
   onSetArquivado,
   onSelectTreino,
@@ -52,6 +61,8 @@ export function TreinoListScreen({
   onImportar,
   fichasRecebidas,
   onAbrirFichaPlanejada,
+  resumoCiclo,
+  onEditarPlano,
 }: TreinoListScreenProps) {
   const canSubmit = draft.name.trim().length > 0 && !isSubmitting;
   const c = useTheme();
@@ -66,17 +77,37 @@ export function TreinoListScreen({
   const emptyStateMessage = primeiraFicha
     ? viewModel.emptyStateMessage
     : t(mostrarArquivados ? 'treinos.list.arquivo.semArquivados' : 'treinos.list.arquivo.semAtivos');
-  const acaoArquivo = t(mostrarArquivados ? 'treinos.list.arquivo.restaurar' : 'treinos.list.arquivo.arquivar');
   const nameInputRef = useRef<TextInput>(null);
   // Excluir é destrutivo (leva a configuração de exercícios junto) — 1 toque
   // acidental não pode deletar; reset/import/deletar sessão já confirmam.
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [menuAberto, setMenuAberto] = useState<string | null>(null);
   // #116: o formulário de criação só aparece sob demanda; rascunho digitado, envio e o retorno dele ficam visíveis.
   const [formAberto, setFormAberto] = useState(false);
   const focarAoAbrir = useRef(false);
-  const mostrarFormulario = formAberto || draft.name.length > 0 || isSubmitting || Boolean(errorMessage || feedbackMessage);
+  // Fechado pelo voltar do Android: o rascunho fica guardado e reaparece ao reabrir.
+  const [recolhido, setRecolhido] = useState(false);
+  const mostrarFormulario = !recolhido
+    && (formAberto || draft.name.length > 0 || isSubmitting || Boolean(errorMessage || feedbackMessage));
+  useEffect(() => {
+    if (isSubmitting || errorMessage || feedbackMessage) setRecolhido(false);
+  }, [isSubmitting, errorMessage, feedbackMessage]);
+  useFecharComVoltar(mostrarFormulario, () => {
+    if (isSubmitting) return;
+    setFormAberto(false);
+    setRecolhido(true);
+  });
+  // "Cancelar" é desistir: ao contrário do voltar do Android, descarta o que foi digitado.
+  const cancelarFormulario = () => {
+    onChangeField('name', '');
+    onChangeField('objetivo', '');
+    setFormAberto(false);
+    setRecolhido(true);
+  };
+  useFecharComVoltar(menuAberto !== null, () => setMenuAberto(null));
   const abrirFormulario = () => {
     focarAoAbrir.current = true;
+    setRecolhido(false);
     setFormAberto(true);
   };
   useEffect(() => {
@@ -100,7 +131,8 @@ export function TreinoListScreen({
 
   return (
     <>
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <AreaComTecladoSoAndroid style={styles.screen}>
+    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={styles.screen} contentContainerStyle={styles.content}>
       {fichasRecebidas}
       <PlanoSemanalCard
         plano={plano.plano}
@@ -109,6 +141,8 @@ export function TreinoListScreen({
         isLoading={plano.isLoading}
         onSelectDia={plano.onSelectDia}
         onAbrirFichaPlanejada={onAbrirFichaPlanejada}
+        resumoCiclo={resumoCiclo}
+        onEditarPlano={onEditarPlano}
       />
       {plano.errorMessage ? (
         <Text style={styles.errorMessage}>{plano.errorMessage}</Text>
@@ -200,6 +234,7 @@ export function TreinoListScreen({
               {isSubmitting ? t('treinos.list.criando') : t('treinos.list.criarTreino')}
             </Text>
           </Pressable>
+          <SecondaryButton label={t('common.cancel')} disabled={isSubmitting} onPress={cancelarFormulario} />
           </>
         ) : null}
       </View>
@@ -213,10 +248,10 @@ export function TreinoListScreen({
               key={String(arquivados)}
               accessibilityRole="tab"
               accessibilityState={{ selected: mostrarArquivados === arquivados }}
-              onPress={() => setMostrarArquivados(arquivados)}
+              onPress={() => { setMenuAberto(null); setMostrarArquivados(arquivados); }}
               style={[styles.arquivoTab, mostrarArquivados === arquivados && styles.arquivoTabSelecionada]}
             >
-              <Text style={styles.duplicateButtonText}>
+              <Text style={styles.arquivoTabTexto}>
                 {t(arquivados ? 'treinos.list.arquivo.arquivados' : 'treinos.list.arquivo.ativos')}
               </Text>
             </Pressable>
@@ -246,86 +281,36 @@ export function TreinoListScreen({
           </View>
         ) : (
           viewModel.cards.map((card) => (
-            <View key={card.id} testID={`treino-card-${card.id}`} style={styles.treinoCard}>
-              <Pressable
-                accessibilityRole="link"
-                onPress={() => onSelectTreino(visiveis.find((treino) => treino.id === card.id)!)}
-                style={({ pressed }) => [styles.treinoCardContent, pressed && styles.treinoCardPressed]}
-              >
-                <View>
-                  <Text style={styles.treinoTitle}>{card.title}</Text>
-                  <Text style={styles.treinoSubtitle}>{card.subtitle}</Text>
-                </View>
-                <Text style={styles.treinoArrow}>›</Text>
-              </Pressable>
-
-              <View style={styles.cardActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    void onDuplicate(card.id);
-                  }}
-                  disabled={duplicandoId !== null || deletingId !== null || arquivandoId != null}
-                  style={({ pressed }) => [
-                    styles.duplicateButton,
-                    pressed ? styles.duplicateButtonPressed : null,
-                    duplicandoId === card.id
-                      ? styles.duplicateButtonLoading
-                      : null,
-                  ]}
-                >
-                  <Text style={styles.duplicateButtonText}>
-                    {duplicandoId === card.id ? t('treinos.list.duplicando') : t('treinos.list.duplicar')}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${acaoArquivo} ${card.title}`}
-                  disabled={arquivandoId != null || deletingId !== null || duplicandoId !== null}
-                  onPress={() => {
-                    void onSetArquivado(card.id, !mostrarArquivados);
-                  }}
-                  style={[styles.duplicateButton, styles.arquivoAction]}
-                >
-                  <Text style={styles.duplicateButtonText}>
-                    {arquivandoId === card.id ? t('treinos.list.arquivo.salvando') : acaoArquivo}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setConfirmDeleteId(card.id);
-                  }}
-                  disabled={deletingId !== null || duplicandoId !== null || arquivandoId != null}
-                  style={({ pressed }) => [
-                    styles.deleteButton,
-                    pressed ? styles.deleteButtonPressed : null,
-                    deletingId === card.id ? styles.deleteButtonLoading : null,
-                  ]}
-                >
-                  <Text style={styles.deleteButtonText}>
-                    {deletingId === card.id ? t('treinos.list.excluindo') : t('common.delete')}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
+            <CartaoDoTreino
+              key={card.id}
+              id={card.id}
+              titulo={card.title}
+              subtitulo={card.subtitle}
+              meta={treinoCardMeta(resumos?.[card.id], locale)}
+              arquivado={mostrarArquivados}
+              menuAberto={menuAberto === card.id}
+              emCurso={duplicandoId === card.id ? 'duplicar' : arquivandoId === card.id ? 'arquivar' : deletingId === card.id ? 'excluir' : null}
+              bloqueado={duplicandoId !== null || deletingId !== null || arquivandoId != null}
+              onAbrir={() => onSelectTreino(visiveis.find((treino) => treino.id === card.id)!)}
+              onAlternarMenu={() => setMenuAberto(menuAberto === card.id ? null : card.id)}
+              onDuplicar={() => { setMenuAberto(null); void onDuplicate(card.id); }}
+              onArquivar={() => { setMenuAberto(null); void onSetArquivado(card.id, !mostrarArquivados); }}
+              onExcluir={() => { setMenuAberto(null); setConfirmDeleteId(card.id); }}
+            />
           ))
         )}
       </View>
     </ScrollView>
+    </AreaComTecladoSoAndroid>
 
     <EditarDiaDoPlano plano={plano} treinos={ativos} treinosVazios={treinosVazios} />
 
-    <ConfirmDialog
-      visible={confirmDeleteId !== null}
-      title={t('treinos.list.confirmDeleteTitle')}
-      message={t('treinos.list.confirmDeleteMessage')}
-      confirmLabel={t('common.delete')}
-      destructive
-      onConfirm={() => {
-        const id = confirmDeleteId;
+    <ConfirmarExclusaoTreino
+      treinoId={confirmDeleteId}
+      temSessaoEmAndamento={temSessaoEmAndamento}
+      onConfirm={(...escolha) => {
         setConfirmDeleteId(null);
-        if (id) void onDelete(id);
+        void onDelete(...escolha);
       }}
       onCancel={() => setConfirmDeleteId(null)}
     />
@@ -425,11 +410,12 @@ function ObjetivoPicker({
         animationType="slide"
         onRequestClose={() => setOpen(false)}
       >
+        <AreaComTecladoSoAndroid style={styles.janela}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
         <View style={styles.sheet}>
           <View style={styles.sheetHandle} />
           <Text style={styles.sheetTitle}>{t('treinos.list.objetivoPicker.sheetTitle')}</Text>
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
             {OBJETIVOS.map((opt) => {
               const active = value === opt;
               return (
@@ -479,6 +465,7 @@ function ObjetivoPicker({
             </View>
           </ScrollView>
         </View>
+        </AreaComTecladoSoAndroid>
       </Modal>
     </View>
   );
@@ -590,6 +577,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     selectValue: { flex: 1, color: c.inputText, fontSize: 15 },
     selectPlaceholder: { color: c.inputPlaceholder },
     selectChevron: { color: c.textSecondary, fontSize: 12, marginLeft: 8 },
+    janela: { flex: 1 },
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
     sheet: {
       backgroundColor: c.card,
@@ -700,27 +688,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     },
     emptyStateBox: { alignItems: 'center', paddingVertical: 16, gap: 6 },
     emptyStateIcon: { color: c.accentInk, fontSize: 28, fontWeight: '800' },
-    treinoCard: {
-      borderRadius: 18,
-      padding: 16,
-      backgroundColor: c.cardAlt,
-      gap: 10,
-    },
-    treinoCardPressed: { opacity: 0.8 },
-    treinoCardContent: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    treinoTitle: { color: c.textPrimary, fontSize: 16, fontWeight: '800' },
-    treinoSubtitle: {
-      color: c.textLabel,
-      fontSize: 14,
-      fontWeight: '600',
-      marginTop: 2,
-    },
-    treinoArrow: { color: c.textLabel, fontSize: 22, fontWeight: '700' },
-    cardActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
     arquivoTabs: { flexDirection: 'row', gap: 8 },
     arquivoTab: {
       minHeight: 44,
@@ -731,31 +698,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       borderColor: c.cardBorder,
     },
     arquivoTabSelecionada: { backgroundColor: c.cardAlt, borderColor: c.accentInk },
-    arquivoAction: { minHeight: 44, justifyContent: 'center' },
-    duplicateButton: {
-      paddingHorizontal: 14,
-      paddingVertical: 7,
-      borderRadius: 10,
-      backgroundColor: c.cardAlt,
-      borderWidth: 1,
-      borderColor: c.cardBorder,
-    },
-    duplicateButtonPressed: { opacity: 0.75 },
-    duplicateButtonLoading: { opacity: 0.5 },
-    duplicateButtonText: {
-      color: c.textSecondary,
-      fontSize: 13,
-      fontWeight: '700',
-    },
-    deleteButton: {
-      paddingHorizontal: 14,
-      paddingVertical: 7,
-      borderRadius: 10,
-      backgroundColor: c.errorBg,
-    },
-    deleteButtonPressed: { opacity: 0.75 },
-    deleteButtonLoading: { opacity: 0.5 },
-    deleteButtonText: { color: c.error, fontSize: 13, fontWeight: '700' },
+    arquivoTabTexto: { color: c.textSecondary, fontSize: 13, fontWeight: '700' },
     weightRegular: { fontWeight: '400' },
     dimmedSoft: { opacity: 0.6 },
   });

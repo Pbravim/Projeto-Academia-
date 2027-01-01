@@ -8,6 +8,7 @@ import {
   buildHistoricoExercicioViewModel,
   type HistoricoExercicioViewModel,
 } from '../presenters/buildHistoricoExercicioViewModel';
+import { buildUltimaAnteriorViewModel, type UltimaAnteriorViewModel } from '../presenters/buildUltimaAnteriorViewModel';
 
 export interface HistoricoExercicioControllerDependencies {
   getHistoricoExercicio: GetHistoricoExercicioUseCase;
@@ -16,6 +17,8 @@ export interface HistoricoExercicioControllerDependencies {
 
 export interface HistoricoExercicioControllerState {
   viewModel: HistoricoExercicioViewModel;
+  /** Última sessão × anterior em carga e repetições; ausente sem histórico. */
+  resumo?: UltimaAnteriorViewModel | null;
   isLoading: boolean;
   /** Erro de load — sem ele a tela caía no empty state "sem histórico" (P2 rodada 3). */
   errorMessage: string | null;
@@ -55,5 +58,7 @@ export function useHistoricoExercicioController(
 
   const viewModel = buildHistoricoExercicioViewModel(exercicioNome, execucoes, locale);
 
-  return { viewModel, isLoading, errorMessage, onRetry: load, onBack };
+  const resumo = buildUltimaAnteriorViewModel(execucoes, locale);
+
+  return { viewModel, resumo, isLoading, errorMessage, onRetry: load, onBack };
 }

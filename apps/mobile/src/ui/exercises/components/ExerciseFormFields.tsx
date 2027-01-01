@@ -5,9 +5,12 @@ import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { isYouTubeUrl } from '../../../application/exercises/use-cases/BaixarMidiaExercicioUseCase';
+import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useT } from '../../shared/i18n';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
+import { muscleGroupLabel, muscleGroupsLabel } from '../muscleGroupLabel';
 
 function isImageMediaUri(uri: string): boolean {
   const lower = uri.split('?')[0]!.toLowerCase();
@@ -100,6 +103,7 @@ export function MultiChipPicker({
 }: MultiChipPickerProps) {
   const c = useTheme();
   const t = useT();
+  const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
   const [open, setOpen] = useState(false);
   const [customText, setCustomText] = useState('');
@@ -115,8 +119,8 @@ export function MultiChipPicker({
   const displayValue = selected.length === 0
     ? null
     : selected.length <= 2
-      ? selected.join(', ')
-      : `${selected.slice(0, 2).join(', ')} +${selected.length - 2}`;
+      ? muscleGroupsLabel(selected, locale)
+      : `${muscleGroupsLabel(selected.slice(0, 2), locale)} +${selected.length - 2}`;
 
   function buildValue(pred: string[], cust: string[]) {
     return [...pred, ...cust].join(', ');
@@ -154,11 +158,13 @@ export function MultiChipPicker({
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+        <AreaComTecladoSoAndroid style={styles.janela}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
         <View style={styles.sheet}>
           <View style={styles.sheetHandle} />
           <Text style={styles.sheetTitle}>{resolvedLabel}</Text>
-          <ScrollView style={styles.sheetScroll} showsVerticalScrollIndicator={false}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+            style={styles.sheetScroll} showsVerticalScrollIndicator={false}>
             {options.map((group) => {
               const active = predefined.includes(group);
               return (
@@ -167,7 +173,7 @@ export function MultiChipPicker({
                   onPress={() => toggle(group)}
                   style={({ pressed }) => [styles.sheetRow, pressed ? styles.sheetRowPressed : null]}
                 >
-                  <Text style={styles.sheetRowText}>{group}</Text>
+                  <Text style={styles.sheetRowText}>{muscleGroupLabel(group, locale)}</Text>
                   <View style={[styles.checkbox, active ? styles.checkboxActive : null]}>
                     {active ? <Text style={styles.checkmark}>✓</Text> : null}
                   </View>
@@ -204,6 +210,7 @@ export function MultiChipPicker({
             <Text style={styles.sheetConfirmText}>{t('common.confirm')}</Text>
           </Pressable>
         </View>
+        </AreaComTecladoSoAndroid>
       </Modal>
     </View>
   );
@@ -258,11 +265,13 @@ export function ChipPicker({ label, options = CATEGORIES, customPlaceholder, all
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+        <AreaComTecladoSoAndroid style={styles.janela}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
         <View style={styles.sheet}>
           <View style={styles.sheetHandle} />
           <Text style={styles.sheetTitle}>{label}</Text>
-          <ScrollView style={styles.sheetScroll} showsVerticalScrollIndicator={false}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+            style={styles.sheetScroll} showsVerticalScrollIndicator={false}>
             {options.map((opt) => {
               const active = value === opt;
               return (
@@ -305,6 +314,7 @@ export function ChipPicker({ label, options = CATEGORIES, customPlaceholder, all
             ) : null}
           </ScrollView>
         </View>
+        </AreaComTecladoSoAndroid>
       </Modal>
     </View>
   );
@@ -344,6 +354,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     selectPlaceholder: { color: c.inputPlaceholder },
     selectChevron: { color: c.textSecondary, fontSize: 12, marginLeft: 8 },
     // Backdrop
+    janela: { flex: 1 },
     backdrop: {
       flex: 1,
       backgroundColor: 'rgba(0,0,0,0.45)',
@@ -396,8 +407,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    checkboxActive: { backgroundColor: c.hero, borderColor: c.hero },
-    checkmark: { color: c.heroText, fontSize: 13, fontWeight: '800' },
+    checkboxActive: { backgroundColor: c.accent, borderColor: c.accent },
+    checkmark: { color: c.accentText, fontSize: 13, fontWeight: '800' },
     // Radio (single-select)
     radioCheck: { color: c.accentInk, fontSize: 16, fontWeight: '800' },
     // Divider & custom section

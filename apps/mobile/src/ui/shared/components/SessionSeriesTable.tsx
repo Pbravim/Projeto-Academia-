@@ -49,7 +49,7 @@ export function SessionSeriesTable({ rows, showVolume = false }: Props) {
                     {s.degrausLabel ?? (
                       <>
                         {s.cargaLabel}
-                        <Text style={styles.setUnit}>kg</Text>
+                        <Text style={styles.setUnit}> kg</Text>
                         <Text style={styles.setTimes}> × </Text>
                         {s.repsLabel}
                       </>

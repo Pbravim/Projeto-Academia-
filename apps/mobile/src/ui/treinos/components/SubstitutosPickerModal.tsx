@@ -1,10 +1,17 @@
 import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
+import { gruposComExatosPrimeiro, matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
+import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
+import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
+import { JanelaDoApp } from '../../shared/components/JanelaDoApp';
+import { ListaEmPartes } from '../../shared/components/ListaEmPartes';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
 
 interface Props {
@@ -63,6 +70,7 @@ function CollapsibleGroup({
   styles: ReturnType<typeof makeStyles>;
   c: ReturnType<typeof useTheme>;
 }) {
+  const locale = useLocale();
   const [open, setOpen] = useState(isSearching);
   const [playingId, setPlayingId] = useState<string | null>(null);
 
@@ -76,7 +84,7 @@ function CollapsibleGroup({
         onPress={() => setOpen((v) => !v)}
         style={({ pressed }) => [styles.groupHeader, pressed ? { opacity: 0.7 } : null]}
       >
-        <Text style={styles.groupTitle}>{group}</Text>
+        <Text style={styles.groupTitle}>{muscleGroupLabel(group, locale)}</Text>
         <View style={styles.groupMeta}>
           {addedCount > 0 ? (
             <View style={styles.groupBadge}>
@@ -89,7 +97,7 @@ function CollapsibleGroup({
 
       {open ? (
         <View>
-          {items.map((ex) => {
+          <ListaEmPartes itens={items}>{(ex) => {
             const alreadyAdded = currentAlternativaIds.has(ex.id) || addedThisSession.has(ex.id);
             const isLoading = adding === ex.id;
             const playing = playingId === ex.id;
@@ -122,16 +130,16 @@ function CollapsibleGroup({
                 )}
                 <View style={styles.itemInfo}>
                   <Text style={[styles.itemName, alreadyAdded ? styles.itemNameAdded : null]}>
-                    {ex.name}
+                    {exerciseNameLabel(ex.name)}
                   </Text>
-                  {ex.category ? <Text style={styles.itemMeta}>{ex.category}</Text> : null}
+                  {ex.category ? <Text style={styles.itemMeta}>{metadataLabel('category', ex.category, locale)}</Text> : null}
                 </View>
                 <Text style={[styles.actionIcon, alreadyAdded ? styles.actionIconAdded : null]}>
                   {isLoading ? '…' : alreadyAdded ? '✓' : '+'}
                 </Text>
               </Pressable>
             );
-          })}
+          }}</ListaEmPartes>
         </View>
       ) : null}
     </View>
@@ -161,17 +169,9 @@ export function SubstitutosPickerModal({
     [allExercises, excludeExercicioId]
   );
 
-  const filtered = useMemo(() => {
-    const term = search.toLowerCase().trim();
-    if (!term) return candidates;
-    return candidates.filter(
-      (e) =>
-        e.name.toLowerCase().includes(term) ||
-        e.groupMuscles.join(', ').toLowerCase().includes(term)
-    );
-  }, [candidates, search]);
+  const filtered = useMemo(() => candidates.filter((e) => matchesExerciseQuery(search, e)), [candidates, search]);
 
-  const grouped = useMemo(() => groupByMuscle(filtered), [filtered]);
+  const grouped = useMemo(() => gruposComExatosPrimeiro(search, groupByMuscle(filtered), 'items', (e) => e), [filtered, search]);
 
   const handleAdd = (exercicioId: string) => {
     if (adding || currentAlternativaIds.has(exercicioId) || addedThisSession.has(exercicioId)) return;
@@ -189,65 +189,42 @@ export function SubstitutosPickerModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
-      <View style={styles.screen}>
-        <View style={styles.header}>
-          <Pressable onPress={handleClose} style={({ pressed }) => [styles.backBtn, pressed ? { opacity: 0.6 } : null]}>
-            <Text style={styles.backBtnText}>{t('common.backArrow')}</Text>
-          </Pressable>
-          <Text style={styles.title}>{t('treinos.substitutos.title')}</Text>
-        </View>
+    <JanelaDoApp visible={visible} titulo={t('treinos.substitutos.title')} voltar={t('common.backArrow')} onVoltar={handleClose}>
+      <TextInput
+        style={styles.search}
+        placeholder={t('treinos.substitutos.buscarPlaceholder')}
+        placeholderTextColor={c.inputPlaceholder}
+        value={search}
+        onChangeText={setSearch}
+        autoFocus
+        returnKeyType="search"
+      />
 
-        <TextInput
-          style={styles.search}
-          placeholder={t('treinos.substitutos.buscarPlaceholder')}
-          placeholderTextColor={c.inputPlaceholder}
-          value={search}
-          onChangeText={setSearch}
-          autoFocus
-          returnKeyType="search"
-        />
-
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}>
-          {grouped.map(({ group, items }) => (
-            <CollapsibleGroup
-              key={group}
-              group={group}
-              items={items}
-              isSearching={isSearching}
-              adding={adding}
-              currentAlternativaIds={currentAlternativaIds}
-              addedThisSession={addedThisSession}
-              onAdd={handleAdd}
-              styles={styles}
-              c={c}
-            />
-          ))}
-          {grouped.length === 0 ? (
-            <Text style={styles.empty}>{t('treinos.substitutos.nenhumEncontrado')}</Text>
-          ) : null}
-        </ScrollView>
-      </View>
-    </Modal>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.list}>
+        {grouped.map(({ group, items }) => (
+          <CollapsibleGroup
+            key={group}
+            group={group}
+            items={items}
+            isSearching={isSearching}
+            adding={adding}
+            currentAlternativaIds={currentAlternativaIds}
+            addedThisSession={addedThisSession}
+            onAdd={handleAdd}
+            styles={styles}
+            c={c}
+          />
+        ))}
+        {grouped.length === 0 ? (
+          <Text style={styles.empty}>{t('treinos.substitutos.nenhumEncontrado')}</Text>
+        ) : null}
+      </ScrollView>
+    </JanelaDoApp>
   );
 }
 
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
-    screen: { flex: 1, backgroundColor: c.background },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      paddingHorizontal: 20,
-      paddingTop: 20,
-      paddingBottom: 16,
-      borderBottomWidth: 1,
-      borderBottomColor: c.cardBorder,
-    },
-    backBtn: { paddingVertical: 4 },
-    backBtnText: { color: c.accentInk, fontSize: 15, fontWeight: '700' },
-    title: { color: c.textPrimary, fontSize: 17, fontWeight: '800' },
     search: {
       margin: 16,
       height: 44,

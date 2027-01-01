@@ -1,4 +1,5 @@
 import { SessaoExercicio, type SessaoExercicioPrimitives, type SubstituicaoMotivo } from '../../domain/sessoes/entities/SessaoExercicio';
+import type { SessaoStatus } from '../../domain/sessoes/entities/SessaoTreino';
 import type { SessaoExercicioRepository } from '../../domain/sessoes/repositories/SessaoExercicioRepository';
 import { METODOS_EXERCICIO } from '../../domain/treinos/entities/TreinoExercicio';
 import { nowIso } from '../../shared/utils/syncStamp';
@@ -18,6 +19,8 @@ interface SessaoExercicioRow {
   realizado: number;
   series_recomendadas: number | null;
   execucoes_recomendadas: number | null;
+  execucoes_maximas?: number | null;
+  rir_alvo?: number | null;
   carga_padrao: number | null;
   tempo_descanso_segundos: number | null;
   metodo: string | null;
@@ -38,8 +41,8 @@ export class SQLiteSessaoExercicioRepository implements SessaoExercicioRepositor
     const p = se.toPrimitives();
     await this.database.run(
       `INSERT INTO sessao_exercicios
-        (id, sessao_treino_id, exercicio_id, ordem, nome_snapshot, grupo_muscular_snapshot, categoria_snapshot, equipamento_snapshot, musculo_alvo_snapshot, movement_pattern_snapshot, realizado, series_recomendadas, execucoes_recomendadas, carga_padrao, tempo_descanso_segundos, metodo, grupo_id, tracking_type_snapshot, duracao_recomendada_segundos, distancia_recomendada_metros, intensidade_recomendada, substituido_por_exercicio_id, substituicao_motivo, nome_original_snapshot, updated_at, deleted_at, dirty)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1)
+        (id, sessao_treino_id, exercicio_id, ordem, nome_snapshot, grupo_muscular_snapshot, categoria_snapshot, equipamento_snapshot, musculo_alvo_snapshot, movement_pattern_snapshot, realizado, series_recomendadas, execucoes_recomendadas, carga_padrao, tempo_descanso_segundos, metodo, grupo_id, tracking_type_snapshot, duracao_recomendada_segundos, distancia_recomendada_metros, intensidade_recomendada, substituido_por_exercicio_id, substituicao_motivo, nome_original_snapshot, execucoes_maximas, rir_alvo, updated_at, deleted_at, dirty)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1)
        ON CONFLICT(id) DO UPDATE SET
          sessao_treino_id = excluded.sessao_treino_id,
          exercicio_id = excluded.exercicio_id,
@@ -64,10 +67,12 @@ export class SQLiteSessaoExercicioRepository implements SessaoExercicioRepositor
          substituido_por_exercicio_id = excluded.substituido_por_exercicio_id,
          substituicao_motivo = excluded.substituicao_motivo,
          nome_original_snapshot = excluded.nome_original_snapshot,
+         execucoes_maximas = excluded.execucoes_maximas,
+         rir_alvo = excluded.rir_alvo,
          updated_at = excluded.updated_at,
          deleted_at = NULL,
          dirty = 1`,
-      [p.id, p.sessaoTreinoId, p.exercicioId, p.ordem, p.nomeSnapshot, p.grupoMuscularSnapshot, p.categoriaSnapshot, p.equipamentoSnapshot, JSON.stringify(p.musculoAlvoSnapshot), p.movementPatternSnapshot ?? null, p.realizado ? 1 : 0, p.seriesRecomendadas ?? null, p.execucoesRecomendadas ?? null, p.cargaPadrao ?? null, p.tempoDescansoSegundos ?? null, p.metodo, p.grupoId ?? null, p.trackingTypeSnapshot ?? null, p.duracaoRecomendadaSegundos ?? null, p.distanciaRecomendadaMetros ?? null, p.intensidadeRecomendada ?? null, p.substituidoPorExercicioId ?? null, p.substituicaoMotivo ?? null, p.nomeOriginalSnapshot ?? null, nowIso()]
+      [p.id, p.sessaoTreinoId, p.exercicioId, p.ordem, p.nomeSnapshot, p.grupoMuscularSnapshot, p.categoriaSnapshot, p.equipamentoSnapshot, JSON.stringify(p.musculoAlvoSnapshot), p.movementPatternSnapshot ?? null, p.realizado ? 1 : 0, p.seriesRecomendadas ?? null, p.execucoesRecomendadas ?? null, p.cargaPadrao ?? null, p.tempoDescansoSegundos ?? null, p.metodo, p.grupoId ?? null, p.trackingTypeSnapshot ?? null, p.duracaoRecomendadaSegundos ?? null, p.distanciaRecomendadaMetros ?? null, p.intensidadeRecomendada ?? null, p.substituidoPorExercicioId ?? null, p.substituicaoMotivo ?? null, p.nomeOriginalSnapshot ?? null, p.execucoesMaximas ?? null, p.rirAlvo ?? null, nowIso()]
     );
   }
 
@@ -117,13 +122,13 @@ export class SQLiteSessaoExercicioRepository implements SessaoExercicioRepositor
     );
   }
 
-  async deleteByTreinoId(treinoId: string): Promise<void> {
+  async deleteByTreinoId(treinoId: string, status?: SessaoStatus): Promise<void> {
     await this.database.run(
       `UPDATE sessao_exercicios SET deleted_at = ?, updated_at = ?, dirty = 1
        WHERE deleted_at IS NULL AND sessao_treino_id IN (
-         SELECT id FROM sessao_treinos WHERE treino_id = ?
+         SELECT id FROM sessao_treinos WHERE treino_id = ? AND (? IS NULL OR status = ?)
        )`,
-      [nowIso(), nowIso(), treinoId]
+      [nowIso(), nowIso(), treinoId, status ?? null, status ?? null]
     );
   }
 
@@ -140,6 +145,7 @@ export class SQLiteSessaoExercicioRepository implements SessaoExercicioRepositor
       tracking_type_snapshot: string | null;
       duracao_recomendada_segundos: number | null; distancia_recomendada_metros: number | null; intensidade_recomendada: number | null;
       substituido_por_exercicio_id: string | null; substituicao_motivo: string | null;
+      execucoes_maximas: number | null; rir_alvo: number | null;
       updated_at: string; deleted_at: string | null;
     }>(
       // sessao_exercicios has no created_at column (the domain doesn't model one);
@@ -149,7 +155,7 @@ export class SQLiteSessaoExercicioRepository implements SessaoExercicioRepositor
               realizado, series_recomendadas, execucoes_recomendadas, carga_padrao, tempo_descanso_segundos,
               metodo, grupo_id, tracking_type_snapshot, duracao_recomendada_segundos, distancia_recomendada_metros, intensidade_recomendada,
               substituido_por_exercicio_id, substituicao_motivo,
-              updated_at, deleted_at
+              execucoes_maximas, rir_alvo, updated_at, deleted_at
        FROM sessao_exercicios WHERE dirty = 1`
     );
     return rows.map((r) => ({
@@ -167,6 +173,7 @@ export class SQLiteSessaoExercicioRepository implements SessaoExercicioRepositor
       duracaoRecomendadaSegundos: r.duracao_recomendada_segundos, distanciaRecomendadaMetros: r.distancia_recomendada_metros, intensidadeRecomendada: r.intensidade_recomendada,
       substituidoPorExercicioId: r.substituido_por_exercicio_id,
       substituicaoMotivo: r.substituicao_motivo,
+      execucoesMaximas: r.execucoes_maximas, rirAlvo: r.rir_alvo,
       createdAt: r.updated_at, updatedAt: r.updated_at, deletedAt: r.deleted_at,
     }));
   }
@@ -223,6 +230,17 @@ export class SQLiteSessaoExercicioRepository implements SessaoExercicioRepositor
          r.substituidoPorExercicioId, r.substituicaoMotivo,
          r.updatedAt, r.deletedAt]
       );
+
+      // A faixa vai num segundo passo: um servidor antigo não manda esses campos
+      // e, nesse caso, o que o aparelho guarda fica como está. Só vale quando a
+      // linha do servidor foi a que venceu acima.
+      if (r.execucoesMaximas !== undefined || r.rirAlvo !== undefined) {
+        await this.database.run(
+          `UPDATE sessao_exercicios SET execucoes_maximas = ?, rir_alvo = ?
+           WHERE id = ? AND dirty = 0 AND updated_at = ?`,
+          [r.execucoesMaximas ?? null, r.rirAlvo ?? null, r.id, r.updatedAt]
+        );
+      }
     }
   }
 }
@@ -260,5 +278,7 @@ function mapRow(row: SessaoExercicioRow): SessaoExercicioPrimitives {
     substituidoPorExercicioId: row.substituido_por_exercicio_id ?? null,
     substituicaoMotivo: (row.substituicao_motivo as SessaoExercicioPrimitives['substituicaoMotivo']) ?? null,
     nomeOriginalSnapshot: row.nome_original_snapshot ?? null,
+    ...(row.execucoes_maximas != null && { execucoesMaximas: row.execucoes_maximas }),
+    ...(row.rir_alvo != null && { rirAlvo: row.rir_alvo }),
   };
 }

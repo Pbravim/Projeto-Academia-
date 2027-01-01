@@ -3,13 +3,14 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
+import { KG_VALUES, kgToIndex } from '../cargaValues';
+import { semZeroAEsquerda } from '../valoresDoFormulario';
 
 import { PickerCarousel } from './PickerCarousel';
 
-const KG_VALUES = Array.from({ length: 81 }, (_, i) => i * 2.5);
 
 function kgIndexFor(kg: number): number {
-  return Math.max(0, Math.min(Math.round(kg / 2.5), KG_VALUES.length - 1));
+  return kgToIndex(kg);
 }
 
 interface Props {
@@ -53,7 +54,8 @@ export function SerieEditor({
             <TextInput
               style={styles.editKgInput}
               value={editKgText}
-              onChangeText={onChangeEditKgText}
+              onChangeText={(texto) => onChangeEditKgText(semZeroAEsquerda(texto, editKgText))}
+              selectTextOnFocus
               keyboardType="decimal-pad"
               textAlign="center"
             />

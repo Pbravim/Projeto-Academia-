@@ -84,6 +84,7 @@ vi.mock('../infrastructure/logging/registerGlobalErrorHandler', () => ({ registe
 
 vi.mock('../ui/convites-acompanhamento/EntradaConvite', () => ({ EntradaConvite: host('EntradaConvite') }));
 vi.mock('../ui/exercises/ExerciseCatalogFeature', () => ({ ExerciseCatalogFeature: host('ExerciseCatalogFeature') }));
+vi.mock('../ui/historico/HistoricoExercicioView', () => ({ HistoricoExercicioView: host('HistoricoExercicioView') }));
 vi.mock('../ui/perfil/PerfilFeature', () => ({ PerfilFeature: host('PerfilFeature') }));
 vi.mock('../ui/prescricoes/PrescricoesRecebidas', () => ({ PrescricoesRecebidas: host('PrescricoesRecebidas') }));
 vi.mock('../ui/treinos/TreinoFeature', () => ({ TreinoFeature: host('TreinoFeature') }));
@@ -202,7 +203,9 @@ describe('MobileApp — boot', () => {
   });
 
   it('adia o download de mídias em 3500ms (não compete com o boot)', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // Relógio falso puro: com `shouldAdvanceTime` ele acompanha o relógio real e,
+    // numa máquina carregada, o render sozinho já passava dos 3500ms.
+    vi.useFakeTimers();
     await render();
 
     await act(async () => {
@@ -243,14 +246,21 @@ describe('MobileApp — identidade no topo', () => {
     ['João Pedro Silva', 'JP'],
     ['  ana   maria  ', 'AM'],
     ['Ana', 'A'],
-    ['', '?'],
-    ['   ', '?'],
   ])('nome %j vira as iniciais %j', async (nome, iniciais) => {
     state.storage.set('@perfil/nome', nome);
     await render();
 
     const botao = pressableByLabel('shell.profileLabel');
     expect(botao.findByType('Text').props.children).toBe(iniciais);
+  });
+
+  it.each([[''], ['   ']])('nome vazio %j mostra o ícone de pessoa em vez de "?"', async (nome) => {
+    state.storage.set('@perfil/nome', nome);
+    await render();
+
+    const botao = pressableByLabel('shell.profileLabel');
+    expect(botao.findByType('Ionicons').props.name).toBe('person');
+    expect(botao.findAllByType('Text')).toHaveLength(0);
   });
 
   it('com foto salva mostra a imagem no lugar das iniciais', async () => {

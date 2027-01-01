@@ -10,10 +10,20 @@ const fichaDisponivel = `estado_rev < ? OR
 const diaPendente = `SELECT 1 FROM dias_plano_conectado_estado
   WHERE conta_id = ? AND dia_semana = ? AND aguardando_substituicao IS NOT NULL`;
 
+const BLOCO_EM_USO = 'SELECT bloco_aplicado_id FROM planos WHERE ativo = 1 AND deleted_at IS NULL';
+
 export class SQLitePlanoSemanalRepository implements PlanoSemanalRepository {
   private readonly ouvintes = new Set<() => void>();
 
-  constructor(private readonly db: SQLiteDatabaseClient, private readonly contaAtual: () => string | null = () => null) {}
+  constructor(
+    private readonly db: SQLiteDatabaseClient,
+    private readonly contaAtual: () => string | null = () => null,
+    /**
+     * Relógio do sync do plano em blocos. Com ele, mexer na semana marca o bloco
+     * em uso para subir à conta; sem ele (banco anterior aos blocos) nada é marcado.
+     */
+    private readonly relogioDoSync?: () => string,
+  ) {}
 
   async getPlano(): Promise<PlanoSemanal> {
     const rows = await this.db.getAll<{ dia_semana: string; treino_id: string | null }>(
@@ -71,6 +81,11 @@ export class SQLitePlanoSemanalRepository implements PlanoSemanalRepository {
     this.notificar(contaId);
   }
 
+  /** A semana em uso desta conta mudou por fora deste repositório (plano do personal adotado ou trocado). */
+  avisarMudanca(contaId: string) {
+    this.notificar(contaId);
+  }
+
   private notificar(contaId: string) {
     if (this.contaAtual() === contaId) for (const ouvinte of this.ouvintes) ouvinte();
   }
@@ -101,11 +116,27 @@ export class SQLitePlanoSemanalRepository implements PlanoSemanalRepository {
     return () => { this.ouvintes.delete(ouvinte); };
   }
 
-  private salvarTreino(dia: DiaSemana, treinoId: string | null) {
-    return this.db.run('INSERT OR REPLACE INTO plano_semanal (dia_semana, treino_id) VALUES (?, ?)', [dia, treinoId]);
+  private async salvarTreino(dia: DiaSemana, treinoId: string | null) {
+    await this.db.run('INSERT OR REPLACE INTO plano_semanal (dia_semana, treino_id) VALUES (?, ?)', [dia, treinoId]);
+    await this.marcarBlocosParaSync(BLOCO_EM_USO);
+  }
+
+  /** A semana em uso é a do bloco aplicado: mexer nela é mexer nele, e isso vai para a conta. */
+  private async marcarBlocosParaSync(quais: string, params: string[] = []) {
+    if (!this.relogioDoSync) return;
+    await this.db.run(`UPDATE plano_blocos SET dirty = 1, updated_at = ? WHERE deleted_at IS NULL AND id IN (${quais})`,
+      [this.relogioDoSync(), ...params]);
   }
 
   async clearTreino(treinoId: string): Promise<void> {
+    await this.marcarBlocosParaSync(
+      `SELECT bloco_id FROM plano_bloco_dias WHERE treino_id = ?
+       UNION SELECT bloco_aplicado_id FROM planos WHERE ativo = 1 AND deleted_at IS NULL
+         AND EXISTS (SELECT 1 FROM plano_semanal WHERE treino_id = ?)`,
+      [treinoId, treinoId],
+    );
     await this.db.run('UPDATE plano_semanal SET treino_id = NULL WHERE treino_id = ?', [treinoId]);
+    // A semana modelo dos blocos que não estão em uso também deixa de apontar para ele.
+    await this.db.run('UPDATE plano_bloco_dias SET treino_id = NULL WHERE treino_id = ?', [treinoId]);
   }
 }

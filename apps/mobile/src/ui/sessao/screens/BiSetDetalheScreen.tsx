@@ -7,23 +7,28 @@ import type { RegistrarSerieInput } from '../../../application/sessoes/use-cases
 import type { SugestaoProgressao } from '../../../application/sessoes/use-cases/SugerirProgressaoUseCase';
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
 import { parseDecimalInput } from '../../../shared/utils/parseDecimalInput';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
+import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
 import { useLocale, useT } from '../../shared/i18n';
 import { type AppLocale,translate } from '../../shared/i18n/core';
+import { formatNumber } from '../../shared/i18n/formatters';
 import { useTheme } from '../../shared/theme';
+import { useFecharComVoltar, useVoltarDaSubtela } from '../../shared/voltar';
+import { cargaEstaNoSeletor, KG_VALUES, kgToIndex } from '../cargaValues';
 import { DegrauForm } from '../components/DegrauForm';
 import { MetodoSelector } from '../components/MetodoSelector';
 import { PickerCarousel } from '../components/PickerCarousel';
 import { RestTimerBanner } from '../components/RestTimerBanner';
 import { DegrauChip } from '../components/SerieRow';
 import { parseDegrauInput, useDegrauForm } from '../hooks/useDegrauForm';
-import { mostraDescanso, precisaDegrauPrescrito } from '../presenters/segmentosPresentation';
+import { formatSerieMetric, mostraDescanso, precisaDegrauPrescrito } from '../presenters/segmentosPresentation';
+import { semZeroAEsquerda, valoresIniciais } from '../valoresDoFormulario';
 
-const KG_VALUES = Array.from({ length: 81 }, (_, i) => i * 2.5);
 
 const DESCANSO_PRESETS: { label: string; value: number | null }[] = [
-  { label: 'Off', value: null },
+  { label: '', value: null },
   { label: '30s', value: 30 },
   { label: '45s', value: 45 },
   { label: '1min', value: 60 },
@@ -33,7 +38,7 @@ const DESCANSO_PRESETS: { label: string; value: number | null }[] = [
 ];
 
 function kgIndexFor(kg: number): number {
-  return Math.max(0, Math.min(Math.round(kg / 2.5), KG_VALUES.length - 1));
+  return kgToIndex(kg);
 }
 
 function grupoLabel(count: number, locale: AppLocale): string {
@@ -60,6 +65,9 @@ interface Props {
   onProximoExercicio: () => void;
   onFinalizarSessao: () => void;
   onBack: () => void;
+  /** Descanso escolhido antes neste grupo, nesta sessão; `undefined` = ainda não escolheu. */
+  descansoEscolhido?: number | null;
+  onEscolherDescanso?: (sessaoExercicioId: string, segundos: number | null) => void;
 }
 
 export function BiSetDetalheScreen({
@@ -78,36 +86,36 @@ export function BiSetDetalheScreen({
   onProximoExercicio,
   onFinalizarSessao,
   onBack,
+  descansoEscolhido,
+  onEscolherDescanso,
 }: Props) {
   const c = useTheme();
   const locale = useLocale();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
-  useAndroidBack(onBack);
+  useAndroidBack(useVoltarDaSubtela(onBack));
 
+  // Lidos só na montagem: cada exercício abre na última série desta sessão ou na prescrição.
+  const [iniciais] = useState(() => grupoItens.map((item) => valoresIniciais(item.sessaoExercicio, item.series)));
   const [cargaModes, setCargaModes] = useState<Array<'carousel' | 'text'>>(() =>
-    grupoItens.map(() => 'carousel' as const)
+    iniciais.map((v) => (v.daUltimaSerie && v.cargaKg != null && !cargaEstaNoSeletor(v.cargaKg) ? 'text' : 'carousel'))
   );
   const [cargaIndexes, setCargaIndexes] = useState<number[]>(() =>
-    grupoItens.map((item) =>
-      item.sessaoExercicio.cargaPadrao != null ? kgIndexFor(item.sessaoExercicio.cargaPadrao) : 0
-    )
+    iniciais.map((v) => (v.cargaKg != null ? kgIndexFor(v.cargaKg) : 0))
   );
   const [cargaTexts, setCargaTexts] = useState<string[]>(() =>
-    grupoItens.map((item) =>
-      item.sessaoExercicio.cargaPadrao != null ? String(item.sessaoExercicio.cargaPadrao) : '0'
-    )
+    iniciais.map((v) => String(v.cargaKg ?? 0))
   );
   const [repsModes, setRepsModes] = useState<Array<'carousel' | 'text'>>(() =>
-    grupoItens.map(() => 'carousel' as const)
+    iniciais.map((v) => (v.daUltimaSerie && (v.repeticoes ?? 0) > 30 ? 'text' : 'carousel'))
   );
+  // O teclado só sobe quando a pessoa pede para digitar, não ao abrir a tela.
+  const [pediuDigitar, setPediuDigitar] = useState(false);
   const [repsIndexes, setRepsIndexes] = useState<number[]>(() =>
-    grupoItens.map((item) =>
-      Math.max(0, Math.min((item.sessaoExercicio.execucoesRecomendadas ?? 8) - 1, 29))
-    )
+    iniciais.map((v) => Math.max(0, Math.min((v.repeticoes ?? 8) - 1, 29)))
   );
   const [repsTexts, setRepsTexts] = useState<string[]>(() =>
-    grupoItens.map((item) => String(item.sessaoExercicio.execucoesRecomendadas ?? 8))
+    iniciais.map((v) => String(v.repeticoes ?? 8))
   );
 
   // Degrau 2 prescrito por exercicio (drop_set/rest_pause) — convite, nao obrigacao.
@@ -121,13 +129,19 @@ export function BiSetDetalheScreen({
   const [degrau2Errors, setDegrau2Errors] = useState<Array<string | null>>(() => grupoItens.map(() => null));
 
   const [descanso, setDescanso] = useState<number | null>(
-    grupoItens[0]?.sessaoExercicio.tempoDescansoSegundos ?? null
+    descansoEscolhido !== undefined ? descansoEscolhido : grupoItens[0]?.sessaoExercicio.tempoDescansoSegundos ?? null
   );
+  const escolherDescanso = (segundos: number | null) => {
+    setDescanso(segundos);
+    if (grupoItens[0]) onEscolherDescanso?.(grupoItens[0].sessaoExercicio.id, segundos);
+  };
   const [obs, setObs] = useState('');
 
   // "+ degrau" inline por linha do set pareado — um por vez.
   const [degrauAberto, setDegrauAberto] = useState<{ exIdx: number; setIdx: number } | null>(null);
   const degrauInline = useDegrauForm(locale);
+  const degrauVisivel = degrauAberto !== null && grupoItens[degrauAberto.exIdx]?.series[degrauAberto.setIdx] !== undefined;
+  useFecharComVoltar(degrauVisivel, () => setDegrauAberto(null));
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingSetIndexes, setDeletingSetIndexes] = useState<Set<number>>(new Set());
@@ -137,11 +151,9 @@ export function BiSetDetalheScreen({
   const [timer, setTimer] = useState<TimerState | null>(null);
   const [timerMinimized, setTimerMinimized] = useState(false);
   const timerRunIdRef = useRef(0);
-  const timerMinimizedByScrollRef = useRef(false);
 
   const startTimer = (segundos: number) => {
-    timerMinimizedByScrollRef.current = false;
-    setTimerMinimized(false);
+    setTimerMinimized(true); // começa pequeno, como em ExercicioDetalheScreen
     timerRunIdRef.current += 1;
     setTimer({ total: segundos, runId: timerRunIdRef.current });
   };
@@ -166,6 +178,7 @@ export function BiSetDetalheScreen({
     setMode(setCargaModes, i, 'carousel');
   };
   const switchRepsToText = (i: number) => {
+    setPediuDigitar(true);
     updateArr(setRepsTexts, i, String(repsIndexes[i] + 1));
     setMode(setRepsModes, i, 'text');
   };
@@ -207,7 +220,7 @@ export function BiSetDetalheScreen({
           ? KG_VALUES[cargaIndexes[i]]
           : parseDecimalInput(cargaTexts[i]);
         if (!Number.isFinite(cargaNum) || cargaNum < 0) {
-          setFormError(t('sessao.biset.cargaInvalidaPara', { nome: item.sessaoExercicio.nomeSnapshot }));
+          setFormError(t('sessao.biset.cargaInvalidaPara', { nome: exerciseNameLabel(item.sessaoExercicio.nomeSnapshot) }));
           setIsSubmitting(false);
           return;
         }
@@ -215,7 +228,7 @@ export function BiSetDetalheScreen({
           ? repsIndexes[i] + 1
           : parseInt(repsTexts[i], 10);
         if (!Number.isInteger(repsNum) || repsNum < 1) {
-          setFormError(t('sessao.biset.repsInvalidasPara', { nome: item.sessaoExercicio.nomeSnapshot }));
+          setFormError(t('sessao.biset.repsInvalidasPara', { nome: exerciseNameLabel(item.sessaoExercicio.nomeSnapshot) }));
           setIsSubmitting(false);
           return;
         }
@@ -277,13 +290,6 @@ export function BiSetDetalheScreen({
     }
   };
 
-  const handleToggleGrupo = () => {
-    const toToggle = allRealizado
-      ? grupoItens.map((i) => i.sessaoExercicio.id)
-      : grupoItens.filter((i) => !i.sessaoExercicio.realizado).map((i) => i.sessaoExercicio.id);
-    void onToggleRealizadoGrupo(toToggle);
-  };
-
   const handleConcluirComAutoFill = () => {
     setConfirmConcluirVisible(true);
   };
@@ -318,7 +324,7 @@ export function BiSetDetalheScreen({
   const label = grupoLabel(grupoItens.length, locale);
   const isCustomDescanso = descanso !== null && !DESCANSO_PRESETS.some((p) => p.value === descanso);
 
-  const formatKgItem = useCallback((idx: number) => String(KG_VALUES[idx]), []);
+  const formatKgItem = useCallback((idx: number) => formatNumber(KG_VALUES[idx], locale), [locale]);
   const formatRepsItem = useCallback((idx: number) => String(idx + 1), []);
 
   return (
@@ -328,10 +334,7 @@ export function BiSetDetalheScreen({
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
-          if (timer && !timerMinimizedByScrollRef.current) {
-            timerMinimizedByScrollRef.current = true;
-            setTimerMinimized(true);
-          }
+          if (timer) setTimerMinimized(true);
         }}
       >
         {/* Header */}
@@ -344,19 +347,11 @@ export function BiSetDetalheScreen({
           </View>
           <View style={styles.exerciciosHeader}>
             {grupoItens.map((item, i) => (
-              <Text key={item.sessaoExercicio.id} style={styles.headerExercicioNome} numberOfLines={1}>
-                {i > 0 ? ' + ' : ''}{item.sessaoExercicio.nomeSnapshot}
+              <Text key={item.sessaoExercicio.id} style={styles.headerExercicioNome}>
+                {i > 0 ? '+ ' : ''}{exerciseNameLabel(item.sessaoExercicio.nomeSnapshot)}
               </Text>
             ))}
           </View>
-          <Pressable
-            onPress={handleToggleGrupo}
-            style={[styles.finalizadoToggle, allRealizado ? styles.finalizadoToggleOn : styles.finalizadoToggleOff]}
-          >
-            <Text style={[styles.finalizadoToggleText, allRealizado ? styles.finalizadoToggleTextOn : styles.finalizadoToggleTextOff]}>
-              {allRealizado ? t('sessao.common.retomar') : t('sessao.common.finalizar')}
-            </Text>
-          </Pressable>
         </View>
 
         {/* Series progress */}
@@ -394,9 +389,9 @@ export function BiSetDetalheScreen({
               <View key={item.sessaoExercicio.id} style={[styles.exercicioBlock, i > 0 ? styles.exercicioBlockSeparator : null]}>
                 <View style={styles.exercicioBlockHeader}>
                   <View style={styles.exercicioBlockMeta}>
-                    <Text style={styles.exercicioNome} numberOfLines={1}>{item.sessaoExercicio.nomeSnapshot}</Text>
+                    <Text style={styles.exercicioNome}>{exerciseNameLabel(item.sessaoExercicio.nomeSnapshot)}</Text>
                     <View style={styles.exercicioMetaRow}>
-                      <Text style={styles.exercicioMuscle} numberOfLines={1}>{item.sessaoExercicio.grupoMuscularSnapshot}</Text>
+                      <Text style={styles.exercicioMuscle} numberOfLines={1}>{muscleGroupLabel(item.sessaoExercicio.grupoMuscularSnapshot, locale)}</Text>
                     </View>
                   </View>
                   {!item.sessaoExercicio.realizado ? (
@@ -414,8 +409,8 @@ export function BiSetDetalheScreen({
                   const ref = item.sessaoExercicio.cargaPadrao;
                   const delta = ref != null ? sug.cargaSugerida - ref : null;
                   const sugLabel = delta != null
-                    ? (delta !== 0 ? `${delta > 0 ? '+' : ''}${delta}kg` : `${sug.cargaSugerida}kg`)
-                    : `${sug.cargaSugerida}kg`;
+                    ? (delta !== 0 ? `${delta > 0 ? '+' : ''}${formatNumber(delta, locale)} kg` : `${formatNumber(sug.cargaSugerida, locale)} kg`)
+                    : `${formatNumber(sug.cargaSugerida, locale)} kg`;
                   return (
                     <Pressable
                       onPress={() => {
@@ -457,7 +452,8 @@ export function BiSetDetalheScreen({
                       <TextInput
                         style={styles.cargaInput}
                         value={cargaTexts[i]}
-                        onChangeText={(text) => updateArr(setCargaTexts, i, text)}
+                        onChangeText={(text) => updateArr(setCargaTexts, i, semZeroAEsquerda(text, cargaTexts[i]))}
+                        selectTextOnFocus
                         keyboardType="decimal-pad"
                         placeholder="0"
                         placeholderTextColor={c.inputPlaceholder}
@@ -506,13 +502,14 @@ export function BiSetDetalheScreen({
                       <TextInput
                         style={styles.cargaInput}
                         value={repsTexts[i]}
-                        onChangeText={(text) => updateArr(setRepsTexts, i, text)}
+                        onChangeText={(text) => updateArr(setRepsTexts, i, semZeroAEsquerda(text, repsTexts[i]))}
+                        selectTextOnFocus
                         keyboardType="number-pad"
                         placeholder="0"
                         placeholderTextColor={c.inputPlaceholder}
                         textAlign="center"
                         editable={!isSubmitting}
-                        autoFocus
+                        autoFocus={pediuDigitar}
                       />
                     </View>
                   )}
@@ -553,10 +550,10 @@ export function BiSetDetalheScreen({
                   return (
                     <Pressable
                       key={String(preset.value)}
-                      onPress={() => setDescanso(preset.value)}
+                      onPress={() => escolherDescanso(preset.value)}
                       style={[styles.chip, active ? styles.chipActive : null]}
                     >
-                      <Text style={[styles.chipText, active ? styles.chipTextActive : null]}>{preset.label}</Text>
+                      <Text style={[styles.chipText, active ? styles.chipTextActive : null]}>{preset.value === null ? t('sessao.detalhe.descansoOff') : preset.label}</Text>
                     </Pressable>
                   );
                 })}
@@ -596,6 +593,9 @@ export function BiSetDetalheScreen({
               <Text style={styles.concluirBtnText}>{t('sessao.common.concluirExercicioBtn')}</Text>
             </Pressable>
 
+            {/* Afasta "Finalizar sessão" do "Concluir exercício", como na tela de um exercício (#165) */}
+            <View testID="separador-navegacao" style={styles.separadorNavegacao} />
+
             <Pressable
               onPress={async () => {
                 const toToggle = grupoItens.filter((i) => !i.sessaoExercicio.realizado).map((i) => i.sessaoExercicio.id);
@@ -632,6 +632,13 @@ export function BiSetDetalheScreen({
                 {isLastExercicio ? t('sessao.common.finalizarSessao') : t('sessao.common.proximoExercicio')}
               </Text>
             </Pressable>
+            <Pressable
+              onPress={() => { void onToggleRealizadoGrupo(grupoItens.map((i) => i.sessaoExercicio.id)); }}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.navegacaoBtn, styles.retomarBtn, pressed ? { opacity: 0.7 } : null]}
+            >
+              <Text style={[styles.navegacaoBtnText, styles.retomarBtnText]}>{t('sessao.common.retomarExercicio')}</Text>
+            </Pressable>
           </View>
         )}
 
@@ -649,13 +656,12 @@ export function BiSetDetalheScreen({
                       {grupoItens.map((item, exIdx) => {
                         const serie = validSeriesPerExercicio[exIdx][setIdx];
                         if (!serie) return null;
-                        const firstName = item.sessaoExercicio.nomeSnapshot.split(' ')[0];
                         const isDegrauAberto = degrauAberto?.exIdx === exIdx && degrauAberto?.setIdx === setIdx;
                         return (
                           <View key={item.sessaoExercicio.id}>
                             <View style={styles.setLine}>
-                              <Text style={styles.setExercicioNome} numberOfLines={1}>{firstName}</Text>
-                              <Text style={styles.setMetric}>{`${serie.cargaKg}kg × ${serie.repeticoes}`}</Text>
+                              <Text style={styles.setExercicioNome}>{exerciseNameLabel(item.sessaoExercicio.nomeSnapshot)}</Text>
+                              <Text style={styles.setMetric}>{formatSerieMetric(serie, serie.cargaKg == null ? 'reps_only' : 'reps_load', locale)}</Text>
                               {[...(serie.segmentos ?? [])].sort((a, b) => a.ordem - b.ordem).map((segmento, idx) => (
                                 <DegrauChip
                                   key={segmento.id}
@@ -753,14 +759,8 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     backBtnText: { color: c.accentInk, fontSize: 20, fontWeight: '700', lineHeight: 22 },
     labelBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, flexShrink: 0 },
     labelBadgeText: { color: '#fff', fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
-    exerciciosHeader: { flex: 1, flexDirection: 'row', flexWrap: 'wrap' },
-    headerExercicioNome: { color: c.textPrimary, fontSize: 12, fontWeight: '700', flexShrink: 1 },
-    finalizadoToggle: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, flexShrink: 0 },
-    finalizadoToggleOff: { backgroundColor: c.hero },
-    finalizadoToggleOn: { backgroundColor: c.cardAlt },
-    finalizadoToggleText: { fontSize: 12, fontWeight: '700' },
-    finalizadoToggleTextOff: { color: c.heroText },
-    finalizadoToggleTextOn: { color: c.textSecondary },
+    exerciciosHeader: { flex: 1, gap: 2 },
+    headerExercicioNome: { color: c.textPrimary, fontSize: 13, fontWeight: '700' },
 
     seriesProgressRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     seriesProgressDots: { flexDirection: 'row', gap: 5, flexWrap: 'wrap' },
@@ -804,9 +804,9 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     descansoSection: { gap: 6 },
     chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
     chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder },
-    chipActive: { backgroundColor: c.hero, borderColor: c.hero },
+    chipActive: { backgroundColor: c.accent, borderColor: c.accent },
     chipText: { color: c.textSecondary, fontSize: 12, fontWeight: '600' },
-    chipTextActive: { color: c.heroText, fontWeight: '700' },
+    chipTextActive: { color: c.accentText, fontWeight: '700' },
 
     obsInput: { height: 36, borderRadius: 12, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg, paddingHorizontal: 12, color: c.inputText, fontSize: 14 },
     formError: { color: c.error, fontSize: 13 },
@@ -815,11 +815,14 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     addBtnText: { color: c.heroText, fontSize: 15, fontWeight: '800' },
     concluirBtn: { borderRadius: 14, paddingVertical: 10, alignItems: 'center', borderWidth: 1.5, borderColor: c.success },
     concluirBtnText: { color: c.success, fontSize: 14, fontWeight: '700' },
+    separadorNavegacao: { height: 1, backgroundColor: c.cardBorder, marginVertical: 12 },
     navegacaoBtn: { borderRadius: 14, paddingVertical: 11, alignItems: 'center' },
     navegacaoBtnProximo: { backgroundColor: c.cardAlt, borderWidth: 1.5, borderColor: c.accent },
     navegacaoBtnFinalizar: { backgroundColor: c.accent },
     navegacaoBtnText: { fontSize: 15, fontWeight: '800' },
     navegacaoBtnTextProximo: { color: c.accentInk },
+    retomarBtn: { marginTop: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder },
+    retomarBtnText: { color: c.textSecondary },
     navegacaoBtnTextFinalizar: { color: c.accentText },
 
     seriesCard: { backgroundColor: c.card, borderRadius: 20, padding: 16, gap: 12, borderWidth: 1, borderColor: c.cardBorder },
@@ -828,8 +831,9 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     setRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.cardAlt, borderRadius: 10, padding: 10 },
     setNumber: { color: c.textSecondary, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', width: 24, textAlign: 'center' },
     setExercicios: { flex: 1, gap: 3 },
-    setLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    setExercicioNome: { color: c.textPrimary, fontSize: 13, fontWeight: '700', width: 92 },
+    setLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },
+    // Linha própria: só a primeira palavra não distinguia "Elevação lateral" de "Elevação frontal".
+    setExercicioNome: { color: c.textPrimary, fontSize: 13, fontWeight: '700', width: '100%' },
     setMetric: { color: c.textPrimary, fontSize: 13, fontVariant: ['tabular-nums'] },
     addDegrauBtn: { paddingHorizontal: 6, paddingVertical: 2 },
     addDegrauBtnText: { color: c.accentInk, fontSize: 11, fontWeight: '700' },

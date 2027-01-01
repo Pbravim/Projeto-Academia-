@@ -69,6 +69,14 @@ function validarItem(raw: unknown, index: number): TreinoJsonExercicioV1 {
   const equipamento = validarTextoOpcional(item.equipamento, path('equipamento'));
   const seriesAlvo = validarInteiro(item.seriesAlvo, 1, path('seriesAlvo'));
   const repsAlvo = validarInteiro(item.repsAlvo, 1, path('repsAlvo'));
+  const repsMax = validarInteiro(item.repsMax, 1, path('repsMax'));
+  const rirAlvo = validarInteiro(item.rirAlvo, 0, path('rirAlvo'));
+  if (rirAlvo !== undefined && rirAlvo > 5) {
+    throw new TreinoImportError('exercicio_invalido', 'Campo "rirAlvo" invalido.', path('rirAlvo'));
+  }
+  if (repsMax !== undefined && repsAlvo !== undefined && repsMax < repsAlvo) {
+    throw new TreinoImportError('exercicio_invalido', 'Campo "repsMax" menor que "repsAlvo".', path('repsMax'));
+  }
   const descansoSegundos = validarInteiro(item.descansoSegundos, 0, path('descansoSegundos'));
   // "a" e "A" devem casar no mesmo grupo (bi-set/circuito) — so os espacos eram
   // normalizados antes (achado 6, review-38a-1); maiuscula/minuscula tambem entra.
@@ -83,6 +91,8 @@ function validarItem(raw: unknown, index: number): TreinoJsonExercicioV1 {
     ...(equipamento !== undefined && { equipamento }),
     ...(seriesAlvo !== undefined && { seriesAlvo }),
     ...(repsAlvo !== undefined && { repsAlvo }),
+    ...(repsMax !== undefined && { repsMax }),
+    ...(rirAlvo !== undefined && { rirAlvo }),
     metodo,
     ...(descansoSegundos !== undefined && { descansoSegundos }),
     ...(grupo !== undefined && { grupo }),

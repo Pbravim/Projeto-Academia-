@@ -1,29 +1,34 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Pressable, ScrollView, SectionList,   type SectionListData, type SectionListRenderItem,
-StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Keyboard, Pressable, ScrollView, SectionList, type SectionListData, type SectionListRenderItem, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
-import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
+import { gruposComExatosPrimeiro, matchesExerciseQuery, primeiroOsExatos } from '../../../domain/exercises/matchesExerciseQuery';
 import { normalizeText } from '../../../shared/utils/normalizeText';
+import { ConfirmarSaida } from '../../shared/components/ConfirmarSaida';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
-import {
-  CATEGORIES, ChipPicker, EQUIPMENTS, EXECUTION_TYPES,   Field, MediaFields,
-MOVEMENT_PATTERNS, MultiChipPicker, PRIMARY_EQUIPMENTS,
-} from '../components/ExerciseFormFields';
+import { useFecharComVoltar } from '../../shared/voltar';
+import { CampoDeBusca, useBuscaDoCatalogo } from '../components/BuscaDoCatalogo';
+import { CATEGORIES, ChipPicker, EQUIPMENTS, Field, MultiChipPicker } from '../components/ExerciseFormFields';
 import { ExerciseMediaViewer } from '../components/ExerciseMediaViewer';
 import { ExerciseCardRow, ExerciseSectionHeader } from '../components/ExerciseSection';
+import { MaisDetalhesDoExercicio } from '../components/MaisDetalhesDoExercicio';
 import { metadataLabel } from '../exerciseMetadataLabels';
+import { exerciseNameLabel } from '../exerciseNameLabel';
+import { chaveDeEquipamento, opcoesDeEquipamento } from '../filtroDeEquipamento';
 import type { ExerciseCatalogControllerState } from '../hooks/useExerciseCatalogController';
+import { muscleGroupsLabel } from '../muscleGroupLabel';
 import {
   buildExerciseCatalogViewModel,
   type CatalogSortMode,
   type ExerciseCardViewModel,
   type ExerciseSectionViewModel,
 } from '../presenters/buildExerciseCatalogViewModel';
+
+import { ExerciseDetailScreen } from './ExerciseDetailScreen';
 
 // Seção da SectionList: `data` vazio quando o grupo está colapsado, então só
 // os cards de grupos expandidos (e visíveis) montam suas thumbs de GIF.
@@ -53,12 +58,18 @@ export function ExerciseCatalogScreen({
   onAddAlternativa,
   onRemoveAlternativa,
   onViewHistorico,
-}: ExerciseCatalogControllerState) {
+  detalheId = null,
+  onMudarDetalhe,
+}: ExerciseCatalogControllerState & {
+  /** O exercício com a página aberta. */
+  detalheId?: string | null;
+  onMudarDetalhe?: (id: string | null) => void;
+}) {
   const c = useTheme();
   const t = useT();
   const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
-  const [search, setSearch] = useState('');
+  const busca = useBuscaDoCatalogo();
   const [showSubstPicker, setShowSubstPicker] = useState(false);
   const [substSearch, setSubstSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
@@ -72,6 +83,42 @@ export function ExerciseCatalogScreen({
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set());
 
   const isEditing = editingExerciseId !== null;
+  // #163: o formulário só abre sob demanda — busca e grupos ficam no topo da aba.
+  const [formAberto, setFormAberto] = useState(false);
+  // Erro fechado pela pessoa; um erro novo (depois de limpo) volta a aparecer.
+  const [erroFechado, setErroFechado] = useState<string | null>(null);
+  useEffect(() => { if (!errorMessage) setErroFechado(null); }, [errorMessage]);
+  const mostrarFormulario = isEditing || formAberto || (Boolean(errorMessage) && errorMessage !== erroFechado);
+  const fecharFormulario = () => {
+    setFormAberto(false);
+    setErroFechado(errorMessage);
+    if (isEditing) onCancelEdit();
+  };
+  // Como o exercício estava ao abrir a edição: só o que mudou desde então se perde
+  // ao sair ("Novo exercício" guarda o rascunho, então não precisa perguntar).
+  const [aoAbrirEdicao, setAoAbrirEdicao] = useState({ id: editingExerciseId, draft });
+  if (aoAbrirEdicao.id !== editingExerciseId) setAoAbrirEdicao({ id: editingExerciseId, draft });
+  const edicaoAlterada = isEditing
+    && (Object.keys(draft) as (keyof typeof draft)[]).some((campo) => draft[campo] !== aoAbrirEdicao.draft[campo]);
+  const [confirmandoSaida, setConfirmandoSaida] = useState(false);
+  const sairDoFormulario = () => {
+    if (isSubmitting) return;
+    if (edicaoAlterada) setConfirmandoSaida(true);
+    else fecharFormulario();
+  };
+  // Buscando, o banner, o "Novo exercício" e os filtros saem do caminho: sem
+  // isto nenhum resultado cabia acima do teclado.
+  const buscando = busca.ativa && !mostrarFormulario;
+  const listaRef = useRef<SectionList<ExerciseCardViewModel, CatalogListSection>>(null);
+  useEffect(() => {
+    if (buscando) listaRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: false });
+  }, [buscando]);
+  // O formulário de edição fica no topo da lista: sem isto, "Editar" num cartão lá embaixo parecia não fazer nada.
+  useEffect(() => {
+    if (editingExerciseId) listaRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: false });
+  }, [editingExerciseId]);
+  useFecharComVoltar(buscando, busca.sair);
+  useFecharComVoltar(mostrarFormulario && detalheId === null, sairDoFormulario);
   const canSubmit = draft.name.trim().length > 0 && draft.groupMuscle.trim().length > 0 && !isSubmitting;
 
   // Opções únicas derivadas do catálogo real
@@ -80,7 +127,7 @@ export function ExerciseCatalogScreen({
     [exercises]
   );
   const availableEquipments = useMemo(
-    () => [...new Set(exercises.map((e) => e.equipment).filter((eq): eq is string => !!eq))].sort(),
+    () => opcoesDeEquipamento(exercises.map((e) => e.equipment)),
     [exercises]
   );
   const musculoAlvoOptions = useMemo(
@@ -105,7 +152,7 @@ export function ExerciseCatalogScreen({
   const preFilteredExercises = useMemo(
     () => exercises
       .filter((e) => !filterCategory || e.category === filterCategory)
-      .filter((e) => !filterEquipment || e.equipment === filterEquipment),
+      .filter((e) => !filterEquipment || chaveDeEquipamento(e.equipment) === filterEquipment),
     [exercises, filterCategory, filterEquipment]
   );
 
@@ -120,12 +167,22 @@ export function ExerciseCatalogScreen({
     [exercises]
   );
 
+  const detalhe = detalheId === null ? undefined : exercisesById.get(detalheId);
+  // Ao voltar do histórico o catálogo recarrega: espera por ele em vez de piscar a lista.
+  const esperandoDetalhe = detalheId !== null && !detalhe && isLoading;
+  const detalheSumiu = detalheId !== null && !detalhe && !isLoading;
+  useEffect(() => { if (detalheSumiu) onMudarDetalhe?.(null); }, [detalheSumiu, onMudarDetalhe]);
+  const abrirDetalhe = useMemo(
+    () => onMudarDetalhe && ((id: string) => { Keyboard.dismiss(); onMudarDetalhe(id); }),
+    [onMudarDetalhe]
+  );
+
   // Aplica busca por texto sobre as sections já filtradas
-  const activeSearch = search.trim();
+  const activeSearch = busca.texto.trim();
   const hasAnyFilter = activeSearch.length > 0 || !!filterCategory || !!filterEquipment;
   const filteredSections = useMemo(() => {
     if (activeSearch.length === 0) return viewModel.sections;
-    return viewModel.sections
+    const comResultado = viewModel.sections
       .map((section) => ({
         ...section,
         cards: section.cards.filter((card) =>
@@ -140,6 +197,7 @@ export function ExerciseCatalogScreen({
         ),
       }))
       .filter((section) => section.cards.length > 0);
+    return gruposComExatosPrimeiro(activeSearch, comResultado, 'cards', (card) => ({ name: card.title, nameVariations: card.nameVariations }));
   }, [viewModel, activeSearch]);
 
   const handleViewMedia = useCallback(
@@ -200,34 +258,47 @@ export function ExerciseCatalogScreen({
         onSelectEdit={onSelectEdit}
         onViewHistorico={onViewHistorico}
         onViewMedia={handleViewMedia}
+        onViewDetalhe={abrirDetalhe}
         onDelete={async (id) => setConfirmDeleteId(id)}
       />
     ),
-    [editingExerciseId, deletingId, exercisesById, onSelectEdit, onViewHistorico, handleViewMedia]
+    [editingExerciseId, deletingId, exercisesById, onSelectEdit, onViewHistorico, handleViewMedia, abrirDetalhe]
   );
 
   // Elemento (não componente) para o ListHeaderComponent: evita remontagem do
   // formulário/busca a cada render, o que faria o teclado fechar ao digitar.
   const listHeader = (
     <View style={styles.headerContent}>
-      <View style={styles.heroCard}>
-        <Text style={styles.eyebrow}>{t('exercises.catalog.eyebrow')}</Text>
-        <Text style={styles.title}>{t('exercises.catalog.title')}</Text>
-        <Text style={styles.description}>
-          {t('exercises.catalog.description')}
-        </Text>
-      </View>
+      {buscando ? null : (
+        <View style={styles.heroCard}>
+          <Text style={styles.eyebrow}>{t('exercises.catalog.eyebrow')}</Text>
+          <Text style={styles.title}>{t('exercises.catalog.title')}</Text>
+          <Text style={styles.description}>
+            {t('exercises.catalog.description')}
+          </Text>
+        </View>
+      )}
 
+      {buscando ? null : !mostrarFormulario ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setFormAberto(true)}
+          style={({ pressed }) => [styles.novoExercicioBtn, pressed ? styles.primaryButtonPressed : null]}
+        >
+          <Text style={styles.novoExercicioBtnText}>{`+ ${t('exercises.catalog.newFormTitle')}`}</Text>
+        </Pressable>
+      ) : (
       <View style={styles.formCard}>
         <View style={styles.formHeader}>
           <Text style={styles.sectionTitle}>
             {isEditing ? t('exercises.catalog.editingFormTitle') : t('exercises.catalog.newFormTitle')}
           </Text>
-          {isEditing ? (
-            <Pressable onPress={onCancelEdit} hitSlop={8}>
-              <Text style={styles.cancelLink}>{t('common.cancel')}</Text>
-            </Pressable>
-          ) : null}
+          <Pressable
+            onPress={sairDoFormulario}
+            hitSlop={8}
+          >
+            <Text style={styles.cancelLink}>{t('common.cancel')}</Text>
+          </Pressable>
         </View>
 
         {errorMessage ? (
@@ -266,8 +337,8 @@ export function ExerciseCatalogScreen({
                 ]}
               >
                 <View style={styles.flex1}>
-                  <Text style={styles.suggestionName}>{ex.name}</Text>
-                  <Text style={styles.suggestionMeta}>{ex.category ? `${ex.groupMuscles.join(', ')} · ${ex.category}` : ex.groupMuscles.join(', ')}</Text>
+                  <Text style={styles.suggestionName}>{exerciseNameLabel(ex.name)}</Text>
+                  <Text style={styles.suggestionMeta}>{ex.category ? `${muscleGroupsLabel(ex.groupMuscles, locale)} · ${metadataLabel('category', ex.category, locale)}` : muscleGroupsLabel(ex.groupMuscles, locale)}</Text>
                 </View>
                 <Text style={styles.suggestionEditHint}>{t('exercises.catalog.editArrow')}</Text>
               </Pressable>
@@ -296,61 +367,11 @@ export function ExerciseCatalogScreen({
           formatOption={(v) => metadataLabel('equipment', v, locale)}
         />
 
-        <Text style={styles.helperText}>
-          {t('exercises.form.biomecanicoHelper')}
-        </Text>
-
-        <ChipPicker
-          label={t('exercises.form.padraoMovimento')}
-          options={MOVEMENT_PATTERNS}
-          customPlaceholder={t('exercises.form.padraoMovimentoPlaceholder')}
-          value={draft.movementPattern}
-          onChange={(value) => onChangeField('movementPattern', value)}
-          formatOption={(v) => metadataLabel('movementPattern', v, locale)}
+        <MaisDetalhesDoExercicio
+          key={editingExerciseId ?? 'novo'}
+          {...{ draft, editingExerciseId, onChangeField, onChangeMediaLocal }}
+          musculosDoCatalogo={musculoAlvoOptions}
         />
-        <ChipPicker
-          label={t('exercises.form.tipoExecucao')}
-          options={EXECUTION_TYPES}
-          allowCustom={false}
-          value={draft.executionType}
-          onChange={(value) => onChangeField('executionType', value)}
-          formatOption={(v) => metadataLabel('executionType', v, locale)}
-        />
-        <ChipPicker
-          label={t('exercises.form.equipamentoPrincipal')}
-          options={PRIMARY_EQUIPMENTS}
-          customPlaceholder={t('exercises.form.equipamentoPrincipalPlaceholder')}
-          value={draft.primaryEquipment}
-          onChange={(value) => onChangeField('primaryEquipment', value)}
-          formatOption={(v) => metadataLabel('primaryEquipment', v, locale)}
-        />
-        <ChipPicker
-          label={t('exercises.form.equipamentoSecundario')}
-          options={PRIMARY_EQUIPMENTS}
-          customPlaceholder={t('exercises.form.equipamentoSecundarioPlaceholder')}
-          value={draft.secondaryEquipment}
-          onChange={(value) => onChangeField('secondaryEquipment', value)}
-          formatOption={(v) => metadataLabel('secondaryEquipment', v, locale)}
-        />
-        <MultiChipPicker
-          label={t('exercises.form.musculosAlvo')}
-          options={musculoAlvoOptions}
-          placeholder={t('exercises.form.musculosAlvoPlaceholder')}
-          customPlaceholder={t('exercises.form.musculoNomePlaceholder')}
-          required={false}
-          value={draft.musculoAlvo}
-          onChange={(value) => onChangeField('musculoAlvo', value)}
-        />
-
-        <MediaFields
-          exercicioId={editingExerciseId}
-          mediaOnline={draft.mediaOnline}
-          mediaLocal={draft.mediaLocal}
-          onChangeOnline={(v) => onChangeField('mediaOnline', v)}
-          onChangeLocal={onChangeMediaLocal}
-        />
-
-        <Text style={styles.helperText}>{t('exercises.form.cargaHelper')}</Text>
 
         {/* ── Exercícios substitutos (only when editing) ── */}
         {isEditing ? (
@@ -364,7 +385,7 @@ export function ExerciseCatalogScreen({
               <View style={styles.substChips}>
                 {alternativas.map((alt) => (
                   <View key={alt.id} style={styles.substChip}>
-                    <Text style={styles.substChipText} numberOfLines={1}>{alt.name}</Text>
+                    <Text style={styles.substChipText} numberOfLines={1}>{exerciseNameLabel(alt.name)}</Text>
                     <Pressable
                       onPress={() => { void onRemoveAlternativa(alt.id); }}
                       hitSlop={6}
@@ -397,15 +418,12 @@ export function ExerciseCatalogScreen({
                 <Pressable onPress={() => setShowSubstPicker(false)} style={styles.substCancelBtn}>
                   <Text style={styles.substCancelText}>{t('common.cancel')}</Text>
                 </Pressable>
-                {exercises
+                {primeiroOsExatos(substSearch, exercises
                   .filter((ex) =>
                     ex.id !== editingExerciseId &&
                     !alternativas.some((a) => a.id === ex.id) &&
-                    (substSearch.length === 0 ||
-                      ex.name.toLowerCase().includes(substSearch.toLowerCase()) ||
-                      ex.groupMuscles.join(', ').toLowerCase().includes(substSearch.toLowerCase()) ||
-                      ex.nameVariations.some((v) => v.toLowerCase().includes(substSearch.toLowerCase())))
-                  )
+                    matchesExerciseQuery(substSearch, ex)
+                  ), (ex) => ex)
                   .slice(0, 8)
                   .map((ex) => (
                     <Pressable
@@ -417,8 +435,8 @@ export function ExerciseCatalogScreen({
                       }}
                       style={({ pressed }) => [styles.substPickerRow, pressed ? { opacity: 0.75 } : null]}
                     >
-                      <Text style={styles.substPickerName} numberOfLines={1}>{ex.name}</Text>
-                      <Text style={styles.substPickerMeta}>{ex.groupMuscles.join(', ')}</Text>
+                      <Text style={styles.substPickerName} numberOfLines={1}>{exerciseNameLabel(ex.name)}</Text>
+                      <Text style={styles.substPickerMeta}>{muscleGroupsLabel(ex.groupMuscles, locale)}</Text>
                     </Pressable>
                   ))}
               </View>
@@ -447,6 +465,7 @@ export function ExerciseCatalogScreen({
           </Text>
         </Pressable>
       </View>
+      )}
 
       {isLoading ? (
         <ActivityIndicator size="small" color={c.accent} style={styles.loading} />
@@ -457,71 +476,68 @@ export function ExerciseCatalogScreen({
       ) : (
         <>
           {/* Barra de busca no catálogo */}
-          <TextInput
-            style={styles.searchInput}
-            placeholder={t('exercises.catalog.searchPlaceholder')}
-            placeholderTextColor={c.inputPlaceholder}
-            value={search}
-            onChangeText={setSearch}
-            clearButtonMode="while-editing"
-          />
+          <CampoDeBusca busca={busca} />
 
-          {/* Toggle de ordenação */}
-          <View style={styles.sortRow}>
-            <Text style={styles.filterLabel}>{t('exercises.catalog.ordemLabel')}</Text>
-            <Pressable
-              onPress={() => setSortMode('nome')}
-              style={[styles.filterChip, sortMode === 'nome' ? styles.filterChipActive : null]}
-            >
-              <Text style={[styles.filterChipText, sortMode === 'nome' ? styles.filterChipTextActive : null]}>
-                {t('exercises.catalog.sortAZ')}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setSortMode('ultimo_uso')}
-              style={[styles.filterChip, sortMode === 'ultimo_uso' ? styles.filterChipActive : null]}
-            >
-              <Text style={[styles.filterChipText, sortMode === 'ultimo_uso' ? styles.filterChipTextActive : null]}>
-                {t('exercises.catalog.sortUltimoUso')}
-              </Text>
-            </Pressable>
-          </View>
-
-          {/* Chips de filtro — categoria */}
-          {availableCategories.length > 0 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-              <Text style={styles.filterLabel}>{t('exercises.catalog.catLabel')}</Text>
-              {availableCategories.map((cat) => (
+          {buscando ? null : (
+            <>
+              {/* Toggle de ordenação */}
+              <View style={styles.sortRow}>
+                <Text style={styles.filterLabel}>{t('exercises.catalog.ordemLabel')}</Text>
                 <Pressable
-                  key={cat}
-                  onPress={() => setFilterCategory(filterCategory === cat ? '' : cat)}
-                  style={[styles.filterChip, filterCategory === cat ? styles.filterChipActive : null]}
+                  onPress={() => setSortMode('nome')}
+                  style={[styles.filterChip, sortMode === 'nome' ? styles.filterChipActive : null]}
                 >
-                  <Text style={[styles.filterChipText, filterCategory === cat ? styles.filterChipTextActive : null]}>
-                    {metadataLabel('category', cat, locale)}
+                  <Text style={[styles.filterChipText, sortMode === 'nome' ? styles.filterChipTextActive : null]}>
+                    {t('exercises.catalog.sortAZ')}
                   </Text>
                 </Pressable>
-              ))}
-            </ScrollView>
-          ) : null}
-
-          {/* Chips de filtro — equipamento */}
-          {availableEquipments.length > 0 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-              <Text style={styles.filterLabel}>{t('exercises.catalog.equipLabel')}</Text>
-              {availableEquipments.map((eq) => (
                 <Pressable
-                  key={eq}
-                  onPress={() => setFilterEquipment(filterEquipment === eq ? '' : eq)}
-                  style={[styles.filterChip, filterEquipment === eq ? styles.filterChipActive : null]}
+                  onPress={() => setSortMode('ultimo_uso')}
+                  style={[styles.filterChip, sortMode === 'ultimo_uso' ? styles.filterChipActive : null]}
                 >
-                  <Text style={[styles.filterChipText, filterEquipment === eq ? styles.filterChipTextActive : null]}>
-                    {metadataLabel('equipment', eq, locale)}
+                  <Text style={[styles.filterChipText, sortMode === 'ultimo_uso' ? styles.filterChipTextActive : null]}>
+                    {t('exercises.catalog.sortUltimoUso')}
                   </Text>
                 </Pressable>
-              ))}
-            </ScrollView>
-          ) : null}
+              </View>
+
+              {/* Chips de filtro — categoria */}
+              {availableCategories.length > 0 ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                  <Text style={styles.filterLabel}>{t('exercises.catalog.catLabel')}</Text>
+                  {availableCategories.map((cat) => (
+                    <Pressable
+                      key={cat}
+                      onPress={() => setFilterCategory(filterCategory === cat ? '' : cat)}
+                      style={[styles.filterChip, filterCategory === cat ? styles.filterChipActive : null]}
+                    >
+                      <Text style={[styles.filterChipText, filterCategory === cat ? styles.filterChipTextActive : null]}>
+                        {metadataLabel('category', cat, locale)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              ) : null}
+
+              {/* Chips de filtro — equipamento */}
+              {availableEquipments.length > 0 ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                  <Text style={styles.filterLabel}>{t('exercises.catalog.equipLabel')}</Text>
+                  {availableEquipments.map(({ chave, valor }) => (
+                    <Pressable
+                      key={chave}
+                      onPress={() => setFilterEquipment(filterEquipment === chave ? '' : chave)}
+                      style={[styles.filterChip, filterEquipment === chave ? styles.filterChipActive : null]}
+                    >
+                      <Text style={[styles.filterChipText, filterEquipment === chave ? styles.filterChipTextActive : null]}>
+                        {metadataLabel('equipment', valor, locale)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              ) : null}
+            </>
+          )}
 
           {/* Botão limpar filtros */}
           {(filterCategory || filterEquipment) ? (
@@ -545,8 +561,24 @@ export function ExerciseCatalogScreen({
 
   return (
     <>
+      {detalhe ? (
+        <ExerciseDetailScreen
+          key={detalhe.id}
+          exercicio={detalhe}
+          ultima={ultimosPesos.get(detalhe.id)}
+          excluindo={deletingId === detalhe.id}
+          erro={errorMessage}
+          onVoltar={() => onMudarDetalhe?.(null)}
+          onHistorico={() => onViewHistorico(detalhe.id, detalhe.name)}
+          onEditar={() => { onMudarDetalhe?.(null); onSelectEdit(detalhe); }}
+          onExcluir={() => setConfirmDeleteId(detalhe.id)}
+        />
+      ) : null}
+      {esperandoDetalhe ? <View style={styles.screen}><ActivityIndicator size="large" color={c.accent} style={styles.loading} /></View> : null}
+      {/* Com a página aberta a lista só se esconde: a busca e a rolagem continuam onde estavam. */}
       <SectionList
-        style={styles.screen}
+        ref={listaRef}
+        style={[styles.screen, detalhe || esperandoDetalhe ? styles.escondida : null]}
         contentContainerStyle={styles.content}
         sections={listSections}
         keyExtractor={keyExtractor}
@@ -554,6 +586,8 @@ export function ExerciseCatalogScreen({
         renderSectionHeader={renderSectionHeader}
         ListHeaderComponent={listHeader}
         stickySectionHeadersEnabled={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={buscando ? 'on-drag' : 'none'}
         initialNumToRender={12}
       />
 
@@ -564,6 +598,13 @@ export function ExerciseCatalogScreen({
           mediaOnline={viewerExercise.mediaOnline}
           mediaLocal={viewerExercise.mediaLocal}
           onClose={() => setViewerExercise(null)}
+        />
+      ) : null}
+
+      {confirmandoSaida ? (
+        <ConfirmarSaida
+          onSair={() => { setConfirmandoSaida(false); fecharFormulario(); }}
+          onFicar={() => setConfirmandoSaida(false)}
         />
       ) : null}
 
@@ -587,6 +628,7 @@ export function ExerciseCatalogScreen({
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.background },
+    escondida: { display: 'none' },
     // Sem `gap` aqui: na SectionList cada linha é filha direta do container de
     // conteúdo; o espaçamento de 18 vive em headerContent e sectionSpacer.
     content: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 40 },
@@ -601,34 +643,25 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     listCard: { backgroundColor: c.card, borderRadius: 24, padding: 20, gap: 14, borderWidth: 1, borderColor: c.cardBorder },
     sectionTitle: { color: c.textPrimary, fontSize: 20, fontWeight: '800' },
     cancelLink: { color: c.accentInk, fontSize: 14, fontWeight: '700' },
-    helperText: { color: c.textSecondary, fontSize: 13, lineHeight: 18 },
     errorBanner: { backgroundColor: c.errorBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: c.error },
     errorBannerText: { color: c.error, fontSize: 14, fontWeight: '700' },
     successMessage: { color: c.success, fontSize: 14, fontWeight: '600' },
+    novoExercicioBtn: { minHeight: 50, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.accent, backgroundColor: c.card },
+    novoExercicioBtnText: { color: c.accentInk, fontSize: 16, fontWeight: '700' },
     primaryButton: { minHeight: 50, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent },
     primaryButtonPressed: { opacity: 0.9 },
     primaryButtonDisabled: { opacity: 0.6 },
     primaryButtonText: { color: c.accentText, fontSize: 15, fontWeight: '800' },
     loading: { marginVertical: 12 },
     emptyState: { color: c.textSecondary, fontSize: 14, lineHeight: 20 },
-    searchInput: {
-      height: 46,
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: c.inputBorder,
-      backgroundColor: c.card,
-      paddingHorizontal: 14,
-      color: c.inputText,
-      fontSize: 14,
-    },
     // Sort + filter chips
     sortRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     filterRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 2 },
     filterLabel: { color: c.textSecondary, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginRight: 2 },
     filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder },
-    filterChipActive: { backgroundColor: c.hero, borderColor: c.hero },
+    filterChipActive: { backgroundColor: c.accent, borderColor: c.accent },
     filterChipText: { color: c.textSecondary, fontSize: 13, fontWeight: '600' },
-    filterChipTextActive: { color: c.heroText, fontWeight: '700' },
+    filterChipTextActive: { color: c.accentText, fontWeight: '700' },
     clearFiltersBtn: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: c.errorBg, borderWidth: 1, borderColor: c.error },
     clearFiltersBtnText: { color: c.error, fontSize: 12, fontWeight: '700' },
     // Name suggestions

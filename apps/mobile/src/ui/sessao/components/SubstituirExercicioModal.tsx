@@ -3,10 +3,16 @@ import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { CandidatoSubstituto } from '../../../application/sessoes/use-cases/SugerirSubstitutosUseCase';
-import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
+import { matchesExerciseQuery, primeiroOsExatos } from '../../../domain/exercises/matchesExerciseQuery';
 import type { SubstituicaoMotivo } from '../../../domain/sessoes/entities/SessaoExercicio';
+import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
+import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
+import { muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
+import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
+import { formatNumber } from '../../shared/i18n/formatters';
+import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
 
 const LIMITE_CATALOGO = 30;
@@ -41,7 +47,8 @@ export function SubstituirExercicioModal({ visible, candidatos, onConfirmar, onF
         secondaryEquipment: item.exercicio.secondaryEquipment,
       });
 
-    const candidatosFiltrados = temBusca ? naoCatalogo.filter(candidatoCasa) : naoCatalogo;
+    const candidatosFiltrados = temBusca
+      ? primeiroOsExatos(query, naoCatalogo.filter(candidatoCasa), (item) => item.exercicio) : naoCatalogo;
 
     return {
       predefinidos: candidatosFiltrados.filter((item) => item.predefinido),
@@ -49,7 +56,8 @@ export function SubstituirExercicioModal({ visible, candidatos, onConfirmar, onF
       similares: candidatosFiltrados.filter((item) => !item.predefinido && item.similaridade === 'similar'),
       mesmoGrupo: candidatosFiltrados.filter((item) => !item.predefinido && item.similaridade === 'mesmo_grupo'),
       catalogo: temBusca
-        ? candidatos.filter((item) => item.similaridade === 'catalogo').filter(candidatoCasa).slice(0, LIMITE_CATALOGO)
+        ? primeiroOsExatos(query, candidatos.filter((item) => item.similaridade === 'catalogo' && candidatoCasa(item)), (item) => item.exercicio)
+          .slice(0, LIMITE_CATALOGO)
         : [],
     };
   }, [candidatos, naoCatalogo, query, temBusca]);
@@ -73,7 +81,7 @@ export function SubstituirExercicioModal({ visible, candidatos, onConfirmar, onF
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={fechar}>
-      <View style={styles.overlay}>
+      <AreaComTecladoSoAndroid style={styles.overlay}>
         <View style={styles.sheet}>
           <View style={styles.header}>
             <Text style={styles.title}>{t('sessao.substituir.title')}</Text>
@@ -94,7 +102,8 @@ export function SubstituirExercicioModal({ visible, candidatos, onConfirmar, onF
             />
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+            showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
             {predefinidos.length > 0 ? (
               <>
                 <Text style={[styles.sectionLabel, styles.sectionLabelPredefinido]}>{t('sessao.substituir.predefinidos')}</Text>
@@ -210,7 +219,7 @@ export function SubstituirExercicioModal({ visible, candidatos, onConfirmar, onF
             </View>
           ) : null}
         </View>
-      </View>
+      </AreaComTecladoSoAndroid>
     </Modal>
   );
 }
@@ -228,6 +237,7 @@ function CandidatoRow({
   styles: ReturnType<typeof makeStyles>;
   theme: ReturnType<typeof useTheme>;
 }) {
+  const locale = useLocale();
   const t = useT();
   const ex = candidato.exercicio;
   const [playing, setPlaying] = useState(false);
@@ -254,14 +264,14 @@ function CandidatoRow({
       )}
       <View style={styles.candidatoInfo}>
         <Text style={[styles.candidatoNome, selected ? styles.candidatoNomeSelected : null]} numberOfLines={1}>
-          {ex.name}
+          {exerciseNameLabel(ex.name)}
         </Text>
         <Text style={styles.candidatoMeta}>
-          {ex.groupMuscles.join(', ')}{ex.equipment ? ` · ${ex.equipment}` : ''}
+          {muscleGroupsLabel(ex.groupMuscles, locale)}{ex.equipment ? ` · ${metadataLabel('equipment', ex.equipment, locale)}` : ''}
         </Text>
         {candidato.ultimaExecucao ? (
           <Text style={styles.candidatoUltimo}>
-            {t('sessao.substituir.ultimo', { carga: candidato.ultimaExecucao.cargaKg, reps: candidato.ultimaExecucao.repeticoes })}
+            {t('sessao.substituir.ultimo', { carga: formatNumber(candidato.ultimaExecucao.cargaKg, locale), reps: candidato.ultimaExecucao.repeticoes })}
           </Text>
         ) : null}
       </View>

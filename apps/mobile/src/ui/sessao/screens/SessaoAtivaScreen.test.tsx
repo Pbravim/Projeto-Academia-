@@ -246,7 +246,7 @@ describe('SessaoAtivaScreen', () => {
     expect(renderer.root.findAllByType('AddExercicioSection' as never)).toHaveLength(1);
   });
 
-  it('completes a solo exercicio via the card checkbox, auto-filling missing series', async () => {
+  it('the list has no done checkbox: solo cards get no toggle and nothing is auto-filled', async () => {
     const onRegistrarSeriesEmLote = vi.fn().mockResolvedValue(undefined);
     const onToggleRealizado = vi.fn().mockResolvedValue(undefined);
     let renderer!: ReactTestRenderer;
@@ -263,60 +263,31 @@ describe('SessaoAtivaScreen', () => {
       );
     });
     const card = renderer.root.findByType('ExercicioCard' as never);
-    await act(async () => { await card.props.onToggleRealizado(); });
-    expect(onRegistrarSeriesEmLote).toHaveBeenCalled();
-    expect(onToggleRealizado).toHaveBeenCalledWith('se1');
+    expect(card.props.onToggleRealizado).toBeUndefined();
+    expect(onRegistrarSeriesEmLote).not.toHaveBeenCalled();
+    expect(onToggleRealizado).not.toHaveBeenCalled();
   });
 
-  it('completes a bi-set group via the group checkbox and confirm dialog', async () => {
-    const onRegistrarSeriesEmLote = vi.fn().mockResolvedValue(undefined);
-    const onToggleRealizadoGrupo = vi.fn().mockResolvedValue(undefined);
-    let renderer!: ReactTestRenderer;
-    await act(async () => {
-      renderer = TestRenderer.create(
-        createElement(SessaoAtivaScreen, baseState({
-          detalhe: {
-            sessao: { id: 's1', treinoId: 't1', treinoNomeSnapshot: 'Treino A', dataHoraInicio: '2026-05-21T10:00:00.000Z', dataHoraFim: null, status: 'em_andamento' } as never,
-            exercicios: [
-              exercicioItem('se1', { grupoId: 'g1', metodo: 'drop_set', seriesRecomendadas: 1 }),
-              exercicioItem('se2', { grupoId: 'g1', metodo: 'drop_set', seriesRecomendadas: 1 }),
-            ],
-          },
-          onRegistrarSeriesEmLote,
-          onToggleRealizadoGrupo,
-        })),
-      );
-    });
-    const checkbox = renderer.root.find((n) => n.type === 'Pressable' && n.props.accessibilityRole === 'checkbox');
-    await act(async () => { checkbox.props.onPress(); });
-    const confirmDialog = renderer.root
-      .findAllByType('ConfirmDialog' as never)
-      .find((d) => typeof d.props.title === 'string' && d.props.title.length > 0)!;
-    await act(async () => { await confirmDialog.props.onConfirm(); });
-    expect(onRegistrarSeriesEmLote).toHaveBeenCalled();
-    expect(onToggleRealizadoGrupo).toHaveBeenCalledWith(['se1', 'se2']);
-  });
-
-  it('toggles an already-realizado group back via the checkbox without a confirm dialog', async () => {
-    const onToggleRealizadoGrupo = vi.fn().mockResolvedValue(undefined);
-    let renderer!: ReactTestRenderer;
-    await act(async () => {
-      renderer = TestRenderer.create(
-        createElement(SessaoAtivaScreen, baseState({
-          detalhe: {
-            sessao: { id: 's1', treinoId: 't1', treinoNomeSnapshot: 'Treino A', dataHoraInicio: '2026-05-21T10:00:00.000Z', dataHoraFim: null, status: 'em_andamento' } as never,
-            exercicios: [
-              exercicioItem('se1', { grupoId: 'g1', metodo: 'drop_set', realizado: true }),
-              exercicioItem('se2', { grupoId: 'g1', metodo: 'drop_set', realizado: true }),
-            ],
-          },
-          onToggleRealizadoGrupo,
-        })),
-      );
-    });
-    const checkbox = renderer.root.find((n) => n.type === 'Pressable' && n.props.accessibilityRole === 'checkbox');
-    await act(async () => { await checkbox.props.onPress(); });
-    expect(onToggleRealizadoGrupo).toHaveBeenCalledWith(['se1', 'se2']);
+  it('group cards have no done checkbox, whether the group is open or realizado', async () => {
+    for (const realizado of [false, true]) {
+      let renderer!: ReactTestRenderer;
+      await act(async () => {
+        renderer = TestRenderer.create(
+          createElement(SessaoAtivaScreen, baseState({
+            detalhe: {
+              sessao: { id: 's1', treinoId: 't1', treinoNomeSnapshot: 'Treino A', dataHoraInicio: '2026-05-21T10:00:00.000Z', dataHoraFim: null, status: 'em_andamento' } as never,
+              exercicios: [
+                exercicioItem('se1', { grupoId: 'g1', metodo: 'drop_set', realizado }),
+                exercicioItem('se2', { grupoId: 'g1', metodo: 'drop_set', realizado }),
+              ],
+            },
+          })),
+        );
+      });
+      expect(renderer.root.findAll((n) => n.type === 'Pressable' && n.props.accessibilityRole === 'checkbox')).toHaveLength(0);
+      const marcas = renderer.root.findAll((n) => n.type === 'Text' && n.props.children === '✓');
+      expect(marcas).toHaveLength(realizado ? 1 : 0);
+    }
   });
 
   it('exercises the solo detalhe callbacks (finalizar, back, confirmar substituicao)', async () => {

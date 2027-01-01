@@ -13,9 +13,9 @@ existir em `gifAssets.ts`. Exercício **com mídia** = chave resolvida em `gifAs
 
 | Métrica | Valor |
 | --- | --- |
-| Exercícios no catálogo (seeds) | 518 |
-| Com mídia | 200 (38,6%) |
-| Sem mídia | 318 (61,4%) |
+| Exercícios no catálogo (seeds) | 530 |
+| Com mídia | 200 (37,7%) |
+| Sem mídia | 330 (62,3%) |
 | GIFs no pacote (`gifAssets.ts`) | 206 |
 | Thumbs no pacote (`thumbAssets.ts`) | 206 |
 | GIFs do pacote sem exercício apontando | 0 |
@@ -23,7 +23,7 @@ existir em `gifAssets.ts`. Exercício **com mídia** = chave resolvida em `gifAs
 | Exercícios com GIF mas sem thumb | 0 |
 | Seeds que reaproveitam linha das migrations pelo nome | 1 |
 | Exercícios só das migrations, sem seed (fora dos totais acima) | 15 (15 com mídia) |
-| Catálogo no app em instalação limpa (seeds + só-migrations) | 533 (215 com mídia) |
+| Catálogo no app em instalação limpa (seeds + só-migrations) | 545 (215 com mídia) |
 
 ## Por grupo muscular
 
@@ -37,19 +37,19 @@ Grupo = primeiro item de `group_muscles` (o mesmo critério de agrupamento do ca
 | Aquecimento | 23 | 0 | 23 |
 | Biceps | 27 | 14 | 13 |
 | Cardio | 34 | 0 | 34 |
-| Costas | 50 | 35 | 15 |
-| Gluteos | 14 | 9 | 5 |
+| Costas | 52 | 35 | 17 |
+| Gluteos | 16 | 9 | 7 |
 | Lombar | 1 | 1 | 0 |
 | Mobilidade | 39 | 0 | 39 |
 | Ombros | 44 | 22 | 22 |
 | Panturrilha | 6 | 4 | 2 |
-| Peito | 67 | 34 | 33 |
-| Posterior | 17 | 11 | 6 |
-| Quadriceps | 33 | 20 | 13 |
+| Peito | 69 | 34 | 35 |
+| Posterior | 19 | 11 | 8 |
+| Quadriceps | 37 | 20 | 17 |
 | Reabilitacao | 65 | 0 | 65 |
 | Trapezio | 1 | 0 | 1 |
 | Triceps | 37 | 27 | 10 |
-| **Total** | 518 | 200 | 318 |
+| **Total** | 530 | 200 | 330 |
 
 ## GIFs de baixa qualidade
 
@@ -58,7 +58,7 @@ Não há métrica de qualidade por arquivo. Por decisão registrada em
 baixa qualidade e serão substituídos — ou seja, os 200 exercícios "com mídia" acima também
 entram no escopo de substituição da issue #30, com prioridade menor que os sem mídia.
 
-## Exercícios sem mídia (318)
+## Exercícios sem mídia (330)
 
 ### Abdomen (13)
 
@@ -192,7 +192,7 @@ entram no escopo de substituição da issue #30, com prioridade menor que os sem
 | seed-ex-170 | Remo Ergometro Intervalado | cardio_hiit_funcional.json |
 | seed-ex-171 | Shuttle Run | cardio_hiit_funcional.json |
 
-### Costas (15)
+### Costas (17)
 
 | Id | Nome | Seed |
 | --- | --- | --- |
@@ -211,8 +211,10 @@ entram no escopo de substituição da issue #30, com prioridade menor que os sem
 | seed-ex-321 | Remada TRX | forca_suspension_trainer.json |
 | seed-ex-341 | Pullover na Maquina | forca_maquinas_especializadas.json |
 | seed-ex-375 | Puxada Alta com Elastico | forca_elastico_funcional.json |
+| seed-ex-417 | Remada Articulada Unilateral | costas_pull_horizontal.json |
+| seed-ex-418 | Puxada Articulada Unilateral | costas_pull_vertical.json |
 
-### Gluteos (5)
+### Gluteos (7)
 
 | Id | Nome | Seed |
 | --- | --- | --- |
@@ -221,6 +223,8 @@ entram no escopo de substituição da issue #30, com prioridade menor que os sem
 | seed-ex-121 | Gluteo na Maquina | posterior_gluteos.json |
 | seed-ex-343 | Hiperextensao Reversa | forca_maquinas_especializadas.json |
 | seed-ex-344 | Hack Squat Reverso | forca_maquinas_especializadas.json |
+| seed-ex-421 | Elevacao Pelvica na Maquina | posterior_gluteos.json |
+| seed-ex-422 | Abducao de Quadril na Polia | posterior_gluteos.json |
 
 ### Mobilidade (39)
 
@@ -300,7 +304,7 @@ entram no escopo de substituição da issue #30, com prioridade menor que os sem
 | seed-ex-129 | Panturrilha no Leg Press | panturrilha.json |
 | seed-ex-130 | Panturrilha Donkey | panturrilha.json |
 
-### Peito (33)
+### Peito (35)
 
 | Id | Nome | Seed |
 | --- | --- | --- |
@@ -337,8 +341,10 @@ entram no escopo de substituição da issue #30, com prioridade menor que os sem
 | seed-ex-372 | Flexao de Braco com Elastico | forca_elastico_funcional.json |
 | seed-ex-373 | Crucifixo com Elastico | forca_elastico_funcional.json |
 | seed-ex-374 | Crossover com Elastico | forca_elastico_funcional.json |
+| seed-ex-419 | Supino Reto Articulado | peito_press.json |
+| seed-ex-420 | Supino Inclinado Articulado | peito_press.json |
 
-### Posterior (6)
+### Posterior (8)
 
 | Id | Nome | Seed |
 | --- | --- | --- |
@@ -348,8 +354,10 @@ entram no escopo de substituição da issue #30, com prioridade menor que os sem
 | seed-ex-317 | Stiff Landmine | forca_landmine.json |
 | seed-ex-330 | Flexao de Pernas TRX | forca_suspension_trainer.json |
 | seed-ex-383 | Levantamento Terra com Elastico | forca_elastico_funcional.json |
+| seed-ex-415 | Cadeira Flexora Unilateral | posterior_gluteos.json |
+| seed-ex-416 | Mesa Flexora Unilateral | posterior_gluteos.json |
 
-### Quadriceps (13)
+### Quadriceps (17)
 
 | Id | Nome | Seed |
 | --- | --- | --- |
@@ -366,6 +374,10 @@ entram no escopo de substituição da issue #30, com prioridade menor que os sem
 | seed-ex-342 | Belt Squat | forca_maquinas_especializadas.json |
 | seed-ex-382 | Agachamento com Elastico | forca_elastico_funcional.json |
 | seed-ex-384 | Sissy Squat com Elastico | forca_elastico_funcional.json |
+| seed-ex-412 | Leg Press Horizontal | quadriceps.json |
+| seed-ex-413 | Leg Press 45 Unilateral | quadriceps.json |
+| seed-ex-414 | Cadeira Extensora Unilateral | quadriceps.json |
+| seed-ex-423 | Agachamento Bulgaro no Smith | quadriceps.json |
 
 ### Reabilitacao (65)
 

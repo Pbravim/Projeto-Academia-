@@ -1,5 +1,5 @@
 {
-  "catalog_version": 1,
+  "catalog_version": 2,
   "exercises": [
     {
       "id": "seed-ex-021",
@@ -262,12 +262,13 @@
     },
     {
       "id": "gif-ex-082",
-      "name": "Rosca Alternada Biarticular",
+      "name": "Rosca na Maquina",
       "name_variations": [
         "Machine Biceps Curl",
-        "Rosca na Maquina",
         "Selectorized Biceps Curl",
-        "Rosca no Aparelho Biarticular"
+        "Rosca no Aparelho Biarticular",
+        "Rosca Alternada Biarticular",
+        "Rosca Alternada na Maquina"
       ],
       "group_muscles": [
         "Biceps"

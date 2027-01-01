@@ -1,4 +1,5 @@
 import { migracoesFichas } from './migracoesFichas';
+import { migracaoUnificarFlexao } from './unificarFlexao';
 
 // Each entry is one migration step. The index+1 equals the PRAGMA user_version stored in the DB
 // after that step runs. Never edit a past migration — add a new one at the end instead.
@@ -699,6 +700,112 @@ export const migrations: string[] = [
      END AS aguardando_substituicao
      FROM dias_plano_conectado d LEFT JOIN fichas_recebidas_locais f
        ON f.conta_id = d.conta_id AND f.id = d.prescricao_id;`,
+
+  // Plano em blocos (#196). `plano_semanal` segue sendo a semana em uso; cada
+  // bloco guarda a sua semana modelo em `plano_bloco_dias` enquanto não é o
+  // bloco aplicado. Todo aparelho ganha um plano padrão de um bloco sem fim,
+  // que é exatamente o Plano da Semana de antes: nada muda para quem não
+  // periodiza. As colunas de sync já nascem aqui.
+  `CREATE TABLE planos (
+     id TEXT PRIMARY KEY NOT NULL,
+     nome TEXT NOT NULL,
+     data_inicio TEXT,
+     ativo INTEGER NOT NULL DEFAULT 1,
+     bloco_aplicado_id TEXT,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL,
+     deleted_at TEXT,
+     dirty INTEGER NOT NULL DEFAULT 1,
+     server_rev INTEGER
+   );
+   CREATE TABLE plano_blocos (
+     id TEXT PRIMARY KEY NOT NULL,
+     plano_id TEXT NOT NULL REFERENCES planos(id) ON DELETE CASCADE,
+     ordem INTEGER NOT NULL,
+     nome TEXT NOT NULL,
+     objetivo TEXT NOT NULL DEFAULT 'livre' CHECK (objetivo IN ('hipertrofia', 'forca', 'resistencia', 'deload', 'livre')),
+     semanas INTEGER CHECK (semanas IS NULL OR semanas >= 1),
+     regra TEXT NOT NULL DEFAULT 'livre' CHECK (regra IN ('dupla', 'linear', 'deload', 'livre')),
+     regra_params TEXT,
+     updated_at TEXT NOT NULL,
+     deleted_at TEXT,
+     dirty INTEGER NOT NULL DEFAULT 1,
+     server_rev INTEGER
+   );
+   CREATE INDEX idx_plano_blocos_plano ON plano_blocos (plano_id, ordem);
+   CREATE TABLE plano_bloco_dias (
+     bloco_id TEXT NOT NULL REFERENCES plano_blocos(id) ON DELETE CASCADE,
+     dia_semana TEXT NOT NULL CHECK (dia_semana IN ('seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom')),
+     treino_id TEXT REFERENCES treinos(id) ON DELETE SET NULL,
+     PRIMARY KEY (bloco_id, dia_semana)
+   );
+   INSERT INTO planos (id, nome, data_inicio, ativo, bloco_aplicado_id, created_at, updated_at)
+     VALUES ('plano-padrao', 'Meu plano', NULL, 1, 'bloco-padrao',
+       strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+   INSERT INTO plano_blocos (id, plano_id, ordem, nome, objetivo, semanas, regra, updated_at)
+     VALUES ('bloco-padrao', 'plano-padrao', 1, 'Bloco 1', 'livre', NULL, 'livre',
+       strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));`,
+
+  // Sync do plano em blocos (#196). O plano padrão que ninguém editou não pode
+  // vencer, por ter sido criado "agora", o plano de verdade guardado na conta:
+  // ele passa a valer como o mais antigo possível. Só sobe para a conta se o
+  // aparelho já tinha uma semana montada; plano padrão vazio não sobe.
+  `UPDATE plano_blocos SET
+     updated_at = '1970-01-01T00:00:00.000Z',
+     dirty = CASE WHEN EXISTS (SELECT 1 FROM plano_semanal WHERE treino_id IS NOT NULL) THEN 1 ELSE 0 END
+   WHERE id = 'bloco-padrao' AND deleted_at IS NULL
+     AND (SELECT COUNT(*) FROM plano_blocos WHERE plano_id = 'plano-padrao') = 1
+     AND julianday(updated_at) - julianday((SELECT created_at FROM planos WHERE id = 'plano-padrao')) < 2.0 / 86400;
+   UPDATE planos SET updated_at = '1970-01-01T00:00:00.000Z', dirty = 0
+   WHERE id = 'plano-padrao' AND deleted_at IS NULL AND data_inicio IS NULL
+     AND julianday(updated_at) - julianday(created_at) < 2.0 / 86400
+     AND (SELECT COUNT(*) FROM plano_blocos WHERE plano_id = 'plano-padrao') = 1;`,
+  // A3: faixa de repetições (teto; execucoes_recomendadas é o piso) e esforço alvo (RIR).
+  `ALTER TABLE treino_exercicios ADD COLUMN execucoes_maximas INTEGER;
+   ALTER TABLE treino_exercicios ADD COLUMN rir_alvo INTEGER;
+   ALTER TABLE sessao_exercicios ADD COLUMN execucoes_maximas INTEGER;
+   ALTER TABLE sessao_exercicios ADD COLUMN rir_alvo INTEGER;`,
+  // A5: medições corporais (circunferências em cm e dobras em mm); `valores` é um JSON só com o que foi preenchido.
+  `CREATE TABLE IF NOT EXISTS medidas_corporais (
+     id TEXT PRIMARY KEY NOT NULL,
+     data_registro TEXT NOT NULL,
+     valores TEXT NOT NULL,
+     observacao TEXT,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL,
+     deleted_at TEXT,
+     dirty INTEGER NOT NULL DEFAULT 1
+   );
+   CREATE INDEX IF NOT EXISTS idx_medidas_corporais_data ON medidas_corporais (data_registro);
+   -- A versão anterior do app pode ter avançado o cursor sem ler as medidas que outro aparelho enviou.
+   DELETE FROM settings WHERE key = '@sync/cursor';`,
+
+  // P3: plano em blocos do personal em uso pelo aluno. O plano guarda de qual plano publicado veio
+  // (e em que versão, para avisar de atualização) e a conta que o adotou. As fichas do personal de
+  // cada dia ficam em `plano_bloco_dias_conectados` enquanto o bloco não é o que está em uso; no
+  // bloco em uso elas moram em `dias_plano_conectado`, como qualquer dia ligado a uma ficha.
+  // A mesma tabela guarda os dias ligados a fichas de um plano que saiu de uso, de qualquer conta.
+  `ALTER TABLE planos ADD COLUMN prescrito_id TEXT;
+   ALTER TABLE planos ADD COLUMN prescrito_versao INTEGER;
+   ALTER TABLE planos ADD COLUMN prescrito_por TEXT;
+   ALTER TABLE planos ADD COLUMN prescrito_conta_id TEXT;
+   CREATE TABLE plano_bloco_dias_conectados (
+     bloco_id TEXT NOT NULL REFERENCES plano_blocos(id) ON DELETE CASCADE,
+     dia_semana TEXT NOT NULL CHECK (dia_semana IN ('seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom')),
+     conta_id TEXT NOT NULL,
+     prescricao_id TEXT NOT NULL,
+     nome TEXT NOT NULL,
+     estado_rev INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (bloco_id, conta_id, dia_semana)
+   );`,
+
+  // Trechos já vividos antes de uma mudança de posição no plano (#254), em JSON: é deles que o
+  // relatório do ciclo conta o passado. `NULL` = nunca houve (o início real é `data_inicio`);
+  // `[]` = o aluno recomeçou a contagem, e isso também precisa subir para a conta.
+  `ALTER TABLE planos ADD COLUMN historico_inicio TEXT;`,
+
+  // A flexão de braço tinha dois IDs (seed-ex-007 e seed-ex-045): fica o do catálogo.
+  migracaoUnificarFlexao,
 ];
 
 /**

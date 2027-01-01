@@ -1,4 +1,5 @@
 import type { SessaoExercicio } from '../entities/SessaoExercicio';
+import type { SessaoStatus } from '../entities/SessaoTreino';
 
 export interface SessaoExercicioRepository {
   save(sessaoExercicio: SessaoExercicio): Promise<void>;
@@ -9,5 +10,6 @@ export interface SessaoExercicioRepository {
   deleteBySessaoId(sessaoId: string): Promise<void>;
   deleteByExercicioId(exercicioId: string): Promise<void>;
   /** Tombstona os exercicios de TODAS as sessoes do treino (cascata do DeleteTreino). */
-  deleteByTreinoId(treinoId: string): Promise<void>;
+  /** Com `status`, só as sessões do treino naquela situação. */
+  deleteByTreinoId(treinoId: string, status?: SessaoStatus): Promise<void>;
 }

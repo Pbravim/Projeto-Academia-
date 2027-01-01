@@ -17,6 +17,10 @@ export interface TreinoExercicioPrimitives {
   duracaoRecomendadaSegundos: number | null;
   distanciaRecomendadaMetros: number | null;
   intensidadeRecomendada: number | null;
+  /** Teto da faixa de repetições; `execucoesRecomendadas` é o piso. Ausente ou nulo = valor único. */
+  execucoesMaximas?: number | null;
+  /** Esforço alvo: repetições na reserva (0 a 5). */
+  rirAlvo?: number | null;
 }
 
 export class TreinoExercicio {

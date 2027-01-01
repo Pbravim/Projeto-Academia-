@@ -67,7 +67,7 @@ const getRow = (table: string, id: string) =>
 
 describe('DeleteTreinoUseCase — cascata completa de tombstones', () => {
   it('tombstona o treino, a sessão e TODOS os filhos da sessão, marcando dirty', async () => {
-    await useCase.execute('tr-1');
+    await useCase.execute('tr-1', { apagarHistorico: true });
 
     for (const [table, id] of [
       ['treinos', 'tr-1'],

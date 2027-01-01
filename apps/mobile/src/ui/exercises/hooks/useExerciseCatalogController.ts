@@ -17,6 +17,9 @@ import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
 import { invalidateMediaCache } from '../../shared/exerciseMedia';
 import { translate, useLocale } from '../../shared/i18n';
 import { useTabActive } from '../../shared/tabActivity';
+import { exerciseNameLabel } from '../exerciseNameLabel';
+
+const semEspacosAMais = (nome: string) => nome.trim().replace(/\s+/g, ' ');
 
 export interface ExerciseDraft {
   name: string;
@@ -158,7 +161,7 @@ export function useExerciseCatalogController(
   const onSelectEdit = useCallback((exercise: ExercisePrimitives) => {
     setEditingExerciseId(exercise.id);
     setDraft({
-      name: exercise.name,
+      name: exerciseNameLabel(exercise.name),
       groupMuscle: exercise.groupMuscles.join(', '),
       category: exercise.category,
       equipment: exercise.equipment ?? '',
@@ -215,8 +218,11 @@ export function useExerciseCatalogController(
     // O draft mantém groupMuscle como string com vírgulas (formato do multi-select);
     // o domínio recebe o array.
     const { groupMuscle: groupMuscleDraft, ...draftRest } = draft;
+    // O formulário mostra o nome com acentos; se a pessoa não mexeu nele, o gravado fica como estava.
+    const gravado = exercises.find((e) => e.id === editingExerciseId)?.name;
     const cleanDraft = {
       ...draftRest,
+      name: gravado !== undefined && semEspacosAMais(draft.name) === exerciseNameLabel(gravado) ? gravado : draft.name,
       groupMuscles: toListOrUndefined(groupMuscleDraft) ?? [],
       category: stripOutro(draft.category),
       equipment: stripOutro(draft.equipment),
@@ -244,7 +250,7 @@ export function useExerciseCatalogController(
         });
         setEditingExerciseId(null);
         setDraft(initialDraft);
-        showFeedback(translate(locale, 'exercises.feedback.updated', { nome: updated.name }));
+        showFeedback(translate(locale, 'exercises.feedback.updated', { nome: exerciseNameLabel(updated.name) }));
       } else {
         const created = await dependencies.createExercise.execute(cleanDraft);
 
@@ -270,7 +276,7 @@ export function useExerciseCatalogController(
           setExercises((prev) => [created, ...prev]);
         });
         setDraft(initialDraft);
-        showFeedback(translate(locale, 'exercises.feedback.created', { nome: created.name }));
+        showFeedback(translate(locale, 'exercises.feedback.created', { nome: exerciseNameLabel(created.name) }));
       }
     } catch (error) {
       dependencies.logger.error('exercise_catalog.submit_failed', error, { draft });

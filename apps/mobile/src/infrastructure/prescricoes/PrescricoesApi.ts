@@ -1,7 +1,7 @@
 import type {
-  AprovarCanaisPecaDivulgacao, AtualizarPrescricao, CriarPecaDivulgacao, DetalhesExercicioPrescrito, DiaDaSemana,
+  AprovarCanaisPecaDivulgacao, AtualizarPlanoPrescrito, AtualizarPrescricao, CriarPecaDivulgacao, DetalhesExercicioPrescrito, DiaDaSemana,
   DiaPlanoAplicado, EnviarPropostaPlanoSemanal, ExercicioDePrescricao, IniciarSessaoPrescrita, PecaDivulgacao,
-  PrescricaoRecebida, PropostaPlanoSemanalRecebida, PublicarPrescricao, RegistroExercicioPrescrito,
+  PlanoPrescritoRecebido, PrescricaoRecebida, PropostaPlanoSemanalRecebida, PublicarPlanoPrescrito, PublicarPrescricao, RegistroExercicioPrescrito,
   ResumoDoAcompanhamento, SessaoPrescritaRecebida, SincronizarSessaoPrescrita, VinculoPublicavel,
 } from '@academia/contracts';
 
@@ -47,6 +47,15 @@ export class PrescricoesApi {
   aplicarDiaProposto(id: string, dia: DiaDaSemana) {
     return this.request<DiaPlanoAplicado>(`/propostas-plano/${encodeURIComponent(id)}/aplicar`, { dia });
   }
+  /** Plano em blocos do personal para o aluno do vínculo (P3). */
+  publicarPlano(dados: PublicarPlanoPrescrito) { return this.request<PlanoPrescritoRecebido>('/planos', dados); }
+  atualizarPlano(id: string, dados: AtualizarPlanoPrescrito) {
+    return this.request<PlanoPrescritoRecebido>(`/planos/${encodeURIComponent(id)}/versoes`, dados);
+  }
+  planosPublicados(vinculoId: string) {
+    return this.request<PlanoPrescritoRecebido[]>(`/planos/publicados?vinculoId=${encodeURIComponent(vinculoId)}`);
+  }
+  planosRecebidos() { return this.request<PlanoPrescritoRecebido[]>('/planos/recebidos'); }
   catalogo(busca: string) {
     return this.request<ExercicioDePrescricao[]>(`/catalogo?busca=${encodeURIComponent(busca)}`);
   }
@@ -138,6 +147,7 @@ export class PrescricoesApi {
       ...opcoes, headers: { ...opcoes.headers, Authorization: authorization }, signal,
     });
     if (response.status === 401) throw new NotAuthenticatedError();
+    if (response.status === 400) throw await recusaDoConteudo(response);
     if (!response.ok) throw new PrescricoesApiError(response.status, response.status === 403 ? await codigoDaRecusa(response) : undefined);
     return response;
   }
@@ -150,5 +160,29 @@ export class PrescricoesApiError extends RecusaApiError {
 }
 
 export { vinculoEmConsulta };
+
+/** A versão nova mexe nos blocos de um plano com posição definida e não disse onde o aluno continua. */
+export class PosicaoDoAlunoObrigatoriaError extends PrescricoesApiError {
+  constructor() {
+    super(400);
+  }
+}
+
+/** O servidor é de antes do objetivo e do período da ficha, e recusou só por causa deles. */
+export class DadosDaFichaNaoAceitosError extends PrescricoesApiError {
+  constructor() {
+    super(400);
+  }
+}
+
+const CAMPO_DESCONHECIDO = /^property (objetivo|vigenciaInicio|vigenciaFim) should not exist$/;
+
+async function recusaDoConteudo(response: Response): Promise<PrescricoesApiError> {
+  const corpo = await response.json().catch(() => null) as { code?: unknown; message?: unknown } | null;
+  if (corpo?.code === 'POSICAO_DO_ALUNO_OBRIGATORIA') return new PosicaoDoAlunoObrigatoriaError();
+  const motivos = Array.isArray(corpo?.message) ? corpo.message : [];
+  const soOsCampos = motivos.length > 0 && motivos.every((motivo) => CAMPO_DESCONHECIDO.test(String(motivo)));
+  return soOsCampos ? new DadosDaFichaNaoAceitosError() : new PrescricoesApiError(400);
+}
 
 export class FormatoMidiaPrescritaError extends Error {}
