@@ -15,6 +15,10 @@ export interface ExercisePrimitives {
   createdAt: string;
   updatedAt: string;
   mediaOnline: string | null;
+  /**
+   * A mídia que este aparelho pode mostrar: um arquivo dele (`file://`) ou a chave de uma embutida no app. O caminho que
+   * a conta guarda, que pode ser de outro aparelho, não sai do repositório.
+   */
   mediaLocal: string | null;
   // biomechanical fields (v17/v20)
   musculoAlvo: string[];

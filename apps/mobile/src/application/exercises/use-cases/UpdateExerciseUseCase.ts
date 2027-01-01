@@ -37,6 +37,11 @@ const mudou = (campo: keyof ExercisePrimitives, antes: ExercisePrimitives, depoi
 const mudouConteudo = (antes: ExercisePrimitives, depois: ExercisePrimitives): boolean =>
   CAMPOS_EDITAVEIS.some((campo) => mudou(campo, antes, depois));
 
+/** O usuário trocou ou removeu a mídia, e não só a encontrou diferente porque um download terminou no meio. */
+function mudouMidia(antes: ExercisePrimitives, { aberto, midiaLocalEscolhida }: UpdateExerciseInput, pedida: string | null): boolean {
+  return pedida !== (aberto ?? antes).mediaLocal || (midiaLocalEscolhida === true && pedida !== null);
+}
+
 /** Só o que o usuário mudou desde que abriu o formulário entra por cima do que está gravado. */
 function aplicarEdicao(atual: ExercisePrimitives, { aberto, midiaLocalEscolhida, ...input }: UpdateExerciseInput, agora: Date): Exercise {
   const pedido = Exercise.update(aberto ?? atual, input, agora);
@@ -87,7 +92,9 @@ export class UpdateExerciseUseCase {
       }
     }
 
+    const midiaPedida = 'mediaLocal' in input ? input.mediaLocal?.trim() || null : (input.aberto ?? currentPrimitives).mediaLocal;
     await this.dependencies.exerciseRepository.save(updated, {
+      midiaLocalMudou: mudouMidia(currentPrimitives, input, midiaPedida),
       // O provisório só guarda o lugar: mesmo editado, recebe o exercício de verdade quando ele chega.
       editadoPeloUsuario: !currentPrimitives.isCustom && !ehProvisorio(currentPrimitives) && mudouConteudo(currentPrimitives, updatedPrimitives),
     });

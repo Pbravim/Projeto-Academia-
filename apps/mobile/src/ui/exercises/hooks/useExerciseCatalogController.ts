@@ -43,6 +43,8 @@ export interface ExerciseCatalogControllerDependencies {
   listExercises: ListExercisesUseCase;
   getUltimasExecucoesValidas: GetUltimasExecucoesValidasUseCase;
   exerciseRepository: ExerciseRepository;
+  /** `repararArquivosLocais` do repositório, a cada leitura do catálogo. */
+  repararMidias?: () => Promise<string[]>;
   logger: AppLogger;
 }
 
@@ -107,7 +109,7 @@ export function useExerciseCatalogController(
   const midiaLocalEscolhidaRef = useRef(false);
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const {
-    escolher: escolherMidia, encerrarFormulario, recuperarPerdidas, limparOrfas, salvarEdicao, salvarNovo, midiaEmPreparo, emPreparoRef, iniciarPreparo,
+    escolher: escolherMidia, encerrarFormulario, repararArquivos, limparOrfas, salvarEdicao, salvarNovo, midiaEmPreparo, emPreparoRef, iniciarPreparo,
     encerrarPreparo,
   } = useMidiaDoFormulario(dependencies);
 
@@ -127,11 +129,11 @@ export function useExerciseCatalogController(
 
   const loadExercises = async () => {
     try {
-      const [lidos, pesosMap] = await Promise.all([
+      await repararArquivos();
+      const [currentExercises, pesosMap] = await Promise.all([
         dependencies.listExercises.execute(),
         dependencies.getUltimasExecucoesValidas.execute(),
       ]);
-      const currentExercises = await recuperarPerdidas(lidos);
       startTransition(() => {
         applyExercises(currentExercises);
         setUltimosPesos(pesosMap);

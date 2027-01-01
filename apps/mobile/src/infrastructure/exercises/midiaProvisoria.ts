@@ -63,18 +63,19 @@ export function apagarMidia(uri: string): void {
   } catch { /* a limpeza da próxima abertura tenta de novo */ }
 }
 
-function listarMidias(): string[] {
+/** `null` se a pasta não pôde ser lida: quem chama não pode concluir que os arquivos não existem. */
+function listarMidias(): string[] | null {
   try {
     const dir = pasta();
     if (!dir.exists) return [];
     return dir.list().filter((item) => item instanceof File).map((item) => item.uri);
   } catch {
-    return [];
+    return null;
   }
 }
 
 /** Os provisórios que já estão na pasta: na abertura do catálogo, são de um formulário que não chegou ao fim. */
-export const listarMidiasProvisorias = (): string[] => listarMidias().filter(ehMidiaProvisoria);
+export const listarMidiasProvisorias = (): string[] => (listarMidias() ?? []).filter(ehMidiaProvisoria);
 
 /** Compara pelo nome: no iOS a pasta do app pode mudar de caminho entre uma versão e outra. */
 export function mesmaMidia(a: string, b: string | null): boolean {
@@ -95,30 +96,19 @@ function midiaJaPromovida(exercicioId: string, mediaLocal: string | null): strin
   }
 }
 
-/** O arquivo de mesmo nome neste aparelho; `null` se o caminho, vindo de outro, não leva a nada aqui. */
-export function midiaDesteAparelho(uri: string): string | null {
-  try {
-    const arquivo = new File(pasta(), nomeDoArquivo(uri));
-    return arquivo.exists ? arquivo.uri : null;
-  } catch {
-    return null;
-  }
-}
+/**
+ * O que vem depois do id no nome de um arquivo do exercício: `_local`, da galeria, com a data da troca (`promoverMidia`) ou
+ * sem ela (versões anteriores); `_baixada`, de um download; ou nada, de um download ou de um exercício recém-criado.
+ */
+const RESTO_DO_NOME = /^(?:(_local)(?:-(\d+)-[a-z0-9]+)?|_baixada-(\d+)-[a-z0-9]+)?\.\w{1,5}$/;
 
-/** O que vem depois de `<id>_local` no nome definitivo: a data da troca (`promoverMidia`) ou nada, em versões anteriores. */
-const RESTO_DO_NOME = /^(?:-(\d+)-[a-z0-9]+)?\.\w{1,5}$/;
-
-function midiaMaisRecente(exercicioId: string, arquivos: string[]): string | null {
-  let achada: string | null = null;
-  let dataDaAchada = -1;
-  for (const uri of arquivos) {
+/** Os arquivos do exercício, primeiro os da galeria, e em cada grupo do mais novo para o mais antigo. */
+function arquivosDoExercicio(id: string, arquivos: string[]): string[] {
+  return arquivos.flatMap((uri) => {
     const nome = nomeDoArquivo(uri);
-    const resto = nome.startsWith(`${exercicioId}_local`) ? RESTO_DO_NOME.exec(nome.slice(`${exercicioId}_local`.length)) : null;
-    if (!resto) continue;
-    const data = Number(resto[1] ?? 0);
-    if (data > dataDaAchada) [achada, dataDaAchada] = [uri, data];
-  }
-  return achada;
+    const partes = nome.startsWith(id) ? RESTO_DO_NOME.exec(nome.slice(id.length)) : null;
+    return partes ? [{ uri, daGaleria: partes[1] ? 1 : 0, data: Number(partes[2] ?? partes[3] ?? 0) }] : [];
+  }).sort((a, b) => b.daGaleria - a.daGaleria || b.data - a.data).map((a) => a.uri);
 }
 
 function naoExiste(uri: string): boolean {
@@ -129,33 +119,44 @@ function naoExiste(uri: string): boolean {
   }
 }
 
+/** `daConta`: o que o sync guarda em `media_local`. */
+export interface MidiaDoExercicio { id: string; arquivoLocal: string | null; daConta: string | null }
+export interface TrocaDeArquivo { id: string; de: string | null; para: string | null }
+
 /**
- * O arquivo do exercício neste aparelho: o do caminho gravado ou, se ele não existe, o que ficou no lugar. `null` se não
- * há nenhum. É a única regra: vale na abertura do catálogo e ao receber o exercício da conta.
+ * O que mudar em `arquivo_local` para ele corresponder ao disco. Só compara nomes: nada é apagado. `null` se a pasta não
+ * pôde ser lida.
+ *
+ * - O gravado não existe: vale o de mesmo nome (a pasta do app muda de lugar no iOS), senão o mais recente do exercício.
+ *   Sem nenhum, fica vazio.
+ * - Não há gravado: vale o de mesmo nome do caminho que a conta guarda. Com `religarTodos`, também o único arquivo do
+ *   exercício na pasta; com mais de um não dá para saber qual era. O que outro exercício usa não entra.
  */
-function midiaDoExercicio(id: string, gravada: string, arquivos: () => string[] = listarMidias): string | null {
-  if (!naoExiste(gravada)) return gravada;
-  const naPasta = arquivos();
-  return midiaJaPromovida(id, gravada) ?? naPasta.find((uri) => mesmaMidia(uri, gravada)) ?? midiaMaisRecente(id, naPasta);
+export function reencontrarArquivos(exercicios: MidiaDoExercicio[], religarTodos: boolean): TrocaDeArquivo[] | null {
+  const arquivos = listarMidias();
+  if (!arquivos) return null;
+  const donos = new Map<string, Set<string>>();
+  for (const { id, arquivoLocal, daConta } of exercicios) {
+    const usado = arquivoLocal ?? daConta;
+    if (!usado?.startsWith('file://')) continue;
+    const nome = nomeDoArquivo(usado);
+    donos.set(nome, (donos.get(nome) ?? new Set()).add(id));
+  }
+  const deOutro = (uri: string, id: string) => [...donos.get(nomeDoArquivo(uri)) ?? []].some((dono) => dono !== id);
+
+  return exercicios.flatMap(({ id, arquivoLocal, daConta }): TrocaDeArquivo[] => {
+    if (arquivoLocal) {
+      if (!naoExiste(arquivoLocal)) return [];
+      const para = midiaJaPromovida(id, arquivoLocal) ?? arquivos.find((uri) => mesmaMidia(uri, arquivoLocal)) ?? arquivosDoExercicio(id, arquivos)[0];
+      return [{ id, de: arquivoLocal, para: para ?? null }];
+    }
+    if (daConta && !daConta.startsWith('file://')) return []; // embutida no app
+    const mesmoNome = arquivos.find((uri) => mesmaMidia(uri, daConta) && !deOutro(uri, id));
+    const candidatos = religarTodos && !mesmoNome ? arquivosDoExercicio(id, arquivos).filter((uri) => !deOutro(uri, id)) : [];
+    const para = mesmoNome ?? (candidatos.length === 1 ? candidatos[0] : null);
+    return para ? [{ id, de: null, para }] : [];
+  });
 }
 
 /** O disco, para o repositório de exercícios. */
-export const midiaNoAparelho = { doExercicio: (id: string, gravada: string) => midiaDoExercicio(id, gravada), recebida: midiaDesteAparelho };
-
-export interface MidiaReencontrada { id: string; perdida: string; achada: string }
-
-/**
- * Exercícios cujo caminho gravado não existe (backup do banco restaurado depois de uma troca, caminho de outro
- * aparelho) e que têm um arquivo aqui. Sem arquivo, o exercício fica de fora: nada é inventado nem apagado.
- */
-export function procurarMidiasPerdidas(exercicios: { id: string; mediaLocal: string | null }[]): MidiaReencontrada[] {
-  let naPasta: string[] | null = null;
-  const arquivos = () => (naPasta ??= listarMidias());
-  const reencontradas: MidiaReencontrada[] = [];
-  for (const { id, mediaLocal } of exercicios) {
-    if (!mediaLocal?.startsWith('file://')) continue;
-    const achada = midiaDoExercicio(id, mediaLocal, arquivos);
-    if (achada && achada !== mediaLocal) reencontradas.push({ id, perdida: mediaLocal, achada });
-  }
-  return reencontradas;
-}
+export const discoDeMidias = { reencontrar: reencontrarArquivos, apagar: apagarMidia };

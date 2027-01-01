@@ -3,8 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import type { ExerciseRepository } from '../../../domain/exercises/repositories/ExerciseRepository';
 import {
-  apagarMidia, devolverMidia, ehMidiaProvisoria, listarMidiasProvisorias, mesmaMidia, moverMidia, nomeDaMidiaNova, procurarMidiasPerdidas,
-  promoverMidia,
+  apagarMidia, devolverMidia, ehMidiaProvisoria, listarMidiasProvisorias, mesmaMidia, moverMidia, nomeDaMidiaNova, promoverMidia,
 } from '../../../infrastructure/exercises/midiaProvisoria';
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
 import { invalidateMediaCache } from '../../shared/exerciseMedia';
@@ -23,7 +22,9 @@ interface Edicao {
  * O arquivo de mídia do formulário de exercício (#297): o escolhido é provisório até salvar, e o antigo só é
  * apagado depois que o banco já aponta para o novo.
  */
-export function useMidiaDoFormulario({ exerciseRepository, logger }: { exerciseRepository: ExerciseRepository; logger: AppLogger }) {
+export function useMidiaDoFormulario({ exerciseRepository, repararMidias, logger }: {
+  exerciseRepository: ExerciseRepository; repararMidias?: () => Promise<string[]>; logger: AppLogger;
+}) {
   /** O provisório escolhido neste formulário e ainda não salvo. */
   const escolhidaRef = useRef<string | null>(null);
   /** Muda a cada formulário aberto ou fechado: uma cópia que termina depois disso já não tem onde entrar. */
@@ -70,24 +71,19 @@ export function useMidiaDoFormulario({ exerciseRepository, logger }: { exerciseR
   encerrarRef.current = encerrarFormulario;
   useEffect(() => () => encerrarRef.current(), []);
 
-  /** Liga de novo os exercícios cujo arquivo gravado não existe ao que está no aparelho, e devolve a lista corrigida. */
-  const recuperarPerdidas = useCallback(async (exercicios: ExercisePrimitives[]): Promise<ExercisePrimitives[]> => {
-    const achadas = new Map<string, string>();
-    for (const { id, perdida, achada } of procurarMidiasPerdidas(exercicios)) {
-      try {
-        await exerciseRepository.corrigirMidiaLocal(id, perdida, achada);
-        invalidateMediaCache(achada);
-        achadas.set(id, achada);
-      } catch (error) {
-        logger.error('exercise_catalog.recover_media_failed', error, { id });
-      }
+  /** Antes de ler o catálogo: confere os arquivos gravados com os que existem. Sem isso ele abre do mesmo jeito. */
+  const repararArquivos = useCallback(async () => {
+    try {
+      for (const uri of await repararMidias?.() ?? []) invalidateMediaCache(uri);
+    } catch (error) {
+      orfasRef.current = []; // um provisório pode ser de um exercício que não foi religado: fica para a próxima abertura
+      logger.error('exercise_catalog.recover_media_failed', error);
     }
-    return achadas.size === 0 ? exercicios : exercicios.map((e) => ({ ...e, mediaLocal: achadas.get(e.id) ?? e.mediaLocal }));
-  }, [exerciseRepository, logger]);
+  }, [repararMidias, logger]);
 
   /**
    * Apaga os provisórios que um formulário interrompido deixou. Uma vez por abertura, com o catálogo lido e depois de
-   * `recuperarPerdidas`.
+   * `repararArquivos`.
    */
   const limparOrfas = useCallback(async () => {
     const orfas = orfasRef.current;
@@ -193,7 +189,7 @@ export function useMidiaDoFormulario({ exerciseRepository, logger }: { exerciseR
   };
 
   return {
-    escolher, encerrarFormulario, recuperarPerdidas, limparOrfas, salvarEdicao, salvarNovo,
+    escolher, encerrarFormulario, repararArquivos, limparOrfas, salvarEdicao, salvarNovo,
     midiaEmPreparo, emPreparoRef, iniciarPreparo, encerrarPreparo,
   };
 }

@@ -7,7 +7,10 @@ import { DeleteExerciseUseCase } from '../../application/exercises/use-cases/Del
 import { ListExercisesUseCase } from '../../application/exercises/use-cases/ListExercisesUseCase';
 import { UpdateExerciseUseCase } from '../../application/exercises/use-cases/UpdateExerciseUseCase';
 import { Exercise } from '../../domain/exercises/entities/Exercise';
-import { InMemoryExerciseRepository } from '../../infrastructure/exercises/InMemoryExerciseRepository';
+import { discoDeMidias } from '../../infrastructure/exercises/midiaProvisoria';
+import { SQLiteExerciseRepository } from '../../infrastructure/exercises/SQLiteExerciseRepository';
+import type { SQLiteDatabaseClient } from '../../infrastructure/persistence/sqlite/SQLiteDatabaseClient';
+import { createTestDatabase } from '../../test/db-setup';
 
 import { MediaFields } from './components/ExerciseFormFields';
 import {
@@ -16,7 +19,7 @@ import {
 
 /**
  * #297: escolher outra mídia ou tocar em "Remover" não mexe no arquivo gravado antes de salvar.
- * O formulário, o controller e os casos de uso são os de verdade; só o disco é falso.
+ * O formulário, o controller, os casos de uso e o banco são os de verdade; só o disco é falso.
  */
 
 const host = vi.hoisted(
@@ -85,7 +88,8 @@ const PASTA = 'file:///documents/exercises';
 const ANTIGA = `${PASTA}/meu_local.mp4`;
 const GALERIA = 'file:///cache/ImagePicker/nova.mp4';
 
-let repo: InMemoryExerciseRepository;
+let db: SQLiteDatabaseClient;
+let repo: SQLiteExerciseRepository;
 let logger: { error: ReturnType<typeof vi.fn> };
 let tela: ReactTestRenderer;
 let estado: ExerciseCatalogControllerState;
@@ -118,7 +122,7 @@ async function abrirApp() {
       ...base, treinoExercicioRepository: vazio, sessaoExercicioRepository: vazio, serieRegistradaRepository: vazio,
     }),
     listExercises: new ListExercisesUseCase(repo), getUltimasExecucoesValidas: { execute: async () => new Map() },
-    exerciseRepository: repo, logger,
+    exerciseRepository: repo, repararMidias: () => repo.repararArquivosLocais(), logger,
   } as unknown as ExerciseCatalogControllerDependencies;
   await act(async () => { tela = TestRenderer.create(createElement(Formulario, { dependencies })); });
   await esperar();
@@ -143,7 +147,8 @@ beforeEach(async () => {
   disco.arquivos.set(GALERIA, 'nova');
   galeria.launchImageLibraryAsync.mockResolvedValue({ canceled: false, assets: [{ uri: GALERIA }] });
   logger = { error: vi.fn() };
-  repo = new InMemoryExerciseRepository();
+  db = createTestDatabase();
+  repo = new SQLiteExerciseRepository(db, undefined, discoDeMidias);
   await repo.save(exercicio('meu', 'Supino Meu', ANTIGA));
   await repo.save(exercicio('outro', 'Outro', null));
 });
@@ -187,11 +192,42 @@ describe('editar', () => {
     expect(await midiaGravada()).not.toContain('provisorio');
   });
 
-  it('remover e salvar: o arquivo antigo é apagado', async () => {
+  const daConta = async () => db.getFirst<{ media_local: string | null; arquivo_local: string | null }>(
+    `SELECT media_local, arquivo_local FROM exercises WHERE id = 'meu'`);
+
+  it('remover e salvar: o arquivo antigo é apagado, e a conta fica sabendo', async () => {
     await remover();
     await salvar();
     expect(await midiaGravada()).toBeNull();
+    expect(await daConta()).toEqual({ media_local: null, arquivo_local: null });
     expect(naPasta()).toEqual([]);
+  });
+
+  it('escolher leva o caminho também para a conta; editar só o nome não mexe no que ela guarda', async () => {
+    await remover();
+    await escolher();
+    await salvar();
+    const escolhido = await midiaGravada();
+    expect(await daConta()).toEqual({ media_local: escolhido, arquivo_local: escolhido });
+
+    await db.run(`UPDATE exercises SET media_local = 'file:///de-outro-aparelho.mp4' WHERE id = 'meu'`);
+    await abrirEdicao();
+    await act(async () => { estado.onChangeField('name', 'Supino Novo'); });
+    await salvar();
+    expect(await daConta()).toEqual({ media_local: 'file:///de-outro-aparelho.mp4', arquivo_local: escolhido });
+  });
+
+  it('um download que termina com o formulário aberto não é tomado por uma remoção ao salvar', async () => {
+    await abrirEdicao('outro');
+    await db.run(`UPDATE exercises SET media_online = 'https://x/a.mp4' WHERE id = 'outro'`);
+    const gravar = repo.save.bind(repo);
+    vi.spyOn(repo, 'save').mockImplementationOnce(async (...args) => {
+      await repo.gravarMidiaBaixada('outro', 'https://x/a.mp4', `${PASTA}/outro.mp4`);
+      await gravar(...args);
+    });
+    await act(async () => { estado.onChangeField('name', 'Outro Nome'); });
+    await salvar();
+    expect((await repo.findById('outro'))?.toPrimitives()).toMatchObject({ name: 'Outro Nome', mediaLocal: `${PASTA}/outro.mp4` });
   });
 
   it('salvar sem mexer na mídia não toca no arquivo', async () => {
@@ -425,6 +461,14 @@ describe('app fechado com o formulário aberto', () => {
     expect(disco.arquivos.has(ORFA)).toBe(true);
   });
 
+  it('se os arquivos não puderam ser conferidos, o catálogo abre e nenhum provisório é apagado', async () => {
+    disco.arquivos.set(ORFA, 'x');
+    vi.spyOn(repo, 'repararArquivosLocais').mockRejectedValueOnce(new Error('banco ocupado'));
+    await abrirApp();
+    expect(estado.exercises.some((e) => e.id === 'meu')).toBe(true);
+    expect(disco.arquivos.has(ORFA)).toBe(true);
+  });
+
   it('fechado entre mover a mídia do exercício novo e gravar o caminho: o caminho é corrigido', async () => {
     await repo.save(exercicio('outro', 'Outro', ORFA_ANTIGA));
     disco.arquivos.set(`${PASTA}/outro.mp4`, 'nova');
@@ -470,19 +514,12 @@ describe('o caminho gravado não existe neste aparelho', () => {
     expect(await midiaGravada('outro')).toBe(`${PASTA}/outro.mp4`);
   });
 
-  it('o caminho recebido da conta só vale se há um arquivo com esse nome aqui', async () => {
-    await abrirApp();
-    const { midiaDesteAparelho } = await import('../../infrastructure/exercises/midiaProvisoria');
-    expect(midiaDesteAparelho(ANTIGA)).toBe(ANTIGA);
-    expect(midiaDesteAparelho('file:///outro-aparelho/exercises/meu_local.mp4')).toBe(ANTIGA);
-    expect(midiaDesteAparelho(`${PASTA}/meu_local-200-b.mp4`)).toBeNull();
-  });
-
-  it('sem nenhum arquivo dele, o exercício fica como está', async () => {
+  it('sem nenhum arquivo dele, o exercício abre sem mídia e nada é apagado', async () => {
     disco.arquivos.delete(ANTIGA);
-    disco.arquivos.set(`${PASTA}/outro_local-1-a.mp4`, 'de outro');
+    disco.arquivos.set(`${PASTA}/mais_um_local-1-a.mp4`, 'de outro');
     await abrirApp();
-    expect(await midiaGravada()).toBe(ANTIGA);
+    expect(await midiaGravada()).toBeNull();
+    expect(estado.exercises.find((e) => e.id === 'meu')?.mediaLocal).toBeNull();
     expect(naPasta()).toHaveLength(1);
   });
 

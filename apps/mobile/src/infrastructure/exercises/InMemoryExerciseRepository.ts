@@ -62,16 +62,15 @@ export class InMemoryExerciseRepository implements ExerciseRepository {
     this.exercisesById.set(id, updated);
   }
 
-  async corrigirMidiaLocal(id: string, perdida: string, achada: string): Promise<void> {
+  async gravarMidiaBaixada(id: string, mediaOnline: string, arquivo: string): Promise<{ gravada: boolean; descartar: string | null }> {
     const p = this.exercisesById.get(id)?.toPrimitives();
-    if (p?.mediaLocal === perdida) this.exercisesById.set(id, Exercise.restore({ ...p, mediaLocal: achada }));
+    if (!p || p.mediaLocal !== null || p.mediaOnline !== mediaOnline) return { gravada: false, descartar: arquivo };
+    this.exercisesById.set(id, Exercise.restore({ ...p, mediaLocal: arquivo }));
+    return { gravada: true, descartar: null };
   }
 
-  async gravarMidiaBaixada(id: string, mediaOnline: string, arquivo: string): Promise<boolean> {
-    const p = this.exercisesById.get(id)?.toPrimitives();
-    if (!p || p.mediaLocal !== null || p.mediaOnline !== mediaOnline) return false;
-    this.exercisesById.set(id, Exercise.restore({ ...p, mediaLocal: arquivo }));
-    return true;
+  async repararArquivosLocais(): Promise<string[]> {
+    return [];
   }
 
   private readonly alternativasById = new Map<string, Set<string>>();

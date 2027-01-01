@@ -14,6 +14,9 @@ export class BaixarTodasMidiasUseCase {
   constructor(private readonly deps: BaixarTodasMidiasDependencies) {}
 
   async execute(): Promise<void> {
+    // Antes de baixar: o arquivo pode já estar aqui. Uma falha não impede o resto.
+    await this.deps.exerciseRepository.repararArquivosLocais().catch(() => undefined);
+
     // Consulta leve (id + url): antes era list() completo — 500+ linhas com
     // 3 JSON.parse cada, a CADA boot, normalmente só para descobrir que não
     // há nada a baixar.

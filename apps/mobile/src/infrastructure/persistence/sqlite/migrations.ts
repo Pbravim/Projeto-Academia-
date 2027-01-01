@@ -812,6 +812,15 @@ export const migrations: string[] = [
   // catálogo ganhar um igual, guardado só até o aviso ser dispensado.
   `ALTER TABLE exercises ADD COLUMN editado_pelo_usuario INTEGER NOT NULL DEFAULT 0;
    ALTER TABLE exercises ADD COLUMN nome_antes_do_catalogo TEXT;`,
+
+  // Mídia do exercício (#297): `media_local` guardava o arquivo deste aparelho e o que a conta diz, e consertar um
+  // estragava o outro. `arquivo_local` é só daqui e nunca entra no sync; `arquivo_local_origem` é a URL, se ele foi
+  // baixado. O SQL não vê o disco: copia todos os caminhos, e `repararArquivosLocais` confere na primeira carga e, só
+  // dessa vez, procura também o arquivo de quem já perdeu o caminho.
+  `ALTER TABLE exercises ADD COLUMN arquivo_local TEXT;
+   ALTER TABLE exercises ADD COLUMN arquivo_local_origem TEXT;
+   UPDATE exercises SET arquivo_local = media_local WHERE media_local LIKE 'file://%';
+   INSERT INTO settings (key, value, dirty) VALUES ('midia.religar', '1', 0) ON CONFLICT(key) DO UPDATE SET value = '1';`,
 ];
 
 /**
