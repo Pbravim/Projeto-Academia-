@@ -5,6 +5,7 @@ import type { RegistrarSegmentoInput } from '../../../application/sessoes/use-ca
 import type { RegistrarSerieInput } from '../../../application/sessoes/use-cases/RegistrarSerieUseCase';
 import type { SugestaoProgressao } from '../../../application/sessoes/use-cases/SugerirProgressaoUseCase';
 import type { SerieComSegmentos } from '../../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
+import { ehCargaOpcional } from '../../../domain/exercises/cargaOpcional';
 import { melhorSerieDaSessaoId } from '../../../domain/progressao/melhorSerie';
 import { cargaDeReferencia, repsDeReferencia } from '../../../domain/progressao/sessoesAnteriores';
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
@@ -22,6 +23,7 @@ import { UltimaSessaoCard } from '../components/UltimaSessaoCard';
 import { AlvoDaFicha } from '../components/AlvoDaFicha';
 import { MetaDaSemana } from '../components/MetaDaSemana';
 import { SugestaoDoBloco } from '../components/SugestaoDoBloco';
+import { CampoCargaOpcional } from '../components/CampoCargaOpcional';
 import { useDegrauForm } from '../hooks/useDegrauForm';
 import { formatFaixa } from '../../treinos/presenters/faixaReps';
 import { precisaDegrauPrescrito, mostraDescanso, formatSerieMetric } from '../presenters/segmentosPresentation';
@@ -112,6 +114,8 @@ export function ExercicioDetalheScreen({
   const degrau2 = useDegrauForm(locale, { cargaVaziaEhConvite: true });
 
   const trackingType = sessaoExercicio.trackingTypeSnapshot;
+  const aceitaCargaOpcional = (trackingType === 'reps_only' || trackingType === 'hold')
+    && ehCargaOpcional(sessaoExercicio.exercicioId);
 
   // --- form state ---
   const [mediaVisible, setMediaVisible] = useState(false);
@@ -313,6 +317,12 @@ export function ExercicioDetalheScreen({
   const isCustomDescanso = descanso !== null && !DESCANSO_PRESETS.some(p => p.value === descanso);
 
   // --- submit ---
+  /** Carga opcional digitada: `undefined` sem carga, `NaN` quando o texto não vale. */
+  const cargaOpcionalDigitada = (): number | undefined => {
+    if (!aceitaCargaOpcional || cargaText.trim() === '') return undefined;
+    const carga = parseDecimalInput(cargaText);
+    return carga >= 0 ? carga : NaN;
+  };
   const handleAdd = async () => {
     if (isSubmittingSerie) return;
     setIsSubmittingSerie(true);
@@ -368,9 +378,16 @@ export function ExercicioDetalheScreen({
           return;
         }
 
+        const cargaKg = cargaOpcionalDigitada();
+        if (Number.isNaN(cargaKg)) {
+          setFormError(t('sessao.detalhe.cargaInvalida'));
+          return;
+        }
+
         await onRegistrarSerie({
           sessaoExercicioId: sessaoExercicio.id,
           duracaoSegundos: segundos,
+          cargaKg,
           observacao: obs,
         });
 
@@ -386,9 +403,16 @@ export function ExercicioDetalheScreen({
           return;
         }
 
+        const cargaKg = cargaOpcionalDigitada();
+        if (Number.isNaN(cargaKg)) {
+          setFormError(t('sessao.detalhe.cargaInvalida'));
+          return;
+        }
+
         await onRegistrarSerie({
           sessaoExercicioId: sessaoExercicio.id,
           repeticoes: repsNum,
+          cargaKg,
           observacao: obs,
         });
 
@@ -490,6 +514,7 @@ export function ExercicioDetalheScreen({
         baseInput = {
           sessaoExercicioId: sessaoExercicio.id,
           duracaoSegundos: duracaoFinal,
+          cargaKg: cargaOpcionalDigitada() || undefined,
           observacao: '',
         };
       } else if (trackingType === 'reps_only') {
@@ -498,6 +523,7 @@ export function ExercicioDetalheScreen({
         baseInput = {
           sessaoExercicioId: sessaoExercicio.id,
           repeticoes: repsFinal,
+          cargaKg: cargaOpcionalDigitada() || undefined,
           observacao: '',
         };
       } else {
@@ -744,7 +770,8 @@ export function ExercicioDetalheScreen({
         />
       ) : null}
 
-      {trackingType === 'reps_load' && !sessaoExercicio.realizado ? (
+      {trackingType === 'reps_load' && !sessaoExercicio.realizado
+        && !ehCargaOpcional(sessaoExercicio.exercicioId) ? (
         <SugestaoDoBloco
           sessaoExercicioId={sessaoExercicio.id}
           repeticoes={sessaoExercicio.execucoesRecomendadas}
@@ -916,6 +943,10 @@ export function ExercicioDetalheScreen({
                 />
               </View>
             </View>
+          ) : null}
+
+          {aceitaCargaOpcional ? (
+            <CampoCargaOpcional value={cargaText} onChangeText={mudarCargaText} editable={!isSubmittingSerie} />
           ) : null}
 
           {/* Pickers row — each column is independently carousel or text */}

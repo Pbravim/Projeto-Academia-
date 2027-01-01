@@ -23,7 +23,7 @@ import { PickerCarousel } from '../components/PickerCarousel';
 import { RestTimerBanner } from '../components/RestTimerBanner';
 import { DegrauChip } from '../components/SerieRow';
 import { parseDegrauInput, useDegrauForm } from '../hooks/useDegrauForm';
-import { mostraDescanso, precisaDegrauPrescrito } from '../presenters/segmentosPresentation';
+import { formatSerieMetric, mostraDescanso, precisaDegrauPrescrito } from '../presenters/segmentosPresentation';
 import { semZeroAEsquerda, valoresIniciais } from '../valoresDoFormulario';
 
 
@@ -661,7 +661,7 @@ export function BiSetDetalheScreen({
                           <View key={item.sessaoExercicio.id}>
                             <View style={styles.setLine}>
                               <Text style={styles.setExercicioNome}>{exerciseNameLabel(item.sessaoExercicio.nomeSnapshot)}</Text>
-                              <Text style={styles.setMetric}>{`${formatNumber(serie.cargaKg ?? 0, locale)} kg × ${serie.repeticoes}`}</Text>
+                              <Text style={styles.setMetric}>{formatSerieMetric(serie, serie.cargaKg == null ? 'reps_only' : 'reps_load', locale)}</Text>
                               {[...(serie.segmentos ?? [])].sort((a, b) => a.ordem - b.ordem).map((segmento, idx) => (
                                 <DegrauChip
                                   key={segmento.id}
