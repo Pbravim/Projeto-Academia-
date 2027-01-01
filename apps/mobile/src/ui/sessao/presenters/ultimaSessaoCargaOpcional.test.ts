@@ -38,6 +38,18 @@ describe('carga proposta para a próxima série', () => {
     expect(proximaCargaOpcional([feita], [ultima], 9)).toBe(feita);
   });
 
+  it.each<[string, (number | null)[], (number | null)[], number | null]>([
+    ['tirou a carga na primeira e a segunda coincide', [2.5, null, 5], [null, null], null],
+    ['baixou na primeira e a segunda coincide', [5, 3, 5], [3, 3], 3],
+  ])('%s: a escolha de hoje continua na terceira', (_caso, antes, hoje, esperada) => {
+    const ultima = sessao('s1', 17,
+      antes.flatMap((kg, i) => (kg === null ? [] : [comCarga(`c${i}`, i + 1, kg)])),
+      antes.flatMap((kg, i) => (kg === null ? [semCarga(`c${i}`, i + 1)] : [])));
+
+    expect(proximaCargaOpcional(hoje, [ultima], 9)).toBe(esperada);
+    expect(cargasOpcionaisQueFaltam(3, hoje[0], [], [ultima])).toEqual([esperada, esperada, esperada]);
+  });
+
   it('a última sessão sem carga não cede a vez a uma mais antiga com carga', () => {
     expect(proximaCargaOpcional([], [ANTIGA, sessao('s3', 28, [], [semCarga('d', 1)])], 9)).toBeNull();
   });

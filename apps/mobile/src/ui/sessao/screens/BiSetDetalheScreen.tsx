@@ -23,6 +23,7 @@ import { MetodoSelector } from '../components/MetodoSelector';
 import { PickerCarousel } from '../components/PickerCarousel';
 import { RestTimerBanner } from '../components/RestTimerBanner';
 import { DegrauChip } from '../components/SerieRow';
+import { useConfirmacaoUnica } from '../hooks/useConfirmacaoUnica';
 import { parseDegrauInput, useDegrauForm } from '../hooks/useDegrauForm';
 import { formatSerieMetric, mostraDescanso, precisaDegrauPrescrito } from '../presenters/segmentosPresentation';
 import { aceitaCargaOpcional, cargaParaCampo, lerCargaOpcional, semZeroAEsquerda, valoresIniciais } from '../valoresDoFormulario';
@@ -56,7 +57,7 @@ interface Props {
   sugestoes: Record<string, SugestaoProgressao | null>;
   isLastExercicio: boolean;
   canFinalizar?: boolean;
-  onRegistrarSeriesEmLote: (inputs: RegistrarSerieInput[]) => Promise<void>;
+  onRegistrarSeriesEmLote: (inputs: RegistrarSerieInput[]) => Promise<boolean | void>;
   onDeleteSeries: (serieIds: string[]) => Promise<void>;
   onToggleRealizadoGrupo: (sessaoExercicioIds: string[]) => Promise<void>;
   onAbrirSubstituicao: (sessaoExercicioId: string) => Promise<void>;
@@ -152,7 +153,9 @@ export function BiSetDetalheScreen({
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingSetIndexes, setDeletingSetIndexes] = useState<Set<number>>(new Set());
-  const [confirmConcluirVisible, setConfirmConcluirVisible] = useState(false);
+  const registrandoRef = useRef(false);
+  /** Registro que falhou no meio: quantas séries cada exercício teria com ele completo. */
+  const registroIncompletoRef = useRef<Map<string, number> | null>(null);
 
   // Countdown vive no RestTimerBanner — ver comentário em ExercicioDetalheScreen.
   const [timer, setTimer] = useState<TimerState | null>(null);
@@ -231,13 +234,21 @@ export function BiSetDetalheScreen({
   };
 
   const handleAdd = async () => {
-    if (isSubmitting) return;
+    if (registrandoRef.current) return;
+    registrandoRef.current = true;
     setIsSubmitting(true);
     setFormError(null);
     try {
-      if (recusarCargaInvalida(grupoItens.map((_, i) => i))) return;
+      // Depois de uma falha no meio, repetir grava só o que faltou, sem duplicar o que já entrou.
+      const falta = (alvos: Map<string, number>) => grupoItens.flatMap(({ sessaoExercicio: se, series }, i) =>
+        (series.length < (alvos.get(se.id) ?? 0) ? [i] : []));
+      const incompleto = registroIncompletoRef.current;
+      const alvos = incompleto && falta(incompleto).length > 0 ? incompleto
+        : new Map(grupoItens.map(({ sessaoExercicio: se, series }) => [se.id, series.length + 1]));
+      const indices = falta(alvos);
+      if (recusarCargaInvalida(indices)) return;
       const inputs: RegistrarSerieInput[] = [];
-      for (let i = 0; i < grupoItens.length; i++) {
+      for (const i of indices) {
         const item = grupoItens[i];
         const cargaNum = cargaDoFormulario(i);
         if (!Number.isFinite(cargaNum) || cargaNum < 0) {
@@ -271,7 +282,12 @@ export function BiSetDetalheScreen({
           segmentos: degrau2Input ? [degrau2Input] : undefined,
         });
       }
-      await onRegistrarSeriesEmLote(inputs);
+      if ((await onRegistrarSeriesEmLote(inputs)) === false) {
+        registroIncompletoRef.current = alvos;
+        setFormError(t('sessao.errors.registrarSeries'));
+        return;
+      }
+      registroIncompletoRef.current = null;
       // Re-prefila o Degrau 2 de cada exercício que o usou — mesmo comportamento
       // de ExercicioDetalheScreen (achado #8): carga vazia, reps/descanso do template.
       grupoItens.forEach((item, i) => {
@@ -284,6 +300,7 @@ export function BiSetDetalheScreen({
       if (descanso != null) startTimer(descanso);
       setObs('');
     } finally {
+      registrandoRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -315,13 +332,10 @@ export function BiSetDetalheScreen({
   const cargaImpedeConcluir = () => recusarCargaInvalida(grupoItens.flatMap(({ sessaoExercicio: se, series }, i) =>
     (!se.realizado && series.length < (se.seriesRecomendadas ?? 0) ? [i] : [])));
 
-  const handleConcluirComAutoFill = () => {
-    if (!cargaImpedeConcluir()) setConfirmConcluirVisible(true);
-  };
-
   // Auto-completa as series faltando (com os valores atuais do formulario) e marca o grupo como concluido.
   const concluirComAutoFill = async () => {
     if (cargaImpedeConcluir()) return;
+    setFormError(null);
     const allInputs = grupoItens.flatMap((item, i) => {
       if (item.sessaoExercicio.realizado) return [];
       const validCount = item.series.length;
@@ -340,9 +354,16 @@ export function BiSetDetalheScreen({
         observacao: '',
       }));
     });
-    if (allInputs.length > 0) await onRegistrarSeriesEmLote(allInputs);
+    if (allInputs.length > 0 && (await onRegistrarSeriesEmLote(allInputs)) === false) {
+      setFormError(t('sessao.errors.registrarSeries'));
+      return;
+    }
     const toToggle = grupoItens.filter((i) => !i.sessaoExercicio.realizado).map((i) => i.sessaoExercicio.id);
     if (toToggle.length > 0) await onToggleRealizadoGrupo(toToggle);
+  };
+  const confirmacaoConcluir = useConfirmacaoUnica(concluirComAutoFill);
+  const handleConcluirComAutoFill = () => {
+    if (!cargaImpedeConcluir()) confirmacaoConcluir.abrir();
   };
 
   const rotuloDaCarga = (se: SessaoExercicioPrimitives) =>
@@ -756,16 +777,13 @@ export function BiSetDetalheScreen({
       </ScrollView>
 
       <ConfirmDialog
-        visible={confirmConcluirVisible}
+        visible={confirmacaoConcluir.visivel}
         title={t('sessao.grupo.concluirTitle', { label })}
         message={t('sessao.biset.autoFillMessage')}
         confirmLabel={t('sessao.common.concluir')}
         cancelLabel={t('common.cancel')}
-        onConfirm={() => {
-          setConfirmConcluirVisible(false);
-          void concluirComAutoFill();
-        }}
-        onCancel={() => setConfirmConcluirVisible(false)}
+        onConfirm={() => { void confirmacaoConcluir.confirmar(); }}
+        onCancel={confirmacaoConcluir.cancelar}
       />
 
       {timer ? (

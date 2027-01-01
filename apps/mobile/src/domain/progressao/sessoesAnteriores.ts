@@ -124,12 +124,14 @@ export function cargaDeReferencia(historico: ExecucaoExercicio[], posicao: numbe
 
 /**
  * Carga que o app propõe para a próxima série de um exercício de carga opcional, dadas as
- * cargas das séries já feitas hoje (`null` = sem carga). É a única regra: vale para o campo,
- * ao abrir e a cada série, e para as séries que o "Concluir exercício" grava. Precedência:
+ * cargas das séries já feitas hoje (`null` = sem carga). Na tela de um exercício, vale para o
+ * campo, ao abrir e a cada série, e para as séries que o "Concluir exercício" grava. O bi-set não
+ * a segue: abre pela última série de hoje ou pela carga padrão e não olha a última sessão.
+ * Precedência:
  *
  * 1. o que a pessoa digitou para esta série (quem chama cuida disso);
- * 2. a carga da última série de hoje, se ela fugiu da sessão anterior (subiu, baixou ou tirou
- *    a carga) ou se não há sessão anterior: o app não desfaz a escolha de hoje;
+ * 2. a carga da última série de hoje, se alguma série de hoje fugiu da sessão anterior (subiu,
+ *    baixou ou tirou a carga) ou se não há sessão anterior: o app não desfaz a escolha de hoje;
  * 3. a série de mesma posição na última sessão, inclusive "sem carga"; passando do fim, a última dela;
  * 4. a carga padrão do treino; 5. nenhuma.
  *
@@ -143,8 +145,7 @@ export function proximaCargaOpcional(
   const naUltimaSessao = (posicao: number) => ultima.series[Math.min(posicao, ultima.series.length - 1)].cargaKg;
   const feitas = cargasDeHoje.length;
   if (feitas > 0) {
-    const anterior = cargasDeHoje[feitas - 1];
-    if (!ultima || anterior !== naUltimaSessao(feitas - 1)) return anterior;
+    if (!ultima || cargasDeHoje.some((carga, posicao) => carga !== naUltimaSessao(posicao))) return cargasDeHoje[feitas - 1];
   }
   return ultima ? naUltimaSessao(feitas) : cargaPadrao;
 }

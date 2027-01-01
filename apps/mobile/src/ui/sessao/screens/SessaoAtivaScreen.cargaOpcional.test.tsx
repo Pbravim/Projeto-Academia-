@@ -194,6 +194,32 @@ describe('de uma série para a outra', () => {
     expect(campo().props.value).toBe('1');
   });
 
+  it.each<[string, (number | null)[], string, string[]]>([
+    ['tirou a carga', [2.5, null, 5], '', ['', '', '']],
+    ['baixou a carga', [5, 3, 5], '3', ['3', '3', '3']],
+    ['subiu a carga', [2.5, 5, 2.5], '4', ['4', '4', '4']],
+  ])('%s na primeira série: a da última sessão não volta nas seguintes', async (_caso, cargas, digitada, esperado) => {
+    historico = new Map([['se1', ultimaSessao(...cargas)]]);
+    await abrir([exercicio('se1', { seriesRecomendadas: 3 })]);
+    await digitar(digitada);
+
+    expect(await valores(3)).toEqual(esperado);
+  });
+
+  it('apagar uma série já registrada mantém o que foi digitado para a atual', async () => {
+    historico = new Map([['se1', ultimaSessao(2.5, 5)]]);
+    await abrir([exercicio('se1')]);
+    await registrar();
+    await registrar();
+    await digitar('4');
+    comExercicios([exercicio('se1', {}, [serie({ cargaKg: 2.5 })])]);
+    await act(async () => { r.update(arvore()); });
+    expect(campo().props.value).toBe('4');
+
+    await registrar();
+    expect(p.detalhe!.exercicios[0].series.map((s) => s.cargaKg)).toEqual([2.5, 4]);
+  });
+
   it('se o registro falha, o que foi digitado continua no campo', async () => {
     historico = new Map([['se1', ultimaSessao(2.5)]]);
     await abrir([exercicio('se1')]);
@@ -247,6 +273,66 @@ describe('concluir grava o que a confirmação diz', () => {
 
     expect(mensagem).toContain('(2) serão registradas com 40s · sem carga.');
     expect(lote.map((i) => [i.duracaoSegundos, i.repeticoes, i.cargaKg])).toEqual([[40, undefined, undefined], [40, undefined, undefined]]);
+  });
+
+  it('sustentação: a duração digitada vale mais que a recomendada', async () => {
+    await abrir([exercicio('se1', { trackingTypeSnapshot: 'hold', exercicioId: 'seed-ex-257', duracaoRecomendadaSegundos: 40 })]);
+    const duracao = todos('TextInput').find((n) => n.props.value === '40')!;
+    await act(async () => { duracao.props.onChangeText('25'); });
+    const { mensagem, lote } = await concluir();
+
+    expect(mensagem).toContain('(2) serão registradas com 25s · sem carga.');
+    expect(lote.map((i) => i.duracaoSegundos)).toEqual([25, 25]);
+  });
+
+  it.each<[string, (number | null)[], string, string, (number | undefined)[]]>([
+    ['tirou a carga', [2.5, null, 5], '', '(3) serão registradas com 12 reps · sem carga.', [undefined, undefined, undefined]],
+    ['baixou a carga', [5, 3, 5], '3', '(3) serão registradas com 3 kg × 12.', [3, 3, 3]],
+  ])('%s: diz e grava a escolha de hoje em todas', async (_caso, cargas, digitada, texto, gravadas) => {
+    historico = new Map([['se1', ultimaSessao(...cargas)]]);
+    await abrir([exercicio('se1', { seriesRecomendadas: 3 })]);
+    await digitar(digitada);
+    const { mensagem, lote } = await concluir();
+
+    expect(mensagem).toContain(texto);
+    expect(lote.map((i) => i.cargaKg)).toEqual(gravadas);
+  });
+
+  it('a confirmação mostra a carga exata que vai gravar', async () => {
+    await abrir([exercicio('se1')]);
+    await digitar('1,125');
+    const { mensagem, lote } = await concluir();
+
+    expect(mensagem).toContain('com 1,125 kg × 12.');
+    expect(lote.map((i) => i.cargaKg)).toEqual([1.125, 1.125]);
+  });
+
+  it('confirmar duas vezes seguidas, ou de novo depois de gravar, grava um lote só', async () => {
+    await abrir([exercicio('se1')]);
+    await tocar('Concluir exercício');
+    const { onConfirm } = dialogo().props;
+    await act(async () => { onConfirm(); onConfirm(); });
+    await act(async () => { onConfirm(); });
+
+    expect(p.onRegistrarSeriesEmLote).toHaveBeenCalledTimes(1);
+    expect(p.onToggleRealizado).toHaveBeenCalledTimes(1);
+  });
+
+  it('se o lote falha no meio: mostra o erro, não marca como feito, e tentar de novo grava só as que faltam', async () => {
+    await abrir([exercicio('se1', { seriesRecomendadas: 3 })]);
+    await digitar('4');
+    vi.mocked(p.onRegistrarSeriesEmLote).mockResolvedValue(false);
+    await concluir();
+    expect(textos()).toContain('Não foi possível registrar as séries.');
+    expect(p.onToggleRealizado).not.toHaveBeenCalled();
+
+    comExercicios([exercicio('se1', { seriesRecomendadas: 3 }, [serie({ cargaKg: 4 })])]);
+    await act(async () => { r.update(arvore()); });
+    const { mensagem, lote } = await concluir();
+    expect(mensagem).toContain('(2) serão registradas com 4 kg × 12.');
+    expect(lote.map((i) => i.cargaKg)).toEqual([4, 4]);
+    expect(p.onToggleRealizado).toHaveBeenCalledTimes(1);
+    expect(textos()).not.toContain('Não foi possível registrar as séries.');
   });
 
   it('exercício só de peso corporal continua com a mensagem simples', async () => {
@@ -363,6 +449,43 @@ describe('bi-set com exercício de carga opcional', () => {
 
     await digitar('3');
     expect(textos()).not.toContain(ERRO);
+  });
+
+  it('registrar ou confirmar duas vezes seguidas grava um lote só', async () => {
+    await abrir(grupo());
+    const registrar = todos('Pressable').find((n) => n.findAll((f) => [f.props.children].flat(3).join('').includes('Registrar bi-set')).length > 0)!.props.onPress;
+    await act(async () => { await Promise.all([registrar(), registrar()]); });
+    expect(p.onRegistrarSeriesEmLote).toHaveBeenCalledTimes(1);
+
+    await tocar('Concluir exercício');
+    const { onConfirm } = dialogo().props;
+    await act(async () => { onConfirm(); onConfirm(); });
+    expect(p.onRegistrarSeriesEmLote).toHaveBeenCalledTimes(2);
+    expect(p.onToggleRealizadoGrupo).toHaveBeenCalledTimes(1);
+  });
+
+  it('registro que falha no segundo exercício: tentar de novo não repete o primeiro', async () => {
+    await abrir(grupo());
+    vi.mocked(p.onRegistrarSeriesEmLote).mockResolvedValue(false);
+    await tocar('Registrar bi-set');
+    expect(textos()).toContain('Não foi possível registrar as séries.');
+
+    const [a, b] = grupo();
+    comExercicios([{ ...a, series: [serie({ sessaoExercicioId: 'a' })] } as unknown as SessaoExercicioComSeries, b]);
+    await act(async () => { r.update(arvore()); });
+    await tocar('Registrar bi-set');
+    expect(lote()).toEqual([['b', 40]]);
+    expect(textos()).not.toContain('Não foi possível registrar as séries.');
+  });
+
+  it('concluir com falha no lote não marca o grupo como feito', async () => {
+    await abrir(grupo());
+    vi.mocked(p.onRegistrarSeriesEmLote).mockResolvedValue(false);
+    await tocar('Concluir exercício');
+    await confirmar();
+
+    expect(textos()).toContain('Não foi possível registrar as séries.');
+    expect(p.onToggleRealizadoGrupo).not.toHaveBeenCalled();
   });
 
   it('avisa sobre o personal só na ficha e só uma vez', async () => {

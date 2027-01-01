@@ -11,6 +11,7 @@ import {
 import type { AppLocale } from '../../shared/i18n/core';
 import { translate } from '../../shared/i18n/core';
 import { formatNumber, formatShortDate } from '../../shared/i18n/formatters';
+import { cargaParaCampo } from '../valoresDoFormulario';
 
 import { formatSerieMetric } from './segmentosPresentation';
 
@@ -73,12 +74,15 @@ export function buildUltimaSessaoViewModel(
   };
 }
 
-/** "2,5 kg × 12", "12 reps · sem carga", "30s · 8 kg" ou "30s · sem carga". */
+/** "2,5 kg × 12", "12 reps · sem carga", "30s · 8 kg" ou "30s · sem carga". A carga sai exata, sem arredondar. */
 export function textoDaSerieComCargaOpcional(serie: SerieComCargaOpcional, locale: AppLocale): string {
+  const porTempo = serie.repeticoes === null;
   const feito = formatSerieMetric(
-    { ...serie, distanciaMetros: null, intensidade: null }, serie.repeticoes === null ? 'hold' : 'reps_only', locale,
+    { ...serie, cargaKg: null, distanciaMetros: null, intensidade: null }, porTempo ? 'hold' : 'reps_only', locale,
   );
-  return serie.cargaKg === null ? `${feito} · ${translate(locale, 'progressao.semCarga')}` : feito;
+  if (serie.cargaKg === null) return `${feito} · ${translate(locale, 'progressao.semCarga')}`;
+  const carga = `${cargaParaCampo(serie.cargaKg, locale)} kg`;
+  return porTempo ? `${feito} · ${carga}` : `${carga} × ${serie.repeticoes}`;
 }
 
 /**
