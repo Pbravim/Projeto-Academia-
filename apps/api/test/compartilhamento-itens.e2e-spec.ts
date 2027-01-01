@@ -142,7 +142,7 @@ describe('Compartilhamento de fotos e avaliações por item (PostgreSQL descart�
   it('foto concedida libera só aquele binário, com cabeçalhos privados, sem payload nem histórico', async () => {
     const lista = await listar(outroPersonal, vinculoDestino).expect(200).expect('Cache-Control', 'no-store');
     expect(lista.body.itens).toEqual([{
-      tipo: 'foto', id: fotoA, concedidoEm: expect.any(String), data: null, revisao: null, formato: 'image/png', tamanho: pngA.length,
+      tipo: 'foto', id: fotoA, concedidoEm: expect.any(String), data: '2026-03-10', revisao: null, formato: 'image/png', tamanho: pngA.length,
     }]);
     const foto = await abrirFoto(outroPersonal, vinculoDestino, fotoA).expect(200)
       .expect('Content-Type', 'image/png').expect('Cache-Control', 'private, no-store').expect('X-Content-Type-Options', 'nosniff');

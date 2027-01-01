@@ -5,7 +5,10 @@ import type {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsInt, Max, Min, ValidateIf } from 'class-validator';
 
-import { CircunferenciaAvaliacaoDto, TesteAvaliacaoDto } from '../avaliacoes/avaliacoes.dto';
+import {
+  CircunferenciaAvaliacaoDto, ComposicaoAvaliacaoDto, GorduraAvaliacaoDto, TesteAvaliacaoDto,
+} from '../avaliacoes/avaliacoes.dto';
+import { POSES_FOTO_AVALIACAO } from '../avaliacoes/composicao-avaliacao';
 
 export const tiposItem = { avaliacao: 'avaliacao', foto: 'foto' } as const satisfies Record<TipoItemCompartilhavel, TipoItemCompartilhavel>;
 const formatos = ['image/jpeg', 'image/png'];
@@ -51,10 +54,13 @@ export class ItemCompartilhadoDto implements ItemCompartilhado {
   @ApiProperty({ enum: tiposItem }) tipo!: TipoItemCompartilhavel;
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'date-time' }) concedidoEm!: string;
-  @ApiProperty({ type: String, format: 'date', nullable: true, description: 'Só avaliação.' }) data!: string | null;
+  @ApiProperty({ type: String, format: 'date', nullable: true, description: 'Data da avaliação; na foto, a da avaliação dela.' }) data!: string | null;
   @ApiProperty({ type: Number, nullable: true, minimum: 1, description: 'Só avaliação.' }) revisao!: number | null;
   @ApiProperty({ type: String, enum: formatos, nullable: true, description: 'Só foto.' }) formato!: ItemCompartilhado['formato'];
   @ApiProperty({ type: Number, nullable: true, minimum: 1, description: 'Só foto.' }) tamanho!: number | null;
+  @ApiPropertyOptional({ enum: [...POSES_FOTO_AVALIACAO], description: 'Só foto com pose marcada.' }) pose?: ItemCompartilhado['pose'];
+  @ApiPropertyOptional({ format: 'uuid', description: 'Só foto cuja avaliação também está compartilhada neste vínculo.' })
+  avaliacaoId?: string;
 }
 
 export class PaginaItensCompartilhadosDto implements PaginaItensCompartilhados {
@@ -74,5 +80,8 @@ export class AvaliacaoCompartilhadaDto implements AvaliacaoCompartilhada {
   @ApiPropertyOptional() alturaCm?: number;
   @ApiProperty({ type: [CircunferenciaAvaliacaoDto] }) circunferencias!: CircunferenciaAvaliacaoDto[];
   @ApiProperty({ type: [TesteAvaliacaoDto] }) testes!: TesteAvaliacaoDto[];
+  @ApiPropertyOptional({ type: ComposicaoAvaliacaoDto, description: 'Só `dobrasMm`: sexo e nascimento não são compartilhados.' })
+  composicao?: Pick<ComposicaoAvaliacaoDto, 'dobrasMm'>;
+  @ApiPropertyOptional({ type: GorduraAvaliacaoDto }) gordura?: GorduraAvaliacaoDto;
   @ApiProperty({ format: 'date-time' }) publicadaEm!: string;
 }

@@ -27,7 +27,7 @@ export interface LinhaComparada {
 
 export interface FotosDaPose { pose: PoseFotoAvaliacao; antes?: FotoAvaliacao; depois?: FotoAvaliacao }
 
-/** O que a comparação lê; a avaliação compartilhada não traz composição, gordura nem fotos. */
+/** O que a comparação lê; as fotos de uma avaliação compartilhada vêm da lista de itens, não dela. */
 export type Comparavel = Pick<Avaliacao, 'data' | 'pesoKg' | 'alturaCm' | 'circunferencias' | 'composicao' | 'gordura' | 'fotos'>;
 
 // `|| 0` troca o zero negativo (que apareceria como "-0") por zero.
