@@ -49,6 +49,13 @@ describe('Editar exercício — acentos', () => {
     expect(result.current.feedbackMessage).toContain('Flexão de Braço com Elástico');
   });
 
+  it('um espaço a mais no nome não conta como mudança', async () => {
+    const { result, atualizar } = await editar();
+    await act(async () => { result.current.onChangeField('name', ' Flexão de  Braço com Elástico '); });
+    await act(async () => { await result.current.onSubmit(); });
+    expect(atualizar).toHaveBeenCalledWith(expect.objectContaining({ name: 'Flexao de Braco com Elastico' }));
+  });
+
   it('o nome que a pessoa mudou é gravado como ela escreveu', async () => {
     const { result, atualizar } = await editar();
     await act(async () => { result.current.onChangeField('name', 'Flexão com Faixa'); });

@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
-import { matchesExerciseQuery, primeiroOsExatos } from '../../../domain/exercises/matchesExerciseQuery';
+import { gruposComExatosPrimeiro, matchesExerciseQuery, primeiroOsExatos } from '../../../domain/exercises/matchesExerciseQuery';
 import { normalizeText } from '../../../shared/utils/normalizeText';
 import { ConfirmarSaida } from '../../shared/components/ConfirmarSaida';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
@@ -182,7 +182,7 @@ export function ExerciseCatalogScreen({
   const hasAnyFilter = activeSearch.length > 0 || !!filterCategory || !!filterEquipment;
   const filteredSections = useMemo(() => {
     if (activeSearch.length === 0) return viewModel.sections;
-    return viewModel.sections
+    const comResultado = viewModel.sections
       .map((section) => ({
         ...section,
         cards: section.cards.filter((card) =>
@@ -197,6 +197,7 @@ export function ExerciseCatalogScreen({
         ),
       }))
       .filter((section) => section.cards.length > 0);
+    return gruposComExatosPrimeiro(activeSearch, comResultado, 'cards', (card) => ({ name: card.title, nameVariations: card.nameVariations }));
   }, [viewModel, activeSearch]);
 
   const handleViewMedia = useCallback(
@@ -422,7 +423,7 @@ export function ExerciseCatalogScreen({
                     ex.id !== editingExerciseId &&
                     !alternativas.some((a) => a.id === ex.id) &&
                     matchesExerciseQuery(substSearch, ex)
-                  ), (ex) => ex.name)
+                  ), (ex) => ex)
                   .slice(0, 8)
                   .map((ex) => (
                     <Pressable

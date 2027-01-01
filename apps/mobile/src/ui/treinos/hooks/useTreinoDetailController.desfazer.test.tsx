@@ -78,6 +78,14 @@ describe('Treino — desfazer a remoção de um exercício', () => {
     expect(result.current.remocaoPendente).toBeNull();
   });
 
+  it('duas remoções antes de a tela se refazer: a segunda guarda o treino já sem o primeiro', async () => {
+    const { result, desfazer } = await montar();
+    const { onRemoveExercicio } = result.current; // o segundo toque usa a mesma tela do primeiro
+    await act(async () => { await onRemoveExercicio('a'); await onRemoveExercicio('b'); });
+    await act(async () => { await result.current.onDesfazerRemocao!(); });
+    expect(desfazer).toHaveBeenCalledExactlyOnceWith({ removidoId: 'b', antes: [inicial[1]] });
+  });
+
   it('se a remoção falhou, não há o que desfazer', async () => {
     const { result } = await montar({ removeExercicioDoTreino: { execute: async () => { throw new Error('falhou'); } } });
     await act(async () => { await result.current.onRemoveExercicio('b'); });

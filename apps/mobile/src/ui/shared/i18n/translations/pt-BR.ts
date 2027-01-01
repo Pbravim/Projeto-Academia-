@@ -875,6 +875,7 @@ export const ptBR = {
       semConta: 'Não tem conta? Criar uma',
       jaTemConta: 'Já tem conta? Entrar',
       statusSincronizado: 'Sincronizado',
+      statusSemConexao: 'Sem conexão. Seus dados estão guardados neste aparelho, e o envio é tentado de novo quando você voltar ao app.',
       statusFalha: 'Falha ao sincronizar — tentaremos de novo mais tarde',
       sessaoExpirada: 'Sessão expirada — entre novamente para continuar sincronizando.',
       erroCredenciais: 'Email ou senha incorretos',

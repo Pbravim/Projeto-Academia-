@@ -46,7 +46,8 @@ export function SubstituirExercicioModal({ visible, candidatos, onConfirmar, onF
         secondaryEquipment: item.exercicio.secondaryEquipment,
       });
 
-    const candidatosFiltrados = temBusca ? naoCatalogo.filter(candidatoCasa) : naoCatalogo;
+    const candidatosFiltrados = temBusca
+      ? primeiroOsExatos(query, naoCatalogo.filter(candidatoCasa), (item) => item.exercicio) : naoCatalogo;
 
     return {
       predefinidos: candidatosFiltrados.filter((item) => item.predefinido),
@@ -54,7 +55,7 @@ export function SubstituirExercicioModal({ visible, candidatos, onConfirmar, onF
       similares: candidatosFiltrados.filter((item) => !item.predefinido && item.similaridade === 'similar'),
       mesmoGrupo: candidatosFiltrados.filter((item) => !item.predefinido && item.similaridade === 'mesmo_grupo'),
       catalogo: temBusca
-        ? primeiroOsExatos(query, candidatos.filter((item) => item.similaridade === 'catalogo' && candidatoCasa(item)), (item) => item.exercicio.name)
+        ? primeiroOsExatos(query, candidatos.filter((item) => item.similaridade === 'catalogo' && candidatoCasa(item)), (item) => item.exercicio)
           .slice(0, LIMITE_CATALOGO)
         : [],
     };

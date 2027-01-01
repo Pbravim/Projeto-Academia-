@@ -246,5 +246,6 @@ function redeIndisponivel(erro: unknown) {
   if (erro instanceof PrescricoesApiError || erro instanceof AuthApiError) {
     return erro.status >= 500 || erro.status === 408 || erro.status === 429;
   }
-  return falhaDeRede(erro);
+  // Aqui quem cancela é o prazo do próprio pedido (`PrescricoesApi`).
+  return falhaDeRede(erro) || (erro instanceof Error && erro.name === 'AbortError');
 }

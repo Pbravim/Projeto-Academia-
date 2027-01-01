@@ -1,6 +1,6 @@
 import { normalizeText } from '../../../shared/utils/normalizeText';
 import type { ExercisePrimitives } from '../../exercises/entities/Exercise';
-import { type ExerciseQueryFields,matchesExerciseQuery } from '../../exercises/matchesExerciseQuery';
+import { type ExerciseQueryFields,matchesExerciseQuery, primeiroOsExatos } from '../../exercises/matchesExerciseQuery';
 
 import type { TreinoJsonExercicioV1 } from './TreinoJsonSchema';
 
@@ -46,7 +46,7 @@ function desempatarPorEquipamento(item: TreinoJsonExercicioV1, empatados: Exerci
 
 function sugerirCandidatos(item: TreinoJsonExercicioV1, catalogo: ExercisePrimitives[]): ExercisePrimitives[] {
   const sugestoes = catalogo.filter((ex) => matchesExerciseQuery(item.nome, toQueryFields(ex)));
-  return ordenarPorNomeNormalizado(sugestoes).slice(0, MAX_CANDIDATOS);
+  return primeiroOsExatos(item.nome, ordenarPorNomeNormalizado(sugestoes), (ex) => ex).slice(0, MAX_CANDIDATOS);
 }
 
 function casarItem(item: TreinoJsonExercicioV1, catalogo: ExercisePrimitives[]): ItemProposta {

@@ -52,4 +52,12 @@ describe('Fichas recebidas em modo avião', () => {
     await expect(offline.consultar('ficha')).resolves.toEqual(ficha);
     await expect(offline.historico('ficha')).resolves.toEqual([]);
   });
+
+  it('o pedido cancelado pelo prazo também mostra as guardadas', async () => {
+    const { offline, rede } = await montar(() => 0);
+    rede.mockResolvedValueOnce(json([ficha]));
+    await offline.recebidas();
+    rede.mockRejectedValue(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }));
+    await expect(offline.recebidas()).resolves.toEqual([ficha]);
+  });
 });

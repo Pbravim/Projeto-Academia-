@@ -91,4 +91,26 @@ describe('DesfazerRemocaoDoTreinoUseCase', () => {
     await desfazer.execute({ removidoId: 'te-2', antes });
     expect((await atuais())[1]).toMatchObject({ id: 'te-2', seriesRecomendadas: 1 });
   });
+
+  it('se o par do bi-set já entrou em outro grupo, ele volta solto, não num grupo só dele', async () => {
+    const antes = await montar([item(1, { grupoId: 'g' }), item(2, { grupoId: 'g' }), item(3)]);
+    await repositorio.updateMetodoGrupo('te-1', 'drop_set', null);
+    await remover.execute('te-2');
+    await repositorio.updateMetodoGrupo('te-1', 'drop_set', 'h');
+    await repositorio.updateMetodoGrupo('te-3', 'drop_set', 'h');
+
+    await desfazer.execute({ removidoId: 'te-2', antes });
+    const depois = await atuais();
+    expect(Object.fromEntries(depois.map(({ id, grupoId }) => [id, grupoId]))).toEqual({ 'te-1': 'h', 'te-2': null, 'te-3': 'h' });
+    expect(depois.find(({ id }) => id === 'te-2')?.metodo).toBe('drop_set');
+  });
+
+  it('se outro saiu do treino junto, a posição conta só quem ainda está nele', async () => {
+    const antes = await montar([item(1), item(2), item(3), item(4)]);
+    await remover.execute('te-1');
+    await remover.execute('te-3');
+
+    await desfazer.execute({ removidoId: 'te-3', antes }); // a lista ainda trazia o primeiro removido
+    expect(await ids()).toEqual(['te-2', 'te-3', 'te-4']);
+  });
 });

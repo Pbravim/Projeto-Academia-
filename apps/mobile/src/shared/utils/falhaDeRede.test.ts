@@ -10,10 +10,13 @@ class FetchError extends Error {
 }
 
 describe('falhaDeRede', () => {
-  it('reconhece a falta de rede do fetch do Expo, do React Native e o pedido cancelado', () => {
+  it('reconhece a falta de rede do fetch do Expo e do React Native', () => {
     expect(falhaDeRede(new FetchError('Unable to resolve host "api.exemplo"'))).toBe(true);
     expect(falhaDeRede(new TypeError('Network request failed'))).toBe(true);
-    expect(falhaDeRede(Object.assign(new Error('Aborted'), { name: 'AbortError' }))).toBe(true);
+  });
+
+  it('um pedido cancelado não é falta de rede', () => {
+    expect(falhaDeRede(Object.assign(new Error('Aborted'), { name: 'AbortError' }))).toBe(false);
   });
 
   it('não confunde defeito do app nem recusa da API com falta de rede', () => {

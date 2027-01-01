@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type ExerciseQueryFields, matchesExerciseQuery, primeiroOsExatos } from './matchesExerciseQuery';
+import { type ExerciseQueryFields, gruposComExatosPrimeiro, matchesExerciseQuery, primeiroOsExatos } from './matchesExerciseQuery';
 
 const campos = (over: Partial<ExerciseQueryFields>): ExerciseQueryFields => ({
   name: 'Elevacao Lateral na Maquina', nameVariations: ['Lateral Raise Machine'], groupMuscles: ['Ombros'],
@@ -21,7 +21,7 @@ describe('matchesExerciseQuery — por palavras', () => {
   });
 
   it('casa do começo da palavra, não do meio dela', () => {
-    // "aterna" só existe dentro de "alternada": não é o que a pessoa procura.
+    // "ternada" só existe dentro de "alternada": não é o que a pessoa procura.
     expect(matchesExerciseQuery('rosca ternada', campos({ name: 'Rosca Alternada', nameVariations: [] }))).toBe(false);
   });
 
@@ -34,17 +34,48 @@ describe('matchesExerciseQuery — por palavras', () => {
     expect(matchesExerciseQuery('na', campos({}))).toBe(true);
     expect(matchesExerciseQuery('com', campos({}))).toBe(false);
   });
+
+  it('a última palavra ainda está sendo digitada: preposição nela conta, no meio não', () => {
+    const barra = campos({ name: 'Mergulho na Barra Paralela', nameVariations: [], groupMuscles: ['Peito'] });
+    expect(matchesExerciseQuery('barra para', campos({ name: 'Supino com Barra', nameVariations: [] }))).toBe(false);
+    expect(matchesExerciseQuery('mergulho para', barra)).toBe(true);
+    expect(matchesExerciseQuery('elevacao para maquina', campos({}))).toBe(true);
+  });
+
+  it('uma letra solta no fim só vale no nome, não no grupo nem no equipamento', () => {
+    expect(matchesExerciseQuery('elevacao o', campos({}))).toBe(false); // "Ombros" é o grupo
+    expect(matchesExerciseQuery('elevacao m', campos({}))).toBe(true);
+  });
 });
 
-describe('primeiroOsExatos', () => {
-  const nomes = ['Supino na Maquina Reto', 'Crucifixo', 'Supino Reto', 'Supino Reto com Haltere'].map((name) => ({ name }));
+const item = (name: string, nameVariations: string[] = []) => ({ name, nameVariations });
+const nomesDe = (itens: { name: string }[]) => itens.map(({ name }) => name);
 
-  it('põe antes quem tem a frase digitada no nome, e mantém a ordem do resto', () => {
-    expect(primeiroOsExatos('supino reto', nomes, ({ name }) => name).map(({ name }) => name))
-      .toEqual(['Supino Reto', 'Supino Reto com Haltere', 'Supino na Maquina Reto', 'Crucifixo']);
+describe('primeiroOsExatos', () => {
+  const itens = [item('Supino na Maquina Reto'), item('Crucifixo'), item('Supino Reto'), item('Press', ['Supino Reto Fechado'])];
+
+  it('põe antes quem tem a frase digitada no nome ou numa variação, e mantém a ordem do resto', () => {
+    expect(nomesDe(primeiroOsExatos('supino reto', itens, (x) => x))).toEqual(['Supino Reto', 'Press', 'Supino na Maquina Reto', 'Crucifixo']);
   });
 
   it('sem busca, não muda nada', () => {
-    expect(primeiroOsExatos('  ', nomes, ({ name }) => name)).toEqual(nomes);
+    expect(primeiroOsExatos('  ', itens, (x) => x)).toEqual(itens);
+  });
+});
+
+describe('gruposComExatosPrimeiro', () => {
+  const grupos = [
+    { grupo: 'Peito', itens: [item('Supino na Maquina Reto')] },
+    { grupo: 'Triceps', itens: [item('Supino com Pegada Reto'), item('Supino Reto')] },
+  ];
+
+  it('sobe o exato dentro do grupo, e o grupo que o tem', () => {
+    const saida = gruposComExatosPrimeiro('supino reto', grupos, 'itens', (x) => x);
+    expect(saida.map(({ grupo }) => grupo)).toEqual(['Triceps', 'Peito']);
+    expect(nomesDe(saida[0].itens)).toEqual(['Supino Reto', 'Supino com Pegada Reto']);
+  });
+
+  it('sem busca, não muda nada', () => {
+    expect(gruposComExatosPrimeiro('', grupos, 'itens', (x) => x)).toEqual(grupos);
   });
 });

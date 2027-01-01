@@ -874,6 +874,7 @@ export const enUS = {
       semConta: "Don't have an account? Create one",
       jaTemConta: 'Already have an account? Sign in',
       statusSincronizado: 'Synced',
+      statusSemConexao: "No connection. Your data is saved on this device, and we'll try again when you come back to the app.",
       statusFalha: "Sync failed — we'll retry later",
       sessaoExpirada: 'Session expired — sign in again to keep syncing.',
       erroCredenciais: 'Incorrect email or password',

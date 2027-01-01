@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
-import { type ExerciseQueryFields, matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
+import { type ExerciseQueryFields, matchesExerciseQuery, primeiroOsExatos } from '../../../domain/exercises/matchesExerciseQuery';
 import { ChipPicker, Field, MultiChipPicker } from '../../exercises/components/ExerciseFormFields';
 import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
@@ -67,7 +67,7 @@ export function EscolherExercicioModal({
   const resultados = useMemo(() => {
     const termo = search.trim();
     if (termo.length === 0) return candidatos;
-    return catalogo.filter((exercise) => matchesExerciseQuery(termo, toQueryFields(exercise)));
+    return primeiroOsExatos(termo, catalogo.filter((exercise) => matchesExerciseQuery(termo, toQueryFields(exercise))), (exercise) => exercise);
   }, [search, candidatos, catalogo]);
 
   const gruposArray = customGrupos.split(',').map((s) => s.trim()).filter(Boolean);

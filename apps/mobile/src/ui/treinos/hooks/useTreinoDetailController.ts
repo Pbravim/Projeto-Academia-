@@ -207,10 +207,12 @@ export function useTreinoDetailController(
     setFeedbackMessage(null);
 
     try {
+      // O que está salvo, e não o da tela: ela pode não ter se refeito desde a última remoção ou gravação.
+      const antes = await dependencies.listTreinoExercicios.execute(treino.id);
       // If removing from a 2-member group, dissolve the group so the last member isn't orphaned
-      const te = treinoExercicios.find((x) => x.id === treinoExercicioId);
+      const te = antes.find((x) => x.id === treinoExercicioId);
       if (te?.grupoId) {
-        const grupoMembers = treinoExercicios.filter((x) => x.grupoId === te.grupoId);
+        const grupoMembers = antes.filter((x) => x.grupoId === te.grupoId);
         if (grupoMembers.length === 2) {
           const restante = grupoMembers.find((x) => x.id !== treinoExercicioId);
           if (restante) {
@@ -221,7 +223,7 @@ export function useTreinoDetailController(
 
       await dependencies.removeExercicioDoTreino.execute(treinoExercicioId);
       if (te && dependencies.desfazerRemocao) {
-        registrarRemocao({ id: te.id, nome: exercisesById.get(te.exercicioId)?.name ?? '', antes: treinoExercicios });
+        registrarRemocao({ id: te.id, nome: exercisesById.get(te.exercicioId)?.name ?? '', antes });
       }
       await loadData();
     } catch (error) {

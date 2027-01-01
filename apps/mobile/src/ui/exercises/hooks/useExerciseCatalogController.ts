@@ -19,6 +19,8 @@ import { translate, useLocale } from '../../shared/i18n';
 import { useTabActive } from '../../shared/tabActivity';
 import { exerciseNameLabel } from '../exerciseNameLabel';
 
+const semEspacosAMais = (nome: string) => nome.trim().replace(/\s+/g, ' ');
+
 export interface ExerciseDraft {
   name: string;
   groupMuscle: string;
@@ -220,7 +222,7 @@ export function useExerciseCatalogController(
     const gravado = exercises.find((e) => e.id === editingExerciseId)?.name;
     const cleanDraft = {
       ...draftRest,
-      name: gravado !== undefined && draft.name === exerciseNameLabel(gravado) ? gravado : draft.name,
+      name: gravado !== undefined && semEspacosAMais(draft.name) === exerciseNameLabel(gravado) ? gravado : draft.name,
       groupMuscles: toListOrUndefined(groupMuscleDraft) ?? [],
       category: stripOutro(draft.category),
       equipment: stripOutro(draft.equipment),

@@ -363,7 +363,7 @@ const backupSync = new BackupSyncService(authSession, {
     // Sem a garantia de que os dados em uso são da conta conectada, nada é lido nem enviado.
     contaDoBackup = await dadosDaConta.garantir();
     try {
-      await syncEngine.run();
+      return await syncEngine.run();
     } finally {
       contaDoBackup = null;
     }

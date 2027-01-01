@@ -32,7 +32,8 @@ const estilo = (no: { props: Record<string, unknown> }) => Object.assign({}, ...
 const menu = (id: string) => nos('View').find((n) => n.props.testID === `treino-menu-${id}`)!;
 const aberto = (id: string) => estilo(menu(id)).display !== 'none';
 const mais = (nome: string) => nos('Pressable').find((n) => n.props.accessibilityLabel === `treinos.list.maisAcoes ${nome}`)!;
-const noMenu = (id: string, texto: string) => menu(id).findAll((n) => (n.type as unknown) === 'Pressable')
+/** As ações continuam montadas com o menu fechado, mas ali ninguém as vê nem toca: só valem com ele aberto. */
+const noMenu = (id: string, texto: string) => (aberto(id) ? menu(id).findAll((n) => (n.type as unknown) === 'Pressable') : [])
   .find((n) => n.findAll((f) => (f.type as unknown) === 'Text' && f.props.children === texto).length > 0)!;
 const tocar = (no: { props: Record<string, unknown> }) => act(async () => { (no.props.onPress as () => void)(); });
 
@@ -65,6 +66,17 @@ describe('Lista de treinos — menu "mais ações"', () => {
     expect([aberto('a'), aberto('b')]).toEqual([false, true]);
     await tocar(mais('Costas'));
     expect(aberto('b')).toBe(false);
+  });
+
+  it('com o menu fechado não há ação ao alcance; aberto, há as três; fechado de novo, nenhuma', async () => {
+    await montar();
+    const acoesDe = (id: string) => ['treinos.list.duplicar', 'treinos.list.arquivo.arquivar', 'common.delete'].filter((texto) => noMenu(id, texto));
+    expect(acoesDe('a')).toEqual([]);
+    await tocar(mais('Peito'));
+    expect(acoesDe('a')).toHaveLength(3);
+    expect(acoesDe('b')).toEqual([]);
+    await tocar(mais('Peito'));
+    expect(acoesDe('a')).toEqual([]);
   });
 
   it('o voltar do Android fecha o menu antes de sair da aba', async () => {
@@ -108,6 +120,7 @@ describe('Lista de treinos — menu "mais ações"', () => {
     await montar();
     const dos = (no: { props: Record<string, unknown> }) => estilo({ props: { style: (no.props.style as (e: object) => unknown)({ pressed: false }) } });
     expect(dos(mais('Peito'))).toMatchObject({ width: 48, minHeight: 48 });
+    await tocar(mais('Peito'));
     for (const texto of ['treinos.list.duplicar', 'treinos.list.arquivo.arquivar', 'common.delete']) {
       expect(dos(noMenu('a', texto)).minHeight).toBe(48);
     }
