@@ -78,6 +78,7 @@ export function validarAmbienteDeProducao(ambiente: NodeJS.ProcessEnv): void {
   if (!/^postgres(ql)?:\/\//.test(ambiente.DATABASE_URL ?? '')) problemas.push('DATABASE_URL deve ser a URL de um Postgres (postgresql://...)');
   const segredo = problemaNoSegredo(ambiente.JWT_ACCESS_SECRET);
   if (segredo) problemas.push(`JWT_ACCESS_SECRET ${segredo}`);
+  if (ambiente.EMAIL_CAPTURA_LOCAL_URL?.trim()) problemas.push('EMAIL_CAPTURA_LOCAL_URL é só para testes locais: remova');
   if (problemas.length) {
     throw new Error(`Configuração de produção inválida (ver docs/producao.md):\n- ${problemas.join('\n- ')}`);
   }

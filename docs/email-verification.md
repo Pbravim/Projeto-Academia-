@@ -38,3 +38,14 @@ O que sobra: quem sabe só o e-mail ainda pode pedir códigos em nome da conta. 
 - A caixa dele pode receber até oito mensagens numa hora (as cinco do teto e uma a cada 15 minutos depois disso).
 - Cada pedido atendido troca o código vigente, e vale sempre o último recebido, não importa quem pediu.
 - Com o teto atingido, um pedido do titular só gera mensagem nova quando o último código vencer, em até 15 minutos. Até lá ele pode usar o último recebido; se essa mensagem se perdeu, precisa esperar.
+
+## Testar sem provedor (capturador local)
+
+Fora de produção, a API pode entregar todos os e-mails (confirmação, redefinição de senha e convite de acompanhamento) a um [Mailpit](https://mailpit.axllent.org) nesta máquina, sem chave do Resend:
+
+```
+docker run -d --name academia-mailpit -p 127.0.0.1:8025:8025 -p 127.0.0.1:1025:1025 axllent/mailpit
+EMAIL_CAPTURA_LOCAL_URL=http://localhost:8025
+```
+
+As mensagens aparecem em `http://localhost:8025`. A variável só aceita `http://` em `localhost`, `127.0.0.1` ou `[::1]`; com qualquer outro valor é ignorada. Em produção ela é ignorada e a API se recusa a subir enquanto estiver definida, para nenhum código de acesso sair por um caminho de teste. O convite ainda precisa de `CONVITE_ACOMPANHAMENTO_URL` (HTTPS) para montar o link.
