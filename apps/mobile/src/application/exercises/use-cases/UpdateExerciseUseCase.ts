@@ -1,5 +1,6 @@
 import { ehProvisorio, Exercise, type ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import type { ExerciseRepository } from '../../../domain/exercises/repositories/ExerciseRepository';
+import { normalizeText } from '../../../shared/utils/normalizeText';
 import { DuplicateExerciseError } from '../errors/DuplicateExerciseError';
 import { ExerciseNotFoundError } from '../errors/ExerciseNotFoundError';
 
@@ -16,6 +17,11 @@ export interface UpdateExerciseInput {
   executionType?: 'Unilateral' | 'Bilateral' | 'Can Be Both';
   primaryEquipment?: string;
   secondaryEquipment?: string;
+  /**
+   * O exercício como o formulário o abriu. O que o usuário não mexeu fica como está gravado agora: a carga do
+   * catálogo pode ter terminado com o formulário aberto.
+   */
+  aberto?: ExercisePrimitives;
 }
 
 /** O que a tela edita e o catálogo sobrescreveria. Mídia fica de fora: a atualização já nunca a troca. */
@@ -23,8 +29,25 @@ const CAMPOS_EDITAVEIS = [
   'name', 'groupMuscles', 'category', 'equipment', 'musculoAlvo', 'movementPattern', 'executionType', 'primaryEquipment', 'secondaryEquipment',
 ] as const satisfies readonly (keyof ExercisePrimitives)[];
 
+const mudou = (campo: keyof ExercisePrimitives, antes: ExercisePrimitives, depois: ExercisePrimitives): boolean =>
+  JSON.stringify(antes[campo]) !== JSON.stringify(depois[campo]);
+
 const mudouConteudo = (antes: ExercisePrimitives, depois: ExercisePrimitives): boolean =>
-  CAMPOS_EDITAVEIS.some((campo) => JSON.stringify(antes[campo]) !== JSON.stringify(depois[campo]));
+  CAMPOS_EDITAVEIS.some((campo) => mudou(campo, antes, depois));
+
+/** Só o que o usuário mudou desde que abriu o formulário entra por cima do que está gravado. */
+function aplicarEdicao(atual: ExercisePrimitives, { aberto, ...input }: UpdateExerciseInput, agora: Date): Exercise {
+  const pedido = Exercise.update(aberto ?? atual, input, agora);
+  if (!aberto) return pedido;
+  const depois = pedido.toPrimitives();
+  const mudancas = Object.fromEntries(
+    [...CAMPOS_EDITAVEIS, 'mediaOnline' as const, 'mediaLocal' as const]
+      .filter((campo) => mudou(campo, aberto, depois))
+      .map((campo) => [campo, depois[campo]])
+  ) as Partial<ExercisePrimitives>;
+  const name = mudancas.name ?? atual.name;
+  return Exercise.restore({ ...atual, ...mudancas, normalizedName: normalizeText(name), updatedAt: depois.updatedAt });
+}
 
 interface UpdateExerciseUseCaseDependencies {
   exerciseRepository: ExerciseRepository;
@@ -49,7 +72,7 @@ export class UpdateExerciseUseCase {
     }
 
     const currentPrimitives = current.toPrimitives();
-    const updated = Exercise.update(currentPrimitives, input, this.dependencies.now());
+    const updated = aplicarEdicao(currentPrimitives, input, this.dependencies.now());
     const updatedPrimitives = updated.toPrimitives();
 
     if (updatedPrimitives.normalizedName !== currentPrimitives.normalizedName) {

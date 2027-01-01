@@ -3,6 +3,7 @@ import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { databaseClient } from '../bootstrap/databaseClient';
+import { mobileDependencies } from '../bootstrap/mobileDependencies';
 
 import { MobileApp } from './MobileApp';
 
@@ -125,3 +126,16 @@ it('a carga termina com o app aberto: o aviso aparece sem trocar de aba, e dispe
   expect(await databaseClient.getFirst(`SELECT name, nome_antes_do_catalogo FROM exercises WHERE id = 'meu'`))
     .toEqual({ name: 'Mesa Flexora (2)', nome_antes_do_catalogo: null });
 }, 30_000);
+
+it.each([
+  ['renomear', () => mobileDependencies.exerciseCatalog.updateExercise.execute({ id: 'meu', name: 'Minha Mesa', groupMuscles: ['Posterior'], category: 'Isolado' })],
+  ['excluir', () => mobileDependencies.exerciseCatalog.exerciseRepository.delete('meu')],
+])('%s o exercício tira o aviso da tela na hora, sem trocar de aba', async (_nome, mexer) => {
+  await databaseClient.run(`UPDATE exercises SET nome_antes_do_catalogo = 'Mesa Flexora' WHERE id = 'meu'`);
+  await abrir();
+  expect(aviso()).toHaveLength(1);
+
+  await act(async () => { await mexer(); });
+
+  expect(aviso()).toHaveLength(0);
+});

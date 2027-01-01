@@ -96,6 +96,8 @@ export function useExerciseCatalogController(
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [editingExerciseId, setEditingExerciseId] = useState<string | null>(null);
+  // O que o formulário carregou: a lista pode ser relida, e o catálogo atualizado, com ele aberto.
+  const abertoRef = useRef<ExercisePrimitives | null>(null);
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => { if (feedbackTimer.current) clearTimeout(feedbackTimer.current); }, []);
@@ -159,6 +161,7 @@ export function useExerciseCatalogController(
   // useCallback: são props do ExerciseCardRow (memoizado, via SectionList) —
   // identidade nova a cada render derrubaria o memo das linhas a cada tecla da busca.
   const onSelectEdit = useCallback((exercise: ExercisePrimitives) => {
+    abertoRef.current = exercise;
     setEditingExerciseId(exercise.id);
     setDraft({
       name: exerciseNameLabel(exercise.name),
@@ -219,7 +222,8 @@ export function useExerciseCatalogController(
     // o domínio recebe o array.
     const { groupMuscle: groupMuscleDraft, ...draftRest } = draft;
     // O formulário mostra o nome com acentos; se a pessoa não mexeu nele, o gravado fica como estava.
-    const gravado = exercises.find((e) => e.id === editingExerciseId)?.name;
+    const aberto = editingExerciseId ? abertoRef.current : null;
+    const gravado = aberto?.name;
     const cleanDraft = {
       ...draftRest,
       name: gravado !== undefined && semEspacosAMais(draft.name) === exerciseNameLabel(gravado) ? gravado : draft.name,
@@ -240,6 +244,7 @@ export function useExerciseCatalogController(
         const updated = await dependencies.updateExercise.execute({
           id: editingExerciseId,
           ...cleanDraft,
+          ...(aberto ? { aberto } : {}),
         });
         // Mídia custom (galeria) já no caminho canônico: regenera a thumb estática.
         if (cleanDraft.mediaLocal?.startsWith('file:')) {

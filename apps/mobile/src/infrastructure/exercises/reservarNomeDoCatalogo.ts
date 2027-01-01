@@ -1,7 +1,9 @@
 import { VERSAO_PROVISORIA } from '../../domain/exercises/entities/Exercise';
 import { normalizeText } from '../../shared/utils/normalizeText';
-import { nowIso } from '../../shared/utils/syncStamp';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
+
+/** Limite do nome na API: acima dele o lote inteiro do sync é recusado. */
+const MAXIMO_NOME = 255;
 
 interface NomeDeExercicio {
   id: string;
@@ -15,6 +17,7 @@ interface DonoDoNome {
   id: string;
   name: string;
   is_custom: number;
+  updated_at: string;
   deleted_at: string | null;
 }
 
@@ -102,7 +105,7 @@ export function comSinonimo(variacoes: string[], sinonimo: string | null): strin
 
 function donoDoNome(database: SQLiteDatabaseClient, normalizedName: string, excetoId: string) {
   return database.getFirst<DonoDoNome>(
-    'SELECT id, name, is_custom, deleted_at FROM exercises WHERE normalized_name = ? AND id <> ?',
+    'SELECT id, name, is_custom, updated_at, deleted_at FROM exercises WHERE normalized_name = ? AND id <> ?',
     [normalizedName, excetoId]
   );
 }
@@ -124,25 +127,46 @@ async function chegaExcluido(
 }
 
 /**
- * Edição comum, com `dirty`: o nome novo sobe para a conta. Treinos e histórico apontam pelo ID, e o nome
+ * O primeiro "(2)", "(3)"... livre. Conta também os excluídos, porque a coluna é UNIQUE para eles, e ignora
+ * `excetoId`, o próprio exercício. Nome no limite da API perde o fim, nunca o sufixo.
+ */
+export async function comSufixoLivre(database: SQLiteDatabaseClient, name: string, excetoId: string): Promise<{ name: string; normalizedName: string }> {
+  for (let n = 2; ; n += 1) {
+    const sufixo = ` (${n})`;
+    // O corte não pode deixar meio par substituto (emoji) no fim.
+    const base = name.slice(0, MAXIMO_NOME - sufixo.length).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
+    const candidato = base + sufixo;
+    const normalizedName = normalizeText(candidato);
+    if (!(await donoDoNome(database, normalizedName, excetoId))) return { name: candidato, normalizedName };
+  }
+}
+
+/**
+ * A data de uma renomeação automática: 1 ms depois da versão em que ela se baseia. O sync compara a linha
+ * inteira pela data; com a hora atual, um aparelho atrasado venceria uma edição (ou exclusão) mais nova feita
+ * em outro. Assim ela vence só a própria base, e dois aparelhos que renomeiam sozinhos chegam à mesma linha.
+ * Data ilegível vira a mais antiga possível: perde para qualquer edição de verdade.
+ */
+export function logoDepoisDe(updatedAt: string | null): string {
+  const base = Date.parse(updatedAt ?? '');
+  return new Date(Number.isNaN(base) ? 0 : base + 1).toISOString();
+}
+
+/**
+ * Renomeação com `dirty`: o nome novo sobe para a conta. Treinos e histórico apontam pelo ID, e o nome
  * gravado em sessões já feitas não muda. O nome antigo fica guardado até o aviso ser dispensado.
  */
-async function renomearDoUsuario(database: SQLiteDatabaseClient, { id, name }: DonoDoNome): Promise<void> {
-  let novo = '';
-  for (let n = 2; novo === ''; n += 1) {
-    const candidato = `${name} (${n})`;
-    // Conta também os excluídos: a coluna é UNIQUE para eles.
-    if (!(await donoDoNome(database, normalizeText(candidato), id))) novo = candidato;
-  }
+async function renomearDoUsuario(database: SQLiteDatabaseClient, { id, name, updated_at }: DonoDoNome): Promise<void> {
+  const novo = await comSufixoLivre(database, name, id);
   // Renomeado de novo antes de o aviso ser visto: vale o nome que o usuário conhecia.
   await database.run(
     `UPDATE exercises SET nome_antes_do_catalogo = COALESCE(nome_antes_do_catalogo, name),
        name = ?, normalized_name = ?, updated_at = ?, dirty = 1 WHERE id = ?`,
-    [novo, normalizeText(novo), nowIso(), id]
+    [novo.name, novo.normalizedName, logoDepoisDe(updated_at), id]
   );
 }
 
-async function cederNome(database: SQLiteDatabaseClient, id: string): Promise<void> {
+export async function cederNome(database: SQLiteDatabaseClient, id: string): Promise<void> {
   const sufixo = ` (${id})`;
   await database.run(
     'UPDATE exercises SET name = name || ?, normalized_name = normalized_name || ? WHERE id = ?',

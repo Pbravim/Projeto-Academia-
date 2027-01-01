@@ -201,8 +201,8 @@ const forcaElasticoFuncional = forcaElasticoFuncionalJson as SeedFile;
 
 const logger = new ConsoleAppLogger();
 
-const exerciseRepository = new SQLiteExerciseRepository(databaseClient);
 const avisosExercicioRenomeado = new SQLiteAvisosExercicioRenomeado(databaseClient);
+const exerciseRepository = new SQLiteExerciseRepository(databaseClient, () => avisosExercicioRenomeado.notificar());
 
 const seedFiles: SeedFile[] = [
   peitoPress, peitoFly, costasPullVertical, costasPullHorizontal,
