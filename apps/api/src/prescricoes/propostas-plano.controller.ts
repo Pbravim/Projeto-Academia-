@@ -67,6 +67,7 @@ export class PropostasPlanoController {
   @ApiParam({ name: 'id', schema: { type: 'string', format: 'uuid' } })
   @ApiOkResponse({ type: DiaPlanoAplicadoDto })
   @ApiBadRequestResponse(erro)
+  @ApiForbiddenResponse({ ...erro, description: 'Vínculo só para leitura no momento: `code` `ACOMPANHAMENTO_SOMENTE_LEITURA`, sem revelar o motivo ao aluno.' })
   @ApiNotFoundResponse(erro)
   @ApiConflictResponse(erro)
   aplicar(@CurrentUser() conta: { id: string }, @Param('id', ParseUUIDPipe) id: string, @Body() dados: SelecionarDiaPropostaDto) {

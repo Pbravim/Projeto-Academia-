@@ -2,6 +2,7 @@ import type { DiaDaSemana, DiaPlanoAplicado, DiaPlanoConectado, EnviarPropostaPl
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type PropostaPlanoSemanal } from '@prisma/client';
 
+import { exigirAcompanhamentoAtivoParaAluno } from '../assinatura-profissional/acompanhamento-somente-leitura';
 import { PrismaService } from '../prisma/prisma.service';
 import { VinculoAcompanhamentoPolicy } from '../vinculos-acompanhamento/vinculo-acompanhamento.policy';
 
@@ -46,6 +47,7 @@ export class PropostasPlanoService {
         SELECT v.id FROM vinculos_acompanhamento v JOIN propostas_plano_semanal p ON p.vinculo_id = v.id
         WHERE p.id = ${propostaId} AND v.aluno_id = ${alunoId} AND v.encerrado_em IS NULL FOR SHARE OF v`;
       if (!vinculo) throw new NotFoundException('Proposta não encontrada.');
+      await exigirAcompanhamentoAtivoParaAluno(tx, vinculo.id);
       const { substituiPrescricaoId, diaSubstituicao } = await tx.propostaPlanoSemanal.findUniqueOrThrow({ where: { id: propostaId } });
       const ultima = await tx.propostaPlanoSemanal.findFirstOrThrow({
         where: { vinculoId: vinculo.id, substituiPrescricaoId, diaSubstituicao }, orderBy: propostaMaisRecente,

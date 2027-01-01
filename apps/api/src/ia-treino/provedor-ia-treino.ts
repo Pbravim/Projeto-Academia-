@@ -4,9 +4,9 @@ import type {
 } from '@academia/contracts';
 
 /**
- * Porta do provedor de IA de treinos. A aplicação só conhece esta interface: o provedor e o modelo
- * ainda não foram escolhidos, e o adaptador real entra aqui sem tocar nas regras de cota, de
- * autorização ou de revisão.
+ * Porta do provedor de IA de treinos. A aplicação só conhece esta interface: o adaptador real
+ * (`ProvedorIaTreinoChat`) entra por configuração, sem tocar nas regras de cota, de autorização ou
+ * de revisão.
  *
  * A porta serve às duas operações de IA do personal: a Geração de treino com IA (#135),
  * `gerarTreino`, e a Avaliação de treino com IA (#136), `avaliarTreino`. As duas recebem o mesmo
@@ -18,11 +18,19 @@ import type {
  * - Faltando informação essencial, responda `informacao-insuficiente` com as perguntas, em vez de
  *   gerar ou avaliar. Isso não consome Crédito de IA.
  * - Falha (rede, limite, resposta ilegível) é exceção. A aplicação libera a reserva do crédito.
+ * - Pedido que não cabe no provedor é `PedidoIaGrandeDemaisError`, lançado ANTES de qualquer envio.
  * - Responda bem antes da validade da reserva do crédito (15 minutos); a aplicação desiste antes.
  */
 export interface ProvedorIaTreino {
   gerarTreino(pedido: PedidoGeracaoTreinoIa): Promise<RespostaIa<PropostaTreinoGerada>>;
   avaliarTreino(pedido: PedidoAvaliacaoTreinoIa): Promise<RespostaIa<RelatorioAvaliacaoGerado>>;
+}
+
+/** O pedido passa do tamanho que vai ao provedor e não há o que cortar: tentar de novo não resolve. */
+export class PedidoIaGrandeDemaisError extends Error {
+  constructor(caracteres: number, maximo: number) {
+    super(`pedido à IA grande demais: ${caracteres} de ${maximo} caracteres, nada foi enviado`);
+  }
 }
 
 export const PROVEDOR_IA_TREINO = Symbol('PROVEDOR_IA_TREINO');

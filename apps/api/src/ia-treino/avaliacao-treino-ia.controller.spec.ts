@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ThrottlePorContaGuard } from '../transferencias-binarias/limites-transferencia';
 import { buildValidationPipe } from '../validation';
 
 import { AvaliacaoTreinoIaController } from './avaliacao-treino-ia.controller';
@@ -40,7 +41,7 @@ describe('AvaliacaoTreinoIaController', () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [AvaliacaoTreinoIaController],
       providers: [{ provide: AvaliacaoTreinoIaService, useValue: service }],
-    }).overrideGuard(JwtAuthGuard).useValue(sessao).compile();
+    }).overrideGuard(JwtAuthGuard).useValue(sessao).overrideGuard(ThrottlePorContaGuard).useValue({ canActivate: () => true }).compile();
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(buildValidationPipe());
     await app.init();

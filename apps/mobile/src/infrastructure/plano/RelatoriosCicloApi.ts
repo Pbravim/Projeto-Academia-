@@ -3,6 +3,7 @@ import type {
 } from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
+import { codigoDaRecusa, type CodigoRecusa, RecusaApiError } from '../vinculos-acompanhamento/recusaVinculoEmConsulta';
 
 /** Relatório de ciclo compartilhado: a escolha e o envio do aluno, e a leitura do personal. */
 export class RelatoriosCicloApi {
@@ -41,14 +42,14 @@ export class RelatoriosCicloApi {
       body: dados === undefined ? undefined : JSON.stringify(dados),
     });
     if (response.status === 401) throw new NotAuthenticatedError();
-    if (!response.ok) throw new RelatoriosCicloApiError(response.status);
+    if (!response.ok) throw new RelatoriosCicloApiError(response.status, response.status === 403 ? await codigoDaRecusa(response) : undefined);
     return await response.json() as T;
   }
 }
 
-export class RelatoriosCicloApiError extends Error {
-  constructor(readonly status: number) {
-    super('Relatório do ciclo indisponível');
+export class RelatoriosCicloApiError extends RecusaApiError {
+  constructor(status: number, code?: CodigoRecusa) {
+    super('Relatório do ciclo indisponível', status, code);
   }
 }
 

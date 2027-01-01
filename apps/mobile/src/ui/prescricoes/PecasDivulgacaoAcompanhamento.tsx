@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { type PrescricoesApi, PrescricoesApiError, vinculoEmConsulta } from '../../infrastructure/prescricoes/PrescricoesApi';
+import { acompanhamentoSomenteLeitura } from '../../infrastructure/vinculos-acompanhamento/recusaVinculoEmConsulta';
 import { DangerButton } from '../shared/components/DangerButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { type AppLocale, useLocale } from '../shared/i18n';
@@ -65,7 +66,8 @@ type Textos = typeof textosPecasDivulgacao['pt-BR'];
 function usePecasUi() {
   const c = useTheme();
   const locale: AppLocale = useLocale() === 'en-US' ? 'en-US' : 'pt-BR';
-  return { locale, texto: textosPecasDivulgacao[locale], erroVinculoEmConsulta: prescricaoText[locale].erroVinculoEmConsulta, c, styles: makeStyles(c) };
+  const { erroVinculoEmConsulta, acompanhamentoSomenteLeitura: erroSomenteLeitura } = prescricaoText[locale];
+  return { locale, texto: textosPecasDivulgacao[locale], erroVinculoEmConsulta, erroSomenteLeitura, c, styles: makeStyles(c) };
 }
 
 // A lista só é consultada quando aberta: nenhum pedido sai ao montar o Perfil.
@@ -145,7 +147,7 @@ function Snapshot({ peca, texto }: { peca: PecaDivulgacao; texto: Textos }) {
 }
 
 function CardPecaAluno({ api, peca, avisar, recarregar }: CardProps) {
-  const { texto, styles } = usePecasUi();
+  const { texto, erroSomenteLeitura, styles } = usePecasUi();
   const [selecionados, setSelecionados] = useState<string[]>([]);
   const { enviando, enviar } = useEnvio();
   const pendentes = peca.revogadaEm ? [] : peca.canais.filter(({ estado }) => estado === 'pendente');
@@ -157,7 +159,7 @@ function CardPecaAluno({ api, peca, avisar, recarregar }: CardProps) {
       setSelecionados([]);
       avisar(texto.aceiteRegistrado);
       await recarregar();
-    } catch { avisar(texto.falhaSalvar, true); }
+    } catch (erro) { avisar(acompanhamentoSomenteLeitura(erro) ? erroSomenteLeitura : texto.falhaSalvar, true); }
   });
 
   return <View style={styles.card}>

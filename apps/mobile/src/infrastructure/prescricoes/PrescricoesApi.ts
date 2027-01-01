@@ -1,12 +1,12 @@
 import type {
-  AprovarCanaisPecaDivulgacao, AtualizarPlanoPrescrito, AtualizarPrescricao, CodigoVinculoEmConsulta, CriarPecaDivulgacao, DetalhesExercicioPrescrito, DiaDaSemana,
+  AprovarCanaisPecaDivulgacao, AtualizarPlanoPrescrito, AtualizarPrescricao, CriarPecaDivulgacao, DetalhesExercicioPrescrito, DiaDaSemana,
   DiaPlanoAplicado, EnviarPropostaPlanoSemanal, ExercicioDePrescricao, IniciarSessaoPrescrita, PecaDivulgacao,
   PlanoPrescritoRecebido, PrescricaoRecebida, PropostaPlanoSemanalRecebida, PublicarPlanoPrescrito, PublicarPrescricao, RegistroExercicioPrescrito,
   ResumoDoAcompanhamento, SessaoPrescritaRecebida, SincronizarSessaoPrescrita, VinculoPublicavel,
 } from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
-import { codigoDaRecusa, RecusaApiError, vinculoEmConsulta } from '../vinculos-acompanhamento/recusaVinculoEmConsulta';
+import { codigoDaRecusa, type CodigoRecusa, RecusaApiError, vinculoEmConsulta } from '../vinculos-acompanhamento/recusaVinculoEmConsulta';
 
 const PRESCRICOES = '/prescricoes';
 const PECAS = '/pecas-divulgacao';
@@ -154,7 +154,7 @@ export class PrescricoesApi {
 }
 
 export class PrescricoesApiError extends RecusaApiError {
-  constructor(status: number, code?: CodigoVinculoEmConsulta) {
+  constructor(status: number, code?: CodigoRecusa) {
     super('Prescrição indisponível', status, code);
   }
 }

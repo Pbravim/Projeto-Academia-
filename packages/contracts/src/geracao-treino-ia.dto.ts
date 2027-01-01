@@ -75,4 +75,6 @@ export type CodigoErroGeracaoTreinoIa =
   /** O identificador já foi usado por outro pedido. */
   | 'GERACAO_IA_ID_REUTILIZADO'
   /** A IA falhou ou devolveu uma proposta inutilizável; nenhum crédito foi consumido. */
-  | 'IA_INDISPONIVEL';
+  | 'IA_INDISPONIVEL'
+  /** O pedido passa do tamanho que vai à IA, mesmo sem as sessões antigas; nada foi enviado nem consumido. */
+  | 'IA_PEDIDO_GRANDE_DEMAIS';
