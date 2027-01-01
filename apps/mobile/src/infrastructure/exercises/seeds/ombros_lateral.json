@@ -1,5 +1,5 @@
 {
-  "catalog_version": 2,
+  "catalog_version": 3,
   "exercises": [
     {
       "id": "seed-ex-017",
@@ -147,14 +147,15 @@
     },
     {
       "id": "gif-ex-067",
-      "name": "Voador Invertido",
+      "name": "Crucifixo Inverso na Maquina",
       "name_variations": [
         "Reverse Pec Deck",
         "Crucifixo Invertido na Maquina",
         "Machine Reverse Fly",
         "Voador Inverso",
         "Crucifixo Inverso no Fly",
-        "Crucifixo Invertido no Fly"
+        "Crucifixo Invertido no Fly",
+        "Voador Invertido"
       ],
       "group_muscles": [
         "Ombros",
@@ -184,11 +185,11 @@
     },
     {
       "id": "gif-ex-074",
-      "name": "Elevacao Bilateral na Maquina",
+      "name": "Elevacao Lateral na Maquina",
       "name_variations": [
         "Machine Lateral Raise",
-        "Elevacao Lateral na Maquina",
-        "Lateral Raise Machine"
+        "Lateral Raise Machine",
+        "Elevacao Bilateral na Maquina"
       ],
       "group_muscles": [
         "Ombros"
@@ -282,12 +283,14 @@
     },
     {
       "id": "gif-ex-077",
-      "name": "Elevacao Unilateral no Cross",
+      "name": "Elevacao Lateral Unilateral na Polia",
       "name_variations": [
         "Single-Arm Cable Lateral Raise",
         "Elevacao Lateral no Cabo Unilateral",
         "One-Arm Cable Lateral Raise",
-        "Crossbody Cable Lateral Raise"
+        "Crossbody Cable Lateral Raise",
+        "Elevacao Unilateral no Cross",
+        "Elevacao Lateral Unilateral no Cross"
       ],
       "group_muscles": [
         "Ombros"

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
+import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
@@ -165,15 +166,7 @@ export function SubstitutosPickerModal({
     [allExercises, excludeExercicioId]
   );
 
-  const filtered = useMemo(() => {
-    const term = search.toLowerCase().trim();
-    if (!term) return candidates;
-    return candidates.filter(
-      (e) =>
-        e.name.toLowerCase().includes(term) ||
-        e.groupMuscles.join(', ').toLowerCase().includes(term)
-    );
-  }, [candidates, search]);
+  const filtered = useMemo(() => candidates.filter((e) => matchesExerciseQuery(search, e)), [candidates, search]);
 
   const grouped = useMemo(() => groupByMuscle(filtered), [filtered]);
 

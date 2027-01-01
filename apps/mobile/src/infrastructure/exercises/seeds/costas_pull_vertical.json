@@ -1,5 +1,5 @@
 {
-  "catalog_version": 3,
+  "catalog_version": 4,
   "exercises": [
     {
       "id": "seed-ex-009",
@@ -303,7 +303,8 @@
       "execution_type": "Unilateral",
       "equivalent_alternatives": [
         "gif-ex-055",
-        "gif-ex-040"
+        "gif-ex-040",
+        "seed-ex-418"
       ],
       "muscle_group_alternatives": [
         "gif-ex-045"
@@ -491,7 +492,8 @@
       "execution_type": "Unilateral",
       "equivalent_alternatives": [
         "gif-ex-041",
-        "gif-ex-040"
+        "gif-ex-040",
+        "seed-ex-418"
       ],
       "muscle_group_alternatives": [
         "gif-ex-045"
@@ -768,8 +770,7 @@
         "Machine Lat Pulldown",
         "Lever Pulldown",
         "Puxada na Maquina Articulada",
-        "Hammer Strength Pulldown",
-        "Iso-Lateral Pulldown"
+        "Hammer Strength Pulldown"
       ],
       "group_muscles": [
         "Costas",
@@ -793,7 +794,8 @@
       "equivalent_alternatives": [
         "seed-ex-010",
         "gif-ex-039",
-        "gif-ex-040"
+        "gif-ex-040",
+        "seed-ex-418"
       ],
       "muscle_group_alternatives": [
         "gif-ex-047"
@@ -833,6 +835,46 @@
       "muscle_group_alternatives": [
         "seed-ex-010",
         "gif-ex-021"
+      ]
+    },
+    {
+      "id": "seed-ex-418",
+      "name": "Puxada Articulada Unilateral",
+      "name_variations": [
+        "Iso-Lateral Pulldown",
+        "Single-Arm Machine Pulldown",
+        "Hammer Strength Iso-Lateral Pulldown",
+        "Puxada Unilateral na Maquina",
+        "Puxada Isolateral"
+      ],
+      "group_muscles": [
+        "Costas",
+        "Biceps"
+      ],
+      "category": "Composto",
+      "equipment": "Maquina",
+      "primary_equipment": "Plate-Loaded Machine",
+      "secondary_equipment": null,
+      "movement_pattern": "Vertical Pull",
+      "musculo_alvo": [
+        "grande_dorsal",
+        "redondo_maior"
+      ],
+      "stabilizers": [
+        "biceps_braquial",
+        "braquial",
+        "trapezio_inferior",
+        "core"
+      ],
+      "execution_type": "Unilateral",
+      "equivalent_alternatives": [
+        "seed-ex-076",
+        "gif-ex-041",
+        "gif-ex-055"
+      ],
+      "muscle_group_alternatives": [
+        "gif-ex-045",
+        "seed-ex-417"
       ]
     }
   ]

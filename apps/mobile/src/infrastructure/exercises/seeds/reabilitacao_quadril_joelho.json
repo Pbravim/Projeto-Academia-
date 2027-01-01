@@ -1,5 +1,5 @@
 {
-  "catalog_version": 1,
+  "catalog_version": 2,
   "exercises": [
     {
       "id": "seed-ex-287",
@@ -89,7 +89,7 @@
     {
       "id": "seed-ex-292",
       "name": "Abducao de Quadril em Pe com Faixa",
-      "name_variations": ["Standing Banded Hip Abduction", "Abducao de Quadril em Pe com Faixa", "Standing Hip Abduction", "Abducao de Quadril na Polia", "Cable Standing Hip Abduction"],
+      "name_variations": ["Standing Banded Hip Abduction", "Abducao de Quadril em Pe com Faixa", "Standing Hip Abduction"],
       "group_muscles": ["Reabilitacao"],
       "category": "Rehabilitation",
       "tracking_type": "reps_only",
@@ -100,7 +100,7 @@
       "musculo_alvo": ["gluteos", "abdutores"],
       "stabilizers": ["core", "quadriceps"],
       "execution_type": "Unilateral",
-      "equivalent_alternatives": ["seed-ex-287", "seed-ex-289"],
+      "equivalent_alternatives": ["seed-ex-287", "seed-ex-289", "seed-ex-422"],
       "muscle_group_alternatives": ["seed-ex-290", "seed-ex-293"]
     },
     {

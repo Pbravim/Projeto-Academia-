@@ -28,6 +28,16 @@ export interface ExercisePrimitives {
   trackingType: TrackingType;
 }
 
+/**
+ * Versão de catálogo do exercício provisório: o que só guarda o lugar de um que o
+ * aparelho ainda não conhece (ver `criarProvisoriosSeFaltarem`). Os demais têm 0 ou mais,
+ * e a edição pelo usuário não muda a versão.
+ */
+export const VERSAO_PROVISORIA = -1;
+
+export const ehProvisorio = (exercicio: Pick<ExercisePrimitives, 'catalogVersion'>): boolean =>
+  exercicio.catalogVersion === VERSAO_PROVISORIA;
+
 export interface CreateExerciseProps {
   id: string;
   name: string;

@@ -1,5 +1,5 @@
 {
-  "catalog_version": 1,
+  "catalog_version": 2,
   "exercises": [
     {
       "id": "seed-ex-015",
@@ -158,12 +158,12 @@
     },
     {
       "id": "gif-ex-069",
-      "name": "Desenvolvimento com Rotacao",
+      "name": "Desenvolvimento Arnold",
       "name_variations": [
         "Arnold Press",
-        "Desenvolvimento Arnold",
         "Rotating Dumbbell Press",
-        "Desenvolvimento Rotacional com Halteres"
+        "Desenvolvimento Rotacional com Halteres",
+        "Desenvolvimento com Rotacao"
       ],
       "group_muscles": [
         "Ombros",

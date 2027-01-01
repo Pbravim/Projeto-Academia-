@@ -35,6 +35,11 @@ interface SyncableRepo<T> {
   applyServerRows(rows: T[]): Promise<void>;
 }
 
+interface ExerciseSyncRepo extends SyncableRepo<ExerciseSyncRow> {
+  /** Guarda o lugar de exercício que um treino recebido usa e este aparelho não conhece. */
+  criarProvisoriosSeFaltarem?(ids: string[]): Promise<void>;
+}
+
 interface TreinoSyncRepo extends SyncableRepo<TreinoSyncRow> {
   applyServerRows(rows: TreinoSyncRow[], enviados?: TreinoSyncRow[]): Promise<void>;
 }
@@ -73,7 +78,7 @@ export class SyncEngine {
   constructor(
     private readonly client: SyncClient,
     private readonly storage: StorageAdapter,
-    private readonly exerciseRepo: SyncableRepo<ExerciseSyncRow>,
+    private readonly exerciseRepo: ExerciseSyncRepo,
     private readonly treinoRepo: TreinoSyncRepo,
     private readonly treinoExercicioRepo: SyncableRepo<TreinoExercicioSyncRow>,
     private readonly sessaoTreinoRepo: SyncableRepo<SessaoTreinoSyncRow>,
@@ -241,7 +246,10 @@ export class SyncEngine {
       if (serverChanges.treinos.length > 0) {
         await this.treinoRepo.applyServerRows(serverChanges.treinos, enviados);
       }
-      await applyIfAny(serverChanges.treinoExercicios, this.treinoExercicioRepo);
+      if (serverChanges.treinoExercicios.length > 0) {
+        await this.exerciseRepo.criarProvisoriosSeFaltarem?.(serverChanges.treinoExercicios.map((t) => t.exercicioId));
+        await this.treinoExercicioRepo.applyServerRows(serverChanges.treinoExercicios);
+      }
       await applyIfAny(serverChanges.sessaoTreinos, this.sessaoTreinoRepo);
       await applyIfAny(serverChanges.sessaoExercicios, this.sessaoExercicioRepo);
       await applyIfAny(serverChanges.seriesRegistradas, this.serieRepo);

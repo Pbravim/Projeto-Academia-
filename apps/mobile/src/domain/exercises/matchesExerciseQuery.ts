@@ -15,7 +15,7 @@ export function matchesExerciseQuery(query: string, fields: ExerciseQueryFields)
 
   const haystacks: string[] = [
     fields.name,
-    ...fields.nameVariations,
+    ...(fields.nameVariations ?? []),
     ...fields.groupMuscles,
     fields.equipment ?? '',
     fields.primaryEquipment ?? '',

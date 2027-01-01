@@ -1,6 +1,6 @@
 import type { ExercicioDePrescricao, PrescricaoRecebida } from '@academia/contracts';
 
-import { Exercise } from '../../domain/exercises/entities/Exercise';
+import { ehProvisorio, Exercise } from '../../domain/exercises/entities/Exercise';
 import type { ExerciseRepository } from '../../domain/exercises/repositories/ExerciseRepository';
 import { SessaoExercicio } from '../../domain/sessoes/entities/SessaoExercicio';
 import { SessaoTreino, type SessaoTreinoPrimitives } from '../../domain/sessoes/entities/SessaoTreino';
@@ -43,7 +43,8 @@ type Exercicios = Pick<ExerciseRepository, 'findById' | 'findByNormalizedName'>;
 export async function exercicioLocalDoPrescrito(exercicios: Exercicios, contaId: string, item: ExercicioDePrescricao): Promise<Exercise | null> {
   if (!item.proprio) {
     const doCatalogo = await exercicios.findById(item.id);
-    if (doCatalogo) return doCatalogo;
+    // O provisório não tem o nome, o grupo nem o tipo de registro certos: vale como ausente.
+    if (doCatalogo && !ehProvisorio(doCatalogo.toPrimitives())) return doCatalogo;
   }
   return (await exercicios.findById(idLocalDoExercicioPrescrito(contaId, item.id)))
     ?? (await exercicios.findByNormalizedName(normalizeText(item.nome)));

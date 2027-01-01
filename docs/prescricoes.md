@@ -18,7 +18,7 @@ Com a conta do aluno conectada, abra **Treinos → Fichas recebidas** para carre
 
 O personal pode editar uma ficha publicada e publicar outra versão, ou retirar a ficha. Os avisos aparecem em **Treinos** quando o app recebe a mudança. O aluno pode arquivar uma ficha recebida e restaurá-la em **Fichas arquivadas e retiradas** enquanto continuar disponível. Uma versão nova mantém o arquivamento; uma retirada conserva o histórico e permite concluir sessões já iniciadas. Depois de receber a retirada, o aparelho bloqueia novos inícios mesmo offline.
 
-Em um PostgreSQL sem catálogo global, aplique as migrações e execute `node scripts/importar-catalogo-global.mjs` na raiz do checkout, com `DATABASE_URL` apontando para a base e o Prisma Client gerado. O script importa os IDs dos seeds canônicos do app e preserva os registros já existentes.
+Em um PostgreSQL sem catálogo global, aplique as migrações e execute `node scripts/importar-catalogo-global.mjs` na raiz do checkout, com `DATABASE_URL` apontando para a base e o Prisma Client gerado. O script importa os IDs dos seeds canônicos do app, atualiza os que estão numa versão menor e preserva os exercícios dos usuários.
 
 ## Integração
 
