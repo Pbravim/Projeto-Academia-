@@ -57,7 +57,7 @@ export class RelatoriosCicloController {
   @ApiParam(vinculo)
   @ApiOkResponse({ type: RelatorioCicloEnviadoDto })
   @ApiBadRequestResponse(erro)
-  @ApiForbiddenResponse(erro)
+  @ApiForbiddenResponse({ ...erro, description: 'Compartilhamento desligado, ou vínculo só para leitura no momento: `code` `ACOMPANHAMENTO_SOMENTE_LEITURA`, sem revelar o motivo ao aluno.' })
   enviar(@CurrentUser() conta: { id: string }, @Param('vinculoId', ParseUUIDPipe) vinculoId: string, @Body() dados: EnviarRelatorioCicloDto) {
     return this.relatorios.enviar(conta.id, vinculoId, dados);
   }

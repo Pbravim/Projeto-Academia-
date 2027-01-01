@@ -7,8 +7,8 @@
 export type CodigoVinculoEmConsulta = 'VINCULO_EM_CONSULTA';
 
 /**
- * Campo `code` do 403 que o ALUNO recebe ao aplicar dia de proposta, compartilhar sessões ou aprovar
- * canal de peça num vínculo em Modo de consulta (limite de alunos reduzido, assinatura do personal
+ * Campo `code` do 403 que o ALUNO recebe ao aplicar dia de proposta, compartilhar sessões, aprovar
+ * canal de peça ou enviar o relatório de ciclo num vínculo em Modo de consulta (limite de alunos reduzido, assinatura do personal
  * vencida além da tolerância ou transição do piloto). É neutro: não revela a conta do personal.
  */
 export type CodigoAcompanhamentoSomenteLeitura = 'ACOMPANHAMENTO_SOMENTE_LEITURA';

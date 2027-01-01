@@ -24,8 +24,8 @@ interface Conta { id: string; token: string }
 
 /**
  * #150: num vínculo em Modo de consulta o aluno deixa de gerar trabalho ou conteúdo novo para o
- * personal (aplicar dia de proposta, compartilhar sessões, aprovar canal de peça). O que é dele
- * (registrar sessão, arquivar ficha, revogar o que já concedeu) continua liberado.
+ * personal (aplicar dia de proposta, compartilhar sessões, aprovar canal de peça, enviar o relatório
+ * de ciclo). O que é dele (registrar sessão, arquivar ficha, revogar o que já concedeu) continua liberado.
  */
 describe('Aluno em vínculo em Modo de consulta (PostgreSQL)', () => {
   let app: INestApplication;
@@ -66,14 +66,22 @@ describe('Aluno em vínculo em Modo de consulta (PostgreSQL)', () => {
       snapshot: { exercicio: 'Supino', inicio: '2026-01-01', fim: '2026-01-31', cargas: [{ data: '2026-01-05', cargaMaximaKg: 40 }] },
       canais: { create: { id: randomUUID(), nome: 'Instagram', chave: 'instagram' } },
     } });
-    return { aluno, vinculoId: vinculo.id, fichaId, propostaId, pecaId: peca.id };
+    // Plano em blocos do personal e o compartilhamento do relatório já ligado pelo aluno.
+    const planoId = randomUUID();
+    await prisma.planoPrescrito.create({ data: { id: planoId, versao: 1, vinculoId: vinculo.id, nomePersonal: 'Profissional CREF', nome: 'Ciclo A', blocos: [] } });
+    await prisma.compartilhamentoRelatorioCiclo.create({ data: { vinculoId: vinculo.id } });
+    return { aluno, vinculoId: vinculo.id, fichaId, propostaId, pecaId: peca.id, planoId };
   }
   type Vinculo = Awaited<ReturnType<typeof vinculoAtendido>>;
 
   const aplicarDia = ({ aluno, propostaId }: Vinculo) => post(aluno, `/prescricoes/propostas-plano/${propostaId}/aplicar`, { dia: 'seg' });
   const compartilharSessoes = ({ aluno, vinculoId }: Vinculo) => put(aluno, `/vinculos-acompanhamento/aluno/${vinculoId}/compartilhamentos/sessoes`, periodo);
   const aprovarCanal = ({ aluno, pecaId }: Vinculo) => post(aluno, `/pecas-divulgacao/${pecaId}/aceites`, { canais: ['Instagram'] });
-  const acoesBloqueadas = [aplicarDia, compartilharSessoes, aprovarCanal];
+  const enviarRelatorio = ({ aluno, vinculoId, planoId }: Vinculo) => post(aluno, `/relatorios-ciclo/vinculos/${vinculoId}`, {
+    planoId, versao: 1, estado: 'em-andamento', inicio: '2026-04-01', fim: null, ate: '2026-04-30', semanasDecorridas: 4, totalSemanas: null,
+    aderencia: { feitos: 0, previstos: 0, cumpridos: 0, percentual: null }, semanas: [], blocos: [], totalSeries: 0, volume: [], cargas: [], medidas: [],
+  });
+  const acoesBloqueadas = [aplicarDia, compartilharSessoes, aprovarCanal, enviarRelatorio];
 
   /** Recusa neutra: o motivo é da conta do personal, então nem o código nem o texto o revelam. */
   async function esperarRecusaNeutra(pedido: request.Test) {
@@ -85,6 +93,7 @@ describe('Aluno em vínculo em Modo de consulta (PostgreSQL)', () => {
   async function nadaFoiGravado({ vinculoId, pecaId }: Vinculo) {
     expect(await prisma.compartilhamentoSessoes.count({ where: { vinculoId } })).toBe(0);
     expect(await prisma.canalPecaDivulgacao.count({ where: { pecaId, aceitoEm: { not: null } } })).toBe(0);
+    expect(await prisma.relatorioCiclo.count({ where: { vinculoId } })).toBe(0);
   }
 
   const porEmConsulta = (vinculoId: string, personal: Conta) => prisma.vinculoEmConsulta.create({ data: { vinculoId, personalId: personal.id } });
@@ -118,7 +127,7 @@ describe('Aluno em vínculo em Modo de consulta (PostgreSQL)', () => {
     await app?.close();
   });
 
-  it('vínculo em consulta pela redução de capacidade: aplicar dia, compartilhar sessões e aprovar canal são recusados com o motivo neutro, e nada é gravado', async () => {
+  it('vínculo em consulta pela redução de capacidade: aplicar dia, compartilhar sessões, aprovar canal e enviar o relatório de ciclo são recusados com o motivo neutro, e nada é gravado', async () => {
     const personal = await criarConta(true);
     const consultado = await vinculoAtendido(personal);
     const ativo = await vinculoAtendido(personal);
@@ -147,10 +156,11 @@ describe('Aluno em vínculo em Modo de consulta (PostgreSQL)', () => {
     // Revogar reduz o que o personal recebe: não é conteúdo novo, então segue aberto.
     await del(aluno, `/vinculos-acompanhamento/aluno/${vinculoId}/compartilhamentos/sessoes`).expect(200);
     await post(aluno, `/pecas-divulgacao/${pecaId}/revogacao`).expect(200);
+    await post(aluno, `/relatorios-ciclo/vinculos/${vinculoId}/compartilhamento`, { compartilhando: false }).expect(200);
     expect((await prisma.compartilhamentoSessoes.findUniqueOrThrow({ where: { vinculoId } })).revogadoEm).not.toBeNull();
   });
 
-  it('quando o vínculo volta à ativa, as três ações voltam a funcionar', async () => {
+  it('quando o vínculo volta à ativa, as quatro ações voltam a funcionar', async () => {
     const personal = await criarConta(true);
     const vinculo = await vinculoAtendido(personal);
     await porEmConsulta(vinculo.vinculoId, personal);

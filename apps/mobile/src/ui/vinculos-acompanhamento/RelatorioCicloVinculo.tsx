@@ -1,7 +1,8 @@
 import type { CompartilhamentoRelatorioCiclo, PapelNoVinculo, RelatorioCicloRecebido, RelatoriosCicloDoVinculo } from '@academia/contracts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import type { RecusasDoEnvioDoRelatorio } from '../../application/plano/RecusasDoEnvioDoRelatorio';
 import { lerNomeDoBloco, semanaSemPrevisto, temPrevistoDesconhecido } from '../../domain/plano/marcasDoRelatorio';
 import type { RelatoriosCicloClient } from '../../infrastructure/plano/RelatoriosCicloApi';
 import { muscleGroupLabel } from '../exercises/muscleGroupLabel';
@@ -16,6 +17,7 @@ const textos = {
     ligado: 'Ligado desde', desligado: 'Desligado', ligar: 'Ligar compartilhamento', desligar: 'Desligar e apagar a cópia',
     encerrado: 'O vínculo terminou, mas a cópia do relatório continua guardada até você desligar.',
     encerradoSemSaber: 'O vínculo terminou. Se o compartilhamento ficou ligado, a cópia do relatório continua guardada até você desligar.',
+    somenteLeitura: 'Este acompanhamento está somente para leitura no momento. O relatório do ciclo não está sendo enviado.',
     salvando: 'Salvando…', carregando: 'Consultando…', erro: 'Não foi possível consultar. Tente novamente com conexão.',
     erroSalvar: 'Não foi possível salvar. Tente novamente com conexão.', tentar: 'Tentar novamente',
     recebido: 'Relatório do ciclo', naoCompartilha: 'O aluno não compartilha o relatório do ciclo.',
@@ -38,6 +40,7 @@ const textos = {
     ligado: 'On since', desligado: 'Off', ligar: 'Turn sharing on', desligar: 'Turn off and delete the copy',
     encerrado: 'This relationship ended, but the report copy stays stored until you turn sharing off.',
     encerradoSemSaber: 'This relationship ended. If sharing was left on, the report copy stays stored until you turn it off.',
+    somenteLeitura: 'This coaching relationship is read-only right now. The cycle report is not being sent.',
     salvando: 'Saving…', carregando: 'Loading…', erro: 'Could not load. Try again while connected.',
     erroSalvar: 'Could not save. Try again while connected.', tentar: 'Try again',
     recebido: 'Cycle report', naoCompartilha: 'The client does not share the cycle report.',
@@ -56,9 +59,10 @@ const textos = {
   },
 };
 type Texto = typeof textos['pt-BR'];
+type Recusas = Pick<RecusasDoEnvioDoRelatorio, 'recusado' | 'acompanhar'>;
 
 /** O que o cartão do vínculo recebe para mostrar o relatório do ciclo. */
-export interface RelatoriosCicloDoCartao { api: RelatoriosCicloClient; aoLigar?: () => void }
+export interface RelatoriosCicloDoCartao { api: RelatoriosCicloClient; aoLigar?: () => void; recusas?: Recusas }
 
 interface Props {
   api: RelatoriosCicloClient;
@@ -67,7 +71,11 @@ interface Props {
   ativo: boolean;
   /** Chamado depois que o aluno liga: é a hora de mandar a primeira cópia. */
   aoLigar?: () => void;
+  /** Os envios recusados porque o acompanhamento está só para leitura (#150). */
+  recusas?: Recusas;
 }
+
+const semRecusas: Recusas = { recusado: () => false, acompanhar: () => () => undefined };
 
 /** P5: o aluno escolhe compartilhar o relatório do ciclo neste vínculo; o personal lê a cópia recebida. */
 export function RelatorioCicloVinculo(props: Props) {
@@ -97,7 +105,7 @@ function useConsulta<T>(ler: () => Promise<T>) {
   return { dados, setDados, erro, carregar };
 }
 
-function EscolhaDoAluno({ api, vinculoId, ativo, aoLigar }: Props) {
+function EscolhaDoAluno({ api, vinculoId, ativo, aoLigar, recusas = semRecusas }: Props) {
   const locale = useLocale();
   const text = textos[locale === 'pt-BR' ? 'pt-BR' : 'en'];
   const styles = makeStyles(useTheme());
@@ -105,6 +113,7 @@ function EscolhaDoAluno({ api, vinculoId, ativo, aoLigar }: Props) {
   const { dados, setDados, erro, carregar } = useConsulta<CompartilhamentoRelatorioCiclo>(ler);
   const [salvando, setSalvando] = useState(false);
   const [erroSalvar, setErroSalvar] = useState(false);
+  const envioRecusado = useSyncExternalStore(recusas.acompanhar, () => recusas.recusado(vinculoId));
 
   async function alterar(compartilhando: boolean) {
     setSalvando(true);
@@ -136,6 +145,8 @@ function EscolhaDoAluno({ api, vinculoId, ativo, aoLigar }: Props) {
           <Text accessibilityLiveRegion="polite" style={styles.estado}>
             {dados.compartilhando && dados.desde ? `${text.ligado} ${new Date(dados.desde).toLocaleDateString(locale)}` : text.desligado}
           </Text>
+          {/* Só para leitura: repetir não muda a resposta, então o aviso vem sem botão; desligar segue disponível. */}
+          {ativo && dados.compartilhando && envioRecusado ? <Text accessibilityRole="alert" style={styles.erro}>{text.somenteLeitura}</Text> : null}
           {erroSalvar ? <Text accessibilityRole="alert" style={styles.erro}>{text.erroSalvar}</Text> : null}
           <SecondaryButton
             label={salvando ? text.salvando : dados.compartilhando ? text.desligar : text.ligar}
