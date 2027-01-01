@@ -35,9 +35,10 @@ const MOTIVOS: Record<string, MotivoErroGeracaoIa> = {
   GERACAO_IA_ID_REUTILIZADO: 'idReutilizado',
   VINCULO_EM_CONSULTA: 'emConsulta',
   ASSINATURA_EM_CONSULTA: 'emConsulta',
+  IA_PEDIDO_GRANDE_DEMAIS: 'pedidoGrande',
 };
-/** Recusas que chegam sem código próprio: vínculo encerrado ou inexistente (404) e pedido fora das regras (400). */
-const MOTIVOS_POR_STATUS: Record<number, MotivoErroGeracaoIa> = { 400: 'pedidoInvalido', 404: 'vinculoEncerrado' };
+/** Recusas que chegam sem código próprio: pedido fora das regras (400), vínculo encerrado ou inexistente (404) e limite por minuto (429). */
+const MOTIVOS_POR_STATUS: Record<number, MotivoErroGeracaoIa> = { 400: 'pedidoInvalido', 404: 'vinculoEncerrado', 429: 'limitePedidos' };
 /** Com estes motivos o servidor nunca aceitará o mesmo id: a tentativa seguinte é um pedido novo. */
 const MOTIVOS_QUE_TROCAM_O_ID: ReadonlySet<MotivoErroGeracaoIa> = new Set(['idReutilizado', 'pedidoInvalido']);
 
@@ -78,6 +79,8 @@ function FluxoGeracao({ ia, vinculoId, editor, enviarPlano, fechar }: Pick<Props
   const disponibilidadeDias = numero(campos.disponibilidade, 1, 7);
   const duracaoSessaoMinutos = numero(campos.duracao, 5, 600);
   const enviando = envio === 'enviando';
+  // Repetir não muda a resposta do pedido grande demais: só alterar o pedido libera o envio.
+  const semRepetir = envio === 'pedidoGrande';
   const respostasNovas = (perguntas ?? []).map((pergunta, posicao) => ({ pergunta, resposta: (rascunhos[posicao] ?? '').trim() }));
   const invalido = disponibilidadeDias === null || duracaoSessaoMinutos === null || respostasNovas.some(({ resposta }) => !resposta);
 
@@ -143,7 +146,7 @@ function FluxoGeracao({ ia, vinculoId, editor, enviarPlano, fechar }: Pick<Props
           responder={(posicao, valor) => mudar(() => setRascunhos((atual) => ({ ...atual, [posicao]: valor })))} />
         : <CamposDoPedido tipo={tipo} campos={campos} bloqueado={enviando} escolherTipo={(opcao) => mudar(() => setTipo(opcao))}
           alterar={(campo, valor) => mudar(() => setCampos((atual) => ({ ...atual, [campo]: valor })))} />}
-      <PrimaryButton label={rotuloDoEnvio(texto, envio, Boolean(perguntas))} disabled={enviando || invalido} onPress={() => { void pedir(); }} />
+      <PrimaryButton label={rotuloDoEnvio(texto, envio, Boolean(perguntas))} disabled={enviando || semRepetir || invalido} onPress={() => { void pedir(); }} />
       {envio && !enviando ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erros[envio]}</Text> : null}
       {perguntas ? null : <PropostasRecentes ia={ia} vinculoId={vinculoId} bloqueado={enviando} reabrir={setGeracao} />}
       <SecondaryButton label={texto.cancelar} disabled={enviando} onPress={fechar} />
@@ -156,7 +159,7 @@ type Campos = Record<'disponibilidade' | 'duracao' | 'equipamentos' | 'orientaco
 
 function rotuloDoEnvio(texto: Texto, envio: 'enviando' | MotivoErroGeracaoIa | undefined, comPerguntas: boolean): string {
   if (envio === 'enviando') return texto.gerando;
-  if (envio) return texto.tentar;
+  if (envio && envio !== 'pedidoGrande') return texto.tentar;
   return comPerguntas ? texto.enviarRespostas : texto.gerar;
 }
 

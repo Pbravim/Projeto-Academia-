@@ -9,6 +9,7 @@ import { acompanhamentoSomenteLeitura } from '../../infrastructure/vinculos-acom
 import { type VinculoAcompanhamentoApi, VinculoAcompanhamentoApiError } from '../../infrastructure/vinculos-acompanhamento/VinculoAcompanhamentoApi';
 import { DadosAvaliacao } from '../avaliacoes/DadosAvaliacao';
 import { FotoProtegida } from '../avaliacoes/FotoProtegida';
+import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
@@ -29,6 +30,9 @@ const textos = {
     offline: 'Sem conexão. Os itens compartilhados foram removidos desta tela.',
     erroAcesso: 'O acesso a este item ou ao vínculo não está mais ativo. Os resultados foram removidos.',
     abrir: 'Ver', fechar: 'Ocultar', fotoEm: 'Foto compartilhada em',
+    revogarTitulo: 'Revogar compartilhamento?', revogar: 'Revogar', cancelar: 'Cancelar',
+    revogarMensagem: (item: string, nome: string) => `${nome} deixa de ter acesso a: ${item}. Os outros itens compartilhados não mudam.`,
+    semVolta: 'Não será possível compartilhar de novo no momento.',
   },
   en: {
     titulo: 'Share photos and assessments',
@@ -45,6 +49,9 @@ const textos = {
     offline: 'Offline. Shared items were cleared from this screen.',
     erroAcesso: 'Access to this item or relationship is no longer active. Results were cleared.',
     abrir: 'View', fechar: 'Hide', fotoEm: 'Photo shared on',
+    revogarTitulo: 'Revoke sharing?', revogar: 'Revoke', cancelar: 'Cancel',
+    revogarMensagem: (item: string, nome: string) => `${nome} loses access to: ${item}. Other shared items do not change.`,
+    semVolta: 'You will not be able to share it again for now.',
   },
 };
 type Texto = typeof textos['pt-BR'];
@@ -79,12 +86,15 @@ function SelecaoAluno({ api, vinculoId, nome, text, locale }: Props & { text: Te
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, setPendente] = useState<string | null>(null);
-  const [erroItem, setErroItem] = useState<{ chave: string; mensagem: string; somenteLeitura?: true } | null>(null);
+  const [erroItem, setErroItem] = useState<{ chave: string; mensagem: string } | null>(null);
+  // Chave do item recusado por o acompanhamento estar só para leitura. Vale até a lista ser reconsultada.
+  const [somenteLeitura, setSomenteLeitura] = useState<string | null>(null);
+  const [aRevogar, setARevogar] = useState<{ tipo: TipoItemCompartilhavel; id: string; rotulo: string } | null>(null);
   const geracao = useRef(0);
 
   const consultar = useCallback(async (depoisDe?: string) => {
     const atual = ++geracao.current;
-    setCarregando(true); setErro(null);
+    setCarregando(true); setErro(null); setSomenteLeitura(null);
     try {
       const pagina = await api.listarItensCompartilhaveis(vinculoId, depoisDe);
       if (geracao.current !== atual) return;
@@ -105,7 +115,7 @@ function SelecaoAluno({ api, vinculoId, nome, text, locale }: Props & { text: Te
         ? avaliacao.id === id ? { ...avaliacao, revisaoCompartilhada: estado.compartilhado ? estado.revisao : null } : avaliacao
         : { ...avaliacao, fotos: avaliacao.fotos.map((foto) => foto.id === id ? { ...foto, compartilhada: estado.compartilhado } : foto) }) ?? lista);
     } catch (falha) {
-      if (acompanhamentoSomenteLeitura(falha)) setErroItem({ chave, mensagem: text.somenteLeitura, somenteLeitura: true });
+      if (acompanhamentoSomenteLeitura(falha)) setSomenteLeitura(chave);
       else if (mudancaDeAcesso(falha)) { setErroItem({ chave, mensagem: text.mudou }); void consultar(); }
       else setErroItem({ chave, mensagem: text.erroItem });
     } finally { setPendente(null); }
@@ -113,7 +123,7 @@ function SelecaoAluno({ api, vinculoId, nome, text, locale }: Props & { text: Te
 
   const ocupado = pendente !== null;
   // Só para leitura: repetir não muda a resposta, então compartilhar fica desabilitado; revogar segue disponível.
-  const semCompartilhar = ocupado || erroItem?.somenteLeitura === true;
+  const semCompartilhar = ocupado || somenteLeitura !== null;
   return <View style={styles.group}>
     <Text style={styles.muted}>{nome} · {text.descricao}</Text>
     {carregando && !itens ? <Text accessibilityLiveRegion="polite" style={styles.muted}>{text.carregando}</Text> : null}
@@ -126,18 +136,27 @@ function SelecaoAluno({ api, vinculoId, nome, text, locale }: Props & { text: Te
       return <View key={avaliacao.id} style={styles.item}>
         <Opcao rotulo={`${text.avaliacao} ${dia} · ${text.revisao} ${avaliacao.revisaoCompartilhada ?? avaliacao.revisaoAtual}`}
           marcado={avaliacao.revisaoCompartilhada !== null} salvando={pendente === chave} desabilitado={avaliacao.revisaoCompartilhada === null ? semCompartilhar : ocupado} text={text}
-          onPress={() => { void alterar('avaliacao', avaliacao.id, avaliacao.revisaoCompartilhada === null, avaliacao.revisaoAtual); }} />
+          onPress={() => {
+            if (avaliacao.revisaoCompartilhada === null) void alterar('avaliacao', avaliacao.id, true, avaliacao.revisaoAtual);
+            else setARevogar({ tipo: 'avaliacao', id: avaliacao.id, rotulo: `${text.avaliacao} ${dia}` });
+          }} />
         {desatualizada ? <>
           <Text style={styles.muted}>{text.revisaoAntiga(avaliacao.revisaoCompartilhada!, avaliacao.revisaoAtual)}</Text>
           <SecondaryButton disabled={semCompartilhar} label={text.compartilharAtual(avaliacao.revisaoAtual)}
             onPress={() => { void alterar('avaliacao', avaliacao.id, true, avaliacao.revisaoAtual); }} />
         </> : null}
+        {somenteLeitura === chave ? <Text accessibilityRole="alert" style={styles.error}>{text.somenteLeitura}</Text> : null}
         {erroItem?.chave === chave ? <Text accessibilityRole="alert" style={styles.error}>{erroItem.mensagem}</Text> : null}
         {avaliacao.fotos.map((foto, indice) => {
           const chaveFoto = `foto:${foto.id}`;
+          const rotuloFoto = `${text.foto} ${indice + 1} ${text.da} ${dia}`;
           return <View key={foto.id} style={styles.foto}>
-            <Opcao rotulo={`${text.foto} ${indice + 1} ${text.da} ${dia}`} marcado={foto.compartilhada} salvando={pendente === chaveFoto}
-              desabilitado={foto.compartilhada ? ocupado : semCompartilhar} text={text} onPress={() => { void alterar('foto', foto.id, !foto.compartilhada); }} />
+            <Opcao rotulo={rotuloFoto} marcado={foto.compartilhada} salvando={pendente === chaveFoto}
+              desabilitado={foto.compartilhada ? ocupado : semCompartilhar} text={text} onPress={() => {
+                if (foto.compartilhada) setARevogar({ tipo: 'foto', id: foto.id, rotulo: rotuloFoto });
+                else void alterar('foto', foto.id, true);
+              }} />
+            {somenteLeitura === chaveFoto ? <Text accessibilityRole="alert" style={styles.error}>{text.somenteLeitura}</Text> : null}
             {erroItem?.chave === chaveFoto ? <Text accessibilityRole="alert" style={styles.error}>{erroItem.mensagem}</Text> : null}
           </View>;
         })}
@@ -145,6 +164,11 @@ function SelecaoAluno({ api, vinculoId, nome, text, locale }: Props & { text: Te
     })}
     {cursor ? <SecondaryButton disabled={carregando} label={text.mais} onPress={() => { void consultar(cursor); }} /> : null}
     {erro ? <SecondaryButton disabled={carregando} label={text.atualizar} onPress={() => { void consultar(); }} /> : null}
+    {/* Montado só quando há o que confirmar. Revogar não tem volta enquanto o acompanhamento está só para leitura. */}
+    {aRevogar ? <ConfirmDialog visible destructive title={text.revogarTitulo} confirmLabel={text.revogar} cancelLabel={text.cancelar}
+      message={[text.revogarMensagem(aRevogar.rotulo, nome), somenteLeitura === null ? '' : text.semVolta].filter(Boolean).join(' ')}
+      onCancel={() => setARevogar(null)}
+      onConfirm={() => { setARevogar(null); void alterar(aRevogar.tipo, aRevogar.id, false); }} /> : null}
   </View>;
 }
 

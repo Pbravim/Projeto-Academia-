@@ -11,7 +11,7 @@ import { CompartilhamentoItensVinculo } from './CompartilhamentoItensVinculo';
 const idioma = vi.hoisted(() => ({ atual: 'pt-BR' as 'pt-BR' | 'en-US' }));
 const host = vi.hoisted(() => (nome: string) => (props: Record<string, unknown>) => createElement(nome, props, props.children as ReactNode));
 vi.mock('react-native', () => ({
-  View: host('View'), Text: host('Text'), Pressable: host('Pressable'), Modal: host('Modal'),
+  View: host('View'), Text: host('Text'), Pressable: host('Pressable'), Modal: host('Modal'), ScrollView: host('ScrollView'),
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
   Platform: { OS: 'android' }, StyleSheet: { create: (estilos: unknown) => estilos, hairlineWidth: 1 },
 }));
@@ -22,7 +22,7 @@ vi.mock('expo-network', () => ({
 vi.mock('expo-image', () => ({ Image: host('Image') }));
 vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: host('SafeAreaView') }));
 vi.mock('expo-file-system', () => ({ Paths: { cache: {} }, File: class {} }));
-vi.mock('../shared/i18n', () => ({ useLocale: () => idioma.atual }));
+vi.mock('../shared/i18n', () => ({ useLocale: () => idioma.atual, useT: () => (chave: string) => chave }));
 vi.mock('../shared/theme', () => ({ useTheme: () => ({}) }));
 
 const rota = '/vinculos-acompanhamento/aluno/vinculo-1/compartilhamentos/itens';
@@ -57,11 +57,11 @@ const tocarCaixa = async (indice: number) => { await act(async () => { await cai
 describe.each([
   ['pt-BR', {
     somenteLeitura: 'Este acompanhamento está somente para leitura no momento. Não é possível compartilhar novos itens.',
-    mudou: 'Este item mudou ou não está mais disponível. A lista foi recarregada.', atual: 'Compartilhar a revisão 2', atualizar: 'Atualizar lista',
+    mudou: 'Este item mudou ou não está mais disponível. A lista foi recarregada.', atual: 'Compartilhar a revisão 2', atualizar: 'Atualizar lista', revogar: 'Revogar',
   }],
   ['en-US', {
     somenteLeitura: 'This coaching relationship is read-only right now. New items cannot be shared.',
-    mudou: 'This item changed or is no longer available. The list was refreshed.', atual: 'Share revision 2', atualizar: 'Refresh list',
+    mudou: 'This item changed or is no longer available. The list was refreshed.', atual: 'Share revision 2', atualizar: 'Refresh list', revogar: 'Revoke',
   }],
 ] as const)('compartilhar avaliação ou foto em acompanhamento só para leitura (%s)', (locale, texto) => {
   async function montar(conceder: () => Response) {
@@ -109,9 +109,15 @@ describe.each([
     const chamadas = await montar(somenteLeitura);
     await tocarCaixa(1);
     await tocarCaixa(2);
+    // Revogar pede confirmação; o fundo do diálogo também contém o texto, por isso o filtro pelo papel de botão.
+    await act(async () => {
+      await pressionaveis().find((node) => node.props.accessibilityRole === 'button'
+        && node.findAll((filho) => String(filho.type) === 'Text').some(({ props }) => textoDe(props) === texto.revogar))!.props.onPress();
+    });
     expect(chamadas.at(-1)).toBe('DELETE /foto/foto-2');
     expect(marcadas()).toEqual([true, false, false, false]);
-    expect(alertas()).toEqual([]);
+    // O vínculo segue só para leitura: o aviso permanece depois de revogar.
+    expect(alertas()).toEqual([texto.somenteLeitura]);
   });
 
   it('outra recusa segue com o aviso de item alterado e a lista recarregada', async () => {

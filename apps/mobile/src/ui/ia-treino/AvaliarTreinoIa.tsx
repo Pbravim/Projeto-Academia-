@@ -39,9 +39,10 @@ const MOTIVOS: Record<string, MotivoErroAvaliacaoIa> = {
   AVALIACAO_IA_ID_REUTILIZADO: 'idReutilizado',
   AVALIACAO_IA_SEM_FICHA: 'semFicha',
   IA_INDISPONIVEL: 'indisponivel',
+  IA_PEDIDO_GRANDE_DEMAIS: 'pedidoGrande',
 };
-/** Recusas que chegam sem código próprio: vínculo encerrado ou inexistente (404) e pedido fora das regras (400). */
-const MOTIVOS_POR_STATUS: Record<number, MotivoErroAvaliacaoIa> = { 400: 'pedidoInvalido', 404: 'vinculoEncerrado' };
+/** Recusas que chegam sem código próprio: pedido fora das regras (400), vínculo encerrado ou inexistente (404) e limite por minuto (429). */
+const MOTIVOS_POR_STATUS: Record<number, MotivoErroAvaliacaoIa> = { 400: 'pedidoInvalido', 404: 'vinculoEncerrado', 429: 'limitePedidos' };
 /** Com estes motivos o servidor nunca aceitará o mesmo id: a tentativa seguinte é um pedido novo. */
 const MOTIVOS_QUE_TROCAM_O_ID: ReadonlySet<MotivoErroAvaliacaoIa> = new Set(['idReutilizado', 'pedidoInvalido']);
 const MOTIVOS_DA_DECISAO: Record<string, MotivoErroDecisaoIa> = {
@@ -78,6 +79,8 @@ function FluxoAvaliacao({ ia, vinculoId, aoAlterarFicha, fechar }: Pick<Props, '
   const emEnvio = useRef(false);
 
   const enviando = envio === 'enviando';
+  // Repetir não muda a resposta do pedido grande demais: só alterar o pedido libera o envio.
+  const semRepetir = envio === 'pedidoGrande';
   const respostasNovas = (perguntas ?? []).map((pergunta, posicao) => ({ pergunta, resposta: (rascunhos[posicao] ?? '').trim() }));
   const invalido = respostasNovas.some(({ resposta }) => !resposta);
 
@@ -145,7 +148,7 @@ function FluxoAvaliacao({ ia, vinculoId, aoAlterarFicha, fechar }: Pick<Props, '
         </>
       ) : <CampoPrescricao label={texto.orientacoes} value={orientacoes} editable={!enviando} maxLength={2000} multiline
         onChangeText={(valor) => mudar(() => setOrientacoes(valor))} />}
-      <PrimaryButton label={rotuloDoEnvio(texto, envio, Boolean(perguntas))} disabled={enviando || invalido} onPress={() => { void pedir(); }} />
+      <PrimaryButton label={rotuloDoEnvio(texto, envio, Boolean(perguntas))} disabled={enviando || semRepetir || invalido} onPress={() => { void pedir(); }} />
       {envio && !enviando ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erros[envio]}</Text> : null}
       {perguntas ? null : <AvaliacoesRecentes ia={ia} vinculoId={vinculoId} bloqueado={enviando} reabrir={setAvaliacao} />}
       <SecondaryButton label={texto.cancelar} disabled={enviando} onPress={fechar} />
@@ -155,7 +158,7 @@ function FluxoAvaliacao({ ia, vinculoId, aoAlterarFicha, fechar }: Pick<Props, '
 
 function rotuloDoEnvio(texto: Texto, envio: 'enviando' | MotivoErroAvaliacaoIa | undefined, comPerguntas: boolean): string {
   if (envio === 'enviando') return texto.avaliando;
-  if (envio) return texto.tentar;
+  if (envio && envio !== 'pedidoGrande') return texto.tentar;
   return comPerguntas ? texto.enviarRespostas : texto.avaliar;
 }
 
