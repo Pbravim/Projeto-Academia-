@@ -6,6 +6,8 @@ import { dataLocalIso } from '../../domain/plano/entities/EstruturaPlano';
 import { ContentCard } from '../shared/components/ContentCard';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
+import { useLocale } from '../shared/i18n';
+import { formatFullDate } from '../shared/i18n/formatters';
 
 import { CarregandoPrescricao, EntradaDoPersonal, FalhaPrescricao, PrescricaoModal, usePrescricaoUi, VazioPrescricao } from './PrescricaoUi';
 import { ResumoDoPlanoPrescrito } from './PublicarPlanoPrescrito';
@@ -40,6 +42,7 @@ export function PlanosPrescritosRecebidos({ api, hoje = () => new Date() }: { ap
 
 function ListaDePlanos({ api, hoje }: { api: AcoesPlanosPrescritos; hoje: () => Date }) {
   const { texto, estilos } = usePrescricaoUi();
+  const locale = useLocale();
   const consultar = useCallback(() => api.recebidos(), [api]);
   const { resultado, recarregar } = useConsultaPrescricao(consultar);
   const emEnvio = useRef(false);
@@ -127,6 +130,7 @@ function ListaDePlanos({ api, hoje }: { api: AcoesPlanosPrescritos; hoje: () => 
       <ContentCard key={plano.id}>
         <Text style={estilos.texto}>{`${texto.autor} · ${plano.nomePersonal}`}</Text>
         <ResumoDoPlanoPrescrito plano={plano} />
+        <Text style={estilos.ajuda}>{texto.publicadoEm.replace('{data}', formatFullDate(plano.publicadoEm, locale))}</Text>
         {plano.situacao === 'atualizacao' ? <Text style={estilos.texto}>{texto.planoComAtualizacao}</Text> : null}
         {plano.situacao === 'sem-fichas' ? <Text style={estilos.texto}>{texto.planoSemFichas}</Text> : null}
         {plano.situacao === 'guardado' ? <Text style={estilos.texto}>{texto.planoGuardado}</Text> : null}

@@ -1,4 +1,5 @@
 import { prefixoDaConta } from '../../plano/semanaEmUso';
+import { chaveDaListagem } from '../../prescricoes/SQLitePrescricoesLocais';
 
 import type { SQLiteDatabaseClient } from './SQLiteDatabaseClient';
 
@@ -39,6 +40,7 @@ export async function passosParaEsquecer(db: SQLiteDatabaseClient, conta: string
   // Exercício criado aqui para executar uma ficha da conta; se um treino do aparelho o usa, ele fica com o treino.
   passos.push(`DELETE FROM exercises WHERE ${comecaCom('id', `prescrito-${conta}-`)} AND id NOT IN (SELECT exercicio_id FROM treino_exercicios)`);
   for (const chave of ajustes) passos.push(`DELETE FROM settings WHERE key = ${texto(`${chave}@${conta}`)}`);
+  passos.push(`DELETE FROM settings WHERE key = ${texto(chaveDaListagem(conta))}`);
   return passos;
 }
 

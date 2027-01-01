@@ -16,10 +16,14 @@ Este arquivo descreve o que o app já usa. Os valores vivem em `theme.ts`; em ca
 | Texto de apoio | `textSecondary` | `#6b6560` | `#a19a94` |
 | Destaque (preenchimento) | `accent` | `#f97316` | `#fb8b3c` |
 | Destaque (texto pequeno) | `accentInk` | `#a8420a` | `#fb8b3c` |
+| Bolha própria na conversa | `bolhaPropria` | `#f97316` | `#d97b3a` |
+| Texto da bolha própria | `bolhaPropriaTexto` | `#1a0f05` | `#1a0f05` |
 | Topo e barra de abas | `tabBar` | `#221e1a` | `#0d0c0b` |
 
 - O laranja é a única cor de destaque. No escuro, fundos e cartões são neutros, sem tom esverdeado; verde só como sinal de sucesso.
 - Sobre `accent`, o texto é `accentText` (escuro), nunca branco. Texto laranja sobre superfície usa `accentInk`.
+- Em área grande no escuro, o `accent` puro ofusca. A bolha própria usa `bolhaPropria`, um passo mais calmo (6,14:1 com o texto); botões continuam em `accent`.
+- O `error` do tema claro só passa de 4,5:1 sobre `card`. Mensagem de erro fica em cartão, não direto no fundo nem em `cardAlt`.
 - Nenhuma informação depende só da cor.
 
 ## Tipografia
@@ -34,10 +38,13 @@ Fonte do sistema, com a escala de texto do aparelho ligada. Título de tela 22 a
 
 ## Telas abertas em janela
 
-- Topo escuro (`tabBar`) com o voltar à esquerda e o título abaixo, respeitando a barra de status; o fim da rolagem respeita a barra de gestos (`useAreaSegura`).
+- Toda janela de tela inteira usa `JanelaDoApp`: o topo padrão e a mesma faixa inferior e área segura das abas. A pessoa precisa sentir que continua no mesmo app.
+- Topo (`TopoDaJanela`): faixa `tabBar` com o voltar à esquerda, uma ação opcional à direita e o título abaixo, respeitando a barra de status. Nenhuma tela desenha um topo próprio.
+- Rodapé: faixa `tabBar` com as medidas da barra de abas, cobrindo a área de gestos. Controles fixos embaixo (como a composição da conversa) ficam assentados nela, com ícones em `tabBarText`; nunca num bloco de outra cor.
+- Ficam de fora os painéis que sobem de baixo, os diálogos e a visualização de foto ou vídeo em tela cheia.
 - O voltar do Android fecha a janela.
 - Carregamento, lista vazia (com o que esperar dali) e erro (com nova tentativa) aparecem em cartão.
 
 ## Ícones
 
-Ionicons, ou `Chevron` para a seta de abrir e voltar. Sem emoji.
+Ionicons, ou `Chevron` para a seta de abrir e voltar. Sem emoji. Botão só de ícone é o `BotaoIcone`: alvo de 48 e rótulo de acessibilidade obrigatório.

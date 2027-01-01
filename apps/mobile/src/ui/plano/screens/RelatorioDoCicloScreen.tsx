@@ -259,7 +259,7 @@ export function RelatorioDoCicloScreen({ carregar, onVoltar }: Props) {
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     tela: { flex: 1, backgroundColor: c.background },
-    conteudo: { padding: 20, paddingTop: 48, paddingBottom: 48, gap: 14 },
+    conteudo: { padding: 20, paddingBottom: 32, gap: 14 },
     voltar: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignSelf: 'flex-start' },
     voltarTexto: { color: c.accentInk, fontSize: 16, fontWeight: '700' },
     titulo: { color: c.textPrimary, fontSize: 22, fontWeight: '800' },

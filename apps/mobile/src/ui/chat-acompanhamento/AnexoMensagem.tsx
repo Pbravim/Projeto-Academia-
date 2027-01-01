@@ -1,6 +1,7 @@
 import type { MensagemAcompanhamento, PapelNoVinculo } from '@academia/contracts';
+import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { AppState, Image, Modal, StyleSheet, Text, View } from 'react-native';
+import { type AccessibilityActionEvent, type AccessibilityActionInfo, AppState, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SecondaryButton } from '../shared/components/SecondaryButton';
@@ -27,6 +28,15 @@ interface Props {
   papel: PapelNoVinculo;
   mensagem: MensagemAcompanhamento & { anexo: NonNullable<MensagemAcompanhamento['anexo']> };
   aoPerderAcesso: () => void;
+  /** Está na bolha de quem usa o app: as cores acompanham a bolha. */
+  propria?: boolean;
+  /** Toque longo e ações de acessibilidade da mensagem. */
+  acoes?: AcoesDoAnexo;
+}
+export interface AcoesDoAnexo {
+  onLongPress: () => void;
+  accessibilityActions: AccessibilityActionInfo[];
+  onAccessibilityAction: (evento: AccessibilityActionEvent) => void;
 }
 
 /** Anexo de uma mensagem: só abre online, a partir da rota autenticada, sem cópia persistente. */
@@ -35,11 +45,31 @@ export function AnexoMensagem(props: Props) {
   const { anexo } = props.mensagem;
   const styles = makeStyles(useTheme());
   const resumo = `${descricaoAnexo(anexo.tipo, locale)} · ${tamanhoLegivel(anexo.tamanho, locale)}`;
-  if (!props.api.abrirAnexo || !props.api.anexosLocais) return <Text style={styles.meta}>{resumo}</Text>;
+  if (!props.api.abrirAnexo || !props.api.anexosLocais) return <Text style={[styles.resumo, props.propria ? styles.erroNaPropria : null]}>{resumo}</Text>;
   return anexo.tipo === 'application/pdf' ? <AbrirPdf {...props} resumo={resumo} /> : <AbrirFoto {...props} resumo={resumo} />;
 }
 
-function AbrirPdf({ api, id, papel, mensagem, aoPerderAcesso, resumo }: Props & { resumo: string }) {
+/** O anexo na bolha: ícone do tipo, tamanho e o que o toque faz. */
+function LinhaDoAnexo({ icone, resumo, acao, propria, acoes, disabled, onPress }: {
+  icone: 'image-outline' | 'document-text-outline'; resumo: string; acao: string; propria?: boolean; acoes?: AcoesDoAnexo;
+  disabled?: boolean; onPress: () => void;
+}) {
+  const c = useTheme();
+  const styles = makeStyles(c);
+  const cor = propria ? c.bolhaPropriaTexto : c.textPrimary;
+  return (
+    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} {...acoes}
+      style={({ pressed }) => [styles.linha, pressed ? { opacity: c.pressedOpacity } : null]}>
+      <Ionicons name={icone} size={28} color={cor} />
+      <View style={styles.linhaTextos}>
+        <Text style={[styles.resumo, { color: cor }]}>{resumo}</Text>
+        <Text style={[styles.acao, { color: propria ? c.bolhaPropriaTexto : c.accentInk }]}>{acao}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function AbrirPdf({ api, id, papel, mensagem, aoPerderAcesso, resumo, propria, acoes }: Props & { resumo: string }) {
   const text = chatText[useLocale()];
   const styles = makeStyles(useTheme());
   const [estado, setEstado] = useState<'livre' | 'abrindo' | 'falhou'>('livre');
@@ -56,15 +86,14 @@ function AbrirPdf({ api, id, papel, mensagem, aoPerderAcesso, resumo }: Props & 
   }
   return (
     <View style={styles.anexo}>
-      <Text style={styles.meta}>{resumo}</Text>
-      <SecondaryButton label={estado === 'abrindo' ? text.abrindoAnexo : estado === 'falhou' ? text.repetirAnexo : text.abrirPdf}
+      <LinhaDoAnexo icone="document-text-outline" resumo={resumo} propria={propria} acoes={acoes} acao={estado === 'abrindo' ? text.abrindoAnexo : estado === 'falhou' ? text.repetirAnexo : text.abrirPdf}
         disabled={estado === 'abrindo'} onPress={() => { void abrir(); }} />
-      {estado === 'falhou' ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.erro}>{text.erroAnexo}</Text> : null}
+      {estado === 'falhou' ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={[styles.erro, propria ? styles.erroNaPropria : null]}>{text.erroAnexo}</Text> : null}
     </View>
   );
 }
 
-function AbrirFoto({ api, id, papel, mensagem, aoPerderAcesso, resumo }: Props & { resumo: string }) {
+function AbrirFoto({ api, id, papel, mensagem, aoPerderAcesso, resumo, propria, acoes }: Props & { resumo: string }) {
   const text = chatText[useLocale()];
   const styles = makeStyles(useTheme());
   const [aberta, setAberta] = useState(false);
@@ -104,8 +133,7 @@ function AbrirFoto({ api, id, papel, mensagem, aoPerderAcesso, resumo }: Props &
   const fechar = () => { setAberta(false); setOrigem(undefined); };
   return (
     <View style={styles.anexo}>
-      <Text style={styles.meta}>{resumo}</Text>
-      <SecondaryButton label={text.abrirFoto} onPress={() => setAberta(true)} />
+      <LinhaDoAnexo icone="image-outline" resumo={resumo} acao={text.abrirFoto} propria={propria} acoes={acoes} onPress={() => setAberta(true)} />
       {aberta ? (
         <Modal visible animationType="fade" onRequestClose={fechar}>
           <SafeAreaView accessibilityViewIsModal style={styles.visualizador}>
@@ -127,7 +155,12 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     foto: { width: '100%', height: '75%' },
     texto: { color: c.textPrimary, fontSize: 16, textAlign: 'center' },
     anexo: { gap: 8 },
-    meta: { color: c.textMeta, fontSize: 14, fontWeight: '600' },
-    erro: { color: c.textPrimary, fontSize: 16 },
+    linha: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 },
+    linhaTextos: { flexShrink: 1, gap: 2 },
+    resumo: { color: c.textPrimary, fontSize: 15, fontWeight: '600' },
+    acao: { fontSize: 14, fontWeight: '700' },
+    erro: { color: c.error, fontSize: 14 },
+    // Vermelho sobre laranja não se lê: na bolha própria o erro usa a tinta dela.
+    erroNaPropria: { color: c.bolhaPropriaTexto },
   });
 }

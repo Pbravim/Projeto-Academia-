@@ -1,6 +1,6 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { PerfilCorporal, Sexo } from '../../domain/medidas/gorduraCorporal';
 import {
@@ -9,8 +9,8 @@ import {
 } from '../../domain/medidas/medidas';
 import type { FotosDependencies } from '../fotos/FotosCard';
 import { useAreaSegura } from '../shared/areaSegura';
-import { AreaComTecladoSoAndroid } from '../shared/components/AreaComTecladoSoAndroid';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
+import { JanelaDoApp } from '../shared/components/JanelaDoApp';
 import { useLocale, useT } from '../shared/i18n';
 import { formatFixedDecimal, formatMediumDate } from '../shared/i18n/formatters';
 import { LineChart } from '../shared/LineChart';
@@ -54,7 +54,7 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
   const t = useT();
   const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
-  const { top, bottom } = useAreaSegura();
+  const { bottom } = useAreaSegura();
 
   const [medidas, setMedidas] = useState<MedidaCorporalPrimitives[]>([]);
   const [perfil, setPerfil] = useState<PerfilCorporal | null>(null);
@@ -274,12 +274,10 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
         </View>
       ) : null}
 
-      <Modal visible={formulario !== null} animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setFormulario(null)}>
+      <JanelaDoApp visible={formulario !== null} titulo={t(formulario?.id ? 'medidas.editarTitulo' : 'medidas.registrar')}
+        voltar={t('common.back')} onVoltar={() => setFormulario(null)}>
         {formulario ? (
-          <AreaComTecladoSoAndroid style={[styles.janela, { paddingTop: top }]}>
-          <ScrollView style={styles.modal} contentContainerStyle={[styles.modalConteudo, { paddingBottom: bottom + 24 }]}
-            keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-            <Text style={styles.titulo}>{t(formulario.id ? 'medidas.editarTitulo' : 'medidas.registrar')}</Text>
+          <ScrollView style={styles.modal} contentContainerStyle={[styles.modalConteudo, { paddingBottom: bottom + 24 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
             <Text style={styles.texto}>{t('medidas.formDica')}</Text>
 
             <Text style={styles.campoRotulo}>{t('medidas.data')}</Text>
@@ -353,9 +351,8 @@ export function MedidasCard({ dependencies }: { dependencies: MedidasDependencie
               <Text style={styles.botaoSecundarioTexto}>{t('common.cancel')}</Text>
             </Pressable>
           </ScrollView>
-          </AreaComTecladoSoAndroid>
         ) : null}
-      </Modal>
+      </JanelaDoApp>
 
       <ConfirmDialog
         visible={excluir !== null}
@@ -401,8 +398,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     acao: { minHeight: 44, minWidth: 44, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
     acaoTexto: { color: c.accentInk, fontSize: 13, fontWeight: '700' },
     acaoExcluir: { color: c.error, fontSize: 13, fontWeight: '700' },
-    // A faixa da barra de status é escura como o topo do app: os ícones dela são claros.
-    janela: { flex: 1, backgroundColor: c.tabBar },
     modal: { flex: 1, backgroundColor: c.background },
     modalConteudo: { padding: 20, gap: 10 },
     secao: { color: c.textPrimary, fontSize: 16, fontWeight: '800', marginTop: 10 },

@@ -1,12 +1,12 @@
 import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
-import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
+import { JanelaDoApp } from '../../shared/components/JanelaDoApp';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
 import { useLocale } from '../../shared/i18n/localeContext';
@@ -187,65 +187,42 @@ export function SubstitutosPickerModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
-      <AreaComTecladoSoAndroid style={styles.screen}>
-        <View style={styles.header}>
-          <Pressable onPress={handleClose} style={({ pressed }) => [styles.backBtn, pressed ? { opacity: 0.6 } : null]}>
-            <Text style={styles.backBtnText}>{t('common.backArrow')}</Text>
-          </Pressable>
-          <Text style={styles.title}>{t('treinos.substitutos.title')}</Text>
-        </View>
+    <JanelaDoApp visible={visible} titulo={t('treinos.substitutos.title')} voltar={t('common.backArrow')} onVoltar={handleClose}>
+      <TextInput
+        style={styles.search}
+        placeholder={t('treinos.substitutos.buscarPlaceholder')}
+        placeholderTextColor={c.inputPlaceholder}
+        value={search}
+        onChangeText={setSearch}
+        autoFocus
+        returnKeyType="search"
+      />
 
-        <TextInput
-          style={styles.search}
-          placeholder={t('treinos.substitutos.buscarPlaceholder')}
-          placeholderTextColor={c.inputPlaceholder}
-          value={search}
-          onChangeText={setSearch}
-          autoFocus
-          returnKeyType="search"
-        />
-
-        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.list}>
-          {grouped.map(({ group, items }) => (
-            <CollapsibleGroup
-              key={group}
-              group={group}
-              items={items}
-              isSearching={isSearching}
-              adding={adding}
-              currentAlternativaIds={currentAlternativaIds}
-              addedThisSession={addedThisSession}
-              onAdd={handleAdd}
-              styles={styles}
-              c={c}
-            />
-          ))}
-          {grouped.length === 0 ? (
-            <Text style={styles.empty}>{t('treinos.substitutos.nenhumEncontrado')}</Text>
-          ) : null}
-        </ScrollView>
-      </AreaComTecladoSoAndroid>
-    </Modal>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.list}>
+        {grouped.map(({ group, items }) => (
+          <CollapsibleGroup
+            key={group}
+            group={group}
+            items={items}
+            isSearching={isSearching}
+            adding={adding}
+            currentAlternativaIds={currentAlternativaIds}
+            addedThisSession={addedThisSession}
+            onAdd={handleAdd}
+            styles={styles}
+            c={c}
+          />
+        ))}
+        {grouped.length === 0 ? (
+          <Text style={styles.empty}>{t('treinos.substitutos.nenhumEncontrado')}</Text>
+        ) : null}
+      </ScrollView>
+    </JanelaDoApp>
   );
 }
 
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
-    screen: { flex: 1, backgroundColor: c.background },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      paddingHorizontal: 20,
-      paddingTop: 20,
-      paddingBottom: 16,
-      borderBottomWidth: 1,
-      borderBottomColor: c.cardBorder,
-    },
-    backBtn: { paddingVertical: 4 },
-    backBtnText: { color: c.accentInk, fontSize: 15, fontWeight: '700' },
-    title: { color: c.textPrimary, fontSize: 17, fontWeight: '800' },
     search: {
       margin: 16,
       height: 44,

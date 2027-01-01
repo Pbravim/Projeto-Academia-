@@ -1,7 +1,7 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
   diaDe, type FotoDeProgresso, type FotosDeProgresso, FotoSemPermissaoError, instanteDoDia, type OrigemDaFoto,
@@ -9,6 +9,7 @@ import {
 } from '../../domain/fotos/fotosDeProgresso';
 import { useAreaSegura } from '../shared/areaSegura';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
+import { JanelaDoApp } from '../shared/components/JanelaDoApp';
 import { useLocale, useT } from '../shared/i18n';
 import { formatMediumDate } from '../shared/i18n/formatters';
 import { useTabActive } from '../shared/tabActivity';
@@ -32,7 +33,7 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
   const t = useT();
   const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
-  const { top, bottom } = useAreaSegura();
+  const { bottom } = useAreaSegura();
 
   const [fotos, setFotos] = useState<FotoDeProgresso[]>([]);
   const [diaVisto, setDiaVisto] = useState<string | null>(null);
@@ -196,11 +197,9 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
         <Text style={styles.dica}>{t('fotos.comparacaoIndisponivel')}</Text>
       ) : null}
 
-      <Modal visible={diaEmEdicao !== null} animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={fecharDia}>
+      <JanelaDoApp visible={diaEmEdicao !== null} titulo={t('fotos.diaTitulo')} voltar={t('common.back')} onVoltar={fecharDia}>
         {diaEmEdicao ? (
-          <View style={[styles.janela, { paddingTop: top }]}>
           <ScrollView style={styles.modal} contentContainerStyle={[styles.modalConteudo, { paddingBottom: bottom + 24 }]}>
-            <Text style={styles.titulo}>{t('fotos.diaTitulo')}</Text>
             <Text style={styles.texto}>{t('fotos.diaDica')}</Text>
 
             <Text style={styles.rotulo}>{t('fotos.data')}</Text>
@@ -276,15 +275,12 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
               onCancel={() => setExcluir(null)}
             />
           </ScrollView>
-          </View>
         ) : null}
-      </Modal>
+      </JanelaDoApp>
 
-      <Modal visible={comparando !== null} animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setComparando(null)}>
+      <JanelaDoApp visible={comparando !== null} titulo={t('fotos.comparar')} voltar={t('common.back')} onVoltar={() => setComparando(null)}>
         {comparando ? (
-          <View style={[styles.janela, { paddingTop: top }]}>
           <ScrollView style={styles.modal} contentContainerStyle={[styles.modalConteudo, { paddingBottom: bottom + 24 }]}>
-            <Text style={styles.titulo}>{t('fotos.comparar')}</Text>
             <View style={styles.chips}>
               {comparaveis.map((pose) => chip(
                 pose, t(`fotos.pose.${pose}`), pose === comparando.pose,
@@ -319,9 +315,8 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
               <Text style={styles.botaoSecundarioTexto}>{t('fotos.fechar')}</Text>
             </Pressable>
           </ScrollView>
-          </View>
         ) : null}
-      </Modal>
+      </JanelaDoApp>
 
     </View>
   );
@@ -351,8 +346,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     botaoTexto: { color: c.accentText, fontSize: 15, fontWeight: '800' },
     botaoSecundario: { minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: c.cardBorder, alignItems: 'center', justifyContent: 'center' },
     botaoSecundarioTexto: { color: c.textPrimary, fontSize: 15, fontWeight: '700' },
-    // A faixa da barra de status é escura como o topo do app: os ícones dela são claros.
-    janela: { flex: 1, backgroundColor: c.tabBar },
     modal: { flex: 1, backgroundColor: c.background },
     modalConteudo: { padding: 20, gap: 12 },
     input: {

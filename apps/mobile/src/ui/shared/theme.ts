@@ -29,6 +29,9 @@ export interface Colors {
   accentLight: string;
   // Accent como tinta de texto pequeno sobre superfícies claras (Refs #57)
   accentInk: string;
+  // Bolha da própria pessoa na conversa: o destaque em área grande, com texto escuro por cima.
+  bolhaPropria: string;
+  bolhaPropriaTexto: string;
   // Status
   error: string;
   errorBg: string;
@@ -80,6 +83,8 @@ export const light: Colors = {
   // ≥4.5:1 sobre background/card/cardAlt/accentLight (WCAG AA texto pequeno) —
   // `accent` dá só ~2,3–2,8:1 nessas superfícies claras (#57).
   accentInk: '#a8420a',
+  bolhaPropria: '#f97316',
+  bolhaPropriaTexto: '#1a0f05',
   error: '#dc2626',
   errorBg: '#fde7e5',
   success: '#16a34a',
@@ -123,6 +128,10 @@ export const dark: Colors = {
   accentLight: '#2a1c0d',
   // Dark neutro preservado: igual a `accent`, nada muda visualmente (#57).
   accentInk: '#fb8b3c',
+  // Um passo mais calmo que `accent`: 26% menos luminância, para não ofuscar em
+  // conversa longa no escuro. 6,14:1 com o texto e 6,15:1 contra o fundo.
+  bolhaPropria: '#d97b3a',
+  bolhaPropriaTexto: '#1a0f05',
   error: '#f0635a',
   errorBg: '#3a1714',
   success: '#4ade80',

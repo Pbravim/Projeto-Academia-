@@ -7,6 +7,7 @@ import { generateId } from '../../shared/utils/generateId';
 import { ExerciseMediaViewer } from '../exercises/components/ExerciseMediaViewer';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 
+import { ItensDaFicha } from './FichaDoAluno';
 import { CarregandoPrescricao, FalhaPrescricao, ResumoFicha, usePrescricaoUi } from './PrescricaoUi';
 
 type Api = Partial<Pick<PrescricoesApi, 'midia'>>;
@@ -19,11 +20,13 @@ const extensoes: Record<string, string> = {
   'video/mp4': 'mp4', 'video/quicktime': 'mov',
 };
 
-export function FichaComMidia({ ficha, api }: { ficha: PrescricaoRecebida; api: Api }) {
+/** A ficha como o aluno a vê, com a mídia dos exercícios. `itens`: só a lista de exercícios, para a tela que já tem cabeçalho. */
+export function FichaComMidia({ ficha, api, itens = false }: { ficha: PrescricaoRecebida; api: Api; itens?: boolean }) {
   const [selecionado, setSelecionado] = useState<ExercicioDePrescricao>();
+  const abrirMidia = api.midia ? setSelecionado : undefined;
   return (
     <>
-      <ResumoFicha ficha={ficha} abrirMidia={api.midia ? setSelecionado : undefined} />
+      {itens ? <ItensDaFicha ficha={ficha} abrirMidia={abrirMidia} /> : <ResumoFicha paraAluno ficha={ficha} abrirMidia={abrirMidia} />}
       {selecionado ? <VisualizarMidia key={`${ficha.id}/${ficha.versao}/${selecionado.id}`} api={api} ficha={ficha}
         item={selecionado} fechar={() => setSelecionado(undefined)} /> : null}
     </>
