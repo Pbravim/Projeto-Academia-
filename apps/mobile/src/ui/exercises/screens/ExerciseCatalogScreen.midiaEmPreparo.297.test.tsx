@@ -66,6 +66,17 @@ describe('botão de salvar', () => {
       .toMatchObject({ disabled: false, accessibilityState: { disabled: false, busy: false } });
   });
 
+  it('fechar o "Novo exercício" deixa de esperar a mídia, sem apagar o rascunho', async () => {
+    const props = { ...estado(true), editingExerciseId: null, onEncerrarPreparoDaMidia: vi.fn() };
+    const tela = await abrir(props);
+    const tocar = (rotulo: string) => act(async () => { (botao(tela, rotulo)!.props as { onPress: () => void }).onPress(); });
+    await tocar('+ exercises.catalog.newFormTitle');
+    expect(props.onEncerrarPreparoDaMidia).not.toHaveBeenCalled();
+    await tocar('common.cancel');
+    expect(props.onEncerrarPreparoDaMidia).toHaveBeenCalledTimes(1);
+    expect(props.onCancelEdit).not.toHaveBeenCalled();
+  });
+
   it('o campo de mídia recebe o aviso mesmo depois de recolhido e aberto de novo', async () => {
     const props = estado(true);
     const tela = await abrir(props);

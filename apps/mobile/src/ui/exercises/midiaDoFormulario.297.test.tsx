@@ -300,6 +300,44 @@ describe('editar', () => {
     });
   });
 
+  it('dois toques antes de a permissão responder: uma só escolha, e salvar espera por ela', async () => {
+    await remover();
+    let permitir!: (r: { granted: boolean }) => void;
+    vi.spyOn(galeria, 'requestMediaLibraryPermissionsAsync').mockReturnValueOnce(new Promise((r) => { permitir = r; }));
+    let responder!: (r: unknown) => void;
+    galeria.launchImageLibraryAsync.mockClear();
+    galeria.launchImageLibraryAsync.mockReturnValueOnce(new Promise((r) => { responder = r; }));
+    const botao = tela.root.findAllByType('Pressable' as never)
+      .find((p) => p.findAllByType('Text' as never).some((t) => t.props.children === 'exercises.media.selecionarGaleria'))!;
+    await act(async () => {
+      const { onPress } = botao.props as { onPress: () => void };
+      onPress();
+      onPress();
+    });
+    expect(estado.midiaEmPreparo).toBe(true);
+    await act(async () => { permitir({ granted: true }); });
+    await esperar();
+    expect(galeria.launchImageLibraryAsync).toHaveBeenCalledTimes(1);
+
+    await salvar();
+    expect(await conteudoGravado()).toBe('antiga');
+    await act(async () => { responder({ canceled: false, assets: [{ uri: GALERIA }] }); });
+    await esperar();
+    await salvar();
+    expect(await conteudoGravado()).toBe('nova');
+    expect(naPasta()).toHaveLength(1);
+  });
+
+  it('sem permissão para a galeria: o salvar é liberado, e dá para tentar de novo', async () => {
+    await remover();
+    vi.spyOn(galeria, 'requestMediaLibraryPermissionsAsync').mockResolvedValueOnce({ granted: false });
+    await escolher();
+    expect(estado.midiaEmPreparo).toBe(false);
+    await escolher();
+    await salvar();
+    expect(await conteudoGravado()).toBe('nova');
+  });
+
   it('a cópia que termina depois de o formulário fechar não entra no próximo', async () => {
     await remover();
     let responder!: (r: unknown) => void;
@@ -325,6 +363,30 @@ describe('criar', () => {
     expect(await midiaGravada('criado')).toBe(`${PASTA}/criado.mp4`);
     expect(await conteudoGravado('criado')).toBe('nova');
     expect(estado.exercises.find((e) => e.id === 'criado')?.mediaLocal).toBe(`${PASTA}/criado.mp4`);
+  });
+
+  it('fechar com a galeria sem resposta: o texto fica, o salvar é liberado e o que chegar tarde é descartado', async () => {
+    await remover();
+    let responder!: (r: unknown) => void;
+    galeria.launchImageLibraryAsync.mockReturnValueOnce(new Promise((r) => { responder = r; }));
+    await escolher();
+    expect(estado.midiaEmPreparo).toBe(true);
+    await act(async () => { estado.onEncerrarPreparoDaMidia!(); });
+    expect(estado.midiaEmPreparo).toBe(false);
+    expect(estado.draft.name).toBe('Novo');
+
+    await act(async () => { responder({ canceled: false, assets: [{ uri: GALERIA }] }); });
+    await esperar();
+    expect(estado.draft.mediaLocal).toBeNull();
+    expect(naPasta()).toEqual([[ANTIGA, 'antiga']]);
+    await salvar();
+    expect(await repo.findById('criado')).not.toBeNull();
+  });
+
+  it('fechar com a mídia já escolhida: ela continua no rascunho e é salva', async () => {
+    await act(async () => { estado.onEncerrarPreparoDaMidia!(); });
+    await salvar();
+    expect(await conteudoGravado('criado')).toBe('nova');
   });
 
   it('nome repetido: o arquivo escolhido espera a correção', async () => {
@@ -396,6 +458,24 @@ describe('o caminho gravado não existe neste aparelho', () => {
     await abrirApp();
     expect(await midiaGravada()).toBe(recente);
     expect(naPasta().map(([uri]) => uri).sort()).toEqual([...outras].sort());
+  });
+
+  it('a pasta do app mudou de lugar (iOS): o arquivo de mesmo nome vale mais que uma troca mais recente', async () => {
+    disco.arquivos.set(`${PASTA}/meu_local-200-b.mp4`, 'x');
+    await repo.save(exercicio('meu', 'Supino Meu', 'file:///container-antigo/exercises/meu_local.mp4'));
+    await repo.save(exercicio('outro', 'Outro', 'file:///container-antigo/exercises/outro.mp4'));
+    disco.arquivos.set(`${PASTA}/outro.mp4`, 'de outro');
+    await abrirApp();
+    expect(await midiaGravada()).toBe(ANTIGA);
+    expect(await midiaGravada('outro')).toBe(`${PASTA}/outro.mp4`);
+  });
+
+  it('o caminho recebido da conta só vale se há um arquivo com esse nome aqui', async () => {
+    await abrirApp();
+    const { midiaDesteAparelho } = await import('../../infrastructure/exercises/midiaProvisoria');
+    expect(midiaDesteAparelho(ANTIGA)).toBe(ANTIGA);
+    expect(midiaDesteAparelho('file:///outro-aparelho/exercises/meu_local.mp4')).toBe(ANTIGA);
+    expect(midiaDesteAparelho(`${PASTA}/meu_local-200-b.mp4`)).toBeNull();
   });
 
   it('sem nenhum arquivo dele, o exercício fica como está', async () => {

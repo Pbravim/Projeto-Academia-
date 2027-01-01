@@ -104,7 +104,7 @@ import { SqliteHistoricoExportRepository } from '../infrastructure/dashboard/Sql
 import { ExerciseSeedLoader, type SeedFile } from '../infrastructure/exercises/ExerciseSeedLoader';
 import { ExpoMediaFileCleanup } from '../infrastructure/exercises/ExpoMediaFileCleanup';
 import { gerarThumbMidia } from '../infrastructure/exercises/gerarThumbMidia';
-import { midiaDesteAparelho } from '../infrastructure/exercises/midiaProvisoria';
+import { midiaNoAparelho } from '../infrastructure/exercises/midiaProvisoria';
 import abdomeJson from '../infrastructure/exercises/seeds/abdome.json';
 import alongamentoEstaticoJson from '../infrastructure/exercises/seeds/alongamento_estatico.json';
 import aquecimentoDinamicoJson from '../infrastructure/exercises/seeds/aquecimento_dinamico.json';
@@ -204,7 +204,7 @@ const forcaElasticoFuncional = forcaElasticoFuncionalJson as SeedFile;
 const logger = new ConsoleAppLogger();
 
 const avisosExercicioRenomeado = new SQLiteAvisosExercicioRenomeado(databaseClient);
-const exerciseRepository = new SQLiteExerciseRepository(databaseClient, () => avisosExercicioRenomeado.notificar(), midiaDesteAparelho);
+const exerciseRepository = new SQLiteExerciseRepository(databaseClient, () => avisosExercicioRenomeado.notificar(), midiaNoAparelho);
 
 const seedFiles: SeedFile[] = [
   peitoPress, peitoFly, costasPullVertical, costasPullHorizontal,

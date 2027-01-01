@@ -19,12 +19,18 @@ export interface ExerciseRepository {
   findByIds(ids: string[]): Promise<Exercise[]>;
   findByNormalizedName(normalizedName: string): Promise<Exercise | null>;
   delete(id: string): Promise<void>;
+  /** Edição feita pela pessoa: muda a data e sobe para a conta. Para arquivo obtido sozinho, `gravarMidiaBaixada`. */
   updateMedia(id: string, mediaOnline: string | null, mediaLocal: string | null): Promise<void>;
   /**
    * Troca o caminho de um arquivo que não existe pelo do que está no aparelho. Não é uma edição: não muda a data nem
    * marca para envio, senão a linha venceria edições feitas em outros aparelhos. Sem efeito se o caminho já mudou.
    */
   corrigirMidiaLocal(id: string, perdida: string, achada: string): Promise<void>;
+  /**
+   * O arquivo baixado de `mediaOnline`. Também não é uma edição. Devolve `false`, sem gravar, se o exercício já tem
+   * arquivo, se a URL mudou durante o download ou se ele foi excluído.
+   */
+  gravarMidiaBaixada(id: string, mediaOnline: string, arquivo: string): Promise<boolean>;
   /** id + url dos exercícios com mídia remota ainda sem arquivo local — consulta leve para o boot. */
   listComMidiaPendente(): Promise<{ id: string; mediaOnline: string }[]>;
 

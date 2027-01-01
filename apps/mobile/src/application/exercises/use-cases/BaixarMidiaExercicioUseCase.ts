@@ -21,7 +21,7 @@ export class BaixarMidiaExercicioUseCase {
   constructor(private readonly deps: BaixarMidiaExercicioDependencies) {}
 
   /**
-   * @throws se o exercício não tiver media_online, for YouTube ou o download falhar
+   * @throws se o exercício não tiver media_online, for YouTube, o download falhar ou o exercício mudar durante ele
    * @returns URI local do arquivo baixado
    */
   async execute(exercicioId: string): Promise<string> {
@@ -72,7 +72,8 @@ export class BaixarMidiaExercicioUseCase {
       }
     }
 
-    await this.deps.exerciseRepository.updateMedia(exercicioId, mediaOnline, finalLocalUri);
+    const gravada = await this.deps.exerciseRepository.gravarMidiaBaixada(exercicioId, mediaOnline, finalLocalUri);
+    if (!gravada) throw new Error('A mídia do exercício mudou durante o download.');
     if (this.deps.gerarThumb) void this.deps.gerarThumb(exercicioId, finalLocalUri);
     return finalLocalUri;
   }

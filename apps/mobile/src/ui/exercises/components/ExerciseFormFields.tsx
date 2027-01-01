@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { isYouTubeUrl } from '../../../application/exercises/use-cases/BaixarMidiaExercicioUseCase';
@@ -485,20 +485,24 @@ export function MediaFields({
   const t = useT();
   const styles = useMemo(() => makeMediaStyles(c), [c]);
   const [escolhendo, setEscolhendo] = useState(false);
+  // O segundo toque chega antes do próximo render.
+  const escolhendoRef = useRef(false);
   const picking = escolhendo || emPreparo;
   const [permDialogVisible, setPermDialogVisible] = useState(false);
 
   const localFileName = mediaLocal ? nomeVisivelDaMidia(mediaLocal) || t('exercises.media.arquivoFallback') : null;
 
   const handlePickFile = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setPermDialogVisible(true);
-      return;
-    }
+    if (escolhendoRef.current || emPreparo) return;
+    escolhendoRef.current = true;
     setEscolhendo(true);
     const terminarPreparo = onIniciarPreparo?.();
     try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        setPermDialogVisible(true);
+        return;
+      }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['videos', 'images'],
         videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium,
@@ -509,6 +513,7 @@ export function MediaFields({
       // Nada do arquivo gravado é tocado aqui: a troca só acontece ao salvar (#297).
       onChangeLocal(await guardarMidiaProvisoria(exercicioId, result.assets[0].uri));
     } finally {
+      escolhendoRef.current = false;
       setEscolhendo(false);
       terminarPreparo?.();
     }

@@ -129,6 +129,19 @@ function naoExiste(uri: string): boolean {
   }
 }
 
+/**
+ * O arquivo do exercício neste aparelho: o do caminho gravado ou, se ele não existe, o que ficou no lugar. `null` se não
+ * há nenhum. É a única regra: vale na abertura do catálogo e ao receber o exercício da conta.
+ */
+function midiaDoExercicio(id: string, gravada: string, arquivos: () => string[] = listarMidias): string | null {
+  if (!naoExiste(gravada)) return gravada;
+  const naPasta = arquivos();
+  return midiaJaPromovida(id, gravada) ?? naPasta.find((uri) => mesmaMidia(uri, gravada)) ?? midiaMaisRecente(id, naPasta);
+}
+
+/** O disco, para o repositório de exercícios. */
+export const midiaNoAparelho = { doExercicio: (id: string, gravada: string) => midiaDoExercicio(id, gravada), recebida: midiaDesteAparelho };
+
 export interface MidiaReencontrada { id: string; perdida: string; achada: string }
 
 /**
@@ -136,13 +149,13 @@ export interface MidiaReencontrada { id: string; perdida: string; achada: string
  * aparelho) e que têm um arquivo aqui. Sem arquivo, o exercício fica de fora: nada é inventado nem apagado.
  */
 export function procurarMidiasPerdidas(exercicios: { id: string; mediaLocal: string | null }[]): MidiaReencontrada[] {
-  let arquivos: string[] | null = null;
+  let naPasta: string[] | null = null;
+  const arquivos = () => (naPasta ??= listarMidias());
   const reencontradas: MidiaReencontrada[] = [];
   for (const { id, mediaLocal } of exercicios) {
-    if (!mediaLocal?.startsWith('file://') || !naoExiste(mediaLocal)) continue;
-    arquivos ??= listarMidias();
-    const achada = midiaJaPromovida(id, mediaLocal) ?? arquivos.find((uri) => mesmaMidia(uri, mediaLocal)) ?? midiaMaisRecente(id, arquivos);
-    if (achada) reencontradas.push({ id, perdida: mediaLocal, achada });
+    if (!mediaLocal?.startsWith('file://')) continue;
+    const achada = midiaDoExercicio(id, mediaLocal, arquivos);
+    if (achada && achada !== mediaLocal) reencontradas.push({ id, perdida: mediaLocal, achada });
   }
   return reencontradas;
 }

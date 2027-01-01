@@ -57,6 +57,7 @@ export function ExerciseCatalogScreen({
   onChangeMediaLocal,
   midiaEmPreparo = false,
   onIniciarPreparoDaMidia,
+  onEncerrarPreparoDaMidia,
   onAddAlternativa,
   onRemoveAlternativa,
   onViewHistorico,
@@ -95,6 +96,7 @@ export function ExerciseCatalogScreen({
     setFormAberto(false);
     setErroFechado(errorMessage);
     if (isEditing) onCancelEdit();
+    else onEncerrarPreparoDaMidia?.();
   };
   // Como o exercício estava ao abrir a edição: só o que mudou desde então se perde
   // ao sair ("Novo exercício" guarda o rascunho, então não precisa perguntar).

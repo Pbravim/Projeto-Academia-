@@ -62,6 +62,8 @@ export interface ExerciseCatalogControllerState {
   /** Uma mídia está sendo copiada para o formulário: salvar espera por ela. */
   midiaEmPreparo?: boolean;
   onIniciarPreparoDaMidia?: () => () => void;
+  /** O formulário fechou sem perder o rascunho: deixa de esperar a mídia. */
+  onEncerrarPreparoDaMidia?: () => void;
   onSubmit: () => Promise<void>;
   onSelectEdit: (exercise: ExercisePrimitives) => void;
   onCancelEdit: () => void;
@@ -106,6 +108,7 @@ export function useExerciseCatalogController(
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const {
     escolher: escolherMidia, encerrarFormulario, recuperarPerdidas, limparOrfas, salvarEdicao, salvarNovo, midiaEmPreparo, emPreparoRef, iniciarPreparo,
+    encerrarPreparo,
   } = useMidiaDoFormulario(dependencies);
 
   useEffect(() => () => { if (feedbackTimer.current) clearTimeout(feedbackTimer.current); }, []);
@@ -354,6 +357,7 @@ export function useExerciseCatalogController(
     },
     midiaEmPreparo,
     onIniciarPreparoDaMidia: iniciarPreparo,
+    onEncerrarPreparoDaMidia: encerrarPreparo,
     onSubmit,
     onSelectEdit,
     onCancelEdit,

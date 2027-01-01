@@ -107,6 +107,16 @@ export function useMidiaDoFormulario({ exerciseRepository, logger }: { exerciseR
     return true;
   };
 
+  /**
+   * O formulário foi fechado com o rascunho guardado. A galeria pode nunca responder (o sistema encerra a tela dela), e
+   * o salvar ficaria preso. O que ela ainda trouxer é descartado; o que já foi escolhido continua no rascunho.
+   */
+  const encerrarPreparo = () => {
+    if (!emPreparoRef.current) return;
+    formularioRef.current += 1;
+    marcarPreparo(false);
+  };
+
   /** Chamada ao abrir a galeria; devolve o que chamar quando a cópia terminar, der erro ou a escolha for cancelada. */
   const iniciarPreparo = (): (() => void) => {
     if (formularioDoRender !== formularioRef.current) return () => undefined;
@@ -184,6 +194,6 @@ export function useMidiaDoFormulario({ exerciseRepository, logger }: { exerciseR
 
   return {
     escolher, encerrarFormulario, recuperarPerdidas, limparOrfas, salvarEdicao, salvarNovo,
-    midiaEmPreparo, emPreparoRef, iniciarPreparo,
+    midiaEmPreparo, emPreparoRef, iniciarPreparo, encerrarPreparo,
   };
 }
