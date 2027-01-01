@@ -1,5 +1,5 @@
 {
-  "catalog_version": 2,
+  "catalog_version": 3,
   "exercises": [
     {
       "id": "seed-ex-015",
@@ -35,7 +35,8 @@
         "seed-ex-016",
         "gif-ex-073",
         "seed-ex-082",
-        "seed-ex-088"
+        "seed-ex-088",
+        "seed-ex-424"
       ],
       "muscle_group_alternatives": [
         "seed-ex-017",
@@ -74,7 +75,8 @@
         "seed-ex-015",
         "gif-ex-069",
         "seed-ex-085",
-        "seed-ex-082"
+        "seed-ex-082",
+        "seed-ex-424"
       ],
       "muscle_group_alternatives": [
         "seed-ex-017",
@@ -699,6 +701,46 @@
           "revisit_when": "se a substituicao tratar Z press e desenvolvimento sentado como intercambiaveis e o usuario achar a demanda de core perdida",
           "flagged_at": "2026-06-10"
         }
+      ]
+    },
+    {
+      "id": "seed-ex-424",
+      "name": "Desenvolvimento com Halteres em Pe",
+      "name_variations": [
+        "Desenvolvimento em Pe com Halteres",
+        "Desenvolvimento de Ombros em Pe com Halteres",
+        "Standing Dumbbell Shoulder Press",
+        "Standing Dumbbell Press",
+        "Standing Dumbbell Overhead Press"
+      ],
+      "group_muscles": [
+        "Ombros",
+        "Triceps"
+      ],
+      "category": "Composto",
+      "equipment": "Haltere",
+      "primary_equipment": "Dumbbell",
+      "secondary_equipment": null,
+      "movement_pattern": "Vertical Push",
+      "musculo_alvo": [
+        "deltoide_anterior",
+        "deltoide_lateral"
+      ],
+      "stabilizers": [
+        "rotador_externo",
+        "serratus_anterior",
+        "trapezio",
+        "core",
+        "gluteos"
+      ],
+      "execution_type": "Bilateral",
+      "equivalent_alternatives": [
+        "seed-ex-016",
+        "seed-ex-015"
+      ],
+      "muscle_group_alternatives": [
+        "seed-ex-017",
+        "seed-ex-018"
       ]
     }
   ]

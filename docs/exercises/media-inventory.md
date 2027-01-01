@@ -13,9 +13,9 @@ existir em `gifAssets.ts`. Exercício **com mídia** = chave resolvida em `gifAs
 
 | Métrica | Valor |
 | --- | --- |
-| Exercícios no catálogo (seeds) | 530 |
+| Exercícios no catálogo (seeds) | 531 |
 | Com mídia | 200 (37,7%) |
-| Sem mídia | 330 (62,3%) |
+| Sem mídia | 331 (62,3%) |
 | GIFs no pacote (`gifAssets.ts`) | 206 |
 | Thumbs no pacote (`thumbAssets.ts`) | 206 |
 | GIFs do pacote sem exercício apontando | 0 |
@@ -23,7 +23,7 @@ existir em `gifAssets.ts`. Exercício **com mídia** = chave resolvida em `gifAs
 | Exercícios com GIF mas sem thumb | 0 |
 | Seeds que reaproveitam linha das migrations pelo nome | 1 |
 | Exercícios só das migrations, sem seed (fora dos totais acima) | 15 (15 com mídia) |
-| Catálogo no app em instalação limpa (seeds + só-migrations) | 545 (215 com mídia) |
+| Catálogo no app em instalação limpa (seeds + só-migrations) | 546 (215 com mídia) |
 
 ## Por grupo muscular
 
@@ -41,7 +41,7 @@ Grupo = primeiro item de `group_muscles` (o mesmo critério de agrupamento do ca
 | Gluteos | 16 | 9 | 7 |
 | Lombar | 1 | 1 | 0 |
 | Mobilidade | 39 | 0 | 39 |
-| Ombros | 44 | 22 | 22 |
+| Ombros | 45 | 22 | 23 |
 | Panturrilha | 6 | 4 | 2 |
 | Peito | 69 | 34 | 35 |
 | Posterior | 19 | 11 | 8 |
@@ -49,7 +49,7 @@ Grupo = primeiro item de `group_muscles` (o mesmo critério de agrupamento do ca
 | Reabilitacao | 65 | 0 | 65 |
 | Trapezio | 1 | 0 | 1 |
 | Triceps | 37 | 27 | 10 |
-| **Total** | 530 | 200 | 330 |
+| **Total** | 531 | 200 | 331 |
 
 ## GIFs de baixa qualidade
 
@@ -58,7 +58,7 @@ Não há métrica de qualidade por arquivo. Por decisão registrada em
 baixa qualidade e serão substituídos — ou seja, os 200 exercícios "com mídia" acima também
 entram no escopo de substituição da issue #30, com prioridade menor que os sem mídia.
 
-## Exercícios sem mídia (330)
+## Exercícios sem mídia (331)
 
 ### Abdomen (13)
 
@@ -270,7 +270,7 @@ entram no escopo de substituição da issue #30, com prioridade menor que os sem
 | seed-ex-256 | Halo com Kettlebell | mobilidade_superior_coluna.json |
 | seed-ex-257 | Arm Bar com Kettlebell | mobilidade_superior_coluna.json |
 
-### Ombros (22)
+### Ombros (23)
 
 | Id | Nome | Seed |
 | --- | --- | --- |
@@ -296,6 +296,7 @@ entram no escopo de substituição da issue #30, com prioridade menor que os sem
 | seed-ex-325 | Elevacao Y TRX | forca_suspension_trainer.json |
 | seed-ex-376 | Pull-Apart com Elastico | forca_elastico_funcional.json |
 | seed-ex-377 | Elevacao Lateral com Elastico | forca_elastico_funcional.json |
+| seed-ex-424 | Desenvolvimento com Halteres em Pe | ombros_press.json |
 
 ### Panturrilha (2)
 

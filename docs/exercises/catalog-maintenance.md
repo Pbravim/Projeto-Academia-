@@ -398,6 +398,7 @@ aguardam ali. ~~**Nenhum seed de `new_categories` foi criado.**~~ → ver atuali
 - **Decisão do dono:** variante que o aluno procura pelo nome (unilateral, articulada de anilhas, Smith,
   polia) tem registro próprio, mesmo com estímulo parecido. Substitui, para esses casos, a regra que as
   tratava como execução ou sinônimo. Primeiros: seed-ex-412 a seed-ex-423.
+  Em 2027-01-01, pela mesma razão, seed-ex-424 (desenvolvimento com halteres em pé, #301).
 - **Renomear:** o ID não muda, o nome antigo entra em `name_variations` e o `catalog_version` do arquivo
   sobe. A soma das versões e o total de exercícios formam a assinatura que faz o aparelho já instalado
   recarregar o catálogo no próximo início. O histórico guarda o nome da época; as demais telas leem o atual.
