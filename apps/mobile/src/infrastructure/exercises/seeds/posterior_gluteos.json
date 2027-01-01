@@ -508,7 +508,7 @@
     {
       "id": "seed-ex-421",
       "name": "Elevacao Pelvica na Maquina",
-      "name_variations": ["Machine Hip Thrust", "Hip Thrust Machine", "Hip Thrust na Maquina", "Plate-Loaded Glute Drive", "Elevacao Pelvica Articulada"],
+      "name_variations": ["Machine Hip Thrust", "Hip Thrust Machine", "Hip Thrust na Maquina", "Plate-Loaded Glute Drive", "Elevacao Pelvica Articulada", "Glute Drive"],
       "group_muscles": ["Gluteos"],
       "category": "Composto",
       "equipment": "Maquina",
@@ -516,7 +516,7 @@
       "secondary_equipment": null,
       "movement_pattern": "Hip Extension",
       "musculo_alvo": ["gluteos"],
-      "stabilizers": ["isquiotibiais", "adutores", "core"],
+      "stabilizers": ["isquiotibiais", "adutores", "core", "quadriceps"],
       "execution_type": "Bilateral",
       "equivalent_alternatives": ["seed-ex-040", "gif-ex-138", "gif-ex-147"],
       "muscle_group_alternatives": ["seed-ex-039", "seed-ex-014", "gif-ex-142"]

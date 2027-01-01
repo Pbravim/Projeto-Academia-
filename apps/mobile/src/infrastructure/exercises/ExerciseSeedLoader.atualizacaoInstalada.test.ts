@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { normalizeText } from '../../shared/utils/normalizeText';
 import { createTestDatabase } from '../../test/db-setup';
+import { exerciseNameLabel } from '../../ui/exercises/exerciseNameLabel';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
 
 import { ExerciseSeedLoader, type SeedFile } from './ExerciseSeedLoader';
@@ -39,8 +40,13 @@ let repo: SQLiteExerciseRepository;
 let loader: ExerciseSeedLoader;
 
 const atualizar = () => db.withTransaction(() => loader.loadSeedFiles(seedsAtuais));
-const linha = (id: string) => db.getFirst<{ name: string; is_custom: number; deleted_at: string | null; name_variations: string | null }>(
-  'SELECT name, is_custom, deleted_at, name_variations FROM exercises WHERE id = ?', [id],
+const linha = (id: string) => db.getFirst<{ name: string; is_custom: number; deleted_at: string | null; name_variations: string | null; dirty: number }>(
+  'SELECT name, is_custom, deleted_at, name_variations, dirty FROM exercises WHERE id = ?', [id],
+);
+const sinonimos = async (id: string) => JSON.parse((await linha(id))?.name_variations ?? '[]') as string[];
+/** O que a tela de edição grava quando o usuário muda o nome de um exercício do catálogo. */
+const usuarioRenomeia = (id: string, nome: string) => db.run(
+  'UPDATE exercises SET name = ?, normalized_name = ?, updated_at = ?, dirty = 1 WHERE id = ?', [nome, normalizeText(nome), T, id],
 );
 const criarPersonalizado = (id: string, nome: string, excluidoEm: string | null = null) => db.run(
   `INSERT INTO exercises (id, name, normalized_name, group_muscle, category, load_unit, is_custom, created_at, updated_at, deleted_at, dirty)
@@ -89,15 +95,16 @@ describe('atualização do catálogo em aparelho já instalado', () => {
       .toEqual({ exercicio_id: 'seed-ex-038', nome_snapshot: 'Leg Curl' });
   });
 
-  it('personalizado ativo com o nome novo fica intacto; o do catálogo mantém o nome antigo e é achado pelo novo', async () => {
+  it('personalizado ativo com o nome novo fica intacto; o do catálogo ganha "(catálogo)" e é achado pelo nome', async () => {
     await criarPersonalizado('meu-mesa', 'Mesa Flexora');
 
     await atualizar();
+    await atualizar(); // repetir a carga não acumula sufixo nem sinônimo
 
-    expect(await linha('meu-mesa')).toMatchObject({ name: 'Mesa Flexora', is_custom: 1, deleted_at: null });
-    const catalogo = await linha('seed-ex-038');
-    expect(catalogo?.name).toBe('Leg Curl');
-    expect(JSON.parse(catalogo?.name_variations ?? '[]')).toContain('Mesa Flexora');
+    expect(await linha('meu-mesa')).toMatchObject({ name: 'Mesa Flexora', is_custom: 1, deleted_at: null, dirty: 0 });
+    expect((await linha('seed-ex-038'))?.name).toBe('Mesa Flexora (catálogo)');
+    expect((await sinonimos('seed-ex-038')).filter((n) => n === 'Mesa Flexora')).toHaveLength(1);
+    expect(await sinonimos('seed-ex-038')).toContain('Leg Curl');
     // O restante da atualização chega mesmo assim.
     expect((await linha('gif-ex-069'))?.name).toBe('Desenvolvimento Arnold');
     expect(await linha('seed-ex-423')).not.toBeNull();
@@ -115,14 +122,79 @@ describe('atualização do catálogo em aparelho já instalado', () => {
     expect(await linha('velho-2')).toMatchObject({ is_custom: 1, deleted_at: T });
   });
 
-  it('personalizado ativo com o nome de um exercício novo continua sendo o do usuário, sem duplicar', async () => {
+  it('personalizado ativo com o nome de um exercício novo: os dois existem, e as alternativas são do catálogo', async () => {
     await criarPersonalizado('meu-leg', 'Leg Press Horizontal');
 
     await atualizar();
 
-    expect(await linha('meu-leg')).toMatchObject({ name: 'Leg Press Horizontal', is_custom: 1 });
-    expect(await linha('seed-ex-412')).toBeNull();
-    expect(await linha('seed-ex-413')).not.toBeNull();
+    expect(await linha('meu-leg')).toMatchObject({ name: 'Leg Press Horizontal', is_custom: 1, dirty: 0 });
+    expect(await linha('seed-ex-412')).toMatchObject({ name: 'Leg Press Horizontal (catálogo)', is_custom: 0 });
+    expect(await sinonimos('seed-ex-412')).toContain('Leg Press Horizontal');
+    expect(exerciseNameLabel('Leg Press Horizontal (catálogo)')).toBe('Leg Press Horizontal (catálogo)');
+    expect((await repo.listEquivalentAlternativas('seed-ex-412')).length).toBeGreaterThan(0);
+    expect(await repo.listEquivalentAlternativas('meu-leg')).toEqual([]);
+  });
+
+  it('"(catálogo)" também ocupado: usa o ID e a carga não falha', async () => {
+    await criarPersonalizado('meu-leg', 'Leg Press Horizontal');
+    await criarPersonalizado('meu-leg-2', 'Leg Press Horizontal (catalogo)');
+
+    await atualizar();
+
+    expect((await linha('seed-ex-412'))?.name).toBe('Leg Press Horizontal (catálogo seed-ex-412)');
+    expect((await linha('meu-leg-2'))?.name).toBe('Leg Press Horizontal (catalogo)');
+  });
+});
+
+describe('exercício do catálogo que o usuário editou ou excluiu, passando pela recarga', () => {
+  it('renomeado para o nome de um NOVO e depois excluído: a carga não aborta e o novo entra', async () => {
+    await usuarioRenomeia('seed-ex-292', 'Leg Press Horizontal');
+    await repo.delete('seed-ex-292');
+
+    await atualizar();
+
+    expect(await linha('seed-ex-412')).toMatchObject({ name: 'Leg Press Horizontal', is_custom: 0, deleted_at: null });
+    expect((await linha('seed-ex-292'))?.deleted_at).not.toBeNull();
+  });
+
+  it('renomeado para o nome de um NOVO e ativo: volta ao nome do catálogo e o novo entra com o próprio ID', async () => {
+    const original = (await linha('seed-ex-292'))?.name;
+    await usuarioRenomeia('seed-ex-292', 'Leg Press Horizontal');
+
+    await atualizar();
+
+    expect((await linha('seed-ex-292'))?.name).toBe(original);
+    expect((await linha('seed-ex-412'))?.name).toBe('Leg Press Horizontal');
+  });
+
+  it('renomeado para o nome novo de OUTRO: os dois terminam com o nome do catálogo', async () => {
+    const original = (await linha('seed-ex-039'))?.name;
+    await usuarioRenomeia('seed-ex-039', 'Mesa Flexora');
+    // E uma cadeia: um terceiro ficou com o nome do segundo.
+    await usuarioRenomeia('seed-ex-292', original ?? '');
+
+    await atualizar();
+
+    expect((await linha('seed-ex-038'))?.name).toBe('Mesa Flexora');
+    expect((await linha('seed-ex-039'))?.name).toBe(original);
+    expect((await linha('seed-ex-292'))?.name).not.toMatch(/Flexora|\(/);
+  });
+
+  it('excluído pelo usuário continua excluído depois da recarga', async () => {
+    await repo.delete('seed-ex-038');
+
+    await atualizar();
+
+    expect((await linha('seed-ex-038'))?.deleted_at).not.toBeNull();
+  });
+
+  it('comportamento atual: o nome que o usuário deu a um exercício do catálogo é trocado pelo do catálogo', async () => {
+    const original = (await linha('seed-ex-292'))?.name;
+    await usuarioRenomeia('seed-ex-292', 'Do Meu Jeito');
+
+    await atualizar();
+
+    expect((await linha('seed-ex-292'))?.name).toBe(original);
   });
 });
 
@@ -150,5 +222,39 @@ describe('sincronização com um servidor de catálogo mais antigo', () => {
     await repo.applyServerRows([{ ...doServidor(99), name: 'Nome Futuro', normalizedName: 'nome futuro', updatedAt: '2099-01-01T00:00:00.000Z' }]);
 
     expect((await linha('seed-ex-038'))?.name).toBe('Nome Futuro');
+  });
+
+  const mesa = () => ({ ...doServidor(99), name: 'Mesa Flexora', normalizedName: 'mesa flexora', nameVariations: '["Leg Curl"]', updatedAt: '2099-01-01T00:00:00.000Z' });
+
+  it('linha de catálogo com o nome de um personalizado: quem muda é a do catálogo, antes e depois da carga', async () => {
+    await criarPersonalizado('meu-mesa', 'Mesa Flexora');
+
+    for (const passo of [() => repo.applyServerRows([mesa()]), atualizar, () => repo.applyServerRows([mesa()])]) {
+      await passo();
+      expect(await linha('meu-mesa')).toMatchObject({ name: 'Mesa Flexora', dirty: 0 });
+      expect((await linha('seed-ex-038'))?.name).toBe('Mesa Flexora (catálogo)');
+      expect(await sinonimos('seed-ex-038')).toEqual(expect.arrayContaining(['Leg Curl', 'Mesa Flexora']));
+    }
+  });
+
+  it('linha de catálogo com o nome de um personalizado EXCLUÍDO fica com o nome, sem marcar o excluído para envio', async () => {
+    await criarPersonalizado('velho-1', 'Mesa Flexora', T);
+
+    await repo.applyServerRows([mesa()]);
+
+    expect((await linha('seed-ex-038'))?.name).toBe('Mesa Flexora');
+    expect(await linha('velho-1')).toMatchObject({ deleted_at: T, dirty: 0 });
+  });
+
+  it('catálogo reenviado pelo servidor não apaga a mídia que o aparelho tem', async () => {
+    const midia = () => db.getFirst<{ media_local: string | null }>(`SELECT media_local FROM exercises WHERE id = 'seed-ex-038'`);
+    const antes = await midia();
+    expect(antes?.media_local).toBeTruthy();
+    await db.run(`UPDATE exercises SET dirty = 0 WHERE id = 'seed-ex-038'`); // como fica depois de trocar de conta
+
+    await repo.applyServerRows([mesa()]);
+
+    expect((await linha('seed-ex-038'))?.name).toBe('Mesa Flexora');
+    expect(await midia()).toEqual(antes);
   });
 });

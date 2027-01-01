@@ -799,7 +799,7 @@
       "status": "complete",
       "exercise_count": 12,
       "researched_at": "2026-06-13",
-      "catalog_version": 1,
+      "catalog_version": 2,
       "completed_at": "2026-06-13",
       "research_notes": "Sessão de tríceps — família overhead/francês + testa/skullcrusher, sob a regra de ≥10 bases. Auditoria compartilhada com triceps_push_down (research-triceps.md). O catálogo já tinha 9 registros (seed-ex-025/028 + gif-ex-089/090/091/092/098/109/110) — enriquecidos aqui. Todos 'Elbow Extension', musculo_alvo 'triceps_cabeca_longa' (braço acima da cabeça / arco do skullcrusher alonga a porção longa). Exceção: Tate press (seed-ex-110) marca 'triceps_lateral_medial' (cotovelos abertos, menos alongamento da porção longa).",
       "completion_notes": "+2 registros novos (seed-ex-110, seed-ex-111): Tate press (extensão com halteres, cotovelos abertos, atinge as três cabeças com mínimo estresse de cotovelo — estímulo distinto do francês/testa) e extensão de tríceps de peso corporal (única isolação overhead de peso corporal — distinta dos dips compostos). Fechamento: nenhuma base trouxe extensão overhead/testa distinta além do que já existia/foi adicionado/roteado (V-bar/incline/decline skull, EZ vs barra, standing/seated/1-arm DB overhead, rolling DB, cross-body cable = variantes de ângulo/posição/execução). gif_path null.",

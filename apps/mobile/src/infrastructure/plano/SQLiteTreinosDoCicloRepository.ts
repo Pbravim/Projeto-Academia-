@@ -23,7 +23,7 @@ export class SQLiteTreinosDoCicloRepository implements TreinosDoCicloRepository 
     }>(
       `SELECT
          se.exercicio_id,
-         se.nome_snapshot           AS exercicio_nome,
+         COALESCE(e.name, se.nome_snapshot) AS exercicio_nome,
          se.grupo_muscular_snapshot AS group_muscle,
          st.id                      AS sessao_id,
          st.data_hora_inicio,
@@ -31,6 +31,7 @@ export class SQLiteTreinosDoCicloRepository implements TreinosDoCicloRepository 
          sr.repeticoes
        FROM sessao_treinos st
        JOIN sessao_exercicios se ON se.sessao_treino_id = st.id AND se.deleted_at IS NULL
+       LEFT JOIN exercises e ON e.id = se.exercicio_id AND e.deleted_at IS NULL
        JOIN series_registradas sr ON sr.sessao_exercicio_id = se.id AND sr.deleted_at IS NULL
        WHERE st.status = 'finalizada' AND st.arquivado = 0 AND st.deleted_at IS NULL AND st.data_hora_inicio >= ?
          AND sr.tipo_serie = 'valida'

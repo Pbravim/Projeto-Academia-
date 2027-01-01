@@ -401,6 +401,14 @@ aguardam ali. ~~**Nenhum seed de `new_categories` foi criado.**~~ → ver atuali
 - **Renomear:** o ID não muda, o nome antigo entra em `name_variations` e o `catalog_version` do arquivo
   sobe. A soma das versões e o total de exercícios formam a assinatura que faz o aparelho já instalado
   recarregar o catálogo no próximo início. O histórico guarda o nome da época; as demais telas leem o atual.
-- **Nome já usado por um exercício do usuário:** o dele fica intacto. Ver `reservarNomeDoCatalogo.ts`.
-- **Servidor:** `scripts/importar-catalogo-global.mjs` só acrescenta exercícios. Rode-o antes de publicar um
-  app com exercícios novos; os renomeados continuam com o nome antigo no banco do servidor.
+- **Nome já usado por um exercício do usuário:** o dele fica intacto, na carga e no sync. O do catálogo entra
+  como "<nome> (catálogo)", com o nome de verdade nos sinônimos. Se o do usuário já foi excluído, é ele que
+  cede o nome. Ver `reservarNomeDoCatalogo.ts`.
+- **Exercício do catálogo editado pelo usuário:** a recarga devolve nome e textos do catálogo; mídia e exclusão
+  feitas pelo usuário ficam.
+- **Servidor:** `scripts/importar-catalogo-global.mjs` cria os exercícios que faltam e atualiza os que estão numa
+  versão menor, sem tocar nos de usuários; rodar de novo não muda nada. Rode-o antes de publicar um app com
+  exercícios novos ou renomeados, numa máquina com o relógio certo (os aparelhos só buscam o que mudou depois do
+  último sync). Mudou um exercício sem subir o `catalog_version` do arquivo, o servidor não recebe a mudança.
+- **Treino recebido com exercício que o app não conhece:** entra com um "Exercício indisponível (ID)", preenchido
+  quando o servidor o enviar ou o app for atualizado.
