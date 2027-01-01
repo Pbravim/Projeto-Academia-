@@ -91,17 +91,17 @@ const momento = (atualizado: string | null, excluido: string | null): string => 
 const pendenteMaisNovo = (local: ItemLocal, r: TreinoExercicioSyncRow): boolean =>
   local.dirty === 1 && momento(local.updated_at, local.deleted_at) > momento(r.updatedAt, r.deletedAt);
 
-/** O mesmo desempate de `unificarFlexao.ts`, para todo aparelho escolher o mesmo item; muda um, muda o outro. */
-type Criterios = [emUso: number, emGrupo: number, preenchidos: number, alterado: string];
+/** O mesmo desempate de `unificarFlexao.ts`, que explica por que a data não entra; muda um, muda o outro. */
+type Criterios = [emUso: number, emGrupo: number, preenchidos: number];
 
-const criterios = (excluido: string | null, grupo: string | null, prescricao: (number | null)[], alterado: string | null): Criterios =>
-  [Number(excluido === null), Number(grupo !== null), prescricao.filter((v) => v !== null).length, alterado ?? ''];
+const criterios = (excluido: string | null, grupo: string | null, prescricao: (number | null)[]): Criterios =>
+  [Number(excluido === null), Number(grupo !== null), prescricao.filter((v) => v !== null).length];
 
 const doLocal = (i: ItemLocal) => ({
-  id: i.id, criterios: criterios(i.deleted_at, i.grupo_id, [i.series_recomendadas, i.execucoes_recomendadas, i.carga_padrao], i.updated_at),
+  id: i.id, criterios: criterios(i.deleted_at, i.grupo_id, [i.series_recomendadas, i.execucoes_recomendadas, i.carga_padrao]),
 });
 const doServidor = (r: TreinoExercicioSyncRow) => ({
-  id: r.id, criterios: criterios(r.deletedAt, r.grupoId, [r.seriesRecomendadas, r.execucoesRecomendadas, r.cargaPadrao], r.updatedAt),
+  id: r.id, criterios: criterios(r.deletedAt, r.grupoId, [r.seriesRecomendadas, r.execucoesRecomendadas, r.cargaPadrao]),
 });
 
 function vence(a: { id: string; criterios: Criterios }, b: { id: string; criterios: Criterios }): boolean {

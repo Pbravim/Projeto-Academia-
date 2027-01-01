@@ -147,14 +147,16 @@ it('os critérios do desempate são os da migração, em qualquer ordem de chega
   const casos = [
     [linha('a', 'seed-ex-007'), linha('b', 'seed-ex-045', { grupoId: 'g', seriesRecomendadas: null, execucoesRecomendadas: null })],
     [linha('a', 'seed-ex-007', { seriesRecomendadas: null, execucoesRecomendadas: null, updatedAt: DEPOIS }), linha('b', 'seed-ex-045', { cargaPadrao: 20 })],
-    [linha('a', 'seed-ex-007', { updatedAt: ANTES }), linha('b', 'seed-ex-045')],
+    // No empate vale o menor ID, e não a data: um aparelho pode ainda não ter a última edição do outro.
+    [linha('b', 'seed-ex-045'), linha('e', 'seed-ex-007', { updatedAt: DEPOIS })],
   ];
   const biset = [linha('c', 'seed-ex-001', { grupoId: 'g' }), linha('d', 'seed-ex-002', { grupoId: 'g' })];
   for (const caso of casos) {
     for (const lista of [caso, [...caso].reverse()]) {
       await db.run('DELETE FROM treino_exercicios');
       await receber({ treinoExercicios: [...lista, ...biset] });
-      expect(await itens()).toEqual([repetido('a', 1), vivo('b'), { ...vivo('c'), exercicio_id: 'seed-ex-001' }, { ...vivo('d'), exercicio_id: 'seed-ex-002' }]);
+      const flexoes = (await itens()).filter((i) => i.id !== 'c' && i.id !== 'd');
+      expect(flexoes).toEqual(caso.map((i) => (i.id === 'b' ? vivo('b') : repetido(i.id, 1))));
     }
   }
 });

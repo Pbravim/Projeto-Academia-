@@ -431,16 +431,20 @@ aguardam ali. ~~**Nenhum seed de `new_categories` foi criado.**~~ → ver atuali
     alternativas o ID faz parte da chave: o par com 045 entra como linha nova e o do 007 continua lá. As linhas
     antigas citam o 007 no servidor, e os registros novos citam o 045: lá, são dois exercícios.
   - **Treino com os dois:** fica um item e o outro sobe como excluído. Desempate, nesta ordem: em uso; em grupo, para
-    preservar o bi-set montado; mais campos preenchidos entre séries, repetições e carga; alterado por último; menor
-    ID. Grupo que fica com um exercício só é desfeito, como ao remover um exercício no app. A mesma ordem está em
-    `unificarFlexao.ts` e em `itemRepetidoDaFlexao.ts` (sync): mude as duas juntas.
+    preservar o bi-set montado; mais campos preenchidos entre séries, repetições e carga; menor ID. A data da
+    alteração não entra, porque um aparelho pode não ter a última edição do outro. Grupo que fica com um
+    exercício só é desfeito, como ao remover um exercício no app. A mesma ordem está em `unificarFlexao.ts` e em
+    `itemRepetidoDaFlexao.ts` (sync): mude as duas juntas.
   - **Mudança por enviar:** edição ou exclusão local mais nova que a linha do servidor vence, antes do desempate.
   - **045 provisório:** recebe os dados do 007 na migração, e a mídia que o usuário pôs nele fica.
   - **Limites aceitos:**
     - Com o 045 já no aparelho, nome e categoria que o usuário editou no 007 se perdem, como na recarga do catálogo.
     - Com app antigo e novo na mesma conta, o antigo ainda mostra o 007 e pode recolocá-lo no treino; o novo junta de
       novo quando o recebe.
-    - O desempate só é igual entre aparelhos que têm os mesmos dados. Se dois migram com edições diferentes por
-      enviar, cada um pode excluir o item que o outro manteve, e a flexão some do treino. O histórico não muda.
+    - Se um aparelho migra sem ter baixado uma mudança de grupo ou de campos preenchidos feita no outro, mesmo já
+      enviada, os dois podem escolher itens diferentes. Cada um exclui o que o outro manteve, e a flexão some do
+      treino até o usuário adicioná-la de novo. O histórico não muda.
+    - Um terceiro item de flexão no mesmo treino, recebido enquanto outro repetido ainda não subiu, pode ficar fora
+      do aparelho até um pull completo. No servidor nada é apagado.
   - **App antigo:** só entende um treino com o 045 se já o recebeu do servidor, no primeiro sync ou pelo import.
   - **Novo caso igual:** `seeds/homonimosLegados.test.ts` o impede. Não mude o ID de um exercício já publicado.

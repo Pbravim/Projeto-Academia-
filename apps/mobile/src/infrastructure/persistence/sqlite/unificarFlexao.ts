@@ -49,8 +49,9 @@ export const migracaoUnificarFlexao = [
 
   // Treino com os dois: UNIQUE(treino_id, exercicio_id) só deixa um, e o outro sobe como excluído. Fica,
   // nesta ordem, o que está em uso, em grupo (o bi-set que o usuário montou), com mais de séries,
-  // repetições e carga preenchidas, alterado por último, de menor ID. O sync usa o mesmo desempate
-  // (`itemRepetidoDaFlexao.ts`), para todo aparelho escolher o mesmo item; muda um, muda o outro.
+  // repetições e carga preenchidas, de menor ID. A data da alteração não entra: um aparelho que ainda não
+  // baixou a última edição escolheria outro item, e cada um excluiria o do outro. O sync usa o mesmo
+  // desempate (`itemRepetidoDaFlexao.ts`); muda um, muda o outro.
   `CREATE TABLE _itens_da_flexao AS SELECT * FROM treino_exercicios
    WHERE exercicio_id IN (${ANTIGO}, ${ATUAL}) AND treino_id IN (SELECT treino_id FROM treino_exercicios WHERE exercicio_id = ${ANTIGO})`,
   'DELETE FROM treino_exercicios WHERE id IN (SELECT id FROM _itens_da_flexao)',
@@ -58,7 +59,7 @@ export const migracaoUnificarFlexao = [
      SELECT i.id FROM _itens_da_flexao i WHERE i.treino_id = _itens_da_flexao.treino_id
      ORDER BY i.deleted_at IS NOT NULL, i.grupo_id IS NULL,
        (i.series_recomendadas IS NULL) + (i.execucoes_recomendadas IS NULL) + (i.carga_padrao IS NULL),
-       COALESCE(i.updated_at, '') DESC, i.id LIMIT 1
+       i.id LIMIT 1
    ) THEN ${ATUAL} ELSE ${ANTIGO} END`,
   `UPDATE _itens_da_flexao SET deleted_at = ${AGORA}, updated_at = ${AGORA}, dirty = 1 WHERE exercicio_id = ${ANTIGO} AND deleted_at IS NULL`,
   'INSERT INTO treino_exercicios SELECT * FROM _itens_da_flexao',

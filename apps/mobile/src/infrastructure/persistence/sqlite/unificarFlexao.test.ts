@@ -1,10 +1,13 @@
 /// <reference types="vite/client" />
+import type { TreinoExercicioSyncRow } from '@academia/contracts';
 import { expect, it } from 'vitest';
 
 import { exercicioLocalDoPrescrito } from '../../../application/prescricoes/IniciarSessaoPrescritaUseCase';
+import { idAtualDoExercicio } from '../../../domain/exercises/exercicioUnificado';
 import { createTestDatabase, createTestDatabaseAtVersion } from '../../../test/db-setup';
 import { ExerciseSeedLoader, type SeedFile } from '../../exercises/ExerciseSeedLoader';
 import { SQLiteExerciseRepository } from '../../exercises/SQLiteExerciseRepository';
+import { SQLiteTreinoExercicioRepository } from '../../treinos/SQLiteTreinoExercicioRepository';
 
 import { migrations, MIGRATIONS_SEM_FK, splitSqlStatements } from './migrations';
 import { SQLiteDadosPorConta } from './SQLiteDadosPorConta';
@@ -49,7 +52,7 @@ const item = (db: SQLiteDatabaseClient, id: string, treinoId: string, exercicioI
   `INSERT INTO treino_exercicios (id, treino_id, exercicio_id, ordem, carga_padrao, updated_at, deleted_at, dirty) VALUES (?, ?, ?, 1, ?, ?, ?, 0)`,
   [id, treinoId, exercicioId, extra.carga ?? null, T, extra.excluidoEm ?? null],
 );
-const itens = (db: SQLiteDatabaseClient, treinoId: string) => db.getAll(
+const itens = (db: SQLiteDatabaseClient, treinoId: string) => db.getAll<{ id: string; exercicio_id: string; carga_padrao: number | null; excluido: number; dirty: number }>(
   `SELECT id, exercicio_id, carga_padrao, deleted_at IS NOT NULL AS excluido, dirty FROM treino_exercicios WHERE treino_id = ? ORDER BY id`, [treinoId]);
 async function historico(db: SQLiteDatabaseClient): Promise<void> {
   await db.run(`INSERT INTO sessao_treinos (id, treino_id, treino_nome_snapshot, data_hora_inicio, status, updated_at, dirty) VALUES ('st', 'tr', 'Peito', ?, 'finalizada', ?, 0)`, [T, T]);
@@ -177,8 +180,7 @@ const MAIS_NOVO = '2026-12-20T10:00:00.000Z';
 it.each<[string, Config, Config, string]>([
   ['o que está em grupo vence o avulso, mesmo mais preenchido', { series: 3, reps: 12, carga: 20 }, { grupo: 'g' }, 'b'],
   ['o de prescrição preenchida vence o vazio, mesmo mais antigo', { em: MAIS_NOVO }, { series: 3, reps: 12, carga: 20 }, 'b'],
-  ['entre iguais, vence o alterado mais recentemente', { series: 3 }, { series: 4, em: MAIS_NOVO }, 'b'],
-  ['no empate total, o de menor ID', { series: 3 }, { series: 4 }, 'a'],
+  ['no empate, o de menor ID, mesmo que o outro tenha sido alterado depois', { series: 3 }, { series: 4, em: MAIS_NOVO }, 'a'],
 ])('treino com os dois: %s', async (_caso, do007, do045, vencedor) => {
   const db = createTestDatabaseAtVersion(ANTES);
   await criar045(db);
@@ -191,6 +193,40 @@ it.each<[string, Config, Config, string]>([
   await atualizar(db);
 
   expect(await db.getAll(`SELECT id FROM treino_exercicios WHERE treino_id = 'tr' AND exercicio_id = 'seed-ex-045' AND deleted_at IS NULL`)).toEqual([{ id: vencedor }]);
+});
+
+it.each([['o que editou', [0, 1]], ['o desatualizado', [1, 0]]])('dois aparelhos, um sem a última edição do outro, mantêm o mesmo item (sobe primeiro %s)', async (_caso, ordem) => {
+  const aparelhos = await Promise.all([{ carga: 20, em: MAIS_NOVO }, { carga: 10 }].map(async (b) => {
+    const db = createTestDatabaseAtVersion(ANTES);
+    await criar045(db);
+    await treino(db, 'tr');
+    await configurado(db, 'a', 'tr', 'seed-ex-007', { carga: 10 });
+    await configurado(db, 'b', 'tr', 'seed-ex-045', b);
+    return db;
+  }));
+  // O servidor tem a edição, aceita a linha mais nova e nunca troca o exercício de uma que já existe.
+  await aparelhos[0].run('UPDATE treino_exercicios SET dirty = 1');
+  const servidor = new Map((await new SQLiteTreinoExercicioRepository(aparelhos[0]).getDirty()).map((i) => [i.id, i]));
+  await aparelhos[0].run('UPDATE treino_exercicios SET dirty = 0');
+  const momento = (i: TreinoExercicioSyncRow) => [i.updatedAt, i.deletedAt ?? ''].sort()[1];
+  const sincronizar = async (db: SQLiteDatabaseClient) => {
+    const repositorio = new SQLiteTreinoExercicioRepository(db);
+    for (const i of await repositorio.getDirty()) {
+      const guardado = servidor.get(i.id)!;
+      if (momento(i) >= momento(guardado)) servidor.set(i.id, { ...i, exercicioId: guardado.exercicioId });
+    }
+    await repositorio.applyServerRows([...servidor.values()].map((i) => ({ ...i, exercicioId: idAtualDoExercicio(i.exercicioId) })));
+  };
+
+  for (const db of aparelhos) await atualizar(db);
+  for (const n of [...ordem, ...ordem]) await sincronizar(aparelhos[n]);
+
+  for (const db of aparelhos) {
+    expect((await itens(db, 'tr')).map(({ id, exercicio_id, excluido, dirty }) => ({ id, exercicio_id, excluido, dirty }))).toEqual([
+      { id: 'a', exercicio_id: 'seed-ex-045', excluido: 0, dirty: 0 }, { id: 'b', exercicio_id: 'seed-ex-007', excluido: 1, dirty: 0 },
+    ]);
+  }
+  expect([...servidor.values()].filter((i) => i.deletedAt === null).map((i) => i.id)).toEqual(['a']);
 });
 
 it('grupo que fica com um exercício só é desfeito e sobe; o bi-set que continua inteiro não muda', async () => {
