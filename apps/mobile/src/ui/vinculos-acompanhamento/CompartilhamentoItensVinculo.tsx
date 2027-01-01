@@ -103,7 +103,8 @@ function SelecaoAluno({ api, vinculoId, nome, text, locale }: Props & { text: Te
       setItens((anteriores) => depoisDe && anteriores ? [...anteriores, ...pagina.itens] : pagina.itens);
       setCursor(pagina.proximoCursor);
     } catch {
-      if (geracao.current === atual) { setItens(null); setErro(text.erro); }
+      // Sem a lista não há "próxima página": o cursor antigo mostraria a segunda página como se fosse a lista toda.
+      if (geracao.current === atual) { setItens(null); setCursor(null); setErro(text.erro); }
     } finally { if (geracao.current === atual) setCarregando(false); }
   }, [api, vinculoId, text.erro]);
   useEffect(() => { void consultar(); }, [consultar]);
