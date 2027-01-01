@@ -17,6 +17,7 @@ import type {
 } from '@academia/contracts';
 
 import { dividirEmLotes } from './lotesDoPush';
+import { trocarExerciciosUnificados } from './trocarExerciciosUnificados';
 
 export const SYNC_CURSOR_KEY = '@sync/cursor';
 export const SYNC_ACCOUNT_KEY = '@sync/account';
@@ -230,7 +231,8 @@ export class SyncEngine {
   }
 
   /** Grava a resposta de um lote; `enviados` são só as fichas que foram nele. */
-  private async aplicar(serverChanges: SyncChanges, enviados: TreinoSyncRow[]): Promise<void> {
+  private async aplicar(recebido: SyncChanges, enviados: TreinoSyncRow[]): Promise<void> {
+    const serverChanges = trocarExerciciosUnificados(recebido);
     const applyIfAny = <T>(rows: T[], repo: { applyServerRows(r: T[]): Promise<void> }) =>
       rows.length > 0 ? repo.applyServerRows(rows) : Promise.resolve();
 

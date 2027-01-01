@@ -1,4 +1,5 @@
 import { migracoesFichas } from './migracoesFichas';
+import { migracaoUnificarFlexao } from './unificarFlexao';
 
 // Each entry is one migration step. The index+1 equals the PRAGMA user_version stored in the DB
 // after that step runs. Never edit a past migration — add a new one at the end instead.
@@ -802,6 +803,9 @@ export const migrations: string[] = [
   // relatório do ciclo conta o passado. `NULL` = nunca houve (o início real é `data_inicio`);
   // `[]` = o aluno recomeçou a contagem, e isso também precisa subir para a conta.
   `ALTER TABLE planos ADD COLUMN historico_inicio TEXT;`,
+
+  // A flexão de braço tinha dois IDs (seed-ex-007 e seed-ex-045): fica o do catálogo.
+  migracaoUnificarFlexao,
 ];
 
 /**

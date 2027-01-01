@@ -2,6 +2,7 @@ import { CHAVE_LIMPEZA_PENDENTE } from '../../../application/auth/contasNoAparel
 
 import { passosDasPendencias, passosParaEsquecer } from './passosParaEsquecer';
 import type { SQLiteDatabaseClient } from './SQLiteDatabaseClient';
+import { PASSOS_DAS_SESSOES } from './unificarFlexao';
 
 /**
  * Tabelas com dados pessoais do aluno, do pai para o filho (as chaves estrangeiras seguem esta
@@ -256,6 +257,8 @@ export class SQLiteDadosPorConta {
       // outra recusa do banco derruba a troca inteira, em vez de sumir com o registro.
       passos.push(`INSERT INTO ${tabela} (${destino}) SELECT ${origem} FROM ${espelho(tabela)} WHERE conta_id = ${texto(conta)} ON CONFLICT(id) DO NOTHING`);
     }
+    // O guardado antes da junção dos dois IDs da flexão ainda cita o antigo.
+    passos.push(...PASSOS_DAS_SESSOES);
     for (const tabela of comEspelho) passos.push(`DELETE FROM ${espelho(tabela)} WHERE conta_id = ${texto(conta)}`);
     for (const chave of AJUSTES_POR_CONTA) {
       const guardado = `${chave}@${conta}`;

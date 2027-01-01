@@ -9,9 +9,6 @@ import { expect, it } from 'vitest';
 import { normalizeText } from '../../../shared/utils/normalizeText';
 import { createTestDatabase } from '../../../test/db-setup';
 
-/** O mesmo exercício com dois IDs, anterior a este teste. Ver catalog-maintenance.md §14. Não acrescente. */
-const CONHECIDOS = ['seed-ex-045 = seed-ex-007'];
-
 it('nenhum seed tem o nome de um exercício que só existe nas migrations', async () => {
   const seeds = readdirSync(__dirname)
     .filter((f) => f.endsWith('.json') && !f.startsWith('_'))
@@ -26,5 +23,5 @@ it('nenhum seed tem o nome de um exercício que só existe nas migrations', asyn
     .filter((l) => l.normalized_name === normalizeText(s.name))
     .map((l) => `${s.id} = ${l.id}`));
 
-  expect(homonimos).toEqual(CONHECIDOS);
+  expect(homonimos).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { FLEXAO_ID, FLEXAO_ID_ANTIGO } from '../../domain/exercises/exercicioUnificado';
 import { type MetodoExercicio,METODOS_EXERCICIO, TreinoExercicio, type TreinoExercicioPrimitives } from '../../domain/treinos/entities/TreinoExercicio';
 import type { TreinoExercicioRepository } from '../../domain/treinos/repositories/TreinoExercicioRepository';
 import { nowIso } from '../../shared/utils/syncStamp';
@@ -184,8 +185,42 @@ export class SQLiteTreinoExercicioRepository implements TreinoExercicioRepositor
     }));
   }
 
+  /**
+   * A flexão já teve dois IDs, e um treino do servidor pode ter os dois, cada um com o seu item.
+   * Fica o que está em uso; entre dois em uso, o de menor ID, como na migração, para todo aparelho
+   * escolher o mesmo. O outro vai para o ID antigo, excluído, e sobe assim. Devolve `r` como deve ser gravado.
+   */
+  private async semRepetirFlexao(
+    r: import('@academia/contracts').TreinoExercicioSyncRow
+  ): Promise<import('@academia/contracts').TreinoExercicioSyncRow> {
+    const outro = await this.database.getFirst<{ id: string; deleted_at: string | null }>(
+      'SELECT id, deleted_at FROM treino_exercicios WHERE treino_id = ? AND exercicio_id = ? AND id <> ?',
+      [r.treinoId, FLEXAO_ID, r.id]
+    );
+    if (!outro) return r;
+    const emUso = r.deletedAt === null;
+    const perdeu = emUso === (outro.deleted_at === null) ? outro.id < r.id : !emUso;
+    const agora = new Date().toISOString();
+
+    // `r` pode já estar aqui como o repetido de uma rodada anterior.
+    await this.database.run(
+      'DELETE FROM treino_exercicios WHERE treino_id = ? AND (exercicio_id = ? OR id = ?)', [r.treinoId, FLEXAO_ID_ANTIGO, r.id]
+    );
+    if (perdeu) return { ...r, exercicioId: FLEXAO_ID_ANTIGO, updatedAt: emUso ? agora : r.updatedAt, deletedAt: r.deletedAt ?? agora };
+    await this.database.run(
+      `UPDATE treino_exercicios SET exercicio_id = ?,
+         dirty = CASE WHEN deleted_at IS NULL THEN 1 ELSE dirty END,
+         updated_at = CASE WHEN deleted_at IS NULL THEN ? ELSE updated_at END,
+         deleted_at = COALESCE(deleted_at, ?)
+       WHERE id = ?`,
+      [FLEXAO_ID_ANTIGO, agora, agora, outro.id]
+    );
+    return r;
+  }
+
   async applyServerRows(rows: import('@academia/contracts').TreinoExercicioSyncRow[]): Promise<void> {
-    for (const r of rows) {
+    for (const recebido of rows) {
+      const r = recebido.exercicioId === FLEXAO_ID ? await this.semRepetirFlexao(recebido) : recebido;
       // Guarda LWW: linha local dirty mais nova nunca e sobrescrita pelo echo-back.
       // Segunda clausula ON CONFLICT cobre o UNIQUE(treino_id, exercicio_id):
       // o servidor pode mandar o mesmo par com outro id (re-adicao em outro
@@ -246,6 +281,8 @@ export class SQLiteTreinoExercicioRepository implements TreinoExercicioRepositor
           [r.execucoesMaximas ?? null, r.rirAlvo ?? null, r.id, r.updatedAt]
         );
       }
+      // O repetido que estava em uso foi excluído aqui: o servidor ainda não sabe.
+      if (r.deletedAt !== recebido.deletedAt) await this.database.run('UPDATE treino_exercicios SET dirty = 1 WHERE id = ?', [r.id]);
     }
   }
 }

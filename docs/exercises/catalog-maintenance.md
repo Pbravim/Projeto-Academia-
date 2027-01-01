@@ -423,7 +423,12 @@ aguardam ali. ~~**Nenhum seed de `new_categories` foi criado.**~~ → ver atuali
 - **Treino recebido com exercício que o app não conhece:** entra com um provisório, "Exercício indisponível (ID)",
   reconhecido por `catalog_version = -1`. O servidor ou a próxima carga do catálogo o preenche, mesmo que o usuário
   o tenha editado ou excluído. Relatórios usam o nome gravado na sessão, e a ficha do personal o trata como ausente.
-- **Flexão de braço com dois IDs:** seed-ex-007 (só nas migrations, com GIF e histórico) e seed-ex-045 (seeds e
-  servidor) são o mesmo exercício. A carga reaproveita a linha do 007; quem sincroniza recebe também o 045, como
-  "Flexao de Braco (catálogo)". Juntar os dois mexe em treinos e histórico e depende de decisão do dono.
-  `seeds/homonimosLegados.test.ts` impede um novo caso.
+- **Flexão de braço, seed-ex-007 unificado no seed-ex-045:** era o mesmo exercício com dois IDs; fica o do catálogo.
+  A migração (`unificarFlexao.ts`) passa treinos, histórico, substituições, alternativas e mídia para o 045 e deixa
+  o 007 como linha excluída e sem nome. Vale também para um backup antigo, migrado ao abrir.
+  - **Na entrada:** o 007 que vier do servidor ou de dados guardados por conta é trocado por 045.
+  - **Não sobe:** a API não troca o exercício de um item já gravado (o `update` do sync não grava `exercicioId`).
+    As linhas antigas citam o 007 no servidor, e os registros novos citam o 045: lá, são dois exercícios.
+  - **Treino com os dois:** fica um item, o que está em uso ou o de menor ID; o outro sobe como excluído.
+  - **App antigo:** só entende um treino com o 045 se já o recebeu do servidor, no primeiro sync ou pelo import.
+  - **Novo caso igual:** `seeds/homonimosLegados.test.ts` o impede. Não mude o ID de um exercício já publicado.

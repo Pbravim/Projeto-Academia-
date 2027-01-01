@@ -1,0 +1,244 @@
+/// <reference types="vite/client" />
+import { expect, it } from 'vitest';
+
+import { exercicioLocalDoPrescrito } from '../../../application/prescricoes/IniciarSessaoPrescritaUseCase';
+import { createTestDatabase, createTestDatabaseAtVersion } from '../../../test/db-setup';
+import { ExerciseSeedLoader, type SeedFile } from '../../exercises/ExerciseSeedLoader';
+import { SQLiteExerciseRepository } from '../../exercises/SQLiteExerciseRepository';
+
+import { migrations, MIGRATIONS_SEM_FK, splitSqlStatements } from './migrations';
+import { SQLiteDadosPorConta } from './SQLiteDadosPorConta';
+import type { SQLiteDatabaseClient } from './SQLiteDatabaseClient';
+
+/**
+ * seed-ex-007 e seed-ex-045 são a mesma flexão de braço. A migração passa para o 045 tudo o que
+ * o usuário tem no 007. Banco real em memória, parado na versão anterior e com dados dentro.
+ */
+
+const ANTES = 36;
+const T = '2026-12-01T10:00:00.000Z';
+const modulos = import.meta.glob('../../exercises/seeds/*.json', { eager: true }) as Record<string, { default: SeedFile }>;
+const seeds = Object.values(modulos).map((m) => m.default).filter((f) => Array.isArray(f.exercises));
+
+async function atualizar(db: SQLiteDatabaseClient, de = ANTES): Promise<void> {
+  for (let i = de; i < migrations.length; i += 1) {
+    if (MIGRATIONS_SEM_FK.has(i + 1)) await db.exec('PRAGMA foreign_keys = OFF');
+    await db.withTransaction(async () => {
+      for (const comando of splitSqlStatements(migrations[i])) {
+        await db.exec(comando).catch((e: Error) => { if (!/duplicate column/i.test(e.message)) throw e; });
+      }
+    });
+    await db.exec('PRAGMA foreign_keys = ON');
+  }
+  expect(await db.getAll('PRAGMA foreign_key_check')).toEqual([]);
+}
+const carregar = (db: SQLiteDatabaseClient) =>
+  db.withTransaction(() => new ExerciseSeedLoader(new SQLiteExerciseRepository(db)).loadSeedFiles(seeds));
+const exercicio = (db: SQLiteDatabaseClient, id: string) => db.getFirst<{
+  name: string; media_local: string | null; media_online: string | null; deleted_at: string | null; dirty: number;
+}>('SELECT name, media_local, media_online, deleted_at, dirty FROM exercises WHERE id = ?', [id]);
+/** O 045 que o servidor mandou a um aparelho que já tinha o 007. */
+const criar045 = (db: SQLiteDatabaseClient, nome = 'Flexao de Braco (catálogo)', excluidoEm: string | null = null, midia: string | null = null) => db.run(
+  `INSERT INTO exercises (id, name, normalized_name, group_muscle, category, load_unit, is_custom, created_at, updated_at, deleted_at, media_local, dirty)
+   VALUES ('seed-ex-045', ?, ?, 'Peito', 'Composto', 'kg', 0, ?, ?, ?, ?, 0)`,
+  [nome, nome.toLowerCase().replace('á', 'a'), T, T, excluidoEm, midia],
+);
+const treino = (db: SQLiteDatabaseClient, id: string) =>
+  db.run('INSERT INTO treinos (id, name, created_at, updated_at, dirty) VALUES (?, ?, ?, ?, 0)', [id, id, T, T]);
+const item = (db: SQLiteDatabaseClient, id: string, treinoId: string, exercicioId: string, extra: { carga?: number; excluidoEm?: string } = {}) => db.run(
+  `INSERT INTO treino_exercicios (id, treino_id, exercicio_id, ordem, carga_padrao, updated_at, deleted_at, dirty) VALUES (?, ?, ?, 1, ?, ?, ?, 0)`,
+  [id, treinoId, exercicioId, extra.carga ?? null, T, extra.excluidoEm ?? null],
+);
+const itens = (db: SQLiteDatabaseClient, treinoId: string) => db.getAll(
+  `SELECT id, exercicio_id, carga_padrao, deleted_at IS NOT NULL AS excluido, dirty FROM treino_exercicios WHERE treino_id = ? ORDER BY id`, [treinoId]);
+async function historico(db: SQLiteDatabaseClient): Promise<void> {
+  await db.run(`INSERT INTO sessao_treinos (id, treino_id, treino_nome_snapshot, data_hora_inicio, status, updated_at, dirty) VALUES ('st', 'tr', 'Peito', ?, 'finalizada', ?, 0)`, [T, T]);
+  await db.run(
+    `INSERT INTO sessao_exercicios (id, sessao_treino_id, exercicio_id, substituido_por_exercicio_id, ordem, nome_snapshot, grupo_muscular_snapshot, categoria_snapshot, updated_at, dirty)
+     VALUES ('se-1', 'st', 'seed-ex-007', NULL, 1, 'Flexao de Braco', 'Peito', 'Composto', ?, 0),
+            ('se-2', 'st', 'seed-ex-001', 'seed-ex-007', 2, 'Supino', 'Peito', 'Composto', ?, 1)`, [T, T]);
+  await db.run(`INSERT INTO series_registradas (id, sessao_exercicio_id, ordem, repeticoes, updated_at, dirty) VALUES ('sr', 'se-1', 1, 20, ?, 0)`, [T]);
+}
+const sessoes = (db: SQLiteDatabaseClient) => db.getAll(
+  'SELECT id, exercicio_id, substituido_por_exercicio_id AS por, nome_snapshot, updated_at, dirty FROM sessao_exercicios ORDER BY id');
+const SESSOES_REPASSADAS = [
+  { id: 'se-1', exercicio_id: 'seed-ex-045', por: null, nome_snapshot: 'Flexao de Braco', updated_at: T, dirty: 0 },
+  { id: 'se-2', exercicio_id: 'seed-ex-001', por: 'seed-ex-045', nome_snapshot: 'Supino', updated_at: T, dirty: 1 },
+];
+
+it('instalação nova: só o 045 aparece, com o GIF, antes e depois de carregar o catálogo', async () => {
+  const db = createTestDatabase();
+  for (const passo of [async () => undefined, () => carregar(db), () => carregar(db)]) {
+    await passo();
+    expect(await exercicio(db, 'seed-ex-045')).toMatchObject({ name: 'Flexao de Braco', media_local: 'PEITORAL (1)/push-up-bars.gif', deleted_at: null });
+    const visiveis = (await new SQLiteExerciseRepository(db).list()).map((e) => e.toPrimitives()).filter((e) => e.normalizedName.startsWith('flexao de braco'));
+    expect(visiveis.map((e) => e.id)).not.toContain('seed-ex-007');
+  }
+});
+
+it.each([
+  ['só o 007 existe', async () => undefined],
+  ['o 045 tem "(catálogo)"', (db: SQLiteDatabaseClient) => criar045(db)],
+  ['o 045 tem o sufixo antigo', (db: SQLiteDatabaseClient) => criar045(db, 'Flexao de Braco (-045)')],
+  ['o usuário excluiu o 045 repetido', (db: SQLiteDatabaseClient) => criar045(db, 'Flexao de Braco (catálogo)', T)],
+])('%s: treino, histórico, substituição e mídia passam para o 045, e repetir não muda nada', async (_caso, preparar) => {
+  const db = createTestDatabaseAtVersion(ANTES);
+  await preparar(db);
+  await treino(db, 'tr');
+  await item(db, 'te', 'tr', 'seed-ex-007', { carga: 12 });
+  await historico(db);
+
+  for (let vez = 0; vez < 2; vez += 1) {
+    await atualizar(db);
+    expect(await exercicio(db, 'seed-ex-045')).toMatchObject({ name: 'Flexao de Braco', media_local: 'PEITORAL (1)/push-up-bars.gif', deleted_at: null });
+    expect((await exercicio(db, 'seed-ex-007'))?.deleted_at).not.toBeNull();
+    expect(await itens(db, 'tr')).toEqual([{ id: 'te', exercicio_id: 'seed-ex-045', carga_padrao: 12, excluido: 0, dirty: 0 }]);
+    expect(await sessoes(db)).toEqual(SESSOES_REPASSADAS);
+    expect(await db.getFirst(`SELECT repeticoes FROM series_registradas WHERE sessao_exercicio_id = 'se-1'`)).toEqual({ repeticoes: 20 });
+  }
+  await carregar(db);
+  expect((await exercicio(db, 'seed-ex-045'))?.name).toBe('Flexao de Braco');
+});
+
+it('mídia do usuário: a do 007 vai para o 045 que não tem; a que o 045 já tem fica', async () => {
+  for (const [do045, esperada] of [[null, 'file://meu-007.gif'], ['file://meu-045.gif', 'file://meu-045.gif']]) {
+    const db = createTestDatabaseAtVersion(ANTES);
+    await db.run(`UPDATE exercises SET media_local = 'file://meu-007.gif', media_online = 'https://m' WHERE id = 'seed-ex-007'`);
+    await criar045(db, undefined, null, do045);
+    await atualizar(db);
+    expect(await exercicio(db, 'seed-ex-045')).toMatchObject({ media_local: esperada, media_online: 'https://m' });
+  }
+});
+
+it('007 excluído pelo usuário: sem o 045, continua excluído mesmo depois da carga; com o 045 em uso, ele fica', async () => {
+  const sem045 = createTestDatabaseAtVersion(ANTES);
+  await new SQLiteExerciseRepository(sem045).delete('seed-ex-007');
+  await atualizar(sem045);
+  await carregar(sem045);
+  expect((await exercicio(sem045, 'seed-ex-045'))?.deleted_at).not.toBeNull();
+
+  const com045 = createTestDatabaseAtVersion(ANTES);
+  await criar045(com045);
+  await new SQLiteExerciseRepository(com045).delete('seed-ex-007');
+  await atualizar(com045);
+  expect(await exercicio(com045, 'seed-ex-045')).toMatchObject({ name: 'Flexao de Braco', deleted_at: null });
+
+  const nenhum = createTestDatabaseAtVersion(ANTES);
+  await criar045(nenhum, undefined, T);
+  await new SQLiteExerciseRepository(nenhum).delete('seed-ex-007');
+  await atualizar(nenhum);
+  expect((await exercicio(nenhum, 'seed-ex-045'))?.deleted_at).not.toBeNull();
+});
+
+it('personalizado do usuário com o nome do catálogo não é tocado', async () => {
+  const db = createTestDatabaseAtVersion(ANTES);
+  await db.run(`UPDATE exercises SET name = 'Minha Flexao', normalized_name = 'minha flexao' WHERE id = 'seed-ex-007'`);
+  await criar045(db);
+  await db.run(
+    `INSERT INTO exercises (id, name, normalized_name, group_muscle, category, load_unit, is_custom, created_at, updated_at, dirty)
+     VALUES ('meu', 'Flexao de Braco', 'flexao de braco', 'Peito', 'Composto', 'kg', 1, ?, ?, 0)`, [T, T]);
+  await atualizar(db);
+  await carregar(db);
+  expect(await exercicio(db, 'meu')).toMatchObject({ name: 'Flexao de Braco', dirty: 0, deleted_at: null });
+  expect((await exercicio(db, 'seed-ex-045'))?.name).toBe('Flexao de Braco (catálogo)');
+});
+
+it('treino com os dois: fica um, e o outro sobe como excluído; item já excluído nunca vence o que está em uso', async () => {
+  const db = createTestDatabaseAtVersion(ANTES);
+  await criar045(db);
+  for (const id of ['a', 'b', 'c', 'd']) await treino(db, id);
+  await item(db, 'a1', 'a', 'seed-ex-007', { carga: 1 });
+  await item(db, 'a2', 'a', 'seed-ex-045', { carga: 2 });
+  await item(db, 'b1', 'b', 'seed-ex-045', { carga: 1 });
+  await item(db, 'b2', 'b', 'seed-ex-007', { carga: 2 });
+  await item(db, 'c1', 'c', 'seed-ex-045', { excluidoEm: T });
+  await item(db, 'c2', 'c', 'seed-ex-007', { carga: 3 });
+  await item(db, 'd1', 'd', 'seed-ex-007', { excluidoEm: T });
+  await item(db, 'd2', 'd', 'seed-ex-045', { carga: 4 });
+
+  await atualizar(db);
+
+  const vivo = (id: string, carga: number) => ({ id, exercicio_id: 'seed-ex-045', carga_padrao: carga, excluido: 0, dirty: 0 });
+  const fora = (id: string, carga: number | null, dirty: number) => ({ id, exercicio_id: 'seed-ex-007', carga_padrao: carga, excluido: 1, dirty });
+  expect(await itens(db, 'a')).toEqual([vivo('a1', 1), fora('a2', 2, 1)]);
+  expect(await itens(db, 'b')).toEqual([vivo('b1', 1), fora('b2', 2, 1)]);
+  expect(await itens(db, 'c')).toEqual([fora('c1', null, 0), vivo('c2', 3)]);
+  expect(await itens(db, 'd')).toEqual([fora('d1', null, 0), vivo('d2', 4)]);
+});
+
+it('alternativas: passam para o 045 sem repetir par nem apontar para si; entre duas vale a mais recente', async () => {
+  const db = createTestDatabaseAtVersion(ANTES);
+  await criar045(db);
+  const novo = '2026-12-20T10:00:00.000Z';
+  const par = (a: string, b: string, quando: string, excluido: string | null, dirty: number) => db.run(
+    'INSERT INTO exercise_alternatives (exercicio_id, alternativa_id, updated_at, deleted_at, dirty) VALUES (?, ?, ?, ?, ?)', [a, b, quando, excluido, dirty]);
+  await par('seed-ex-007', 'seed-ex-001', T, null, 0);
+  await par('seed-ex-002', 'seed-ex-007', T, null, 1);
+  await par('seed-ex-007', 'seed-ex-045', T, null, 0);
+  await par('seed-ex-007', 'seed-ex-004', novo, novo, 1);
+  await par('seed-ex-045', 'seed-ex-004', T, null, 0);
+  await par('seed-ex-007', 'seed-ex-005', T, null, 0);
+  await par('seed-ex-045', 'seed-ex-005', novo, novo, 0);
+  for (const tabela of ['exercise_equivalent_alternatives', 'exercise_muscle_group_alternatives']) {
+    await db.run(`INSERT INTO ${tabela} VALUES ('seed-ex-007', 'seed-ex-001'), ('seed-ex-045', 'seed-ex-001'), ('seed-ex-002', 'seed-ex-007'), ('seed-ex-045', 'seed-ex-007')`);
+  }
+
+  await atualizar(db);
+
+  expect(await db.getAll('SELECT exercicio_id AS a, alternativa_id AS b, deleted_at AS fim, dirty FROM exercise_alternatives ORDER BY a, b')).toEqual([
+    { a: 'seed-ex-002', b: 'seed-ex-045', fim: null, dirty: 1 },
+    { a: 'seed-ex-045', b: 'seed-ex-001', fim: null, dirty: 0 },
+    { a: 'seed-ex-045', b: 'seed-ex-004', fim: novo, dirty: 1 },
+    { a: 'seed-ex-045', b: 'seed-ex-005', fim: novo, dirty: 0 },
+  ]);
+  for (const tabela of ['exercise_equivalent_alternatives', 'exercise_muscle_group_alternatives']) {
+    expect(await db.getAll(`SELECT * FROM ${tabela} ORDER BY 1, 2`)).toEqual([
+      { exercicio_id: 'seed-ex-002', alternativa_id: 'seed-ex-045' }, { exercicio_id: 'seed-ex-045', alternativa_id: 'seed-ex-001' },
+    ]);
+  }
+});
+
+it('backup antigo (.db de uma versão bem anterior): ao abrir, o histórico e o treino apontam para o 045', async () => {
+  const db = createTestDatabaseAtVersion(24);
+  await treino(db, 'tr');
+  await item(db, 'te', 'tr', 'seed-ex-007', { carga: 12 });
+  await historico(db);
+
+  await atualizar(db, 24);
+
+  expect(await itens(db, 'tr')).toMatchObject([{ id: 'te', exercicio_id: 'seed-ex-045', carga_padrao: 12 }]);
+  expect(await sessoes(db)).toEqual(SESSOES_REPASSADAS);
+});
+
+it('histórico guardado de outra conta do aparelho volta apontando para o 045', async () => {
+  const db = createTestDatabaseAtVersion(ANTES);
+  const ajustes = new Map([['dados.dono', 'ana']]);
+  const contas = new SQLiteDadosPorConta(db, { getItem: async (k) => ajustes.get(k) ?? null, setItem: async (k, v) => { ajustes.set(k, v); } });
+  await historico(db);
+  await contas.acertar('bia');
+  await atualizar(db);
+  ajustes.set('dados.dono', 'bia');
+
+  await contas.acertar('ana');
+
+  expect(await sessoes(db)).toEqual(SESSOES_REPASSADAS);
+});
+
+it('nenhuma coluna de exercício do banco fica fora: o 007 só sobra na própria linha e no item repetido', async () => {
+  const db = createTestDatabase();
+  const colunas = await db.getAll<{ t: string; c: string }>(
+    `SELECT m.name AS t, p.name AS c FROM sqlite_master m JOIN pragma_table_info(m.name) p
+     WHERE m.type = 'table' AND (p.name LIKE '%exercicio_id' OR p.name LIKE '%exercise_id' OR p.name = 'alternativa_id') AND p.name <> 'sessao_exercicio_id' ORDER BY 1, 2`);
+  expect(colunas.map(({ t, c }) => `${t}.${c}`)).toEqual([
+    'exercise_alternatives.alternativa_id', 'exercise_alternatives.exercicio_id',
+    'exercise_equivalent_alternatives.alternativa_id', 'exercise_equivalent_alternatives.exercicio_id',
+    'exercise_muscle_group_alternatives.alternativa_id', 'exercise_muscle_group_alternatives.exercicio_id',
+    'sessao_exercicios.exercicio_id', 'sessao_exercicios.substituido_por_exercicio_id',
+    'treino_exercicios.exercicio_id',
+  ]);
+});
+
+it('ficha do personal guardada no aparelho que cite o 007 usa o 045', async () => {
+  const local = await exercicioLocalDoPrescrito(new SQLiteExerciseRepository(createTestDatabase()), 'aluno', { id: 'seed-ex-007', nome: 'Flexao de Braco', tipo: 'reps_load' });
+  expect(local?.toPrimitives().id).toBe('seed-ex-045');
+});
