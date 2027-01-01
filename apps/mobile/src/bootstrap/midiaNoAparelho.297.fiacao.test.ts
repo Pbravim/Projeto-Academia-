@@ -65,13 +65,13 @@ beforeEach(async () => {
 const gravados = () => estado.gravacoes.filter((g) => g.sql.includes('arquivo_local')).map((g) => g.params.slice(0, 3));
 
 it('o catálogo do app religa o exercício ao arquivo que existe no disco', async () => {
-  estado.linhas = [{ id: 'meu', arquivo_local: PERDIDA, media_local: PERDIDA, valido: 1 }];
+  estado.linhas = [{ id: 'meu', arquivo_local: PERDIDA, media_local: PERDIDA }];
   expect(await reparar()).toEqual([AQUI]);
   expect(gravados()).toEqual([[AQUI, 'meu', PERDIDA]]);
 });
 
 it('o caminho que só existe em outro aparelho não é adotado', async () => {
-  estado.linhas = [{ id: 'meu2', arquivo_local: null, media_local: PERDIDA, valido: 0 }];
+  estado.linhas = [{ id: 'meu2', arquivo_local: null, media_local: PERDIDA }];
   expect(await reparar()).toEqual([]);
   expect(gravados()).toEqual([]);
 });

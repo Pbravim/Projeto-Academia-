@@ -159,4 +159,4 @@ export function reencontrarArquivos(exercicios: MidiaDoExercicio[], religarTodos
 }
 
 /** O disco, para o repositório de exercícios. */
-export const discoDeMidias = { reencontrar: reencontrarArquivos, apagar: apagarMidia };
+export const discoDeMidias = { reencontrar: reencontrarArquivos };

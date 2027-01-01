@@ -32,6 +32,7 @@ export interface ExerciseRepository {
   /**
    * Confere os arquivos deste aparelho com o disco: religa o que existe e esquece o que não existe (banco restaurado de um
    * backup, versão anterior do app). Não é edição. Devolve os arquivos religados.
+   * @throws se a pasta de mídias não pôde ser lida: nada foi conferido.
    */
   repararArquivosLocais(): Promise<string[]>;
   /** id + url dos exercícios com mídia remota ainda sem arquivo local dessa URL — consulta leve para o boot. */

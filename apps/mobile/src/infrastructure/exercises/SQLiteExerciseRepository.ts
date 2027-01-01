@@ -32,8 +32,11 @@ interface ExerciseRow {
   tracking_type: string | null;
 }
 
-/** O baixado de uma URL que não é mais a do exercício não vale. */
-const arquivoValido = (t: string) => `(${t}.arquivo_local IS NOT NULL AND (${t}.arquivo_local_origem IS NULL OR ${t}.arquivo_local_origem IS ${t}.media_online))`;
+/**
+ * O baixado de outra URL não é exibido, mas continua no disco até um download novo dar certo: o link novo pode estar morto
+ * ou não ser baixável, e o antigo pode voltar. Sem link não há o que pôr no lugar, e o baixado continua valendo.
+ */
+const arquivoValido = (t: string) => `(${t}.arquivo_local IS NOT NULL AND (${t}.arquivo_local_origem IS NULL OR ${t}.media_online IS NULL OR ${t}.arquivo_local_origem = ${t}.media_online))`;
 /**
  * A mídia que este aparelho mostra: o arquivo dele ou, na falta, a embutida no app. Em `media_local`, um `file://` é só o
  * que a conta guarda, e volta para ela como veio (#297).
@@ -54,10 +57,9 @@ export interface DiscoDeMidias {
   reencontrar(
     exercicios: { id: string; arquivoLocal: string | null; daConta: string | null }[], religarTodos: boolean,
   ): { id: string; de: string | null; para: string | null }[] | null;
-  apagar(uri: string): void;
 }
 
-const SEM_DISCO: DiscoDeMidias = { reencontrar: () => null, apagar: () => undefined };
+const SEM_DISCO: DiscoDeMidias = { reencontrar: () => null };
 
 /** Ligada pela migração que criou `arquivo_local`. */
 const CHAVE_RELIGAR = 'midia.religar';
@@ -296,24 +298,17 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
 
   async repararArquivosLocais(): Promise<string[]> {
     const religarTodos = (await this.database.getFirst('SELECT 1 FROM settings WHERE key = ?', [CHAVE_RELIGAR])) !== null;
-    const linhas = await this.database.getAll<{
-      id: string; arquivo_local: string | null; media_local: string | null; valido: number;
-    }>(
-      `SELECT id, arquivo_local, media_local, ${arquivoValido('exercises')} AS valido FROM exercises
+    const linhas = await this.database.getAll<{ id: string; arquivo_local: string | null; media_local: string | null }>(
+      `SELECT id, arquivo_local, media_local FROM exercises
        WHERE deleted_at IS NULL AND (? OR arquivo_local IS NOT NULL OR media_local LIKE 'file://%')`,
       [Number(religarTodos)],
     );
 
-    for (const { id, arquivo_local: arquivo } of linhas.filter((l) => l.arquivo_local !== null && !l.valido)) {
-      if (!await this.trocarArquivoLocal({ id, de: arquivo, para: null }) || arquivo === null) continue;
-      if (!await this.arquivoEmUso(arquivo, id)) this.disco.apagar(arquivo);
-    }
-
     const trocas = this.disco.reencontrar(
-      linhas.filter((l) => l.arquivo_local === null || l.valido).map((l) => ({ id: l.id, arquivoLocal: l.arquivo_local, daConta: l.media_local })),
+      linhas.map((l) => ({ id: l.id, arquivoLocal: l.arquivo_local, daConta: l.media_local })),
       religarTodos,
     );
-    if (!trocas) return []; // pasta ilegível: tenta na próxima
+    if (!trocas) throw new Error('A pasta de mídias não pôde ser lida.'); // a procura única fica para a próxima
     const religados: string[] = [];
     for (const troca of trocas) {
       const daConta = linhas.find((l) => l.id === troca.id)?.media_local ?? null;
@@ -325,14 +320,14 @@ export class SQLiteExerciseRepository implements ExerciseRepository {
 
   /** Sem efeito se a pessoa trocou ou removeu a mídia, ou se um download terminou, desde a leitura. Não é edição. */
   private async trocarArquivoLocal(
-    { id, de, para }: { id: string; de: string | null; para: string | null }, daConta?: string | null,
+    { id, de, para }: { id: string; de: string | null; para: string | null }, daConta: string | null,
   ): Promise<boolean> {
     // O da galeria não tem origem: a troca da URL não o descarta.
     const mantemOrigem = para !== null && !para.includes(`/${id}_local`);
     return await this.gravando(() => this.database.runWithChanges(
       `UPDATE exercises SET arquivo_local = ?, arquivo_local_origem = ${mantemOrigem ? 'arquivo_local_origem' : 'NULL'}
-       WHERE id = ? AND arquivo_local IS ? ${daConta === undefined ? '' : 'AND media_local IS ?'}`,
-      [para, id, de, ...(daConta === undefined ? [] : [daConta])],
+       WHERE id = ? AND arquivo_local IS ? AND media_local IS ?`,
+      [para, id, de, daConta],
     )) > 0;
   }
 

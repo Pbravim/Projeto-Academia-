@@ -18,7 +18,7 @@ import { SQLiteExerciseRepository } from './SQLiteExerciseRepository';
  */
 
 const disco = vi.hoisted(() => {
-  const atual = { arquivos: new Set<string>(), ilegivel: false, duranteODownload: async () => undefined as void };
+  const atual = { arquivos: new Set<string>(), ilegivel: false, linkMorto: '', duranteODownload: async () => undefined as void };
   const juntar = (partes: unknown[]) => partes
     .map((p) => (typeof p === 'string' ? p : (p as { uri: string }).uri).replace(/\/+$/, '')).join('/');
   class File {
@@ -32,6 +32,7 @@ const disco = vi.hoisted(() => {
       atual.arquivos.add(this.uri);
     }
     static async downloadFileAsync(url: string, pasta: { uri: string }) {
+      if (url === atual.linkMorto) throw new Error('404');
       const arquivo = new File(pasta.uri, url.split('/').pop()!);
       atual.arquivos.add(arquivo.uri);
       await atual.duranteODownload();
@@ -164,7 +165,7 @@ let servidor: Servidor;
 let a: Aparelho;
 let b: Aparelho;
 beforeEach(() => {
-  Object.assign(disco.atual, { ilegivel: false, duranteODownload: async () => undefined });
+  Object.assign(disco.atual, { ilegivel: false, linkMorto: '', duranteODownload: async () => undefined });
   servidor = new Servidor();
   a = new Aparelho(servidor);
   b = new Aparelho(servidor);
@@ -308,9 +309,9 @@ describe('o download automático não é uma edição', () => {
   it('N2: o arquivo da URL antiga que outro exercício usa não é apagado', async () => {
     await b.baixarPendentes();
     await b.criar('outro', 'Outro', { arquivo: BAIXADA, dirty: 0 });
-    await b.db.run(`UPDATE exercises SET media_online = NULL WHERE id = 'meu'`);
-    await b.reparar();
-    expect(await b.midia()).toBeNull();
+    await b.db.run(`UPDATE exercises SET media_online = ? WHERE id = 'meu'`, [URL_2]);
+    await b.baixarPendentes();
+    expect(await b.linha()).toMatchObject({ arquivo_local_origem: URL_2 });
     expect(await b.midia('outro')).toBe(BAIXADA);
     expect(b.disco.has(BAIXADA)).toBe(true);
   });
@@ -338,6 +339,65 @@ describe('o download automático não é uma edição', () => {
   it('N5: o recusado que outro exercício usa fica', async () => {
     await b.criar('outro', 'Outro', { arquivo: BAIXADA, dirty: 0 });
     expect(await b.repo.gravarMidiaBaixada('meu', URL_2, BAIXADA)).toEqual({ gravada: false, descartar: null });
+  });
+});
+
+describe('mudar o link não apaga o arquivo baixado enquanto não há outro no lugar', () => {
+  beforeEach(async () => {
+    await a.criar('meu', 'Remada', { url: URL_1 });
+    await a.sincronizar();
+    await b.sincronizar();
+    for (const aparelho of [a, b]) {
+      await aparelho.baixarPendentes();
+      expect(await aparelho.linha()).toMatchObject({ arquivo_local: BAIXADA, arquivo_local_origem: URL_1 });
+    }
+  });
+
+  /** A muda o link, os dois recebem e cada um faz o que faz sozinho ao abrir: reparo e download. */
+  const mudarLink = async (em: string, mediaOnline: string) => {
+    await a.editar(em, { mediaOnline });
+    await a.sincronizar();
+    await b.sincronizar();
+    expect((await b.linha())?.media_online).toBe(mediaOnline || null);
+    for (const aparelho of [a, b]) {
+      await aparelho.reparar();
+      await aparelho.baixarPendentes();
+    }
+  };
+  const esperarNosDois = async (exibida: string | null) => {
+    for (const aparelho of [a, b]) {
+      expect(await aparelho.midia()).toBe(exibida);
+      expect([...aparelho.disco]).toEqual([BAIXADA]);
+      expect((await aparelho.linha())?.dirty).toBe(0);
+    }
+  };
+
+  it('link apagado: a mídia continua aparecendo nos dois', async () => {
+    await mudarLink(dia(2), '');
+    await esperarNosDois(BAIXADA);
+  });
+
+  it.each([
+    ['YouTube', 'https://youtube.com/watch?v=abc'],
+    ['link morto', URL_2],
+  ])('%s: o arquivo fica no disco sem ser exibido, e volta com o link original', async (_caso, link) => {
+    disco.atual.linkMorto = URL_2;
+    await mudarLink(dia(2), link);
+    await esperarNosDois(null);
+    await mudarLink(dia(3), URL_1);
+    await esperarNosDois(BAIXADA);
+  });
+
+  it('o link morto volta a funcionar: só então o antigo sai', async () => {
+    disco.atual.linkMorto = URL_2;
+    await mudarLink(dia(2), URL_2);
+    disco.atual.linkMorto = '';
+    for (const aparelho of [a, b]) {
+      await aparelho.baixarPendentes();
+      expect(await aparelho.linha()).toMatchObject({ arquivo_local_origem: URL_2 });
+      expect(aparelho.disco.has(BAIXADA)).toBe(false);
+      expect([...aparelho.disco]).toEqual([await aparelho.midia()]);
+    }
   });
 });
 
@@ -387,10 +447,10 @@ describe('reparo: o arquivo gravado não existe aqui', () => {
     expect(await b.midia()).toBe(ANTIGA);
   });
 
-  it('a pasta não pôde ser lida: nada muda', async () => {
+  it('a pasta não pôde ser lida: nada muda, e quem chamou fica sabendo', async () => {
     await gravar(ANTIGA);
     disco.atual.ilegivel = true;
-    expect(await b.reparar()).toEqual([]);
+    await expect(b.reparar()).rejects.toThrow('não pôde ser lida');
     expect((await b.linha())?.arquivo_local).toBe(ANTIGA);
   });
 
@@ -469,7 +529,7 @@ describe('migração de um banco da versão anterior', () => {
   it('com a pasta ilegível, a procura fica para a próxima', async () => {
     const c = await anterior([['meu', null]], [ANTIGA]);
     disco.atual.ilegivel = true;
-    await c.reparar();
+    await expect(c.reparar()).rejects.toThrow('não pôde ser lida');
     disco.atual.ilegivel = false;
     expect(await c.reparar()).toEqual([ANTIGA]);
   });

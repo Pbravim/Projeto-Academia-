@@ -28,7 +28,8 @@ const host = vi.hoisted(
 
 const disco = vi.hoisted(() => {
   const arquivos = new Map<string, string>();
-  const falhas = { copy: false, move: false };
+  /** `leituras`: quantas vezes a pasta ainda pode ser lida antes de falhar uma vez. */
+  const falhas = { copy: false, move: false, leituras: Infinity };
   const juntar = (partes: unknown[]) => partes
     .map((p) => (typeof p === 'string' ? p : (p as { uri: string }).uri).replace(/\/+$/, '')).join('/');
   class File {
@@ -54,7 +55,7 @@ const disco = vi.hoisted(() => {
     exists = true;
     constructor(...partes: unknown[]) { this.uri = juntar(partes); }
     create() { /* já existe */ }
-    list() { return [...arquivos.keys()].filter((uri) => uri.startsWith(`${this.uri}/`)).map((uri) => new File(uri)); }
+    list() { if (falhas.leituras-- === 0) throw new Error('sem acesso'); return [...arquivos.keys()].filter((uri) => uri.startsWith(`${this.uri}/`)).map((uri) => new File(uri)); }
   }
   return { arquivos, falhas, File, Directory };
 });
@@ -142,7 +143,7 @@ const salvar = async () => { await act(async () => { await estado.onSubmit(); })
 
 beforeEach(async () => {
   disco.arquivos.clear();
-  Object.assign(disco.falhas, { copy: false, move: false });
+  Object.assign(disco.falhas, { copy: false, move: false, leituras: Infinity });
   disco.arquivos.set(ANTIGA, 'antiga');
   disco.arquivos.set(GALERIA, 'nova');
   galeria.launchImageLibraryAsync.mockResolvedValue({ canceled: false, assets: [{ uri: GALERIA }] });
@@ -461,10 +462,14 @@ describe('app fechado com o formulário aberto', () => {
     expect(disco.arquivos.has(ORFA)).toBe(true);
   });
 
-  it('se os arquivos não puderam ser conferidos, o catálogo abre e nenhum provisório é apagado', async () => {
+  it.each([
+    ['banco ocupado', () => { vi.spyOn(repo, 'repararArquivosLocais').mockRejectedValueOnce(new Error('banco ocupado')); }],
+    ['pasta ilegível no reparo', () => { disco.falhas.leituras = 1; }], // a primeira leitura é a que acha os provisórios
+  ])('%s: o catálogo abre e nenhum provisório é apagado', async (_caso, falhar) => {
     disco.arquivos.set(ORFA, 'x');
-    vi.spyOn(repo, 'repararArquivosLocais').mockRejectedValueOnce(new Error('banco ocupado'));
+    falhar();
     await abrirApp();
+    if (disco.falhas.leituras !== Infinity) expect(disco.falhas.leituras).toBeLessThan(0);
     expect(estado.exercises.some((e) => e.id === 'meu')).toBe(true);
     expect(disco.arquivos.has(ORFA)).toBe(true);
   });
