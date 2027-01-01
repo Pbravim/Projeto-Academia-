@@ -52,19 +52,19 @@ describe('dobras e gordura na avaliação compartilhada (#255)', () => {
     avaliacao: { findFirst: jest.fn().mockResolvedValue(atual) }, revisaoAvaliacao: { findUnique: jest.fn().mockResolvedValue(snapshot) },
   } as never, 'av-1', revisao);
 
-  it('usa a revisão concedida, não a mais nova, e nunca leva sexo nem nascimento', async () => {
+  it('usa a revisão concedida, não a mais nova', async () => {
     const atual = linha({ dobrasMm: { coxa: 10 }, ...pessoais }, { percentual: 15, protocolo: 'jp7' });
     const anterior = linha({ dobrasMm: { coxa: 20 }, ...pessoais }, { percentual: 22, protocolo: 'jp3' });
 
     const concedida = await ler(atual, anterior, 1);
 
     expect(concedida).toMatchObject({ composicao: { dobrasMm: { coxa: 20 } }, gordura: { percentual: 22, protocolo: 'jp3' } });
-    expect(JSON.stringify(concedida)).not.toMatch(/sexo|nascimento|feminino|1990/);
-    expect((await ler(atual, anterior, 2))?.composicao).toStrictEqual({ dobrasMm: { coxa: 10 } });
+    expect(concedida?.composicao).toStrictEqual({ dobrasMm: { coxa: 20 }, ...pessoais });
+    expect((await ler(atual, anterior, 2))?.composicao).toStrictEqual({ dobrasMm: { coxa: 10 }, ...pessoais });
   });
 
   it('sem dobras na revisão concedida, nada é dito, mesmo que a mais nova tenha', async () => {
-    const concedida = await ler(linha({ dobrasMm: { coxa: 10 } }, { percentual: 15, protocolo: 'jp7' }), linha(pessoais, null), 1);
+    const concedida = await ler(linha({ dobrasMm: { coxa: 10 } }, { percentual: 15, protocolo: 'jp7' }), linha(null, null), 1);
     expect(concedida).not.toHaveProperty('composicao');
     expect(concedida).not.toHaveProperty('gordura');
   });

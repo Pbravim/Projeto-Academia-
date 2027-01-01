@@ -1,4 +1,4 @@
-import type { ComposicaoAvaliacao, FotoAvaliacao, GorduraAvaliacao, PoseFotoAvaliacao, SalvarAvaliacao } from './avaliacao.dto';
+import type { FotoAvaliacao, GorduraAvaliacao, PoseFotoAvaliacao, SalvarAvaliacao } from './avaliacao.dto';
 
 /** Tipos de item que o aluno compartilha individualmente com um vínculo destinatário (#95). */
 export type TipoItemCompartilhavel = 'avaliacao' | 'foto';
@@ -60,10 +60,8 @@ export interface PaginaItensCompartilhados {
   proximoCursor: string | null;
 }
 
-/** Conteúdo da revisão concedida, sem fotos nem histórico de correções. */
-export interface AvaliacaoCompartilhada extends Omit<SalvarAvaliacao, 'composicao'> {
-  /** Só as dobras: sexo e data de nascimento não são compartilhados. */
-  composicao?: Pick<ComposicaoAvaliacao, 'dobrasMm'>;
+/** Conteúdo da revisão concedida (com dobras, sexo e nascimento dela), sem fotos nem histórico de correções. */
+export interface AvaliacaoCompartilhada extends SalvarAvaliacao {
   gordura?: GorduraAvaliacao;
   id: string;
   revisao: number;

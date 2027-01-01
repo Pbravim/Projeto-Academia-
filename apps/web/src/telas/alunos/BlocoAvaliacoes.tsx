@@ -2,6 +2,7 @@ import type { Avaliacao, AvaliacaoCompartilhada, ItemCompartilhado, PaginaItensC
 import { type ReactNode, useCallback, useState } from 'react';
 
 import type { ApiDeAlunos } from '../../api/alunos';
+import { linhasDaPessoa } from '../avaliacoes/AvaliacaoAberta';
 import type { LeitorDeFotos } from '../avaliacoes/Comparacao';
 import { lerConcedido, type Revogacao } from '../avaliacoes/compartilhado';
 import { LinhaDoTempo } from '../avaliacoes/LinhaDoTempo';
@@ -10,8 +11,9 @@ import { type EstadoDaConsulta, useConsulta } from './consulta';
 import { formatarDia, medidasDaAvaliacao, soAvaliacoes } from './formato';
 import { Bloco, Situacao } from './Situacao';
 
-export function Medidas({ avaliacao }: { avaliacao: Avaliacao | AvaliacaoCompartilhada }) {
-  const linhas = medidasDaAvaliacao(avaliacao);
+/** `comPessoa`: sexo, nascimento e idade junto das medidas. Na lista das próprias, eles ficam em "Abrir". */
+export function Medidas({ avaliacao, comPessoa = false }: { avaliacao: Avaliacao | AvaliacaoCompartilhada; comPessoa?: boolean }) {
+  const linhas = [...medidasDaAvaliacao(avaliacao), ...(comPessoa ? linhasDaPessoa(avaliacao) : [])];
   if (linhas.length === 0) return <p className="vazio">Nenhuma medida registrada nesta avaliação.</p>;
   return (
     <dl className="dados">
@@ -151,7 +153,7 @@ export function DetalheCompartilhado({ api, vinculoId, avaliacaoId, revogacao }:
   const { estado, carregar } = useConsulta(ler);
   return (
     <Situacao estado={estado} onTentar={() => void carregar()}>
-      {(avaliacao) => <Medidas avaliacao={avaliacao} />}
+      {(avaliacao) => <Medidas avaliacao={avaliacao} comPessoa />}
     </Situacao>
   );
 }
