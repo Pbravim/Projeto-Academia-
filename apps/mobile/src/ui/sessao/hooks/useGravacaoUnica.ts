@@ -14,6 +14,7 @@ export function useGravacaoUnica(chave: string, compartilhadas?: GravacoesEmCurs
   const [proprias] = useState<GravacoesEmCurso>(() => new Map());
   const gravacoes = compartilhadas ?? proprias;
   const saindoRef = useRef(false);
+  const [saindo, setSaindo] = useState(false);
   const naTelaRef = useRef(true);
   const [chaveGravando, setChaveGravando] = useState(() => (gravacoes.has(chave) ? chave : null));
   useEffect(() => {
@@ -33,15 +34,18 @@ export function useGravacaoUnica(chave: string, compartilhadas?: GravacoesEmCurs
 
   return {
     gravando: chaveGravando === chave,
+    /** Uma ação de sair da tela está esperando: o botão dela mostra a espera. */
+    saindo,
     emCurso: () => gravacoes.has(chave),
-    /** Com outra gravação em curso neste exercício, não executa `acao`. */
-    gravar: async (acao: () => Promise<ResultadoGravacao>): Promise<void> => {
-      if (gravacoes.has(chave)) return;
+    naTela: () => naTelaRef.current,
+    /** Com outra gravação em curso neste exercício, não executa `acao` e devolve `null`. */
+    gravar: async (acao: () => Promise<ResultadoGravacao>): Promise<ResultadoGravacao | null> => {
+      if (gravacoes.has(chave)) return null;
       setChaveGravando(chave);
       const atual = acao();
       gravacoes.set(chave, atual);
       try {
-        await atual;
+        return await atual;
       } finally {
         gravacoes.delete(chave);
         terminou();
@@ -54,11 +58,13 @@ export function useGravacaoUnica(chave: string, compartilhadas?: GravacoesEmCurs
     aoTerminar: (acao: (resultado: ResultadoGravacao | null) => Promise<void>) => async (): Promise<void> => {
       if (saindoRef.current) return;
       saindoRef.current = true;
+      setSaindo(true);
       try {
         const resultado = await (gravacoes.get(chave) ?? null);
         if (naTelaRef.current) await acao(resultado);
       } finally {
         saindoRef.current = false;
+        setSaindo(false);
       }
     },
   };

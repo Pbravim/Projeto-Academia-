@@ -55,14 +55,16 @@ interface Props {
   onRegistrarSerie: (input: RegistrarSerieInput) => Promise<ResultadoDaSerie | void>;
   onRegistrarSeriesEmLote: (inputs: RegistrarSerieInput[]) => Promise<boolean | void>;
   onDeleteSerie: (id: string) => Promise<void>;
-  onUpdateSerie: (input: { serieId: string; cargaKg: number; repeticoes: number; observacao?: string | null }) => Promise<void>;
-  onToggleRealizado: (id: string) => Promise<void>;
+  onUpdateSerie: (input: { serieId: string; cargaKg: number; repeticoes: number; observacao?: string | null }) => Promise<boolean | void>;
+  /** `false`: não gravou. */
+  onToggleRealizado: (id: string) => Promise<boolean | void>;
   onAbrirSubstituicao: (id: string) => Promise<void>;
   onAtualizarMetodo: (id: string, metodo: MetodoSessao) => Promise<void>;
   onRegistrarSegmento: (input: RegistrarSegmentoInput) => Promise<boolean>;
   onRemoverSegmento: (id: string) => Promise<void>;
   onProximoExercicio: () => void;
-  onFinalizarSessao: () => void;
+  /** A espera dela aparece no botão. */
+  onFinalizarSessao: () => void | Promise<void>;
   onBack: () => void;
   /** Descanso escolhido antes neste exercício, nesta sessão; `undefined` = ainda não escolheu. */
   descansoEscolhido?: number | null;
@@ -596,9 +598,10 @@ export function ExercicioDetalheScreen({
       setFormError(t('sessao.errors.registrarSeries'));
       return 'falhou';
     }
-    await onToggleRealizado(sessaoExercicio.id);
-    return 'concluiu';
+    return marcarComoFeito();
   };
+  const marcarComoFeito = async (): Promise<ResultadoGravacao> =>
+    ((await onToggleRealizado(sessaoExercicio.id)) === false ? 'falhou' : 'concluiu');
   const confirmacaoConcluir = useConfirmacaoUnica(async () => { await gravacao.gravar(concluirExercicio); });
 
   /**
@@ -607,8 +610,11 @@ export function ExercicioDetalheScreen({
    */
   const seguirAdiante = gravacao.aoTerminar(async (resultado) => {
     if (resultado === 'falhou') return;
-    if (!sessaoExercicio.realizado && resultado !== 'concluiu') await onToggleRealizado(sessaoExercicio.id);
-    if (isLastExercicio) onFinalizarSessao();
+    if (!sessaoExercicio.realizado && resultado !== 'concluiu') {
+      // Não marcou, ou a pessoa voltou enquanto marcava: não segue adiante.
+      if ((await gravacao.gravar(marcarComoFeito)) !== 'concluiu' || !gravacao.naTela()) return;
+    }
+    if (isLastExercicio) await onFinalizarSessao();
     else onProximoExercicio();
   });
 
@@ -795,22 +801,24 @@ export function ExercicioDetalheScreen({
         <View style={styles.formCard}>
           <Pressable
             onPress={seguirAdiante}
-            disabled={isLastExercicio && !canFinalizar}
+            disabled={(isLastExercicio && !canFinalizar) || gravacao.saindo}
+            accessibilityState={{ busy: gravacao.saindo, disabled: (isLastExercicio && !canFinalizar) || gravacao.saindo }}
             style={({ pressed }) => [
               styles.navegacaoBtn,
               isLastExercicio ? styles.navegacaoBtnFinalizar : styles.navegacaoBtnProximo,
               pressed ? { opacity: 0.85 } : null,
-              (isLastExercicio && !canFinalizar) ? { opacity: 0.4 } : null,
+              ((isLastExercicio && !canFinalizar) || gravacao.saindo) ? { opacity: 0.4 } : null,
             ]}
           >
             <Text style={[styles.navegacaoBtnText, isLastExercicio ? styles.navegacaoBtnTextFinalizar : styles.navegacaoBtnTextProximo]}>
-              {isLastExercicio ? t('sessao.common.finalizarSessao') : t('sessao.common.proximoExercicio')}
+              {gravacao.saindo ? t('sessao.common.salvandoAguarde') : isLastExercicio ? t('sessao.common.finalizarSessao') : t('sessao.common.proximoExercicio')}
             </Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            onPress={() => { void onToggleRealizado(sessaoExercicio.id); }}
-            style={({ pressed }) => [styles.navegacaoBtn, styles.retomarBtn, pressed ? { opacity: 0.7 } : null]}
+            onPress={() => { void gravacao.gravar(marcarComoFeito); }}
+            disabled={isSubmittingSerie}
+            style={({ pressed }) => [styles.navegacaoBtn, styles.retomarBtn, pressed ? { opacity: 0.7 } : null, isSubmittingSerie ? { opacity: 0.4 } : null]}
           >
             <Text style={[styles.navegacaoBtnText, styles.retomarBtnText]}>{t('sessao.common.retomarExercicio')}</Text>
           </Pressable>
@@ -1202,7 +1210,7 @@ export function ExercicioDetalheScreen({
             ]}
           >
             <Text style={styles.addSerieBtnText}>
-              {isSubmittingSerie ? t('sessao.common.registrando') : t('sessao.detalhe.registrarSerieBtn')}
+              {isSubmittingSerie && !gravacao.saindo ? t('sessao.common.registrando') : t('sessao.detalhe.registrarSerieBtn')}
             </Text>
           </Pressable>
 
@@ -1219,16 +1227,17 @@ export function ExercicioDetalheScreen({
 
           <Pressable
             onPress={seguirAdiante}
-            disabled={isLastExercicio && !canFinalizar}
+            disabled={(isLastExercicio && !canFinalizar) || gravacao.saindo}
+            accessibilityState={{ busy: gravacao.saindo, disabled: (isLastExercicio && !canFinalizar) || gravacao.saindo }}
             style={({ pressed }) => [
               styles.navegacaoBtn,
               isLastExercicio ? styles.navegacaoBtnFinalizar : styles.navegacaoBtnProximo,
               pressed ? { opacity: 0.85 } : null,
-              (isLastExercicio && !canFinalizar) ? { opacity: 0.4 } : null,
+              ((isLastExercicio && !canFinalizar) || gravacao.saindo) ? { opacity: 0.4 } : null,
             ]}
           >
             <Text style={[styles.navegacaoBtnText, isLastExercicio ? styles.navegacaoBtnTextFinalizar : styles.navegacaoBtnTextProximo]}>
-              {isLastExercicio ? t('sessao.common.finalizarSessao') : t('sessao.common.proximoExercicio')}
+              {gravacao.saindo ? t('sessao.common.salvandoAguarde') : isLastExercicio ? t('sessao.common.finalizarSessao') : t('sessao.common.proximoExercicio')}
             </Text>
           </Pressable>
         </View>

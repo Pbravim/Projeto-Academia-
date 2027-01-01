@@ -9,6 +9,7 @@ import type { SessaoExercicioRepository } from '../../../domain/sessoes/reposito
 import type { SessaoTreinoRepository } from '../../../domain/sessoes/repositories/SessaoTreinoRepository';
 import type { TransactionPort } from '../../../domain/shared/ports/TransactionPort';
 import type { TreinoExercicioRepository } from '../../../domain/treinos/repositories/TreinoExercicioRepository';
+import { naTransacao } from '../../shared/naTransacao';
 import { SessaoEncerradaError } from '../errors/SessaoEncerradaError';
 import { SessaoExercicioNotFoundError } from '../errors/SessaoExercicioNotFoundError';
 
@@ -58,8 +59,7 @@ export class RegistrarSerieUseCase {
    */
   async execute(input: RegistrarSerieInput): Promise<SerieRegistradaPrimitives> {
     // A leitura também fica na transação: enquanto espera a vez, outra gravação pode mudar o exercício ou a sessão.
-    const { database } = this.dependencies;
-    return database ? database.withTransaction(() => this.registrar(input)) : this.registrar(input);
+    return naTransacao(this.dependencies.database, () => this.registrar(input));
   }
 
   private async registrar(input: RegistrarSerieInput): Promise<SerieRegistradaPrimitives> {

@@ -13,6 +13,7 @@ import { useT } from '../../shared/i18n';
 import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
 import { groupExercisesByMuscle } from '../../treinos/presenters/groupExercisesByMuscle';
+import { useEnvioUnico } from '../hooks/useEnvioUnico';
 
 interface Props {
   availableExercises: ExercisePrimitives[];
@@ -27,6 +28,9 @@ export function AddExercicioSection({ availableExercises, carregando = false, on
   const styles = useMemo(() => makeStyles(c), [c]);
   // Agrupar e ordenar 500+ exercícios a cada render travava a sessão; só refaz quando a lista muda.
   const [busca, setBusca] = useState('');
+  const envio = useEnvioUnico();
+  const [adicionandoId, setAdicionandoId] = useState<string | null>(null);
+  const adicionar = (id: string) => envio.enviar(async () => { setAdicionandoId(id); await onAdd(id); });
   // #169: a busca só filtra a partir de 2 letras — com 1 letra abriria quase o catálogo inteiro.
   const buscaAtiva = busca.trim().length >= 2;
   const grupos = useMemo(
@@ -59,7 +63,7 @@ export function AddExercicioSection({ availableExercises, carregando = false, on
         <Text style={styles.emptyAddText}>{t('exercises.catalog.noneFound')}</Text>
       ) : null}
       {grupos.map(({ group, items }) => (
-        <ExerciseGroup key={group} group={group} items={items} onAdd={onAdd} aberto={buscaAtiva} />
+        <ExerciseGroup key={group} group={group} items={items} onAdd={adicionar} adicionandoId={envio.enviando ? adicionandoId : null} aberto={buscaAtiva} />
       ))}
     </View>
   );
@@ -69,13 +73,16 @@ interface ExerciseGroupProps {
   group: string;
   items: ExercisePrimitives[];
   onAdd: (id: string) => Promise<void>;
+  /** Exercício sendo adicionado: a lista espera por ele. */
+  adicionandoId: string | null;
   /** Busca ativa: o grupo aparece aberto para mostrar os resultados. */
   aberto: boolean;
 }
 
-function ExerciseGroup({ group, items, onAdd, aberto }: ExerciseGroupProps) {
+function ExerciseGroup({ group, items, onAdd, adicionandoId, aberto }: ExerciseGroupProps) {
   const c = useTheme();
   const locale = useLocale();
+  const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
   const [expandido, setExpanded] = useState(false);
   const expanded = aberto || expandido;
@@ -106,7 +113,9 @@ function ExerciseGroup({ group, items, onAdd, aberto }: ExerciseGroupProps) {
               <Pressable
                 key={ex.id}
                 onPress={() => { void onAdd(ex.id); }}
-                style={({ pressed }) => [styles.exerciseCard, pressed ? { opacity: 0.7 } : null]}
+                disabled={adicionandoId !== null}
+                accessibilityState={{ busy: adicionandoId === ex.id, disabled: adicionandoId !== null }}
+                style={({ pressed }) => [styles.exerciseCard, pressed ? { opacity: 0.7 } : null, adicionandoId !== null && adicionandoId !== ex.id ? { opacity: 0.4 } : null]}
               >
                 {gifSource ? (
                   <Pressable onPress={() => setPlayingId((prev) => (prev === ex.id ? null : ex.id))} hitSlop={4} style={styles.thumbnailWrap}>
@@ -124,7 +133,7 @@ function ExerciseGroup({ group, items, onAdd, aberto }: ExerciseGroupProps) {
                 )}
                 <View style={styles.exerciseInfo}>
                   <Text style={styles.exerciseName}>{exerciseNameLabel(ex.name)}</Text>
-                  <Text style={styles.exerciseMeta}>{ex.category ? `${muscleGroupsLabel(ex.groupMuscles, locale)} · ${metadataLabel('category', ex.category, locale)}` : muscleGroupsLabel(ex.groupMuscles, locale)}</Text>
+                  <Text style={styles.exerciseMeta}>{adicionandoId === ex.id ? t('sessao.addExercicio.adicionando') : ex.category ? `${muscleGroupsLabel(ex.groupMuscles, locale)} · ${metadataLabel('category', ex.category, locale)}` : muscleGroupsLabel(ex.groupMuscles, locale)}</Text>
                 </View>
               </Pressable>
             );

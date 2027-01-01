@@ -75,6 +75,8 @@ export function SessaoAtivaScreen({
   exerciciosCarregando,
   showAddExercise,
   errorMessage,
+  erroId,
+  erroNoFormulario = false,
   isFinalizing,
   isCanceling,
   temSerieValida,
@@ -108,8 +110,11 @@ export function SessaoAtivaScreen({
   const [selectedExercicioId, setSelectedExercicioId] = useState<string | null>(null);
   /** Muda a cada abertura de tela: diz se a tela que mandou gravar ainda é a que a pessoa vê. */
   const visitaRef = useRef(0);
+  const [erroDispensado, setErroDispensado] = useState<number | undefined>(undefined);
   const irPara = (id: string | null) => {
     visitaRef.current += 1;
+    // O erro de um exercício não aparece no seguinte.
+    if (id !== null) setErroDispensado(erroId);
     setSelectedExercicioId(id);
   };
   /** Exercícios cuja gravação falhou depois que a pessoa saiu da tela deles. */
@@ -174,10 +179,16 @@ export function SessaoAtivaScreen({
     );
   }
 
+  const erroAtual = errorMessage && (erroId === undefined || erroId !== erroDispensado) ? errorMessage : null;
+  const comFalha = detalhe.exercicios.filter((e) => falhaForaDaTela?.includes(e.sessaoExercicio.id));
   const avisoDeFalha = (
     <AvisoGravacaoFalhou
-      nomes={detalhe.exercicios.filter((e) => falhaForaDaTela?.includes(e.sessaoExercicio.id)).map((e) => e.sessaoExercicio.nomeSnapshot)}
-      onFechar={() => setFalhaForaDaTela(null)}
+      mensagens={[
+        ...(comFalha.length > 0 ? [t('sessao.errors.seriesNaoGravadas', { nomes: comFalha.map((e) => exerciseNameLabel(e.sessaoExercicio.nomeSnapshot)).join(' + ') })] : []),
+        // A lista mostra o erro no topo dela; no exercício, o de registrar série já está junto ao botão.
+        ...(selectedExercicioId && erroAtual && !erroNoFormulario ? [erroAtual] : []),
+      ]}
+      onFechar={() => { setFalhaForaDaTela(null); setErroDispensado(erroId); }}
     />
   );
 
@@ -230,7 +241,7 @@ export function SessaoAtivaScreen({
               onRegistrarSegmento={onRegistrarSegmento}
               onRemoverSegmento={onRemoverSegmento}
               onProximoExercicio={handleProximoExercicio}
-              onFinalizarSessao={() => { void finalizar(); }}
+              onFinalizarSessao={finalizar}
               onBack={() => irPara(null)}
             />
             {avisoDeFalha}
@@ -272,7 +283,7 @@ export function SessaoAtivaScreen({
             onRegistrarSegmento={onRegistrarSegmento}
             onRemoverSegmento={onRemoverSegmento}
             onProximoExercicio={handleProximoExercicio}
-            onFinalizarSessao={() => { void finalizar(); }}
+            onFinalizarSessao={finalizar}
             onBack={() => irPara(null)}
           />
           {avisoDeFalha}
@@ -292,8 +303,7 @@ export function SessaoAtivaScreen({
   }
 
   // O aviso acima já diz isto com o nome do exercício; qualquer outro erro continua aparecendo.
-  const erroJaAvisado = falhaForaDaTela !== null
-    && [t('sessao.errors.registrarSerie'), t('sessao.errors.registrarSeries')].includes(errorMessage ?? '');
+  const erroJaAvisado = falhaForaDaTela !== null && erroNoFormulario;
   const horaInicio = formatTime(detalhe.sessao.dataHoraInicio, locale);
 
   return (
@@ -311,7 +321,7 @@ export function SessaoAtivaScreen({
       </View>
 
       {avisoDeFalha}
-      {errorMessage && !erroJaAvisado ? <Text style={styles.errorMessage}>{errorMessage}</Text> : null}
+      {erroAtual && !erroJaAvisado ? <Text style={styles.errorMessage}>{erroAtual}</Text> : null}
 
       {agruparExercicios(detalhe.exercicios).map((grupo, gi) => {
         if (grupo.grupoId === null) {

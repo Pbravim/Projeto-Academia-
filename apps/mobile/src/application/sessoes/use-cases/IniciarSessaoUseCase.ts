@@ -9,6 +9,7 @@ import type { TreinoExercicioPrimitives } from '../../../domain/treinos/entities
 import type { TreinoExercicioRepository } from '../../../domain/treinos/repositories/TreinoExercicioRepository';
 import type { TreinoRepository } from '../../../domain/treinos/repositories/TreinoRepository';
 import { ExerciseNotFoundError } from '../../exercises/errors/ExerciseNotFoundError';
+import { naTransacao } from '../../shared/naTransacao';
 import { TreinoNotFoundError } from '../../treinos/errors/TreinoNotFoundError';
 import { SessaoJaAtivaError } from '../errors/SessaoJaAtivaError';
 import { TreinoSemExerciciosError } from '../errors/TreinoSemExerciciosError';
@@ -37,7 +38,11 @@ export class IniciarSessaoUseCase {
    * @throws {TreinoNotFoundError} treino nao encontrado
    * @throws {ExerciseNotFoundError} exercicio referenciado no treino nao encontrado no catalogo
    */
-  async execute(treinoId: string): Promise<SessaoTreinoPrimitives> {
+  execute(treinoId: string): Promise<SessaoTreinoPrimitives> {
+    return naTransacao(this.dependencies.database, () => this.executar(treinoId));
+  }
+
+  private async executar(treinoId: string): Promise<SessaoTreinoPrimitives> {
     // Fail fast: check for active session before any DB reads
     const sessaoAtiva = await this.dependencies.sessaoTreinoRepository.findAtiva();
     if (sessaoAtiva) throw new SessaoJaAtivaError();
@@ -66,46 +71,38 @@ export class IniciarSessaoUseCase {
       exerciseSnapshots.push({ p, ex: exercise.toPrimitives() });
     }
 
-    const saveAll = async () => {
-      await this.dependencies.sessaoTreinoRepository.save(sessao);
+    await this.dependencies.sessaoTreinoRepository.save(sessao);
 
-      for (const { p, ex } of exerciseSnapshots) {
-        const sessaoExercicio = SessaoExercicio.create({
-          id: this.dependencies.idGenerator(),
-          sessaoTreinoId: sessao.toPrimitives().id,
-          exercicioId: p.exercicioId,
-          ordem: p.ordem,
-          nomeSnapshot: ex.name,
-          grupoMuscularSnapshot: ex.groupMuscles.join(', '),
-          categoriaSnapshot: ex.category,
-          equipamentoSnapshot: ex.equipment,
-          musculoAlvoSnapshot: ex.musculoAlvo,
-          movementPatternSnapshot: ex.movementPattern,
-          realizado: false,
-          seriesRecomendadas: p.seriesRecomendadas,
-          execucoesRecomendadas: p.execucoesRecomendadas,
-          ...(p.execucoesMaximas != null && { execucoesMaximas: p.execucoesMaximas }),
-          ...(p.rirAlvo != null && { rirAlvo: p.rirAlvo }),
-          cargaPadrao: p.cargaPadrao,
-          tempoDescansoSegundos: p.tempoDescansoSegundos,
-          metodo: p.metodo,
-          grupoId: p.grupoId,
-          trackingTypeSnapshot: ex.trackingType,
-          duracaoRecomendadaSegundos: p.duracaoRecomendadaSegundos ?? null,
-          distanciaRecomendadaMetros: p.distanciaRecomendadaMetros ?? null,
-          intensidadeRecomendada: p.intensidadeRecomendada ?? null,
-          substituidoPorExercicioId: null,
-          substituicaoMotivo: null,
-          nomeOriginalSnapshot: null,
-        });
-        await this.dependencies.sessaoExercicioRepository.save(sessaoExercicio);
-      }
-    };
-
-    if (this.dependencies.database) {
-      await this.dependencies.database.withTransaction(saveAll);
-    } else {
-      await saveAll();
+    for (const { p, ex } of exerciseSnapshots) {
+      const sessaoExercicio = SessaoExercicio.create({
+        id: this.dependencies.idGenerator(),
+        sessaoTreinoId: sessao.toPrimitives().id,
+        exercicioId: p.exercicioId,
+        ordem: p.ordem,
+        nomeSnapshot: ex.name,
+        grupoMuscularSnapshot: ex.groupMuscles.join(', '),
+        categoriaSnapshot: ex.category,
+        equipamentoSnapshot: ex.equipment,
+        musculoAlvoSnapshot: ex.musculoAlvo,
+        movementPatternSnapshot: ex.movementPattern,
+        realizado: false,
+        seriesRecomendadas: p.seriesRecomendadas,
+        execucoesRecomendadas: p.execucoesRecomendadas,
+        ...(p.execucoesMaximas != null && { execucoesMaximas: p.execucoesMaximas }),
+        ...(p.rirAlvo != null && { rirAlvo: p.rirAlvo }),
+        cargaPadrao: p.cargaPadrao,
+        tempoDescansoSegundos: p.tempoDescansoSegundos,
+        metodo: p.metodo,
+        grupoId: p.grupoId,
+        trackingTypeSnapshot: ex.trackingType,
+        duracaoRecomendadaSegundos: p.duracaoRecomendadaSegundos ?? null,
+        distanciaRecomendadaMetros: p.distanciaRecomendadaMetros ?? null,
+        intensidadeRecomendada: p.intensidadeRecomendada ?? null,
+        substituidoPorExercicioId: null,
+        substituicaoMotivo: null,
+        nomeOriginalSnapshot: null,
+      });
+      await this.dependencies.sessaoExercicioRepository.save(sessaoExercicio);
     }
 
     return sessao.toPrimitives();

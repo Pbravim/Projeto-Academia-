@@ -8,6 +8,7 @@ import { Treino, type TreinoPrimitives } from '../../../domain/treinos/entities/
 import { TreinoExercicio } from '../../../domain/treinos/entities/TreinoExercicio';
 import type { TreinoExercicioRepository } from '../../../domain/treinos/repositories/TreinoExercicioRepository';
 import type { TreinoRepository } from '../../../domain/treinos/repositories/TreinoRepository';
+import { naTransacao } from '../../shared/naTransacao';
 import { DuplicateTreinoError } from '../../treinos/errors/DuplicateTreinoError';
 import { SessaoNotFoundError } from '../errors/SessaoNotFoundError';
 
@@ -42,7 +43,11 @@ export class SalvarSessaoComoTreinoUseCase {
    * @throws {SessaoValidationError} sessao cancelada ou nome invalido
    * @throws {DuplicateTreinoError} ja existe treino com o mesmo nome
    */
-  async execute(input: SalvarSessaoComoTreinoInput): Promise<TreinoPrimitives> {
+  execute(input: SalvarSessaoComoTreinoInput): Promise<TreinoPrimitives> {
+    return naTransacao(this.dependencies.database, () => this.executar(input));
+  }
+
+  private async executar(input: SalvarSessaoComoTreinoInput): Promise<TreinoPrimitives> {
     const sessao = await this.dependencies.sessaoTreinoRepository.findById(input.sessaoId);
     if (!sessao) throw new SessaoNotFoundError(input.sessaoId);
 
@@ -64,68 +69,61 @@ export class SalvarSessaoComoTreinoUseCase {
       throw new DuplicateTreinoError(nomeNormalizado);
     }
 
-    const salvar = async (): Promise<TreinoPrimitives> => {
-      const treino = Treino.create({
-        id: this.dependencies.idGenerator(),
-        name: nomeNormalizado,
-        createdAt: this.dependencies.now(),
-      });
-      await this.dependencies.treinoRepository.save(treino);
-      const treinoPrimitives = treino.toPrimitives();
+    const treino = Treino.create({
+      id: this.dependencies.idGenerator(),
+      name: nomeNormalizado,
+      createdAt: this.dependencies.now(),
+    });
+    await this.dependencies.treinoRepository.save(treino);
+    const treinoPrimitives = treino.toPrimitives();
 
-      const sessaoExercicios = await this.dependencies.sessaoExercicioRepository.listBySessaoId(input.sessaoId);
+    const sessaoExercicios = await this.dependencies.sessaoExercicioRepository.listBySessaoId(input.sessaoId);
 
-      // TreinoExercicio tem UNIQUE(treino_id, exercicio_id): substituicao pode
-      // deixar o mesmo exercicioId duas vezes na sessao. Dedupe ANTES de
-      // escrever — o SQLite faz INSERT OR REPLACE, que apagaria a 1a linha em
-      // silencio se a gente nao filtrasse antes (ver LEARNINGS "InMemory sem UNIQUE").
-      const exercicioIdsVistos = new Set<string>();
-      const sessaoExerciciosSemDuplicata = sessaoExercicios.filter((se) => {
-        const { exercicioId } = se.toPrimitives();
-        if (exercicioIdsVistos.has(exercicioId)) return false;
-        exercicioIdsVistos.add(exercicioId);
-        return true;
-      });
+    // TreinoExercicio tem UNIQUE(treino_id, exercicio_id): substituicao pode
+    // deixar o mesmo exercicioId duas vezes na sessao. Dedupe ANTES de
+    // escrever — o SQLite faz INSERT OR REPLACE, que apagaria a 1a linha em
+    // silencio se a gente nao filtrasse antes (ver LEARNINGS "InMemory sem UNIQUE").
+    const exercicioIdsVistos = new Set<string>();
+    const sessaoExerciciosSemDuplicata = sessaoExercicios.filter((se) => {
+      const { exercicioId } = se.toPrimitives();
+      if (exercicioIdsVistos.has(exercicioId)) return false;
+      exercicioIdsVistos.add(exercicioId);
+      return true;
+    });
 
-      const series = await this.dependencies.serieRegistradaRepository.listBySessaoExercicioIds(
-        sessaoExerciciosSemDuplicata.map((se) => se.toPrimitives().id)
-      );
-      const seriesPorSessaoExercicioId = new Map<string, typeof series>();
-      for (const serie of series) {
-        const { sessaoExercicioId } = serie.toPrimitives();
-        const lista = seriesPorSessaoExercicioId.get(sessaoExercicioId) ?? [];
-        lista.push(serie);
-        seriesPorSessaoExercicioId.set(sessaoExercicioId, lista);
-      }
-
-      let ordem = 1;
-      for (const se of sessaoExerciciosSemDuplicata) {
-        const p = se.toPrimitives();
-        const seriesDoSe = (seriesPorSessaoExercicioId.get(p.id) ?? []).map((serie) => serie.toPrimitives());
-        const template = templateFromSessao(p, seriesDoSe);
-
-        const treinoExercicio = TreinoExercicio.create({
-          id: this.dependencies.idGenerator(),
-          treinoId: treinoPrimitives.id,
-          exercicioId: p.exercicioId,
-          ordem: ordem++,
-          ...template,
-        });
-        await this.dependencies.treinoExercicioRepository.save(treinoExercicio);
-      }
-
-      if (sessaoPrimitives.treinoNomeSnapshot !== nomeNormalizado) {
-        await this.dependencies.sessaoTreinoRepository.save(
-          SessaoTreino.restore({ ...sessaoPrimitives, treinoNomeSnapshot: nomeNormalizado })
-        );
-      }
-
-      return treinoPrimitives;
-    };
-
-    if (this.dependencies.database) {
-      return this.dependencies.database.withTransaction(salvar);
+    const series = await this.dependencies.serieRegistradaRepository.listBySessaoExercicioIds(
+      sessaoExerciciosSemDuplicata.map((se) => se.toPrimitives().id)
+    );
+    const seriesPorSessaoExercicioId = new Map<string, typeof series>();
+    for (const serie of series) {
+      const { sessaoExercicioId } = serie.toPrimitives();
+      const lista = seriesPorSessaoExercicioId.get(sessaoExercicioId) ?? [];
+      lista.push(serie);
+      seriesPorSessaoExercicioId.set(sessaoExercicioId, lista);
     }
-    return salvar();
+
+    let ordem = 1;
+    for (const se of sessaoExerciciosSemDuplicata) {
+      const p = se.toPrimitives();
+      const seriesDoSe = (seriesPorSessaoExercicioId.get(p.id) ?? []).map((serie) => serie.toPrimitives());
+      const template = templateFromSessao(p, seriesDoSe);
+
+      const treinoExercicio = TreinoExercicio.create({
+        id: this.dependencies.idGenerator(),
+        treinoId: treinoPrimitives.id,
+        exercicioId: p.exercicioId,
+        ordem: ordem++,
+        ...template,
+      });
+      await this.dependencies.treinoExercicioRepository.save(treinoExercicio);
+    }
+
+    if (sessaoPrimitives.treinoNomeSnapshot !== nomeNormalizado) {
+      await this.dependencies.sessaoTreinoRepository.save(
+        SessaoTreino.restore({ ...sessaoPrimitives, treinoNomeSnapshot: nomeNormalizado })
+      );
+    }
+
+    return treinoPrimitives;
   }
 }

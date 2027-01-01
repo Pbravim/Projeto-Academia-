@@ -56,6 +56,8 @@ export async function exercicioLocalDoPrescrito(exercicios: Exercicios, contaId:
  * sessão prescrita, e é por ele que, ao finalizar, o resumo vai para o personal.
  */
 export class IniciarSessaoPrescritaUseCase {
+  private emCurso: { prescricaoId: string; sessao: Promise<SessaoTreinoPrimitives> } | null = null;
+
   constructor(private readonly dependencies: Dependencias) {}
 
   /**
@@ -63,6 +65,21 @@ export class IniciarSessaoPrescritaUseCase {
    * @throws {TreinoSemExerciciosError} a ficha não tem exercícios
    */
   async execute(prescricaoId: string): Promise<SessaoTreinoPrimitives> {
+    // Um segundo pedido descartaria a sessão prescrita que o primeiro acabou de abrir: o da mesma ficha recebe o
+    // resultado do primeiro, e o de outra espera por ele.
+    const anterior = this.emCurso;
+    if (anterior?.prescricaoId === prescricaoId) return anterior.sessao;
+    const sessao = (anterior?.sessao.catch(() => undefined) ?? Promise.resolve()).then(() => this.iniciar(prescricaoId));
+    const atual = { prescricaoId, sessao };
+    this.emCurso = atual;
+    try {
+      return await sessao;
+    } finally {
+      if (this.emCurso === atual) this.emCurso = null;
+    }
+  }
+
+  private async iniciar(prescricaoId: string): Promise<SessaoTreinoPrimitives> {
     const d = this.dependencies;
     // Antes de abrir a sessão prescrita: senão ela ficaria aberta sem sessão normal.
     if (await d.sessaoTreinoRepository.findAtiva()) throw new SessaoJaAtivaError();
@@ -77,6 +94,8 @@ export class IniciarSessaoPrescritaUseCase {
 
     const grupos = gruposDaFicha(ficha.exercicios);
     const salvar = async () => {
+      // De novo, agora na transação: outra sessão pode ter começado enquanto a ficha era consultada.
+      if (await d.sessaoTreinoRepository.findAtiva()) throw new SessaoJaAtivaError();
       await d.sessaoTreinoRepository.save(sessao);
       for (const [ordem, item] of ficha.exercicios.entries()) {
         const exercicio = (await exercicioLocalDoPrescrito(d.exerciseRepository, ficha.aluno.id, item))

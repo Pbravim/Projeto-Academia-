@@ -11,6 +11,7 @@ import { useTheme } from '../../shared/theme';
 import { useFecharComVoltar } from '../../shared/voltar';
 import { cargaEstaNoSeletor, KG_VALUES } from '../cargaValues';
 import { useDegrauForm } from '../hooks/useDegrauForm';
+import { useEnvioUnico } from '../hooks/useEnvioUnico';
 import { buildProgressaoExercicioViewModel } from '../presenters/buildProgressaoExercicioViewModel';
 import { buildUltimaSessaoViewModel } from '../presenters/buildUltimaSessaoViewModel';
 import { volumeComDegraus } from '../presenters/segmentosPresentation';
@@ -28,7 +29,7 @@ interface Props {
   bestSerieId: string | null;
   locale: AppLocale;
   onDeleteSerie: (id: string) => Promise<void>;
-  onUpdateSerie: (input: { serieId: string; cargaKg: number; repeticoes: number }) => Promise<void>;
+  onUpdateSerie: (input: { serieId: string; cargaKg: number; repeticoes: number }) => Promise<boolean | void>;
   onRegistrarSegmento: (input: RegistrarSegmentoInput) => Promise<boolean>;
   onRemoverSegmento: (id: string) => Promise<void>;
 }
@@ -63,6 +64,8 @@ export function SeriesRegistradasList({
   const [deletingSerieIds, setDeletingSerieIds] = useState<Set<string>>(new Set());
   const [degrauAbertoSerieId, setDegrauAbertoSerieId] = useState<string | null>(null);
   const degrauForm = useDegrauForm(locale);
+  const degrauNovo = useEnvioUnico();
+  const edicao = useEnvioUnico();
   // Só o que está na tela: uma série apagada com o painel aberto não segura o voltar.
   const naLista = (id: string | null) => series.some((s) => s.id === id);
   useFecharComVoltar(naLista(editingSerieId), () => setEditingSerieId(null));
@@ -88,8 +91,8 @@ export function SeriesRegistradasList({
     const input = degrauForm.toInput();
     if (!input) return;
     // Só fecha o form em sucesso — em erro o usuário não perde o que digitou (achado #12).
-    void onRegistrarSegmento({ serieId, ...input }).then((ok) => {
-      if (ok) setDegrauAbertoSerieId(null);
+    void degrauNovo.enviar(async () => {
+      if (await onRegistrarSegmento({ serieId, ...input })) setDegrauAbertoSerieId(null);
     });
   };
 
@@ -122,10 +125,13 @@ export function SeriesRegistradasList({
               onChangeEditReps={setEditReps}
               formatKgItem={formatKgItem}
               formatRepsItem={formatRepsItem}
+              salvando={edicao.enviando}
               onSave={() => {
-                void onUpdateSerie({ serieId: serie.id, cargaKg: editKg, repeticoes: editReps }).then(() =>
-                  setEditingSerieId(null),
-                );
+                // Se não gravou, o editor fica aberto com os valores; se a pessoa já abriu outra série, não fecha a dela.
+                void edicao.enviar(async () => {
+                  const gravou = await onUpdateSerie({ serieId: serie.id, cargaKg: editKg, repeticoes: editReps });
+                  if (gravou !== false) setEditingSerieId((atual) => (atual === serie.id ? null : atual));
+                });
               }}
               onCancel={() => setEditingSerieId(null)}
             />
@@ -166,6 +172,7 @@ export function SeriesRegistradasList({
               podeAdicionarDegrau={podeAdicionarDegrau}
               degrauAberto={degrauAbertoSerieId === serie.id}
               degrauForm={degrauForm}
+              degrauSalvando={degrauNovo.enviando}
               onAbrirDegrau={() => abrirDegrau(serie.id)}
               onFecharDegrau={() => setDegrauAbertoSerieId(null)}
               onConfirmarDegrau={() => confirmarDegrau(serie.id)}

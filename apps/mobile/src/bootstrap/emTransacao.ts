@@ -1,5 +1,3 @@
-import type { SessaoTreino } from '../domain/sessoes/entities/SessaoTreino';
-import type { SessaoTreinoRepository } from '../domain/sessoes/repositories/SessaoTreinoRepository';
 import type { TransactionPort } from '../domain/shared/ports/TransactionPort';
 
 interface ComExecute {
@@ -14,11 +12,4 @@ export function emTransacao<U extends ComExecute>(database: TransactionPort, use
   const executar = useCase.execute.bind(useCase);
   useCase.execute = ((...args: never[]) => database.withTransaction(() => executar(...args))) as U['execute'];
   return useCase;
-}
-
-/** O repositório de sessões com o `save` numa transação própria. */
-export function salvandoEmTransacao(database: TransactionPort, repositorio: SessaoTreinoRepository): SessaoTreinoRepository {
-  return Object.create(repositorio, {
-    save: { value: (sessao: SessaoTreino) => database.withTransaction(() => repositorio.save(sessao)) },
-  }) as SessaoTreinoRepository;
 }

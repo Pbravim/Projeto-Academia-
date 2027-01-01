@@ -1,6 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 
 import type { DatabaseExportPort } from '../../../domain/dashboard/ports/DatabaseExportPort';
+import { EsperaDaTransacaoEsgotadaError } from '../../../domain/shared/errors/EsperaDaTransacaoEsgotadaError';
 import type { TransactionPort } from '../../../domain/shared/ports/TransactionPort';
 import { nowIso } from '../../../shared/utils/syncStamp';
 import type { AppLogger } from '../../logging/AppLogger';
@@ -15,14 +16,6 @@ function semTransacaoAberta(erro: unknown): boolean {
 interface EstadoDaTransacao {
   /** Um savepoint não pôde ser desfeito: a transação de fora não pode confirmar o que sobrou dele. */
   savepointNaoDesfeito: { erro: unknown } | null;
-}
-
-/** Outra transação não terminou a tempo. Nada foi gravado: tentar de novo é seguro. */
-export class EsperaDaTransacaoEsgotadaError extends Error {
-  constructor() {
-    super('database.transaction_wait_timeout');
-    this.name = 'EsperaDaTransacaoEsgotadaError';
-  }
 }
 
 export class ExpoSQLiteDatabaseClient implements SQLiteDatabaseClient, DatabaseExportPort, TransactionPort {

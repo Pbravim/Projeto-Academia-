@@ -25,6 +25,7 @@ import { RestTimerBanner } from '../components/RestTimerBanner';
 import { DegrauChip } from '../components/SerieRow';
 import { useConfirmacaoUnica } from '../hooks/useConfirmacaoUnica';
 import { parseDegrauInput, useDegrauForm } from '../hooks/useDegrauForm';
+import { useEnvioUnico } from '../hooks/useEnvioUnico';
 import { type GravacoesEmCurso, type ResultadoGravacao, useGravacaoUnica } from '../hooks/useGravacaoUnica';
 import { formatSerieMetric, mostraDescanso, precisaDegrauPrescrito } from '../presenters/segmentosPresentation';
 import { aceitaCargaOpcional, cargaParaCampo, lerCargaOpcional, semZeroAEsquerda, valoresIniciais } from '../valoresDoFormulario';
@@ -60,13 +61,15 @@ interface Props {
   canFinalizar?: boolean;
   onRegistrarSeriesEmLote: (inputs: RegistrarSerieInput[]) => Promise<boolean | void>;
   onDeleteSeries: (serieIds: string[]) => Promise<void>;
-  onToggleRealizadoGrupo: (sessaoExercicioIds: string[]) => Promise<void>;
+  /** `false`: algum não gravou. */
+  onToggleRealizadoGrupo: (sessaoExercicioIds: string[]) => Promise<boolean | void>;
   onAbrirSubstituicao: (sessaoExercicioId: string) => Promise<void>;
   onAtualizarMetodo: (sessaoExercicioId: string, metodo: SessaoExercicioPrimitives['metodo']) => Promise<void>;
   onRegistrarSegmento: (input: RegistrarSegmentoInput) => Promise<boolean>;
   onRemoverSegmento: (id: string) => Promise<void>;
   onProximoExercicio: () => void;
-  onFinalizarSessao: () => void;
+  /** A espera dela aparece no botão. */
+  onFinalizarSessao: () => void | Promise<void>;
   onBack: () => void;
   /** Descanso escolhido antes neste grupo, nesta sessão; `undefined` = ainda não escolheu. */
   descansoEscolhido?: number | null;
@@ -160,6 +163,7 @@ export function BiSetDetalheScreen({
   // "+ degrau" inline por linha do set pareado — um por vez.
   const [degrauAberto, setDegrauAberto] = useState<{ exIdx: number; setIdx: number } | null>(null);
   const degrauInline = useDegrauForm(locale);
+  const degrauNovo = useEnvioUnico();
   const degrauVisivel = degrauAberto !== null && grupoItens[degrauAberto.exIdx]?.series[degrauAberto.setIdx] !== undefined;
   useFecharComVoltar(degrauVisivel, () => setDegrauAberto(null));
   const [formError, setFormError] = useState<string | null>(null);
@@ -361,13 +365,14 @@ export function BiSetDetalheScreen({
       setFormError(t('sessao.errors.registrarSeries'));
       return 'falhou';
     }
-    await marcarGrupoComoFeito();
-    return 'concluiu';
+    return marcarGrupoComoFeito();
   };
-  const marcarGrupoComoFeito = async () => {
+  const marcarGrupoComoFeito = async (): Promise<ResultadoGravacao> => {
     const toToggle = grupoItens.filter((i) => !i.sessaoExercicio.realizado).map((i) => i.sessaoExercicio.id);
-    if (toToggle.length > 0) await onToggleRealizadoGrupo(toToggle);
+    return toToggle.length > 0 && (await onToggleRealizadoGrupo(toToggle)) === false ? 'falhou' : 'concluiu';
   };
+  const retomarGrupo = async (): Promise<ResultadoGravacao> =>
+    ((await onToggleRealizadoGrupo(grupoItens.map((i) => i.sessaoExercicio.id))) === false ? 'falhou' : 'gravou');
   const confirmacaoConcluir = useConfirmacaoUnica(async () => { await gravacao.gravar(concluirComAutoFill); });
   const handleConcluirComAutoFill = () => {
     if (!gravacao.emCurso() && !cargaImpedeConcluir()) confirmacaoConcluir.abrir();
@@ -375,8 +380,8 @@ export function BiSetDetalheScreen({
   /** Como em ExercicioDetalheScreen: espera a gravação em curso e, se ela falhar, fica aqui com o erro à vista. */
   const seguirAdiante = gravacao.aoTerminar(async (resultado) => {
     if (resultado === 'falhou') return;
-    if (resultado !== 'concluiu') await marcarGrupoComoFeito();
-    if (isLastExercicio) onFinalizarSessao();
+    if (resultado !== 'concluiu' && ((await gravacao.gravar(marcarGrupoComoFeito)) !== 'concluiu' || !gravacao.naTela())) return;
+    if (isLastExercicio) await onFinalizarSessao();
     else onProximoExercicio();
   });
 
@@ -656,7 +661,7 @@ export function BiSetDetalheScreen({
               ]}
             >
               <Text style={styles.addBtnText}>
-                {isSubmitting ? t('sessao.common.registrando') : t('sessao.biset.registrarBtn', { label: label.toLowerCase() })}
+                {isSubmitting && !gravacao.saindo ? t('sessao.common.registrando') : t('sessao.biset.registrarBtn', { label: label.toLowerCase() })}
               </Text>
             </Pressable>
 
@@ -673,16 +678,17 @@ export function BiSetDetalheScreen({
 
             <Pressable
               onPress={seguirAdiante}
-              disabled={isLastExercicio && !canFinalizar}
+              disabled={(isLastExercicio && !canFinalizar) || gravacao.saindo}
+              accessibilityState={{ busy: gravacao.saindo, disabled: (isLastExercicio && !canFinalizar) || gravacao.saindo }}
               style={({ pressed }) => [
                 styles.navegacaoBtn,
                 isLastExercicio ? styles.navegacaoBtnFinalizar : styles.navegacaoBtnProximo,
                 pressed ? { opacity: 0.85 } : null,
-                (isLastExercicio && !canFinalizar) ? { opacity: 0.4 } : null,
+                ((isLastExercicio && !canFinalizar) || gravacao.saindo) ? { opacity: 0.4 } : null,
               ]}
             >
               <Text style={[styles.navegacaoBtnText, isLastExercicio ? styles.navegacaoBtnTextFinalizar : styles.navegacaoBtnTextProximo]}>
-                {isLastExercicio ? t('sessao.common.finalizarSessao') : t('sessao.common.proximoExercicio')}
+                {gravacao.saindo ? t('sessao.common.salvandoAguarde') : isLastExercicio ? t('sessao.common.finalizarSessao') : t('sessao.common.proximoExercicio')}
               </Text>
             </Pressable>
           </View>
@@ -690,22 +696,24 @@ export function BiSetDetalheScreen({
           <View style={styles.formCard}>
             <Pressable
               onPress={seguirAdiante}
-              disabled={isLastExercicio && !canFinalizar}
+              disabled={(isLastExercicio && !canFinalizar) || gravacao.saindo}
+              accessibilityState={{ busy: gravacao.saindo, disabled: (isLastExercicio && !canFinalizar) || gravacao.saindo }}
               style={({ pressed }) => [
                 styles.navegacaoBtn,
                 isLastExercicio ? styles.navegacaoBtnFinalizar : styles.navegacaoBtnProximo,
                 pressed ? { opacity: 0.85 } : null,
-                (isLastExercicio && !canFinalizar) ? { opacity: 0.4 } : null,
+                ((isLastExercicio && !canFinalizar) || gravacao.saindo) ? { opacity: 0.4 } : null,
               ]}
             >
               <Text style={[styles.navegacaoBtnText, isLastExercicio ? styles.navegacaoBtnTextFinalizar : styles.navegacaoBtnTextProximo]}>
-                {isLastExercicio ? t('sessao.common.finalizarSessao') : t('sessao.common.proximoExercicio')}
+                {gravacao.saindo ? t('sessao.common.salvandoAguarde') : isLastExercicio ? t('sessao.common.finalizarSessao') : t('sessao.common.proximoExercicio')}
               </Text>
             </Pressable>
             <Pressable
-              onPress={() => { void onToggleRealizadoGrupo(grupoItens.map((i) => i.sessaoExercicio.id)); }}
+              onPress={() => { void gravacao.gravar(retomarGrupo); }}
+              disabled={isSubmitting}
               accessibilityRole="button"
-              style={({ pressed }) => [styles.navegacaoBtn, styles.retomarBtn, pressed ? { opacity: 0.7 } : null]}
+              style={({ pressed }) => [styles.navegacaoBtn, styles.retomarBtn, pressed ? { opacity: 0.7 } : null, isSubmitting ? { opacity: 0.4 } : null]}
             >
               <Text style={[styles.navegacaoBtnText, styles.retomarBtnText]}>{t('sessao.common.retomarExercicio')}</Text>
             </Pressable>
@@ -758,11 +766,12 @@ export function BiSetDetalheScreen({
                                 titulo={t('sessao.degrau.titulo', { n: (serie.segmentos?.length ?? 0) + 2 })}
                                 form={degrauInline}
                                 showDescanso={false}
+                                salvando={degrauNovo.enviando}
                                 onConfirm={() => {
                                   const input = degrauInline.toInput();
                                   if (!input) return;
-                                  void onRegistrarSegmento({ serieId: serie.id, ...input }).then((ok) => {
-                                    if (ok) setDegrauAberto(null);
+                                  void degrauNovo.enviar(async () => {
+                                    if (await onRegistrarSegmento({ serieId: serie.id, ...input })) setDegrauAberto(null);
                                   });
                                 }}
                                 onCancel={() => setDegrauAberto(null)}

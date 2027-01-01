@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { emTransacao, salvandoEmTransacao } from '../../../bootstrap/emTransacao';
+import { emTransacao } from '../../../bootstrap/emTransacao';
 import { SessaoExercicio } from '../../../domain/sessoes/entities/SessaoExercicio';
 import { SessaoTreino } from '../../../domain/sessoes/entities/SessaoTreino';
 import { ExpoSQLiteDatabaseClient } from '../../../infrastructure/persistence/sqlite/ExpoSQLiteDatabaseClient';
@@ -11,6 +11,7 @@ import { SQLiteSessaoExercicioRepository } from '../../../infrastructure/sessoes
 import { SQLiteSessaoTreinoRepository } from '../../../infrastructure/sessoes/SQLiteSessaoTreinoRepository';
 import { SQLiteTreinoExercicioRepository } from '../../../infrastructure/treinos/SQLiteTreinoExercicioRepository';
 
+import { FinalizarSessaoUseCase } from './FinalizarSessaoUseCase';
 import { RegistrarSerieUseCase } from './RegistrarSerieUseCase';
 import { ToggleExercicioRealizadoUseCase } from './ToggleExercicioRealizadoUseCase';
 
@@ -108,7 +109,7 @@ describe.each([['confirma', false], ['falha', true]])('série registrada enquant
 
     const doSync = sync(falha).catch(() => undefined);
     await volta();
-    await salvandoEmTransacao(cliente, sessoes).save((await sessoes.findById('s1'))!.finalizar(new Date('2027-01-01T11:00:00.000Z')));
+    await new FinalizarSessaoUseCase({ sessaoTreinoRepository: sessoes, now: () => new Date('2027-01-01T11:00:00.000Z'), database: cliente }).execute('s1');
     await doSync;
     expect((await sessoes.findById('s1'))?.isAtiva()).toBe(false);
   });

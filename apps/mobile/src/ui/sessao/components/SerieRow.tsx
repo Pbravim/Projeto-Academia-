@@ -96,6 +96,7 @@ interface DegrauSectionProps {
   podeAdicionarDegrau: boolean;
   degrauAberto: boolean;
   degrauForm: DegrauFormFieldsState;
+  degrauSalvando?: boolean;
   titulo: string;
   onAbrirDegrau: () => void;
   onFecharDegrau: () => void;
@@ -108,6 +109,7 @@ function DegrauSection({
   podeAdicionarDegrau,
   degrauAberto,
   degrauForm,
+  degrauSalvando,
   titulo,
   onAbrirDegrau,
   onFecharDegrau,
@@ -118,7 +120,7 @@ function DegrauSection({
   if (!podeAdicionarDegrau) return null;
   if (degrauAberto) {
     return (
-      <DegrauForm titulo={titulo} form={degrauForm} showDescanso={false} onConfirm={onConfirmarDegrau} onCancel={onFecharDegrau} />
+      <DegrauForm titulo={titulo} form={degrauForm} showDescanso={false} salvando={degrauSalvando} onConfirm={onConfirmarDegrau} onCancel={onFecharDegrau} />
     );
   }
   return (
@@ -149,6 +151,7 @@ interface Props {
   podeAdicionarDegrau: boolean;
   degrauAberto: boolean;
   degrauForm: DegrauFormFieldsState;
+  degrauSalvando?: boolean;
   onAbrirDegrau: () => void;
   onFecharDegrau: () => void;
   onConfirmarDegrau: () => void;
@@ -174,6 +177,7 @@ export function SerieRow({
   podeAdicionarDegrau,
   degrauAberto,
   degrauForm,
+  degrauSalvando,
   onAbrirDegrau,
   onFecharDegrau,
   onConfirmarDegrau,
@@ -232,6 +236,7 @@ export function SerieRow({
         podeAdicionarDegrau={podeAdicionarDegrau}
         degrauAberto={degrauAberto}
         degrauForm={degrauForm}
+        degrauSalvando={degrauSalvando}
         titulo={t('sessao.degrau.titulo', { n: segmentosOrdenados.length + 2 })}
         onAbrirDegrau={onAbrirDegrau}
         onFecharDegrau={onFecharDegrau}

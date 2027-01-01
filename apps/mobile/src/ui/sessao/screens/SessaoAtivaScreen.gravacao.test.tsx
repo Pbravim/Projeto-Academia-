@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RegistrarSerieInput } from '../../../application/sessoes/use-cases/RegistrarSerieUseCase';
 import type { SessaoTreinoPrimitives } from '../../../domain/sessoes/entities/SessaoTreino';
 import { SessaoValidationError } from '../../../domain/sessoes/errors/SessaoValidationError';
+import { EsperaDaTransacaoEsgotadaError } from '../../../domain/shared/errors/EsperaDaTransacaoEsgotadaError';
 import { ptBR } from '../../shared/i18n/translations/pt-BR';
 import { type SessaoAtivaControllerDependencies, useSessaoAtivaController } from '../hooks/useSessaoAtivaController';
 
@@ -63,6 +64,9 @@ let falharGravacao: (input: RegistrarSerieInput) => boolean;
 let falharReleitura: boolean;
 /** A série entra no banco, mas quem gravou recebe erro. */
 let erroDepoisDeGravar: boolean;
+/** Lança para a gravação de "feito" ou a exclusão de série deste exercício falhar. */
+let falharOutra: (sessaoExercicioId: string) => void;
+const semVez = () => { throw new EsperaDaTransacaoEsgotadaError(); };
 let controle: ReturnType<typeof useSessaoAtivaController>;
 /** Com valor, as gravações esperam por ela. */
 let porta: Promise<void> | null;
@@ -83,17 +87,21 @@ const dependencias = () => ({
     execute: async (input: RegistrarSerieInput) => {
       await porta;
       if (falharGravacao(input)) throw new Error('disco cheio');
-      const serie = { id: `n${gravadas.length}`, tipoSerie: 'valida', ordem: quantas(input.sessaoExercicioId) + 1, observacao: null, ...input };
+      const serie = { id: `n${gravadas.length}`, tipoSerie: 'valida', ordem: quantas(input.sessaoExercicioId) + 1, ...input, observacao: input.observacao?.trim() || null };
       gravadas = [...gravadas.filter((s) => s.id !== serie.id), serie];
       if (erroDepoisDeGravar) throw new Error('no such savepoint');
       return serie;
     },
   },
   removerSegmento: { execute: async () => undefined },
-  deleteSerie: { execute: async (id: string) => { gravadas = gravadas.filter((s) => s.id !== id); } },
+  deleteSerie: { execute: async (id: string) => { falharOutra(gravadas.find((s) => s.id === id)!.sessaoExercicioId); gravadas = gravadas.filter((s) => s.id !== id); } },
   restaurarSerie: { execute: async (serie: (typeof gravadas)[number]) => { gravadas = [...gravadas, serie]; } },
   toggleExercicioRealizado: {
-    execute: async (id: string) => { exercicios = exercicios.map((e) => (e.id === id ? { ...e, realizado: !e.realizado } : e)); },
+    execute: async (id: string) => {
+      await porta;
+      falharOutra(id);
+      exercicios = exercicios.map((e) => (e.id === id ? { ...e, realizado: !e.realizado } : e));
+    },
   },
   sugerirProgressao: { executeLote: async () => new Map() },
   finalizarSessao: { execute: finalizar },
@@ -136,6 +144,7 @@ beforeEach(() => {
   falharGravacao = () => false;
   falharReleitura = false;
   erroDepoisDeGravar = false;
+  falharOutra = () => undefined;
   porta = null;
   finalizar = vi.fn(async () => undefined);
 });
@@ -293,6 +302,141 @@ describe('o banco acusa erro, mas a série entrou', () => {
   });
 });
 
+describe('espera e falha no exercício', () => {
+  const { esperaEsgotada: SEM_VEZ, removerSerie: ERRO_REMOVER, finalizar: ERRO_FINALIZAR, atualizarExercicios: ERRO_MARCAR } = ptBR.sessao.errors;
+  const AGUARDE = ptBR.sessao.common.salvandoAguarde;
+  const quantasVezes = (texto: string) => textos().filter((x) => x === texto).length;
+
+  it('"Próximo" mostra a espera; se não marcou como feito, fica no exercício com o motivo, e repetir segue', async () => {
+    await iniciar([exercicio('a', 'Supino'), exercicio('b', 'Remada')]);
+    await abrirCartao();
+    const abrirPorta = fecharPorta();
+    falharOutra = semVez;
+    await tocarSemEsperar('Próximo exercício');
+    expect(botao(AGUARDE).props).toMatchObject({ disabled: true, accessibilityState: { busy: true } });
+    await abrirPorta();
+    expect(textos()).toEqual(expect.arrayContaining(['Supino', SEM_VEZ]));
+    expect(textos()).not.toContain('Remada');
+
+    falharOutra = () => undefined;
+    await tocar('Próximo exercício');
+    expect(textos()).toContain('Remada');
+    expect(textos()).not.toContain(SEM_VEZ);
+    expect(feito('a')).toBe(true);
+  });
+
+  it('voltar enquanto "Próximo" marca o exercício cancela o avanço', async () => {
+    await iniciar([exercicio('a', 'Supino'), exercicio('b', 'Remada')]);
+    await abrirCartao();
+    const abrirPorta = fecharPorta();
+    await tocarSemEsperar('Próximo exercício');
+    await voltar();
+    await abrirPorta();
+    expect(todos('ExercicioCard')).toHaveLength(2);
+    expect(feito('a')).toBe(true);
+  });
+
+  it('"Concluir" que grava as séries mas não marca como feito avisa; repetir só marca', async () => {
+    await iniciar([exercicio('a', 'Supino')]);
+    await abrirCartao();
+    falharOutra = semVez;
+    await tocar('Concluir exercício');
+    await confirmar();
+    expect(textos()).toContain(SEM_VEZ);
+    falharOutra = () => undefined;
+    await tocar('Concluir exercício');
+    await confirmar();
+    expect([quantas('a'), feito('a')]).toEqual([3, true]);
+  });
+
+  it('"Finalizar" no exercício mostra a espera e, se falhar, o erro', async () => {
+    await iniciar([exercicio('a', 'Supino')]);
+    await abrirCartao();
+    await tocar('Registrar série');
+    let recusar!: (erro: Error) => void;
+    finalizar.mockImplementationOnce(() => new Promise((_, reject) => { recusar = reject; }));
+    await tocarSemEsperar('Finalizar sessão');
+    expect(botao(AGUARDE).props.disabled).toBe(true);
+    await act(async () => { recusar(new Error('disco cheio')); });
+    expect(textos()).toContain(ERRO_FINALIZAR);
+    expect(botao('Finalizar sessão').props.disabled).toBe(false);
+  });
+
+  it('apagar série que falha avisa no exercício; fechar o aviso não esconde a próxima falha, e ele não passa para outro', async () => {
+    await iniciar([exercicio('a', 'Supino'), exercicio('b', 'Remada')]);
+    await abrirCartao();
+    await tocar('Registrar série');
+    falharOutra = () => { throw new Error('disco cheio'); };
+    const apagar = () => act(async () => { await controle.onDeleteSerie(gravadas[0].id); });
+    await apagar();
+    expect(quantasVezes(ERRO_REMOVER)).toBe(1);
+    await tocar('Entendi');
+    expect(quantasVezes(ERRO_REMOVER)).toBe(0);
+    await apagar();
+    expect(quantasVezes(ERRO_REMOVER)).toBe(1);
+
+    await voltar();
+    expect(quantasVezes(ERRO_REMOVER)).toBe(1);
+    await abrirCartao(1);
+    expect(quantasVezes(ERRO_REMOVER)).toBe(0);
+  });
+
+  it('registrar sem conseguir a vez diz, uma vez só, que nada foi gravado; no lote que parou no meio, não diz', async () => {
+    await iniciar([exercicio('a', 'Supino')]);
+    await abrirCartao();
+    falharGravacao = semVez;
+    await tocar('Registrar série');
+    expect([quantasVezes(SEM_VEZ), quantasVezes(ERRO_SERIE)]).toEqual([1, 0]);
+
+    await tocar('Concluir exercício');
+    await confirmar();
+    expect([quantasVezes(SEM_VEZ), quantasVezes(ERRO_SERIES)]).toEqual([1, 1]);
+
+    falharGravacao = () => (quantas('a') === 1 ? semVez() : false);
+    await tocar('Concluir exercício');
+    await confirmar();
+    expect(quantas('a')).toBe(1);
+    expect([quantasVezes(SEM_VEZ), quantasVezes(ERRO_SERIES)]).toEqual([0, 1]);
+  });
+
+  it('bi-set: se só um foi marcado, avisa e fica; repetir marca o outro sem desmarcar o primeiro', async () => {
+    await iniciar([exercicio('a', 'Supino', { grupoId: 'g' }), exercicio('b', 'Remada', { grupoId: 'g' }), exercicio('c', 'Rosca')]);
+    await act(async () => { botao('Supino').props.onPress(); });
+    const abrirPorta = fecharPorta();
+    falharOutra = (id) => { if (id === 'b') semVez(); };
+    await tocarSemEsperar('Próximo exercício');
+    expect(botao(AGUARDE).props.disabled).toBe(true);
+    await abrirPorta();
+    expect(textos()).toContain(ERRO_MARCAR);
+    expect([feito('a'), feito('b')]).toEqual([true, false]);
+
+    falharOutra = () => undefined;
+    await tocar('Próximo exercício');
+    expect([feito('a'), feito('b')]).toEqual([true, true]);
+    expect(textos()).toContain('Rosca');
+  });
+
+  it('bi-set: apagar o par com falha em um tira da tela só a série que saiu do banco', async () => {
+    await iniciar([exercicio('a', 'Supino', { grupoId: 'g' }), exercicio('b', 'Remada', { grupoId: 'g' })]);
+    await act(async () => { botao('Supino').props.onPress(); });
+    await tocar('Registrar bi-set');
+    falharOutra = (id) => { if (id === 'b') throw new Error('disco cheio'); };
+    await act(async () => { await controle.onDeleteSeries(gravadas.map((s) => s.id)); });
+    expect(controle.detalhe!.exercicios.map((e) => e.series.length)).toEqual([0, 1]);
+    expect(textos()).toContain(ptBR.sessao.errors.removerSeries);
+  });
+
+  it('observação com espaço no fim não faz a série gravada parecer erro', async () => {
+    await iniciar([exercicio('a', 'Supino')]);
+    await abrirCartao();
+    await act(async () => { campoObs().props.onChangeText('pesado '); });
+    erroDepoisDeGravar = true;
+    await tocar('Registrar série');
+    expect(textos()).not.toContain(ERRO_SERIE);
+    expect(quantas('a')).toBe(1);
+  });
+});
+
 it('recusa com motivo próprio: a tela mostra esse motivo, não a mensagem genérica', async () => {
   await iniciar([exercicio('a', 'Supino')]);
   await abrirCartao();
@@ -409,8 +553,8 @@ describe('sair do exercício com a gravação em curso', () => {
     await abrirCartao();
     const abrirPorta = fecharPorta();
     await tocarSemEsperar('Registrar série');
-    await tocarSemEsperar('Próximo exercício');
-    await tocarSemEsperar('Próximo exercício');
+    const { onPress } = botao('Próximo exercício').props;
+    await act(async () => { onPress(); onPress(); });
     await abrirPorta();
 
     expect(textos()).toContain('Remada');

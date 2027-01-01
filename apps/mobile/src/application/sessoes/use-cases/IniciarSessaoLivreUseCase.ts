@@ -2,6 +2,7 @@ import { SessaoTreino, type SessaoTreinoPrimitives } from '../../../domain/sesso
 import { SessaoValidationError } from '../../../domain/sessoes/errors/SessaoValidationError';
 import type { SessaoTreinoRepository } from '../../../domain/sessoes/repositories/SessaoTreinoRepository';
 import type { TransactionPort } from '../../../domain/shared/ports/TransactionPort';
+import { naTransacao } from '../../shared/naTransacao';
 import { SessaoJaAtivaError } from '../errors/SessaoJaAtivaError';
 
 export interface IniciarSessaoLivreInput {
@@ -26,7 +27,11 @@ export class IniciarSessaoLivreUseCase {
    * @throws {SessaoJaAtivaError} ja existe uma sessao em andamento
    * @throws {SessaoValidationError} nome vazio ou com menos de 2 caracteres
    */
-  async execute(input: IniciarSessaoLivreInput): Promise<SessaoTreinoPrimitives> {
+  execute(input: IniciarSessaoLivreInput): Promise<SessaoTreinoPrimitives> {
+    return naTransacao(this.dependencies.database, () => this.executar(input));
+  }
+
+  private async executar(input: IniciarSessaoLivreInput): Promise<SessaoTreinoPrimitives> {
     const sessaoAtiva = await this.dependencies.sessaoTreinoRepository.findAtiva();
     if (sessaoAtiva) throw new SessaoJaAtivaError();
 
@@ -40,15 +45,7 @@ export class IniciarSessaoLivreUseCase {
       dataHoraInicio: this.dependencies.now(),
     });
 
-    const salvar = async () => {
-      await this.dependencies.sessaoTreinoRepository.save(sessao);
-    };
-
-    if (this.dependencies.database) {
-      await this.dependencies.database.withTransaction(salvar);
-    } else {
-      await salvar();
-    }
+    await this.dependencies.sessaoTreinoRepository.save(sessao);
 
     return sessao.toPrimitives();
   }

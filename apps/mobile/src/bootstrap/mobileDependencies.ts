@@ -172,7 +172,7 @@ import { generateId } from '../shared/utils/generateId';
 import { medidasDoPersonal, pesosDoPersonal } from '../ui/medidas/medidasDoPersonal';
 
 import { databaseClient } from './databaseClient';
-import { emTransacao, salvandoEmTransacao } from './emTransacao';
+import { emTransacao } from './emTransacao';
 
 const peitoPress = peitoPressJson as SeedFile;
 const peitoFly = peitoFlyJson as SeedFile;
@@ -887,8 +887,8 @@ export const mobileDependencies = {
         database: databaseClient,
       }),
       finalizarSessao: new FinalizarSessaoUseCase({
-        // Só o `save`: a finalização ainda fala com a rede, e isso não pode segurar o banco.
-        sessaoTreinoRepository: salvandoEmTransacao(databaseClient, sessaoTreinoRepository),
+        sessaoTreinoRepository,
+        database: databaseClient,
         now: () => new Date(),
         aoFinalizar: async (sessao) => {
           // O relatório do ciclo do personal acompanha o treino recém-terminado; não segura a finalização.

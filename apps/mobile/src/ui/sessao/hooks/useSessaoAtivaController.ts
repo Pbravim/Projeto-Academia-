@@ -22,6 +22,7 @@ import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exer
 import type { SessaoExercicioPrimitives,SubstituicaoMotivo } from '../../../domain/sessoes/entities/SessaoExercicio';
 import type { SessaoTreinoPrimitives } from '../../../domain/sessoes/entities/SessaoTreino';
 import { SessaoValidationError } from '../../../domain/sessoes/errors/SessaoValidationError';
+import { EsperaDaTransacaoEsgotadaError } from '../../../domain/shared/errors/EsperaDaTransacaoEsgotadaError';
 import type { AppLogger } from '../../../infrastructure/logging/AppLogger';
 import { generateId } from '../../../shared/utils/generateId';
 import { translate, useLocale } from '../../shared/i18n';
@@ -60,6 +61,10 @@ export interface SessaoAtivaControllerState {
   exerciciosCarregando?: boolean;
   showAddExercise: boolean;
   errorMessage: string | null;
+  /** Muda a cada erro, mesmo com texto igual: fechar o aviso de um não esconde o próximo. */
+  erroId?: number;
+  /** O erro é de registrar série, que a tela do exercício já mostra. */
+  erroNoFormulario?: boolean;
   feedbackMessage: string | null;
   isFinalizing: boolean;
   isCanceling: boolean;
@@ -76,9 +81,11 @@ export interface SessaoAtivaControllerState {
   onDeleteSeries: (serieIds: string[]) => Promise<void>;
   exclusoesPendentes?: ExclusaoPendente[];
   onDesfazerExclusao?: (id: string) => Promise<void>;
-  onUpdateSerie: (input: UpdateSerieInput) => Promise<void>;
-  onToggleRealizado: (sessaoExercicioId: string) => Promise<void>;
-  onToggleRealizadoGrupo: (sessaoExercicioIds: string[]) => Promise<void>;
+  /** `false` se não gravou. */
+  onUpdateSerie: (input: UpdateSerieInput) => Promise<boolean | void>;
+  /** `false` se não gravou. */
+  onToggleRealizado: (sessaoExercicioId: string) => Promise<boolean | void>;
+  onToggleRealizadoGrupo: (sessaoExercicioIds: string[]) => Promise<boolean | void>;
   onAddExercicio: (exercicioId: string) => Promise<void>;
   onToggleShowAddExercise: () => void;
   onFinalizar: () => Promise<void>;
@@ -100,7 +107,12 @@ export function useSessaoAtivaController(
   const [sugestoes, setSugestoes] = useState<Record<string, SugestaoProgressao | null>>({});
   const [allExercises, setAllExercises] = useState<ExercisePrimitives[]>([]);
   const [showAddExercise, setShowAddExercise] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [erro, setErro] = useState<{ id: number; texto: string | null; noFormulario: boolean }>({ id: 0, texto: null, noFormulario: false });
+  /** `noFormulario`: a tela do exercício já mostra este erro junto ao botão de registrar. */
+  const setErrorMessage = (texto: string | null, noFormulario = false) => setErro((antes) => ({ id: antes.id + 1, texto, noFormulario }));
+  /** Se a vez no banco não chegou, a mensagem diz que nada foi gravado; senão, é a de `chave`. */
+  const textoDaFalha = (error: unknown, chave: string) =>
+    translate(locale, error instanceof EsperaDaTransacaoEsgotadaError ? 'sessao.errors.esperaEsgotada' : chave);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [isFinalizing, setIsFinalizing] = useState(false);
   const [isCanceling, setIsCanceling] = useState(false);
@@ -225,8 +237,9 @@ export function useSessaoAtivaController(
       const serie = d.exercicios.flatMap((ex) => ex.series).find((s) => s.id === id);
       // Com outros valores, o que está lá é a tentativa anterior: a correção da pessoa não entrou.
       const campos = ['cargaKg', 'repeticoes', 'duracaoSegundos', 'distanciaMetros', 'intensidade', 'observacao'] as const;
+      const gravado = (valor?: string | number | null) => (typeof valor === 'string' ? valor.trim() : valor) || null;
       const degraus = (lista: { cargaKg?: number | null; repeticoes?: number | null }[] = []) => lista.map((x) => `${x.cargaKg}x${x.repeticoes}`).join();
-      const igual = serie && campos.every((campo) => (serie[campo] || null) === (input[campo] || null)) && degraus(serie.segmentos) === degraus(input.segmentos);
+      const igual = serie && campos.every((campo) => gravado(serie[campo]) === gravado(input[campo])) && degraus(serie.segmentos) === degraus(input.segmentos);
       return igual ? serie : null;
     } catch {
       return null;
@@ -275,9 +288,9 @@ export function useSessaoAtivaController(
       return true;
     } catch (error) {
       dependencies.logger.error('sessao_ativa.registrar_serie_failed', error);
-      const erro = error instanceof SessaoValidationError ? error.message : translate(locale, 'sessao.errors.registrarSerie');
-      setErrorMessage(erro);
-      return { erro };
+      const texto = error instanceof SessaoValidationError ? error.message : textoDaFalha(error, 'sessao.errors.registrarSerie');
+      setErrorMessage(texto, true);
+      return { erro: texto };
     }
   };
 
@@ -289,7 +302,9 @@ export function useSessaoAtivaController(
       for (const input of pedidas) novas.push(await registrarUma(input));
     } catch (error) {
       dependencies.logger.error('sessao_ativa.registrar_series_lote_failed', error);
-      setErrorMessage(translate(locale, 'sessao.errors.registrarSeries'));
+      // O formulário diz que o lote falhou; se nem a primeira série entrou por falta de vez, o aviso diz isso também.
+      const semVez = error instanceof EsperaDaTransacaoEsgotadaError && novas.length === 0;
+      setErrorMessage(translate(locale, semVez ? 'sessao.errors.esperaEsgotada' : 'sessao.errors.registrarSeries'), !semVez);
     }
     // Com falha no meio, as que entraram no banco aparecem na tela: tentar de novo grava só o resto.
     if (novas.length > 0) await mostrarSeriesDoLote(pedidas.slice(0, novas.length), novas);
@@ -364,6 +379,16 @@ export function useSessaoAtivaController(
     ? (detalhe?.exercicios ?? []).flatMap((ex) => ex.series).filter((s) => serieIds.includes(s.id))
     : []);
 
+  /** Mostra o erro se algum pedido falhou. Devolve `true` se todos deram certo. */
+  const avisarFalhas = (resultados: PromiseSettledResult<unknown>[], evento: string, chave: string): boolean => {
+    const falhas = resultados.filter((resultado) => resultado.status === 'rejected');
+    if (falhas.length === 0) return true;
+    falhas.forEach(({ reason }) => dependencies.logger.error(`sessao_ativa.${evento}`, reason));
+    // "Nada foi gravado" só vale se nenhum entrou.
+    setErrorMessage(falhas.length === resultados.length ? textoDaFalha(falhas[0].reason, chave) : translate(locale, chave));
+    return false;
+  };
+
   const onDeleteSerie = async (serieId: string) => {
     setErrorMessage(null);
     const retrato = retratoDasSeries([serieId]);
@@ -373,24 +398,22 @@ export function useSessaoAtivaController(
       exclusoes.registrar(retrato);
     } catch (error) {
       dependencies.logger.error('sessao_ativa.delete_serie_failed', error);
-      setErrorMessage(translate(locale, 'sessao.errors.removerSerie'));
+      setErrorMessage(textoDaFalha(error, 'sessao.errors.removerSerie'));
     }
   };
 
   const onDeleteSeries = async (serieIds: string[]) => {
     setErrorMessage(null);
     const retrato = retratoDasSeries(serieIds);
-    try {
-      await Promise.all(serieIds.map((id) => dependencies.deleteSerie.execute(id)));
-      removerSeriesDoEstado(new Set(serieIds));
-      exclusoes.registrar(retrato);
-    } catch (error) {
-      dependencies.logger.error('sessao_ativa.delete_series_failed', error);
-      setErrorMessage(translate(locale, 'sessao.errors.removerSeries'));
-    }
+    // Cada série é uma transação: se só uma falhar, as outras saíram do banco e têm de sair da tela.
+    const resultados = await Promise.allSettled(serieIds.map((id) => dependencies.deleteSerie.execute(id)));
+    const apagadas = new Set(serieIds.filter((_, i) => resultados[i].status === 'fulfilled'));
+    removerSeriesDoEstado(apagadas);
+    exclusoes.registrar(retrato.filter((serie) => apagadas.has(serie.id)));
+    avisarFalhas(resultados, 'delete_series_failed', 'sessao.errors.removerSeries');
   };
 
-  const onToggleRealizado = async (sessaoExercicioId: string) => {
+  const onToggleRealizado = async (sessaoExercicioId: string): Promise<boolean> => {
     setErrorMessage(null);
     try {
       await dependencies.toggleExercicioRealizado.execute(sessaoExercicioId);
@@ -398,24 +421,23 @@ export function useSessaoAtivaController(
         ...ex,
         sessaoExercicio: { ...ex.sessaoExercicio, realizado: !ex.sessaoExercicio.realizado },
       }));
+      return true;
     } catch (error) {
       dependencies.logger.error('sessao_ativa.toggle_realizado_failed', error);
-      setErrorMessage(translate(locale, 'sessao.errors.atualizarExercicio'));
+      setErrorMessage(textoDaFalha(error, 'sessao.errors.atualizarExercicio'));
+      return false;
     }
   };
 
-  const onToggleRealizadoGrupo = async (sessaoExercicioIds: string[]) => {
+  const onToggleRealizadoGrupo = async (sessaoExercicioIds: string[]): Promise<boolean> => {
     setErrorMessage(null);
-    try {
-      await Promise.all(sessaoExercicioIds.map((id) => dependencies.toggleExercicioRealizado.execute(id)));
-      patchExercicios(new Set(sessaoExercicioIds), (ex) => ({
-        ...ex,
-        sessaoExercicio: { ...ex.sessaoExercicio, realizado: !ex.sessaoExercicio.realizado },
-      }));
-    } catch (error) {
-      dependencies.logger.error('sessao_ativa.toggle_realizado_grupo_failed', error);
-      setErrorMessage(translate(locale, 'sessao.errors.atualizarExercicios'));
-    }
+    const resultados = await Promise.allSettled(sessaoExercicioIds.map((id) => dependencies.toggleExercicioRealizado.execute(id)));
+    // Só os que mudaram no banco: repetir o pedido com os outros desmarcaria o que já foi marcado.
+    patchExercicios(new Set(sessaoExercicioIds.filter((_, i) => resultados[i].status === 'fulfilled')), (ex) => ({
+      ...ex,
+      sessaoExercicio: { ...ex.sessaoExercicio, realizado: !ex.sessaoExercicio.realizado },
+    }));
+    return avisarFalhas(resultados, 'toggle_realizado_grupo_failed', 'sessao.errors.atualizarExercicios');
   };
 
   const onAddExercicio = async (exercicioId: string) => {
@@ -429,7 +451,7 @@ export function useSessaoAtivaController(
       if (error instanceof ExercicioJaNaSessaoError) {
         setErrorMessage(error.message);
       } else {
-        setErrorMessage(translate(locale, 'sessao.errors.adicionarExercicio'));
+        setErrorMessage(textoDaFalha(error, 'sessao.errors.adicionarExercicio'));
       }
     }
   };
@@ -453,7 +475,7 @@ export function useSessaoAtivaController(
       onFinalizado(detalheCompleto, decisao);
     } catch (error) {
       dependencies.logger.error('sessao_ativa.finalizar_failed', error);
-      setErrorMessage(translate(locale, 'sessao.errors.finalizar'));
+      setErrorMessage(textoDaFalha(error, 'sessao.errors.finalizar'));
       setIsFinalizing(false);
     }
   };
@@ -466,7 +488,7 @@ export function useSessaoAtivaController(
       onCancelado();
     } catch (error) {
       dependencies.logger.error('sessao_ativa.cancelar_failed', error);
-      setErrorMessage(translate(locale, 'sessao.errors.cancelar'));
+      setErrorMessage(textoDaFalha(error, 'sessao.errors.cancelar'));
     } finally {
       setIsCanceling(false);
     }
@@ -500,7 +522,7 @@ export function useSessaoAtivaController(
       await loadDetalhe();
     } catch (error) {
       dependencies.logger.error('sessao_ativa.substituir_exercicio_failed', error);
-      setErrorMessage(translate(locale, 'sessao.errors.substituir'));
+      setErrorMessage(textoDaFalha(error, 'sessao.errors.substituir'));
     }
   };
 
@@ -517,7 +539,7 @@ export function useSessaoAtivaController(
       return true;
     } catch (error) {
       dependencies.logger.error('sessao_ativa.registrar_segmento_failed', error);
-      setErrorMessage(translate(locale, 'sessao.errors.registrarSegmento'));
+      setErrorMessage(textoDaFalha(error, 'sessao.errors.registrarSegmento'));
       return false;
     }
   };
@@ -529,7 +551,7 @@ export function useSessaoAtivaController(
       await loadDetalhe();
     } catch (error) {
       dependencies.logger.error('sessao_ativa.remover_segmento_failed', error);
-      setErrorMessage(translate(locale, 'sessao.errors.removerSegmento'));
+      setErrorMessage(textoDaFalha(error, 'sessao.errors.removerSegmento'));
     }
   };
 
@@ -540,11 +562,11 @@ export function useSessaoAtivaController(
       await loadDetalhe();
     } catch (error) {
       dependencies.logger.error('sessao_ativa.atualizar_metodo_failed', error);
-      setErrorMessage(translate(locale, 'sessao.errors.atualizarTecnica'));
+      setErrorMessage(textoDaFalha(error, 'sessao.errors.atualizarTecnica'));
     }
   };
 
-  const onUpdateSerie = async (input: UpdateSerieInput) => {
+  const onUpdateSerie = async (input: UpdateSerieInput): Promise<boolean> => {
     setErrorMessage(null);
     try {
       await dependencies.updateSerie.execute(input);
@@ -572,13 +594,15 @@ export function useSessaoAtivaController(
               ),
             },
       );
+      return true;
     } catch (error) {
       dependencies.logger.error('sessao_ativa.update_serie_failed', error);
       if (error instanceof SessaoValidationError) {
         setErrorMessage(error.message);
       } else {
-        setErrorMessage(translate(locale, 'sessao.errors.atualizarSerie'));
+        setErrorMessage(textoDaFalha(error, 'sessao.errors.atualizarSerie'));
       }
+      return false;
     }
   };
 
@@ -588,7 +612,9 @@ export function useSessaoAtivaController(
     availableExercises,
     exerciciosCarregando,
     showAddExercise,
-    errorMessage,
+    errorMessage: erro.texto,
+    erroId: erro.id,
+    erroNoFormulario: erro.noFormulario,
     feedbackMessage,
     isFinalizing,
     isCanceling,

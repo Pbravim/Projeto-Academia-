@@ -169,8 +169,11 @@ export function useTreinoListController(
     }
   };
 
+  /** O estado só desabilita o botão no próximo render; um segundo toque antes disso criaria outra cópia. */
+  const duplicandoRef = useRef(false);
   const onDuplicate = async (id: string) => {
-    if (duplicandoId) return;
+    if (duplicandoRef.current) return;
+    duplicandoRef.current = true;
     setDuplicandoId(id);
     setErrorMessage(null);
     setFeedbackMessage(null);
@@ -184,6 +187,7 @@ export function useTreinoListController(
       dependencies.logger.error('treino_list.duplicate_failed', error, { id });
       setErrorMessage(translate(locale, 'treinos.list.errors.duplicate'));
     } finally {
+      duplicandoRef.current = false;
       setDuplicandoId(null);
     }
   };
