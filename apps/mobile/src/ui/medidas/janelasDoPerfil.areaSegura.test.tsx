@@ -57,7 +57,9 @@ describe('janelas do Perfil entre as barras do sistema', () => {
     const fundo = janela.findAll((n) => (n.type as unknown) === 'View')[0];
     expect(estilo(fundo.props.style).paddingTop).toBe(52);
     const rolagem = fundo.findAll((n) => (n.type as unknown) === 'ScrollView')[0];
-    expect(estilo(rolagem.props.contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(48 + 16);
+    // A margem dos botões do sistema é aplicada uma vez só, pela janela.
+    expect(estilo(fundo.props.style).paddingBottom).toBe(48 + 4);
+    expect(estilo(rolagem.props.contentContainerStyle).paddingBottom).toBe(24);
     expect(janela.props).toMatchObject({ statusBarTranslucent: true, navigationBarTranslucent: true });
   });
 });

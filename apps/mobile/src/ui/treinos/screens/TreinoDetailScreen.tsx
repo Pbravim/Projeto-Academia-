@@ -206,8 +206,7 @@ export function TreinoDetailScreen({
     return tudoSalvo;
   };
   const performSave = async (aoVoltar: boolean) => {
-    const mudou = temAlteracoes();
-    if (await salvarRecomendacoes() || (aoVoltar && !mudou)) onBack();
+    if (await salvarRecomendacoes()) onBack();
     else if (aoVoltar) setAvisarSaida(true); // Quem quer sair não fica preso a um salvamento que falha.
   };
   const comecar = async () => {
@@ -223,9 +222,10 @@ export function TreinoDetailScreen({
     if (treinoExercicios.length === 0) { onBack(); return; }
 
     const sessaoAtiva = await getSessaoAtiva();
+    // Voltar sem alterações não grava nada nem mexe na sessão (#121).
+    if (aoVoltar && !temAlteracoes()) { onBack(); return; }
     if (sessaoAtiva) {
-      // #121: voltar sem alterações não mexe na sessão; com alterações, dá para descartá-las.
-      if (aoVoltar && !temAlteracoes()) { onBack(); return; }
+      // Com alterações, dá para descartá-las.
       setSessaoConflito({ id: sessaoAtiva.id, nome: sessaoAtiva.treinoNomeSnapshot, aoVoltar });
       return;
     }

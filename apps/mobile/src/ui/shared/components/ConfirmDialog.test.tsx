@@ -12,6 +12,7 @@ const host = vi.hoisted(
 vi.mock('react-native', () => ({
   Modal: host('Modal'),
   Pressable: host('Pressable'),
+  ScrollView: host('ScrollView'),
   Text: host('Text'),
   View: host('View'),
   StyleSheet: { create: (s: unknown) => s },

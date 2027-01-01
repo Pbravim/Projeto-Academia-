@@ -344,7 +344,7 @@ describe('BiSetDetalheScreen', () => {
     await act(async () => { digitarBtns[0].props.onPress(); });
     const cargaInput = renderer.root.findAllByType('TextInput' as never)[0];
     await act(async () => { cargaInput.props.onChangeText('55'); });
-    const plusBtn = pressableWithText(renderer, '+2.5')!;
+    const plusBtn = pressableWithText(renderer, '+2,5')!;
     await act(async () => { plusBtn.props.onPress(); });
     const rolarBtn = renderer.root.findAll((n) => n.type === 'Pressable' && extractText(n.props.children).includes('sessao.common.rolar'))[0];
     await act(async () => { rolarBtn.props.onPress(); });

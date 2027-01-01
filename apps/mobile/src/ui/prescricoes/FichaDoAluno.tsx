@@ -25,15 +25,10 @@ export function CartaoDaFicha({ ficha, local, naoLida, onPress }: {
   const periodo = periodoDaFicha(ficha, locale, texto);
   const resumo = resumoDaFicha(ficha, local?.grupos ?? [], locale, texto);
   const envio = envioDaFicha(ficha, locale, texto);
-  const uso = usoDaFicha(local, locale, texto);
-  const nome = [ficha.nome, ficha.autor.nome].filter(Boolean).join(' · ');
-  return (
+  const uso = usoDaFicha(local, locale, texto);  return (
     <Pressable accessibilityRole="button" accessibilityLabel={[ficha.nome, selo, ficha.objetivo, periodo, resumo, envio, uso].filter(Boolean).join('. ')}
       onPress={onPress} style={({ pressed }) => [styles.cartao, pressed ? styles.pressionado : null]}>
-      <View style={styles.textos}>
-        {/* O nome do botão, fora da tela: o personal já aparece na linha do envio. */}
-        <Text style={styles.oculto}>{nome}</Text>
-        {selo ? <Text style={styles.selo}>{selo}</Text> : null}
+      <View style={styles.textos}>        {selo ? <Text style={styles.selo}>{selo}</Text> : null}
         <Text style={styles.nome}>{ficha.nome}</Text>
         {ficha.objetivo ? <Text numberOfLines={2} style={styles.objetivo}>{ficha.objetivo}</Text> : null}
         {periodo ? <Text style={styles.objetivo}>{periodo}</Text> : null}
@@ -99,9 +94,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       borderRadius: 20, borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.card,
     },
     pressionado: { opacity: c.pressedOpacity },
-    textos: { flex: 1, minWidth: 0, gap: 4 },
-    oculto: { position: 'absolute', width: 1, height: 1, opacity: 0 },
-    selo: { color: c.accentInk, fontSize: 12, fontWeight: '700' },
+    textos: { flex: 1, minWidth: 0, gap: 4 },    selo: { color: c.accentInk, fontSize: 12, fontWeight: '700' },
     nome: { color: c.textPrimary, fontSize: 16, fontWeight: '800' },
     objetivo: { color: c.textPrimary, fontSize: 14, lineHeight: 20 },
     apoio: { color: c.textSecondary, fontSize: 14, lineHeight: 20 },

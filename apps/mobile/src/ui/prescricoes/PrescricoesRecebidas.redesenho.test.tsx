@@ -50,9 +50,9 @@ describe('fichas recebidas redesenhadas', () => {
     await montar(ficha);
     expect(textos()).toEqual(expect.arrayContaining(['Ficha nova', 'Peito · 1 exercício · 4 séries', 'Enviada em 28/11/2026 por Marina']));
     expect(textos()).toContain('Ficha nova · Treino A');
-    await tocar('Treino A · Marina');
+    await tocar('Treino A');
     await tocar('Voltar');
-    expect(textos()).toContain('Treino A · Marina');
+    expect(textos()).toContain('Treino A');
     expect(textos()).not.toContain('Ficha nova');
   });
 
@@ -66,7 +66,7 @@ describe('fichas recebidas redesenhadas', () => {
 
   it('abre o detalhe com iniciar antes dos exercícios e arquivar no fim, sem o nome do próprio aluno', async () => {
     await montar(ficha);
-    await tocar('Treino A · Marina');
+    await tocar('Treino A');
     const lidos = textos();
     const ordem = ['Ficha do personal', 'Versão 1', 'Iniciar sessão', 'Supino', 'Histórico desta ficha', 'Arquivar ficha'].map((item) => lidos.indexOf(item));
     expect(ordem).not.toContain(-1);
@@ -82,7 +82,7 @@ describe('fichas recebidas redesenhadas', () => {
     await montar({ ...ficha, objetivo: 'Ganhar força no supino', vigenciaInicio: '2020-01-05', vigenciaFim: '2020-02-01' });
     const esperados = ['Ganhar força no supino', 'De 05/01/2020 a 01/02/2020'];
     expect(textos()).toEqual(expect.arrayContaining(esperados));
-    await tocar('Treino A · Marina');
+    await tocar('Treino A');
     expect(textos()).toEqual(expect.arrayContaining([...esperados, 'Para que serve']));
   });
 });

@@ -157,7 +157,7 @@ describe('Fichas conectadas no app', () => {
     await montar(<SubstituirFichaPlanejada dia={hoje} fichaOriginal={ficha} treinosLocais={[]}
       acoes={{ propostas, fichas: () => prescricoes.recebidas(), porTreinoLocal: plano.substituirPorTreinoLocal.bind(plano) }} onClose={fechar} />);
     expect(textoVisivel('Confirmar sugestão · Outro dia · Marina')).toBe(false);
-    expect(textoVisivel('Treino A · Marina')).toBe(false);
+    expect(textoVisivel('Treino A')).toBe(false);
     await tocar('Confirmar sugestão · Treino B · Marina');
     expect(await plano.getDiasConectados()).toEqual({ [hoje]: proposto });
     expect(fechar).toHaveBeenCalledOnce();
@@ -259,7 +259,7 @@ describe('Fichas conectadas no app', () => {
     const { conta } = montarConta();
     await montar(<PrescricoesRecebidas api={api} conta={conta} />);
     await tocar('Fichas recebidas');
-    await tocar('Treino A · Marina');
+    await tocar('Treino A');
     expect(textoVisivel('Apoie as costas.')).toBe(true);
     expect(fetchFn.mock.calls.some(([url]) => String(url).endsWith(caminhoMidia))).toBe(false);
     await tocar('Abrir mídia · Supino');
@@ -337,7 +337,7 @@ describe('Fichas conectadas no app', () => {
     await montar(<PrescricoesRecebidas api={offline} conta={conta} />);
     await tocar('Fichas recebidas');
     conectada = false;
-    await tocar('Treino A · Marina');
+    await tocar('Treino A');
     await tocar('Iniciar sessão');
     await digitar('Supino · 1 · Repetições', '8');
     await tocar('Registrar sessão');
@@ -402,7 +402,7 @@ describe('Fichas conectadas no app', () => {
     const { conta } = montarConta();
     await montar(<PrescricoesRecebidas api={api} conta={conta} />);
     await tocar('Fichas recebidas');
-    await tocar('Treino A · Marina');
+    await tocar('Treino A');
     expect(textoVisivel('Versão 1')).toBe(true);
     await tocar('Iniciar sessão');
     expect(textoVisivel('Versão 2')).toBe(true);
@@ -445,7 +445,7 @@ describe('Fichas conectadas no app', () => {
     const { conta, trocar } = montarConta();
     await montar(<PrescricoesRecebidas api={api} conta={conta} />);
     await tocar('Fichas recebidas');
-    await tocar('Treino A · Marina');
+    await tocar('Treino A');
     await tocar('Retomar sessão');
     expect(textoVisivel('Sessão em andamento')).toBe(true);
     await act(async () => trocar(null));
@@ -486,7 +486,7 @@ describe('Fichas conectadas no app', () => {
     });
     await montar(<PrescricoesRecebidas api={api} conta={montarConta().conta} />);
     await tocar('Fichas recebidas');
-    await tocar('Treino A · Marina');
+    await tocar('Treino A');
     await tocar('Iniciar sessão');
     expect(textoVisivel('Não foi possível consultar agora. Confira a conexão e tente novamente.')).toBe(true);
     await tocar('Iniciar sessão');

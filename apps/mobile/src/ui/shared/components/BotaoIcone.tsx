@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
-import { Pressable, type StyleProp, StyleSheet, Text, type ViewStyle } from 'react-native';
+import { Pressable, type StyleProp, StyleSheet, type ViewStyle } from 'react-native';
 
 import { useTheme } from '../theme';
 
@@ -21,13 +21,9 @@ export function BotaoIcone({ icone, rotulo, onPress, cor, disabled = false, expa
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={rotulo} accessibilityState={{ disabled, expanded: expandido }}
       disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.botao, style, pressed ? { opacity: pressedOpacity } : null]}>
-      <Ionicons name={icone} size={24} color={cor} />
-      <Text style={styles.rotulo}>{rotulo}</Text>
-    </Pressable>
+      <Ionicons name={icone} size={24} color={cor} />    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  botao: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  rotulo: { position: 'absolute', width: 1, height: 1, opacity: 0 },
-});
+  botao: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },});

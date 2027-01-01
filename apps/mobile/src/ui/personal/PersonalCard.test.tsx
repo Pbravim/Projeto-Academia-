@@ -87,7 +87,7 @@ describe('PersonalCard', () => {
     expect(tela.textos()).toEqual(expect.arrayContaining(['Seu personal', 'Há novidade nas suas fichas.']));
     await tela.tocar('Fichas recebidas');
     expect(tela.textos()).toContain('Ficha atualizada');
-    await tela.tocar('Treino A · Marina');
+    await tela.tocar('Treino A');
     await tela.tocar('Iniciar sessão');
     expect(iniciar).toHaveBeenCalledWith('ficha-1');
     expect(abrir).toHaveBeenCalledTimes(1);
@@ -121,9 +121,9 @@ describe('entradas do personal na aba Treinos', () => {
     const tela = await montar(<PrescricoesRecebidas api={apiDasFichas() as never} conta={conta} />);
     const voltar = () => act(async () => { tela.nos('Modal')[0].props.onRequestClose(); });
     await tela.tocar('Fichas recebidas');
-    await tela.tocar('Treino A · Marina');
+    await tela.tocar('Treino A');
     await voltar();
-    expect(tela.textos()).toContain('Treino A · Marina');
+    expect(tela.textos()).toContain('Treino A');
     await voltar();
     expect(tela.nos('Modal')).toHaveLength(0);
   });

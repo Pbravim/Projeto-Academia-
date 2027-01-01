@@ -52,7 +52,7 @@ describe('aprovação e download de peça com o cliente real', () => {
     const api = montar(fetchFn);
     await act(async () => { ui = TestRenderer.create(<PecasDivulgacaoAcompanhamento api={api} papel="aluno" />); });
     expect(fetchFn).not.toHaveBeenCalled();
-    await tocar('Abrir · Peças para minha aprovação');
+    await tocar('Abrir · Divulgação para minha aprovação');
     const caixas = ui.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'checkbox');
     expect(caixas.map(({ props }) => props.accessibilityState.checked)).toEqual([false, false]);
     await act(async () => { caixas[0].props.onPress(); });
@@ -109,9 +109,9 @@ describe('aprovação e download de peça com o cliente real', () => {
     for (const papel of ['personal', 'aluno'] as const) {
       const fetchFn = vi.fn<typeof fetch>(async () => Response.json([revogada]));
       await act(async () => { ui = TestRenderer.create(<PecasDivulgacaoAcompanhamento api={montar(fetchFn)} papel={papel} />); });
-      await tocar(papel === 'aluno' ? 'Abrir · Peças para minha aprovação' : 'Abrir · Minhas peças de divulgação');
+      await tocar(papel === 'aluno' ? 'Abrir · Divulgação para minha aprovação' : 'Abrir · Minhas peças de divulgação');
       expect(textos()).toContain('Autorização revogada.');
-      expect(rotulosDosBotoes()).toEqual(['Fechar · ' + (papel === 'aluno' ? 'Peças para minha aprovação' : 'Minhas peças de divulgação'), 'Atualizar peças']);
+      expect(rotulosDosBotoes()).toEqual(['Fechar · ' + (papel === 'aluno' ? 'Divulgação para minha aprovação' : 'Minhas peças de divulgação'), 'Atualizar peças']);
       expect(ui.root.findAll((node) => String(node.type) === 'TextInput')).toHaveLength(0);
       await act(async () => { ui.unmount(); });
     }

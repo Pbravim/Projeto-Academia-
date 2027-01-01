@@ -151,7 +151,7 @@ describe('DashboardScreen', () => {
     expect(onGerenciarSessoes).toHaveBeenCalledWith(null, 'dashboard.home.sessoesLivres');
   });
 
-  it('grupo com treino: keyExtractor usa treinoId e "ver evolução" chama onVerEvolucao', async () => {
+  it('grupo com treino: keyExtractor usa o nome do treino e"ver evolução" chama onVerEvolucao', async () => {
     const onVerEvolucao = vi.fn();
     const grupoLivre = {
       treinoId: null, treinoNome: '',
@@ -172,7 +172,7 @@ describe('DashboardScreen', () => {
 
     const flatList = renderer.root.findByType('FlatList');
     expect(flatList.props.keyExtractor(grupoLivre)).toBe('__livres__');
-    expect(flatList.props.keyExtractor(grupoComTreino)).toBe('tr-1');
+    expect(flatList.props.keyExtractor(grupoComTreino)).toBe('Treino A');
 
     const rendered = flatList.props.renderItem({ item: grupoComTreino });
     let cardRenderer!: ReactTestRenderer;

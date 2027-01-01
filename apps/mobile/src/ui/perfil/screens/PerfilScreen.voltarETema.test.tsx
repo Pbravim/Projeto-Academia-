@@ -54,7 +54,7 @@ const voltar = async () => {
   await act(async () => { fechou = pilha.fecharTopo(); });
   return fechou;
 };
-const icone = () => r.root.find((n) => n.type === ('Text' as never) && n.props.children === '⚖');
+const icone = () => r.root.find((n) => n.type === ('Ionicons' as never) && n.props.name === 'scale-outline' && n.props.size === 22);
 const linhaDoPeso = () => {
   let no = icone().parent;
   while (no && no.type !== ('Pressable' as never)) no = no.parent;
@@ -98,7 +98,7 @@ it('as opções de tema têm alvo de toque de pelo menos 44 de altura', async ()
 
 describe('PerfilScreen — balança do cartão Peso', () => {
   it('usa a cor de texto do tema (sem cor, saía preta sobre o cartão escuro)', () => {
-    expect(icone().props.style.color).toBe('textPrimary');
+    expect(icone().props.color).toBe('textPrimary');
   });
 
   it('os ícones do seletor de tema também usam cor do tema (o sol saía preto no escuro)', async () => {

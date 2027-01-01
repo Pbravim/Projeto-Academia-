@@ -468,7 +468,7 @@ export function BiSetDetalheScreen({
                             disabled={isSubmitting}
                             style={({ pressed }) => [styles.adjustBtn, pressed ? { opacity: 0.6 } : null]}
                           >
-                            <Text style={styles.adjustBtnText}>{delta > 0 ? `+${delta}` : delta}</Text>
+                            <Text style={styles.adjustBtnText}>{`${delta > 0 ? '+' : ''}${formatNumber(delta, locale)}`}</Text>
                           </Pressable>
                         ))}
                       </View>

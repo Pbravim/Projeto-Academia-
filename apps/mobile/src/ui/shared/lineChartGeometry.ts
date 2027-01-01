@@ -21,7 +21,6 @@ export interface ChartGeometry {
   gridYs: number[];
   yLabels: { text: string; y: number }[];
   xLabels: { text: string; x: number }[];
-  maxIndex: number;
   /** Linha da série secundária (ex.: média móvel), na mesma escala; só existe quando a série é passada. */
   secondaryPath?: string;
 }
@@ -80,7 +79,7 @@ export function buildChartGeometry(
 
   const xLabels = selectXLabelIndexes(points).map((i) => ({ text: points[i].label, x: getX(i) }));
 
-  const geometry: ChartGeometry = { linePath, areaPath, dots, gridYs, yLabels, xLabels, maxIndex: lastMaxIndex(vals) };
+  const geometry: ChartGeometry = { linePath, areaPath, dots, gridYs, yLabels, xLabels };
   if (secondaryValues) {
     // Alinhada por índice com `points`; posição sem valor (null) é pulada, nunca tratada como zero.
     const secondaryDots = secondaryValues
@@ -94,14 +93,6 @@ export function buildChartGeometry(
 export function selectXLabelIndexes(points: ChartPoint[]): number[] {
   if (points.length <= 5) return points.map((_, i) => i);
   return [0, Math.floor((points.length - 1) / 2), points.length - 1];
-}
-
-export function lastMaxIndex(vals: number[]): number {
-  let idx = 0;
-  for (let i = 0; i < vals.length; i++) {
-    if (vals[i] >= vals[idx]) idx = i;
-  }
-  return idx;
 }
 
 /** O recorde é a primeira vez que o maior valor apareceu: repetir a marca não é recorde novo. */

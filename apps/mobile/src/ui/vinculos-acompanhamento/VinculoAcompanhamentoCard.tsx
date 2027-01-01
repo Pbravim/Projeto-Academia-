@@ -23,8 +23,6 @@ type ClienteSessoes = Pick<VinculoAcompanhamentoApi, 'consultarCompartilhamento'
 
 export function VinculoAcompanhamentoCard({ registro, resumo, avaliacoes, chat, compartilhamento, itens, pecasDivulgacao, atendimentoSuspenso, relatoriosCiclo }: {
   registro: RegistroVinculoAcompanhamento;
-  /** Sem efeito: encerrar passou para `EncerrarVinculos`. Fica só porque `AvaliacoesVinculo.test.tsx` ainda a informa. */
-  onEncerrar?: unknown;
   resumo?: ResumoAcompanhamentoClient;
   avaliacoes?: AvaliacoesClient;
   chat?: ChatClient;
