@@ -221,7 +221,7 @@ function TreinoDetailView({
       {...controller}
       acaoDeCompartilhar={codigos?.compartilhar(treino.id, temPendencias)}
       registrarPendencias={registrarPendencias}
-      onComecar={onComecarTreino && (() => onComecarTreino(treino.id))}
+      onComecar={onComecarTreino && !treino.arquivado ? () => onComecarTreino(treino.id) : undefined}
     />
   );
 }

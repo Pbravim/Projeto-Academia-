@@ -32,12 +32,18 @@ interface Props {
   cartaoDoPersonal?: (mostrarSessaoIniciada: () => void) => ReactNode;
   /** Uma sessão começou (`true`) ou não há nenhuma em andamento (`false`). */
   onSessaoAtivaMudou?: (emAndamento: boolean) => void;
+  /** Entrega como reler qual sessão está aberta, para quem começa ou cancela uma fora desta aba. */
+  registrarReleitura?: (reler: (() => Promise<void>) | null) => void;
 }
 
-export function SessaoFeature({ dependencies, onGoToTreinos, cartaoDoPersonal, onSessaoAtivaMudou }: Props) {
+export function SessaoFeature({ dependencies, onGoToTreinos, cartaoDoPersonal, onSessaoAtivaMudou, registrarReleitura }: Props) {
   const controller = useSessaoFeatureController(dependencies.feature);
   const emAndamento = controller.view === 'ativa';
   useEffect(() => { onSessaoAtivaMudou?.(emAndamento); }, [emAndamento, onSessaoAtivaMudou]);
+  useEffect(() => {
+    registrarReleitura?.(async () => { await controller.onSessaoIniciadaFora?.(); });
+    return () => registrarReleitura?.(null);
+  });
 
   if (controller.view === 'loading') {
     return <LoadingScreen />;
@@ -67,6 +73,7 @@ export function SessaoFeature({ dependencies, onGoToTreinos, cartaoDoPersonal, o
   if (controller.view === 'ativa' && controller.sessaoAtiva) {
     return (
       <SessaoAtivaView
+        key={controller.sessaoAtiva.id}
         sessao={controller.sessaoAtiva}
         dependencies={dependencies.ativa}
         getHistoricoAnterior={dependencies.getHistoricoAnterior}
@@ -81,12 +88,13 @@ export function SessaoFeature({ dependencies, onGoToTreinos, cartaoDoPersonal, o
       treinos={controller.treinos}
       treinosComExercicios={controller.treinosComExercicios}
       sugestao={controller.sugestao}
+      hojeEhDescanso={controller.hojeEhDescanso}
       errorMessage={controller.errorMessage}
       isIniciando={controller.isIniciando}
       onIniciar={controller.onIniciarSessao}
       onIniciarLivre={controller.onIniciarLivre}
       onGoToTreinos={onGoToTreinos}
-      cartaoDoPersonal={cartaoDoPersonal?.(() => controller.onSessaoIniciadaFora?.())}
+      cartaoDoPersonal={cartaoDoPersonal?.(() => { void controller.onSessaoIniciadaFora?.(); })}
     />
   );
 }

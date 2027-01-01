@@ -49,11 +49,15 @@ describe('descanso depois de registrar a série', () => {
     const botao = r.root.findAll(tipo('Pressable')).find((n) => n.findAll(tipo('Text')).some((f) => f.props.children === rotulo))!;
     await act(async () => { await botao.props.onPress(); });
     const descanso = () => r.root.find(tipo('RestTimerBanner'));
+    const rolar = () => act(async () => { r.root.findAll(tipo('ScrollView')).find((n) => n.props.onScrollBeginDrag)!.props.onScrollBeginDrag(); });
     expect(descanso().props.minimized).toBe(true);
-    await act(async () => { descanso().props.onToggleMinimized(); });
-    expect(descanso().props.minimized).toBe(false);
-    // Aberto pela pessoa, recolhe de novo quando ela volta a rolar a tela.
-    await act(async () => { r.root.findAll(tipo('ScrollView')).find((n) => n.props.onScrollBeginDrag)!.props.onScrollBeginDrag(); });
-    expect(descanso().props.minimized).toBe(true);
+    // Aberto pela pessoa, recolhe sempre que ela volta a rolar — inclusive se já tinha rolado com ele pequeno.
+    await rolar();
+    for (const vez of [1, 2]) {
+      await act(async () => { descanso().props.onToggleMinimized(); });
+      expect(descanso().props.minimized, `abrir ${vez}`).toBe(false);
+      await rolar();
+      expect(descanso().props.minimized, `rolar ${vez}`).toBe(true);
+    }
   });
 });

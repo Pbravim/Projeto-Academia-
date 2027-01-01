@@ -14,7 +14,8 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('../../exercises/components/ExerciseMediaViewer', () => ({ ExerciseMediaViewer: () => null }));
 vi.mock('../../shared/components/ConfirmDialog', () => ({ ConfirmDialog: host('ConfirmDialog') }));
-vi.mock('../../shared/hooks/useAndroidBack', () => ({ useAndroidBack: () => {} }));
+const voltar = vi.hoisted(() => ({ cb: null as (() => void) | null }));
+vi.mock('../../shared/hooks/useAndroidBack', () => ({ useAndroidBack: (cb: () => void) => { voltar.cb = cb; } }));
 vi.mock('../../shared/i18n', () => ({
   useT: () => (chave: string, valores?: { nome?: string }) => (valores?.nome ? `${chave}|${valores.nome}` : chave), useLocale: () => 'pt-BR',
 }));
@@ -33,10 +34,14 @@ const te = {
 };
 const tipo = (nome: string) => (n: ReactTestInstance) => (n.type as unknown) === nome;
 
-async function montar({ sessaoAtiva = null as { id: string; treinoNomeSnapshot: string } | null, comecar = vi.fn(async () => {}), semComecar = false } = {}) {
+async function montar({
+  sessaoAtiva = null as { id: string; treinoNomeSnapshot: string } | null, comecar = vi.fn(async () => {}), semComecar = false,
+  salvarFaixa = undefined as (() => Promise<boolean>) | undefined,
+} = {}) {
   const ordem: string[] = [];
   const acoes = {
-    onUpdateRecomendacoes: vi.fn(async () => { ordem.push('salvar'); }),
+    onUpdateRecomendacoes: vi.fn(async () => { ordem.push('salvar'); return true; }),
+    onUpdateFaixa: salvarFaixa,
     onBack: vi.fn(() => { ordem.push('fechar'); }),
     onGoToSessao: vi.fn(),
   };
@@ -51,6 +56,7 @@ async function montar({ sessaoAtiva = null as { id: string; treinoNomeSnapshot: 
   const botao = (rotulo: string) => r.root.findAll(tipo('Pressable')).find((n) => n.findAll(tipo('Text')).some((f) => f.props.children === rotulo));
   return {
     r, ordem, acoes, botao,
+    textos: () => r.root.findAll(tipo('Text')).map((n) => n.props.children as unknown),
     tocar: async (rotulo: string) => { await act(async () => { await botao(rotulo)!.props.onPress(); }); },
     digitar: async () => { await act(async () => { r.root.find(tipo('Cartao')).props.onChangeRecs('4', '10', '', '60'); }); },
     dialogo: () => r.root.findAll(tipo('ConfirmDialog')).find((n) => n.props.title === 'treinos.detail.jaEmAndamento.title'),
@@ -95,6 +101,55 @@ describe('TreinoDetailScreen: barra de ações', () => {
     await tocar('treinos.detail.comecarTreino');
     expect(r.root.findAll(tipo('Text')).map((n) => n.props.children)).toContain('sessao.errors.iniciar');
     expect(acoes.onBack).not.toHaveBeenCalled();
+  });
+
+  it('se o que foi digitado não salvar, não começa nem fecha, e diz que não salvou', async () => {
+    const { ordem, tocar, digitar, acoes, textos } = await montar();
+    acoes.onUpdateRecomendacoes.mockResolvedValueOnce(false);
+    await digitar();
+    await tocar('treinos.detail.comecarTreino');
+    expect(ordem).toEqual([]);
+    expect(textos()).toContain('treinos.detail.naoSalvou');
+
+    // Nova tentativa: salva, começa e o aviso some.
+    await tocar('treinos.detail.comecarTreino');
+    expect(ordem).toEqual(['salvar', 'começar', 'fechar']);
+    expect(textos()).not.toContain('treinos.detail.naoSalvou');
+  });
+
+  it('"Salvar treino" que falha mantém o treino aberto e diz que não salvou', async () => {
+    const { ordem, tocar, digitar, acoes, textos } = await montar();
+    acoes.onUpdateRecomendacoes.mockResolvedValueOnce(false);
+    await digitar();
+    await tocar('treinos.detail.salvarTreino');
+    expect(ordem).toEqual([]);
+    expect(textos()).toContain('treinos.detail.naoSalvou');
+  });
+
+  it('falha na faixa de repetições também conta como não salvo', async () => {
+    const { ordem, tocar, r, textos } = await montar({ salvarFaixa: async () => false });
+    await act(async () => { r.root.find(tipo('Cartao')).props.onChangeFaixa('12', '2'); });
+    await tocar('treinos.detail.comecarTreino');
+    expect(ordem).toEqual(['salvar']);
+    expect(textos()).toContain('treinos.detail.naoSalvou');
+  });
+
+  it('voltar com falha ao salvar pergunta, para ninguém ficar preso na tela', async () => {
+    const { r, ordem, digitar, acoes } = await montar();
+    acoes.onUpdateRecomendacoes.mockResolvedValueOnce(false);
+    await digitar();
+    await act(async () => { voltar.cb!(); });
+    expect(ordem).toEqual([]);
+    const aviso = r.root.findAll(tipo('ConfirmDialog')).find((n) => n.props.message === 'treinos.naoSalvo.sair')!;
+    await act(async () => { aviso.props.onConfirm(); });
+    expect(ordem).toEqual(['fechar']);
+  });
+
+  it('dois toques seguidos em "Começar treino" iniciam uma sessão só', async () => {
+    const { ordem, botao } = await montar();
+    const { onPress } = botao('treinos.detail.comecarTreino')!.props as { onPress: () => Promise<void> };
+    await act(async () => { await Promise.all([onPress(), onPress()]); });
+    expect(ordem).toEqual(['começar', 'fechar']);
   });
 
   it('quem monta sem a ação de começar só tem o salvar', async () => {

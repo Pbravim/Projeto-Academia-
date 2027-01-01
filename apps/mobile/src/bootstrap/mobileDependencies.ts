@@ -426,7 +426,7 @@ function iniciarSyncPrescricoes() {
   const atualizar = () => {
     if (AppState.currentState === 'active') void prescricoesRecebidas.verificarAvisos();
   };
-  const retomar = () => { sincronizar(); atualizar(); void situacaoDoPersonal.atualizar(); };
+  const retomar = () => { sincronizar(); atualizar(); };
   retomar();
   const cancelarConta = authSession.subscribe(retomar);
   const cancelarPlano = planoSemanalRepository.acompanharAplicacoes(atualizar);
@@ -512,6 +512,7 @@ function acompanharDiasConectados(ouvinte: (contaMudou?: boolean) => void) {
 
 const vinculosApi = new VinculoAcompanhamentoApi(API_BASE_URL, () => authSession.getAccessToken(), buscar);
 /** Se a conta tem (ou teve) personal: decide o que do personal aparece nas abas Sessão e Treinos. */
+const sugerirTreino = new SugerirTreinoUseCase({ dashboardRepository, planoRepository: planoSemanalRepository });
 const situacaoDoPersonal = criarSituacaoDoPersonal({
   contaAtual,
   aoMudarConta: (ouvinte) => authSession.subscribe(ouvinte),
@@ -792,7 +793,8 @@ export const mobileDependencies = {
     getHistoricoAnterior: new GetHistoricoAnteriorDaSessaoUseCase(historicoRepository),
     feature: {
       getSessaoAtiva: new GetSessaoAtivaUseCase(sessaoTreinoRepository),
-      sugerirTreino: new SugerirTreinoUseCase({ dashboardRepository: dashboardRepository, planoRepository: planoSemanalRepository }),
+      sugerirTreino,
+      hojeEhDescanso: () => sugerirTreino.hojeEhDescanso(),
       iniciarSessao: new IniciarSessaoUseCase({
         sessaoTreinoRepository,
         sessaoExercicioRepository,

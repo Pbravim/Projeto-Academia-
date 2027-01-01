@@ -145,8 +145,14 @@ export function TreinoDetailScreen({
     else void onExportar();
   };
 
-  const salvarRecomendacoes = async () => {
+  const [naoSalvou, setNaoSalvou] = useState(false);
+  const [avisarSaida, setAvisarSaida] = useState(false);
+
+  /** Devolve se tudo foi salvo; se não, o rodapé avisa e o que foi digitado continua na tela. */
+  const salvarRecomendacoes = async (): Promise<boolean> => {
     setIsSaving(true);
+    setNaoSalvou(false);
+    let tudoSalvo = true;
     for (const te of treinoExercicios) {
       const vals = recsRef.current.get(te.id);
       if (!vals) continue;
@@ -154,7 +160,7 @@ export function TreinoDetailScreen({
       const e = parseInt(vals.execucoes, 10);
       const cv = parseDecimalInput(vals.carga);
       const d = parseInt(vals.descanso, 10);
-      await onUpdateRecomendacoes(
+      const salvou = await onUpdateRecomendacoes(
         te.id,
         Number.isInteger(s) && s > 0 ? s : null,
         Number.isInteger(e) && e > 0 ? e : null,
@@ -163,22 +169,28 @@ export function TreinoDetailScreen({
         Number.isFinite(cv) && cv >= 0 ? cv : null,
         Number.isInteger(d) && d > 0 ? d : null,
       );
+      if (salvou === false) {
+        tudoSalvo = false;
+        continue;
+      }
       // O teto depende do piso recém-salvo: mexer só nas repetições também revalida a faixa.
       if (onUpdateFaixa) {
         const faixa = interpretarFaixa(vals.execucoes, faixaRef.current.get(te.id) ?? faixaComoTexto(te));
         if (faixa.execucoesMaximas !== (te.execucoesMaximas ?? null) || faixa.rirAlvo !== (te.rirAlvo ?? null)) {
-          await onUpdateFaixa(te.id, faixa.execucoesMaximas, faixa.rirAlvo);
+          if (await onUpdateFaixa(te.id, faixa.execucoesMaximas, faixa.rirAlvo) === false) tudoSalvo = false;
         }
       }
     }
     setIsSaving(false);
+    setNaoSalvou(!tudoSalvo);
+    return tudoSalvo;
   };
-  const performSave = async () => {
-    await salvarRecomendacoes();
-    onBack();
+  const performSave = async (aoVoltar: boolean) => {
+    if (await salvarRecomendacoes()) onBack();
+    else if (aoVoltar) setAvisarSaida(true); // Quem quer sair não fica preso a um salvamento que falha.
   };
   const comecar = async () => {
-    if (temAlteracoes()) await salvarRecomendacoes();
+    if (temAlteracoes() && !(await salvarRecomendacoes())) return;
     await onComecar?.();
     onBack();
   };
@@ -197,7 +209,7 @@ export function TreinoDetailScreen({
       return;
     }
 
-    await performSave();
+    await performSave(aoVoltar);
   };
   const handleVoltar = () => { void handleSaveAll(true); };
 
@@ -561,6 +573,9 @@ export function TreinoDetailScreen({
           onVoltar={() => setAvisarExportacao(false)}
         />
       ) : null}
+      {avisarSaida ? (
+        <AvisoNaoSalvo mensagem="treinos.naoSalvo.sair" onContinuar={() => { setAvisarSaida(false); onBack(); }} onVoltar={() => setAvisarSaida(false)} />
+      ) : null}
 
       <ConfirmDialog
         visible={sessaoConflito !== null}
@@ -577,7 +592,7 @@ export function TreinoDetailScreen({
           if (conflito) {
             void (async () => {
               await cancelarSessao(conflito.id);
-              await performSave();
+              await performSave(conflito.aoVoltar);
             })();
           }
         }}
@@ -590,7 +605,7 @@ export function TreinoDetailScreen({
       />
     </ScrollView>
     {treinoExercicios.length > 0 ? (
-      <TreinoDetailRodape salvando={isSaving} onSalvar={() => { void handleSaveAll(); }} onComecar={onComecar ? comecar : undefined}
+      <TreinoDetailRodape salvando={isSaving} naoSalvou={naoSalvou} onSalvar={() => { void handleSaveAll(); }} onComecar={onComecar ? comecar : undefined}
         getSessaoAtiva={getSessaoAtiva} onGoToSessao={onGoToSessao} />
     ) : null}
     </KeyboardAvoidingView>

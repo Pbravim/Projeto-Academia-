@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
@@ -7,6 +7,8 @@ import { useTheme } from '../../shared/theme';
 
 interface Props {
   salvando: boolean;
+  /** A última tentativa de salvar falhou. */
+  naoSalvou: boolean;
   onSalvar: () => void;
   /** Salva o que foi digitado e inicia a sessão. Ausente = a barra só salva. */
   onComecar?: () => Promise<void>;
@@ -15,7 +17,7 @@ interface Props {
 }
 
 /** Ações do treino aberto, fixas no fim da tela: antes ficavam no meio da rolagem, depois do último exercício. */
-export function TreinoDetailRodape({ salvando, onSalvar, onComecar, getSessaoAtiva, onGoToSessao }: Props) {
+export function TreinoDetailRodape({ salvando, naoSalvou, onSalvar, onComecar, getSessaoAtiva, onGoToSessao }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -23,9 +25,12 @@ export function TreinoDetailRodape({ salvando, onSalvar, onComecar, getSessaoAti
   const [falhou, setFalhou] = useState(false);
   const [emAndamento, setEmAndamento] = useState<string | null>(null);
   const ocupado = salvando || comecando;
+  // Trava na hora: o estado só muda no próximo desenho, e dois toques rápidos criariam duas sessões.
+  const emCurso = useRef(false);
 
   const comecar = async () => {
-    if (!onComecar || ocupado) return;
+    if (!onComecar || ocupado || emCurso.current) return;
+    emCurso.current = true;
     setComecando(true);
     setFalhou(false);
     try {
@@ -35,13 +40,16 @@ export function TreinoDetailRodape({ salvando, onSalvar, onComecar, getSessaoAti
     } catch {
       setFalhou(true);
     } finally {
+      emCurso.current = false;
       setComecando(false);
     }
   };
 
+  const erro = naoSalvou ? 'treinos.detail.naoSalvou' : falhou ? 'sessao.errors.iniciar' : null;
+
   return (
     <View style={styles.barra}>
-      {falhou ? <Text accessibilityLiveRegion="polite" style={styles.erro}>{t('sessao.errors.iniciar')}</Text> : null}
+      {erro ? <Text accessibilityLiveRegion="polite" style={styles.erro}>{t(erro)}</Text> : null}
       <View style={styles.acoes}>
         <Pressable accessibilityRole="button" onPress={onSalvar} disabled={ocupado}
           style={({ pressed }) => [

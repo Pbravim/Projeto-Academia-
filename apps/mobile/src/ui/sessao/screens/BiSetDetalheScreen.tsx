@@ -151,10 +151,8 @@ export function BiSetDetalheScreen({
   const [timer, setTimer] = useState<TimerState | null>(null);
   const [timerMinimized, setTimerMinimized] = useState(false);
   const timerRunIdRef = useRef(0);
-  const timerMinimizedByScrollRef = useRef(false);
 
   const startTimer = (segundos: number) => {
-    timerMinimizedByScrollRef.current = false;
     setTimerMinimized(true); // começa pequeno, como em ExercicioDetalheScreen
     timerRunIdRef.current += 1;
     setTimer({ total: segundos, runId: timerRunIdRef.current });
@@ -336,10 +334,7 @@ export function BiSetDetalheScreen({
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
-          if (timer && !timerMinimizedByScrollRef.current) {
-            timerMinimizedByScrollRef.current = true;
-            setTimerMinimized(true);
-          }
+          if (timer) setTimerMinimized(true);
         }}
       >
         {/* Header */}

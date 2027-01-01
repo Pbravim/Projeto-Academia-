@@ -178,15 +178,30 @@ function AppContent() {
     setActiveModule(tab);
   };
   const [sessaoEmAndamento, setSessaoEmAndamento] = useState(false);
-  // A aba Sessão procura a sessão ativa sempre que volta a ser mostrada.
+  // A aba Sessão fica montada com o que mostrava (sessão cancelada, resumo): quem começa ou cancela
+  // uma sessão em outra aba manda reler antes de mostrá-la.
+  const relerSessaoRef = useRef<(() => Promise<void>) | null>(null);
+  const registrarReleitura = useCallback((reler: (() => Promise<void>) | null) => { relerSessaoRef.current = reler; }, []);
   const comecarTreino = async (treinoId: string) => {
     await mobileDependencies.sessao.feature.iniciarSessao.execute(treinoId);
+    await relerSessaoRef.current?.();
     handleTabPress('sessao');
   };
+  const detalheDoTreino = useMemo(() => ({
+    ...mobileDependencies.treinos.detail,
+    cancelarSessao: async (sessaoId: string) => {
+      await mobileDependencies.treinos.detail.cancelarSessao(sessaoId);
+      await relerSessaoRef.current?.();
+    },
+  }), []);
   // A ficha do personal roda na aba Sessão, como as fichas próprias.
   const sessaoNormalDaFicha = useMemo(() => ({
     ...mobileDependencies.backup.sessaoNormalDaFicha,
-    abrir: () => { lastTabRef.current = 'sessao'; setActiveModule('sessao'); },
+    abrir: () => {
+      void relerSessaoRef.current?.();
+      lastTabRef.current = 'sessao';
+      setActiveModule('sessao');
+    },
   }), []);
 
   // Keep-alive: cada aba monta na primeira visita e fica montada (oculta via
@@ -269,6 +284,7 @@ function AppContent() {
                 dependencies={mobileDependencies.sessao}
                 onGoToTreinos={() => handleTabPress('treinos')}
                 onSessaoAtivaMudou={setSessaoEmAndamento}
+                registrarReleitura={registrarReleitura}
                 cartaoDoPersonal={(mostrarSessaoIniciada) => (
                   <PersonalCard personais={personal.ativos} chat={mobileDependencies.backup.chat} fichas={mobileDependencies.backup.prescricoesRecebidas}
                     sessaoNormal={{ ...mobileDependencies.backup.sessaoNormalDaFicha, abrir: mostrarSessaoIniciada }} />
@@ -281,7 +297,7 @@ function AppContent() {
           <TreinoFeature
             dependencies={{
               list: mobileDependencies.treinos.list,
-              detail: mobileDependencies.treinos.detail,
+              detail: detalheDoTreino,
               plano: mobileDependencies.treinos.plano,
             }}
             useCiclo={useCicloDaAbaTreinos}

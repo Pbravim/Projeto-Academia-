@@ -26,18 +26,23 @@ export interface ChartGeometry {
   secondaryPath?: string;
 }
 
-/** A série secundária entra na escala para a linha dela nunca sair da área do gráfico. */
+/**
+ * A série secundária entra na escala para a linha dela nunca sair da área do gráfico. `meioV` é só
+ * rótulo: arredondado, para a média não aparecer como 42.400000000000006.
+ */
 function escala(vals: number[], secondaryValues?: readonly (number | null)[]) {
   const todos = [...vals, ...(secondaryValues ?? []).filter((v): v is number => v !== null)];
-  return { minV: Math.min(...todos), maxV: Math.max(...todos) };
+  const minV = Math.min(...todos);
+  const maxV = Math.max(...todos);
+  return { minV, maxV, meioV: round((minV + maxV) / 2) };
 }
 
 /** Largura da faixa reservada aos rótulos do eixo Y, à direita do desenho: nenhum ponto fica embaixo deles. */
 export function larguraDoEixoY(
   points: ChartPoint[], formatValue: (v: number) => string, secondaryValues?: readonly (number | null)[],
 ): number {
-  const { minV, maxV } = escala(points.map((p) => p.value), secondaryValues);
-  const letras = Math.max(...[minV, (minV + maxV) / 2, maxV].map((v) => formatValue(v).length));
+  const { minV, maxV, meioV } = escala(points.map((p) => p.value), secondaryValues);
+  const letras = Math.max(...[minV, meioV, maxV].map((v) => formatValue(v).length));
   return clamp(letras * LETRA_DO_EIXO + 6, 28, 84);
 }
 
@@ -52,7 +57,7 @@ export function buildChartGeometry(
 
   const plotH = height - CHART_PAD_V * 2;
   const vals = points.map((p) => p.value);
-  const { minV, maxV } = escala(vals, secondaryValues);
+  const { minV, maxV, meioV } = escala(vals, secondaryValues);
   const range = maxV === minV ? 1 : maxV - minV;
 
   const getX = (i: number) => (i / (points.length - 1)) * width;
@@ -70,7 +75,7 @@ export function buildChartGeometry(
     ? [{ text: formatValue(maxV), y: getY(maxV) }]
     : [
         { text: formatValue(maxV), y: CHART_PAD_V },
-        { text: formatValue((minV + maxV) / 2), y: CHART_PAD_V + plotH / 2 },
+        { text: formatValue(meioV), y: CHART_PAD_V + plotH / 2 },
         { text: formatValue(minV), y: CHART_PAD_V + plotH },
       ];
 

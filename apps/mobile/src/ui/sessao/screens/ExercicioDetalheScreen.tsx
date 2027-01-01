@@ -172,7 +172,6 @@ export function ExercicioDetalheScreen({
   const [timer, setTimer] = useState<TimerState | null>(null);
   const [timerMinimized, setTimerMinimized] = useState(false);
   const timerRunIdRef = useRef(0);
-  const timerMinimizedByScrollRef = useRef(false);
 
   useEffect(() => {
     cargaTocadaRef.current = inicio.daUltimaSerie;
@@ -241,7 +240,6 @@ export function ExercicioDetalheScreen({
   };
 
   const startTimer = (segundos: number) => {
-    timerMinimizedByScrollRef.current = false;
     setTimerMinimized(true); // começa pequeno: aberto, cobria a carga e as repetições da próxima série
     timerRunIdRef.current += 1;
     setTimer({ total: segundos, runId: timerRunIdRef.current });
@@ -524,10 +522,7 @@ export function ExercicioDetalheScreen({
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
       onScrollBeginDrag={() => {
-        if (timer && !timerMinimizedByScrollRef.current) {
-          timerMinimizedByScrollRef.current = true;
-          setTimerMinimized(true);
-        }
+        if (timer) setTimerMinimized(true);
       }}
     >
       <ExercicioHeader

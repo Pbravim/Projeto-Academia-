@@ -11,6 +11,7 @@ interface Props {
   treinos: TreinoPrimitives[];
   treinosComExercicios: Set<string>;
   sugestao: SugestaoTreino | null;
+  hojeEhDescanso?: boolean;
   errorMessage: string | null;
   isIniciando: boolean;
   onIniciar: (treinoId: string) => Promise<void>;
@@ -31,7 +32,7 @@ function labelUltimaSessao(ultimaSessao: string | null, t: ReturnType<typeof use
   return t('sessao.inicio.haDias', { count: dias });
 }
 
-export function SessaoInicioScreen({ treinos, treinosComExercicios, sugestao, errorMessage, isIniciando, onIniciar, onIniciarLivre, onGoToTreinos, cartaoDoPersonal }: Props) {
+export function SessaoInicioScreen({ treinos, treinosComExercicios, sugestao, hojeEhDescanso = false, errorMessage, isIniciando, onIniciar, onIniciarLivre, onGoToTreinos, cartaoDoPersonal }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -89,6 +90,13 @@ export function SessaoInicioScreen({ treinos, treinosComExercicios, sugestao, er
           >
             <Text style={styles.sugestaoBtnText}>{t('sessao.inicio.comecar')}</Text>
           </Pressable>
+        </View>
+      ) : null}
+
+      {hojeEhDescanso && !sugestao ? (
+        <View style={styles.livreCard}>
+          <Text style={styles.livreTitulo}>{t('sessao.inicio.descansoTitulo')}</Text>
+          <Text style={styles.livreDesc}>{t('sessao.inicio.descansoDesc')}</Text>
         </View>
       ) : null}
 
