@@ -60,6 +60,7 @@ export class SQLiteHistoricoRepository implements HistoricoRepository {
            AND st.status = 'finalizada' AND st.data_hora_fim IS NOT NULL AND st.deleted_at IS NULL
          JOIN series_registradas sr ON sr.sessao_exercicio_id = se.id
            AND sr.deleted_at IS NULL AND sr.tipo_serie = 'valida'
+           AND sr.carga_kg IS NOT NULL AND sr.repeticoes IS NOT NULL
          WHERE se.deleted_at IS NULL
        ) WHERE rn = 1`
     );
@@ -82,7 +83,7 @@ export class SQLiteHistoricoRepository implements HistoricoRepository {
        INNER JOIN sessao_exercicios se ON sr.sessao_exercicio_id = se.id AND se.deleted_at IS NULL
        INNER JOIN sessao_treinos st ON se.sessao_treino_id = st.id AND st.deleted_at IS NULL
        WHERE se.exercicio_id = ? AND st.status = 'finalizada' AND sr.deleted_at IS NULL
-         AND sr.tipo_serie = 'valida'
+         AND sr.tipo_serie = 'valida' AND sr.carga_kg IS NOT NULL AND sr.repeticoes IS NOT NULL
        ORDER BY st.data_hora_fim DESC, ${estimativa1rmSql()} DESC
        LIMIT 1`,
       [exercicioId]

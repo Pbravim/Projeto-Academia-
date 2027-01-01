@@ -17,6 +17,7 @@ import type { SugerirProgressaoUseCase,SugestaoProgressao } from '../../../appli
 import type { CandidatoSubstituto,SugerirSubstitutosUseCase } from '../../../application/sessoes/use-cases/SugerirSubstitutosUseCase';
 import type { ToggleExercicioRealizadoUseCase } from '../../../application/sessoes/use-cases/ToggleExercicioRealizadoUseCase';
 import type { UpdateSerieInput, UpdateSerieUseCase } from '../../../application/sessoes/use-cases/UpdateSerieUseCase';
+import { cargaGravada } from '../../../domain/exercises/cargaOpcional';
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import type { SessaoExercicioPrimitives,SubstituicaoMotivo } from '../../../domain/sessoes/entities/SessaoExercicio';
 import type { SessaoTreinoPrimitives } from '../../../domain/sessoes/entities/SessaoTreino';
@@ -176,14 +177,15 @@ export function useSessaoAtivaController(
 
   // Espelha RegistrarSerieUseCase.atualizarCargaSeNecessario para o snapshot local.
   const novaCargaPadrao = (
-    se: { execucoesRecomendadas: number | null; cargaPadrao: number | null },
+    se: { exercicioId: string; trackingTypeSnapshot: string; execucoesRecomendadas: number | null; cargaPadrao: number | null },
     input: RegistrarSerieInput,
   ): number | null => {
-    if (input.repeticoes == null || input.cargaKg == null) return null;
+    const cargaKg = cargaGravada(se.trackingTypeSnapshot, se.exercicioId, input.cargaKg);
+    if (input.repeticoes == null || cargaKg == null) return null;
     if (se.execucoesRecomendadas == null) return null;
     if (input.repeticoes < se.execucoesRecomendadas) return null;
-    if (se.cargaPadrao != null && input.cargaKg <= se.cargaPadrao) return null;
-    return input.cargaKg;
+    if (se.cargaPadrao != null && cargaKg <= se.cargaPadrao) return null;
+    return cargaKg;
   };
 
   const refreshSugestao = async (se: { id: string; exercicioId: string; execucoesRecomendadas: number | null; cargaPadrao: number | null }, cargaAtualizada: number | null) => {

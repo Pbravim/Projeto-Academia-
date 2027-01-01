@@ -66,6 +66,8 @@ export const enUS = {
       digitar: 'Type',
       rolar: 'Scroll',
       cargaKgLabel: 'Load (kg)',
+      cargaOpcionalLabel: 'Load (kg), optional',
+      cargaOpcionalPlaceholder: 'No load',
       repsLabel: 'Reps',
       observacaoPlaceholder: 'Note (optional)',
       registrando: 'Recording...',

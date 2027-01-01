@@ -25,6 +25,17 @@ export interface CreateSerieRegistradaProps {
   distanciaMetros?: number;
   intensidade?: number;
   trackingType?: 'reps_load' | 'cardio' | 'hold' | 'reps_only';
+  /** `reps_only`/`hold` que aceita carga sem exigi-la (#286). */
+  cargaOpcional?: boolean;
+}
+
+/** Carga vazia ou zero é "sem carga": grava `null`, nunca "0 kg". */
+function validarCargaOpcional(cargaKg: number | undefined): number | null {
+  if (cargaKg === undefined) return null;
+  if (!Number.isFinite(cargaKg) || cargaKg < 0) {
+    throw new SessaoValidationError('Carga deve ser um numero igual ou maior que 0.');
+  }
+  return cargaKg > 0 ? cargaKg : null;
 }
 
 export class SerieRegistrada {
@@ -76,6 +87,7 @@ export class SerieRegistrada {
           throw new SessaoValidationError('Duracao deve ser um numero inteiro de segundos maior que 0.');
         }
         duracaoSegundos = input.duracaoSegundos!;
+        if (input.cargaOpcional) cargaKg = validarCargaOpcional(input.cargaKg);
         break;
 
       case 'reps_only':
@@ -83,6 +95,7 @@ export class SerieRegistrada {
           throw new SessaoValidationError('Repeticoes deve ser um numero inteiro maior que 0.');
         }
         repeticoes = input.repeticoes!;
+        if (input.cargaOpcional) cargaKg = validarCargaOpcional(input.cargaKg);
         break;
     }
 
