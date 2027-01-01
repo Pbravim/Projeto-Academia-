@@ -1,6 +1,7 @@
 import type { SyncRequest } from '@academia/contracts';
 
 import { guardadaVence, type Relogio, skip } from '../lww';
+import { travarTabela } from '../trava';
 
 import type { ApplyCtx } from './types';
 
@@ -9,6 +10,7 @@ export async function applyExercises(
   rows: SyncRequest['changes']['exercises'],
 ) {
   const { tx, userId, now, log } = ctx;
+  if (rows.length > 0) await travarTabela(ctx, 'exercises');
   // Only custom exercises are user-owned; silently drop any row where isCustom is false
   // (client cannot create or modify global catalogue exercises).
   const customRows = rows.filter((r) => r.isCustom);

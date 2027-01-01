@@ -1,6 +1,7 @@
 import type { SyncRequest } from '@academia/contracts';
 
 import { guardadaVence, type Relogio, skip } from '../lww';
+import { travarTabela } from '../trava';
 
 import type { ApplyCtx } from './types';
 
@@ -9,6 +10,7 @@ export async function applySessaoExercicios(
   rows: SyncRequest['changes']['sessaoExercicios'],
 ) {
   const { tx, userId, now, log } = ctx;
+  if (rows.length > 0) await travarTabela(ctx, 'sessao_exercicios');
   // Validate parent ownership
   const sessaoTreinoIds = [...new Set(rows.map((r) => r.sessaoTreinoId))];
   const ownedSessoes = sessaoTreinoIds.length === 0 ? [] : await tx.sessaoTreino.findMany({
@@ -69,7 +71,12 @@ export async function applySessaoExercicios(
         deletedAt: row.deletedAt, dirty: false, serverUpdatedAt: now,
       },
       update: {
-        nomeSnapshot: row.nomeSnapshot, realizado: row.realizado,
+        // Trocar o exercício durante a sessão mantém a linha e muda tudo o que o identifica (#268).
+        exercicioId: row.exercicioId, ordem: row.ordem,
+        nomeSnapshot: row.nomeSnapshot, grupoMuscularSnapshot: row.grupoMuscularSnapshot,
+        categoriaSnapshot: row.categoriaSnapshot, equipamentoSnapshot: row.equipamentoSnapshot,
+        musculoAlvoSnapshot: row.musculoAlvoSnapshot, nomeOriginalSnapshot: row.nomeOriginalSnapshot,
+        realizado: row.realizado,
         movementPatternSnapshot: row.movementPatternSnapshot,
         seriesRecomendadas: row.seriesRecomendadas, execucoesRecomendadas: row.execucoesRecomendadas,
         execucoesMaximas: row.execucoesMaximas, rirAlvo: row.rirAlvo,

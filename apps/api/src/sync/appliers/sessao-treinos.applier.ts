@@ -1,6 +1,7 @@
 import type { SyncRequest } from '@academia/contracts';
 
 import { guardadaVence, type Relogio, skip } from '../lww';
+import { travarTabela } from '../trava';
 
 import type { ApplyCtx } from './types';
 
@@ -9,6 +10,7 @@ export async function applySessaoTreinos(
   rows: SyncRequest['changes']['sessaoTreinos'],
 ) {
   const { tx, userId, now, log } = ctx;
+  if (rows.length > 0) await travarTabela(ctx, 'sessao_treinos');
   // Fetch only rows owned by this user
   const existing = rows.length === 0 ? [] : await tx.sessaoTreino.findMany({
     where: { id: { in: rows.map((r) => r.id) }, userId },
@@ -56,6 +58,8 @@ export async function applySessaoTreinos(
         userId,
       },
       update: {
+        // A ficha pode ter chegado depois da sessão. Sem ela, a ligação guardada fica como está.
+        ...(row.treinoId && conhecidas.has(row.treinoId) ? { treinoId: row.treinoId } : {}),
         treinoNomeSnapshot: row.treinoNomeSnapshot,
         dataHoraFim: row.dataHoraFim, status: row.status,
         arquivado: row.arquivado, updatedAt: row.updatedAt,

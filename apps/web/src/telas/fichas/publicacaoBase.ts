@@ -35,13 +35,18 @@ const RECUSA_DOS_DADOS = /^property (objetivo|vigenciaInicio|vigenciaFim) should
 const SERVIDOR_SEM_DADOS =
   'O servidor ainda não aceita objetivo e período. Apague esses campos para publicar agora, ou tente de novo quando ele for atualizado.';
 
+/** Só culpa o servidor quando não há outro motivo; havendo, é ele que a pessoa precisa resolver. */
+function motivoDaRecusa({ status, message, motivos }: ErroDaApi): string {
+  if (status !== 400 || !motivos.some((motivo) => RECUSA_DOS_DADOS.test(motivo))) return message;
+  return motivos.find((motivo) => !RECUSA_DOS_DADOS.test(motivo)) ?? SERVIDOR_SEM_DADOS;
+}
+
 export function mensagemDaRecusa(erro: unknown, o: keyof typeof TEXTOS = 'ficha'): string {
   if (erro instanceof ErroDaApi) {
     // Sem resposta, ou um intermediário desistiu dela: o pedido pode ter chegado.
     if ([0, 502, 503, 504].includes(erro.status)) return `Sem resposta do servidor. ${TEXTOS[o].conferir}`;
     if (erro.status === 401) return 'Sua sessão acabou. Entre de novo.';
-    if (erro.status === 400 && RECUSA_DOS_DADOS.test(erro.message)) return SERVIDOR_SEM_DADOS;
-    if (erro.status >= 400 && erro.status < 500) return erro.message;
+    if (erro.status >= 400 && erro.status < 500) return motivoDaRecusa(erro);
   }
   return TEXTOS[o].falha;
 }

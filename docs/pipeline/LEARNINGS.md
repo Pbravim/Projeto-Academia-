@@ -379,8 +379,9 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
   esse teste, e teste consolidado não se reescreve: as rotas `assinatura-profissional/reducao` ficaram
   com `@ApiExcludeController` até aquele teste ser liberado.
 - **Filtro do jest casa com o caminho ABSOLUTO.** Num worktree chamado `feat-111-reducao-capacidade`,
-  `test:e2e -- reducao-capacidade` roda TODAS as suítes em paralelo (e estoura as conexões do Postgres).
-  Use um padrão que só o arquivo tenha (`'test.reducao-capacidade\.e2e'`) e `--runInBand`.
+  `test:e2e -- reducao-capacidade` roda TODAS as suítes.
+  Use um padrão que só o arquivo tenha (`'test.reducao-capacidade\.e2e'`). Em paralelo elas estouravam as
+  conexões do Postgres (um pool do Prisma por worker); `jest-e2e.json` fixa `maxWorkers: 1` (#264).
 - **A contratação com limite do piloto maior que as vagas da oferta segue sem reduzir.** Reduzir ali
   contraria `test/blocos-adicionais.e2e-spec.ts` ("não baixa o limite abaixo do que o cadastro tinha
   antes") e `blocos-adicionais.service.spec.ts`, que fixam `limite_alunos_ativos_anterior` como piso.
@@ -466,3 +467,6 @@ arquivo antes de qualquer tarefa. Versionado — todo o resto de `docs/pipeline/
   recentes e mostra o estado real; se a releitura falha, pede para reabrir.
 - **No app, aprovar recarrega a lista de fichas** (`aoAlterarFicha`); o app nunca publica a alteração
   por conta própria. Geração e avaliação não ficam abertas ao mesmo tempo em `PublicarPrescricao`.
+- **Applier do sync: trave antes de ler o relógio, e o `update` grava o que o `create` grava (#268).** Campo só
+  no `create` some quando a linha é editada depois do primeiro sync. `update-grava-o-que-o-create-grava.spec.ts`
+  reprova campo esquecido; exceção entra lá com o motivo. `travarTabela` serializa aparelhos da mesma conta.
