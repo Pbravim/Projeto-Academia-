@@ -1,7 +1,10 @@
+import { FLEXAO_ID } from '../../domain/exercises/exercicioUnificado';
 import { type MetodoExercicio,METODOS_EXERCICIO, TreinoExercicio, type TreinoExercicioPrimitives } from '../../domain/treinos/entities/TreinoExercicio';
 import type { TreinoExercicioRepository } from '../../domain/treinos/repositories/TreinoExercicioRepository';
 import { nowIso } from '../../shared/utils/syncStamp';
 import type { SQLiteDatabaseClient } from '../persistence/sqlite/SQLiteDatabaseClient';
+
+import { desfazerGruposDeUm, type GrupoDoTreino, resolverItemDaFlexao } from './itemRepetidoDaFlexao';
 
 interface TreinoExercicioRow {
   id: string;
@@ -185,7 +188,13 @@ export class SQLiteTreinoExercicioRepository implements TreinoExercicioRepositor
   }
 
   async applyServerRows(rows: import('@academia/contracts').TreinoExercicioSyncRow[]): Promise<void> {
-    for (const r of rows) {
+    const grupos: GrupoDoTreino[] = [];
+    for (const recebido of rows) {
+      const { gravar: r, grupo } = recebido.exercicioId === FLEXAO_ID
+        ? await resolverItemDaFlexao(this.database, recebido)
+        : { gravar: recebido, grupo: null };
+      if (grupo) grupos.push(grupo);
+      if (!r) continue;
       // Guarda LWW: linha local dirty mais nova nunca e sobrescrita pelo echo-back.
       // Segunda clausula ON CONFLICT cobre o UNIQUE(treino_id, exercicio_id):
       // o servidor pode mandar o mesmo par com outro id (re-adicao em outro
@@ -246,7 +255,11 @@ export class SQLiteTreinoExercicioRepository implements TreinoExercicioRepositor
           [r.execucoesMaximas ?? null, r.rirAlvo ?? null, r.id, r.updatedAt]
         );
       }
+      // O repetido que estava em uso foi excluído aqui: o servidor ainda não sabe.
+      if (r.deletedAt !== recebido.deletedAt) await this.database.run('UPDATE treino_exercicios SET dirty = 1 WHERE id = ?', [r.id]);
     }
+    // Só no fim: os outros itens do grupo podem vir depois, na mesma resposta.
+    await desfazerGruposDeUm(this.database, grupos);
   }
 }
 

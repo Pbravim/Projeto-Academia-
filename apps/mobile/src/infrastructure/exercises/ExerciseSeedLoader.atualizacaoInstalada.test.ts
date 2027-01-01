@@ -268,13 +268,13 @@ describe('exercício que só existe nas migrations e tem o nome de um dos seeds 
     };
   };
 
-  it('o que o usuário já usa fica com o nome e o GIF, com o outro vindo do servidor antes ou depois da carga', async () => {
+  it('os dois viram um só, o do catálogo, com o nome e o GIF, com ele vindo do servidor antes ou depois da carga', async () => {
     for (const passo of [() => repo.applyServerRows([flexao()]), atualizar, atualizar, () => repo.applyServerRows([flexao()])]) {
       await passo();
-      expect((await linha('seed-ex-007'))?.name).toBe('Flexao de Braco');
-      expect((await linha('seed-ex-045'))?.name).toBe('Flexao de Braco (catálogo)');
+      expect(await repo.findById('seed-ex-007')).toBeNull();
+      expect((await linha('seed-ex-045'))?.name).toBe('Flexao de Braco');
     }
-    expect((await repo.findById('seed-ex-007'))?.toPrimitives().mediaLocal).toBeTruthy();
+    expect((await repo.findById('seed-ex-045'))?.toPrimitives().mediaLocal).toBeTruthy();
   });
 });
 
