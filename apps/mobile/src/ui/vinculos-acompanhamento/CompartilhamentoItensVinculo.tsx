@@ -17,7 +17,7 @@ import { useTheme } from '../shared/theme';
 const textos = {
   'pt-BR': {
     titulo: 'Compartilhar fotos e avaliações',
-    descricao: 'Escolha cada item separadamente. A autorização vale só para este vínculo e não muda o compartilhamento de sessões. A avaliação inclui as dobras cutâneas e o percentual de gordura, quando houver; a foto informa também a pose e a data da avaliação.',
+    descricao: 'Escolha cada item separadamente. A autorização vale só para este vínculo e não muda o compartilhamento de sessões. A avaliação vai inteira: medidas, dobras cutâneas e percentual de gordura, testes e os textos de objetivos, experiência, limitações e observações. A foto informa também a pose e a data da avaliação.',
     avaliacao: 'Avaliação de', foto: 'Foto', da: 'da avaliação de', revisao: 'revisão',
     revisaoAntiga: (concedida: number, atual: number) => `Compartilhada a revisão ${concedida}. A revisão ${atual} ainda não foi compartilhada.`,
     compartilharAtual: (atual: number) => `Compartilhar a revisão ${atual}`,
@@ -36,7 +36,7 @@ const textos = {
   },
   en: {
     titulo: 'Share photos and assessments',
-    descricao: 'Choose each item separately. Access applies only to this relationship and does not change session sharing. An assessment includes skinfolds and body fat percentage, when available; a photo also shows its pose and assessment date.',
+    descricao: 'Choose each item separately. Access applies only to this relationship and does not change session sharing. The whole assessment is shared: measurements, skinfolds and body fat percentage, tests, and the goals, experience, limitations and notes texts. A photo also shows its pose and assessment date.',
     avaliacao: 'Assessment from', foto: 'Photo', da: 'from the assessment of', revisao: 'revision',
     revisaoAntiga: (concedida: number, atual: number) => `Revision ${concedida} is shared. Revision ${atual} is not shared yet.`,
     compartilharAtual: (atual: number) => `Share revision ${atual}`,
