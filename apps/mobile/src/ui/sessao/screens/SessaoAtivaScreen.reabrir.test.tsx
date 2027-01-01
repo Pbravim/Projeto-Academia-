@@ -205,18 +205,44 @@ describe('digitar carga e repetições', () => {
     await tocar('sessao.common.digitar');
   };
   const campo = (teclado: string) => todos('TextInput').find((n) => n.props.keyboardType === teclado)!;
+  const mudarPara = async (teclado: string, ...textos: string[]) => {
+    for (const texto of textos) await act(async () => { campo(teclado).props.onChangeText(texto); });
+  };
 
   it.each([['exercício', false], ['bi-set', true]])('%s: focar seleciona o valor e "040" vira "40"', async (_nome, grupo) => {
     await abrirDigitando(grupo);
     for (const teclado of ['decimal-pad', 'number-pad']) {
       expect(campo(teclado).props.selectTextOnFocus).toBe(true);
-      await act(async () => { campo(teclado).props.onChangeText('040'); });
+      await mudarPara(teclado, '0', '04');
+      expect(campo(teclado).props.value).toBe('4');
+      await mudarPara(teclado, '40');
       expect(campo(teclado).props.value).toBe('40');
     }
     for (const decimal of ['0', '0,5', '0.5', '102,5', '']) {
-      await act(async () => { campo('decimal-pad').props.onChangeText(decimal); });
+      await mudarPara('decimal-pad', decimal);
       expect(campo('decimal-pad').props.value).toBe(decimal);
     }
+  });
+
+  it.each([['exercício', false], ['bi-set', true]])('%s: trocar só o primeiro algarismo não perde os zeros do meio', async (_nome, grupo) => {
+    await abrirDigitando(grupo);
+    for (const [antes, semOPrimeiro, depois] of [['105', '05', '205'], ['100', '00', '200']]) {
+      await mudarPara('decimal-pad', antes, semOPrimeiro);
+      expect(campo('decimal-pad').props.value).toBe(semOPrimeiro);
+      await mudarPara('decimal-pad', depois);
+      expect(campo('decimal-pad').props.value).toBe(depois);
+    }
+  });
+
+  it.each([['hold', 1], ['cardio', 4], ['reps_only', 1]])('%s: todos os campos selecionam o valor ao focar', async (trackingTypeSnapshot, quantos) => {
+    await montar(props([exercicio('se1', [], { trackingTypeSnapshot })]));
+    await abrir();
+    const numericos = todos('TextInput').filter((n) => n.props.keyboardType !== undefined);
+    expect(numericos).toHaveLength(quantos);
+    for (const n of numericos) expect(n.props.selectTextOnFocus).toBe(true);
+    await act(async () => { numericos[0].props.onChangeText('0'); });
+    await act(async () => { todos('TextInput')[0].props.onChangeText('06'); });
+    expect(todos('TextInput')[0].props.value).toBe('6');
   });
 
   it('ao tocar em "digitar", o campo de carga recebe o foco', async () => {
@@ -235,6 +261,42 @@ describe('voltar do Android na sessão', () => {
     await voltar();
     expect(todos('ExercicioCard')).toHaveLength(1);
     expect(estado.ouvintes).toHaveLength(0);
+  });
+
+  it('com o descanso personalizado aberto, fecha só ele; depois sai da tela', async () => {
+    await montar(props([exercicio('se1')]));
+    await abrir();
+    const campos = todos('TextInput').length;
+    await tocar('sessao.detalhe.descansoCustomChip');
+    expect(todos('TextInput')).toHaveLength(campos + 1);
+
+    await voltar();
+    expect(todos('TextInput')).toHaveLength(campos);
+    expect(todos('ExercicioCard')).toHaveLength(0);
+    await voltar();
+    expect(todos('ExercicioCard')).toHaveLength(1);
+  });
+
+  it('bi-set: com o "+ degrau" aberto, fecha só ele; depois sai da tela', async () => {
+    await montar(props([exercicio('se1', [serie()], { grupoId: 'g1' }), exercicio('se2', [serie()], { grupoId: 'g1' })]));
+    await abrirGrupo();
+    const campos = todos('TextInput').length;
+    await tocar('sessao.degrau.adicionar');
+    expect(todos('TextInput').length).toBeGreaterThan(campos);
+
+    await voltar();
+    expect(todos('TextInput')).toHaveLength(campos);
+    await voltar();
+    expect(todos('TextInput')).toHaveLength(0);
+  });
+
+  it('"adicionar exercício" aberto na lista não rouba o voltar da tela de série', async () => {
+    const p = props([exercicio('se1')], { showAddExercise: true });
+    await montar(p);
+    await abrir();
+    await voltar();
+    expect(p.onToggleShowAddExercise).not.toHaveBeenCalled();
+    expect(todos('ExercicioCard')).toHaveLength(1);
   });
 
   it('fecha "adicionar exercício" aberto; fechado, não segura o voltar', async () => {

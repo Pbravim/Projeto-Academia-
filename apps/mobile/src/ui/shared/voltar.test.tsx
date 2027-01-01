@@ -3,7 +3,7 @@ import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { describe, expect, it, vi } from 'vitest';
 
 import { TabActivityContext } from './tabActivity';
-import { criarPilhaDeVoltar, useFecharComVoltar, VoltarContext } from './voltar';
+import { criarPilhaDeVoltar, useFecharComVoltar, useVoltarDaSubtela, VoltarContext } from './voltar';
 
 function Painel({ aberto, fechar }: { aberto: boolean; fechar: () => void }) {
   useFecharComVoltar(aberto, fechar);
@@ -51,5 +51,28 @@ describe('pilha do voltar', () => {
     await act(async () => { r.update(arvore(true, true, novo)); });
     await act(async () => { r.unmount(); });
     expect(pilha.fecharTopo()).toBe(false);
+  });
+
+  it('a subtela fecha primeiro o painel interno e só depois sai', async () => {
+    const pilha = criarPilhaDeVoltar();
+    const sair = vi.fn();
+    let voltar!: () => void;
+    function Subtela() {
+      voltar = useVoltarDaSubtela(sair);
+      return null;
+    }
+    await act(async () => {
+      TestRenderer.create(createElement(VoltarContext.Provider, { value: pilha }, createElement(Subtela)));
+    });
+    const fecharPainel = vi.fn();
+    const tirar = pilha.abrir(fecharPainel);
+
+    voltar();
+    expect(fecharPainel).toHaveBeenCalledTimes(1);
+    expect(sair).not.toHaveBeenCalled();
+
+    tirar();
+    voltar();
+    expect(sair).toHaveBeenCalledTimes(1);
   });
 });

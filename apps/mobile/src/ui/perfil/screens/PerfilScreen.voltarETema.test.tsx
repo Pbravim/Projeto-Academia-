@@ -80,13 +80,20 @@ describe('PerfilScreen — voltar do Android', () => {
     expect(await voltar()).toBe(false);
   });
 
-  it('fecha a seção de peso aberta', async () => {
+  it('a seção de peso expandida não consome o voltar: ela pode estar fora da vista', async () => {
     await act(async () => { linhaDoPeso().props.onPress(); });
     expect(textos()).toContain('peso.form.pesoKgLabel');
 
-    expect(await voltar()).toBe(true);
-    expect(textos()).not.toContain('peso.form.pesoKgLabel');
+    expect(await voltar()).toBe(false);
   });
+});
+
+it('as opções de tema têm alvo de toque de pelo menos 44 de altura', async () => {
+  const engrenagem = r.root.find((n) => n.type === ('Pressable' as never) && n.props.accessibilityLabel === 'perfil.config.title');
+  await act(async () => { engrenagem.props.onPress(); });
+  for (const opcao of r.root.findAll((n) => n.type === ('Pressable' as never) && n.props.accessibilityRole === 'radio')) {
+    expect(Object.assign({}, ...opcao.props.style({ pressed: false }).filter(Boolean)).minHeight).toBeGreaterThanOrEqual(44);
+  }
 });
 
 describe('PerfilScreen — balança do cartão Peso', () => {

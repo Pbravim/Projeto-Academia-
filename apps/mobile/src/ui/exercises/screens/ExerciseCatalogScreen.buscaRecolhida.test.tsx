@@ -42,7 +42,7 @@ vi.mock('react-native', async () => {
     StyleSheet: { create: (s: unknown) => s },
   };
 });
-vi.mock('../../shared/components/ConfirmDialog', () => ({ ConfirmDialog: () => null }));
+vi.mock('../../shared/components/ConfirmDialog', () => ({ ConfirmDialog: host('ConfirmDialog') }));
 vi.mock('../../shared/i18n', () => ({ useLocale: () => 'pt-BR', useT: () => (key: string) => key }));
 vi.mock('../../shared/theme', () => ({ useTheme: () => new Proxy({}, { get: (_t, prop) => String(prop) }) }));
 vi.mock('../components/ExerciseFormFields', () => ({
@@ -92,6 +92,7 @@ const voltar = async () => {
   await act(async () => { fechou = pilha.fecharTopo(); });
   return fechou;
 };
+const perguntaDeSaida = () => r.root.findAll((n) => n.type === ('ConfirmDialog' as never) && n.props.title === 'common.sairSemSalvarTitulo');
 const TOPO = ['exercises.catalog.title', '+ exercises.catalog.newFormTitle', 'exercises.catalog.ordemLabel', 'exercises.catalog.catLabel', 'exercises.catalog.equipLabel'];
 const esperarTopo = (visivel: boolean) => {
   for (const item of TOPO) (visivel ? expect(textos()).toContain(item) : expect(textos()).not.toContain(item));
@@ -159,6 +160,12 @@ describe('ExerciseCatalogScreen — busca com os resultados à vista', () => {
     expect(r.root.find((n) => n.type === ('SectionList' as never)).props.keyboardShouldPersistTaps).toBe('handled');
   });
 
+  it('arrastar a lista fecha o teclado também com a busca ainda vazia', async () => {
+    await montar();
+    await focar();
+    expect(r.root.find((n) => n.type === ('SectionList' as never)).props.keyboardDismissMode).toBe('on-drag');
+  });
+
   it('com um filtro ligado, o "limpar filtros" continua visível durante a busca', async () => {
     await montar();
     await tocarTexto('Composto');
@@ -180,11 +187,37 @@ describe('ExerciseCatalogScreen — voltar do Android', () => {
     expect(await voltar()).toBe(false);
   });
 
-  it('editando, encerra a edição', async () => {
+  it('editando sem ter mudado nada, encerra a edição', async () => {
     const p = props({ editingExerciseId: 'e1' });
     await montar(p);
     expect(await voltar()).toBe(true);
     expect(p.onCancelEdit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['voltar', 'cancelar'])('editando com alteração, %s pergunta antes de descartar', async (via) => {
+    const sair = async () => { await (via === 'voltar' ? voltar() : tocarTexto('common.cancel')); };
+    const original = props({ editingExerciseId: 'e1' });
+    await montar(original);
+    const p = props({ editingExerciseId: 'e1', draft: { ...original.draft, name: 'Supino novo' } });
+    await act(async () => { r.update(arvore(p)); });
+
+    await sair();
+    expect(p.onCancelEdit).not.toHaveBeenCalled();
+    await act(async () => { perguntaDeSaida()[0].props.onCancel(); });
+    expect(perguntaDeSaida()).toHaveLength(0);
+    expect(p.onCancelEdit).not.toHaveBeenCalled();
+
+    await sair();
+    await act(async () => { perguntaDeSaida()[0].props.onConfirm(); });
+    expect(p.onCancelEdit).toHaveBeenCalledTimes(1);
+  });
+
+  it('enquanto salva, o voltar não fecha o formulário nem sai da aba', async () => {
+    const p = props({ editingExerciseId: 'e1', isSubmitting: true });
+    await montar(p);
+    expect(await voltar()).toBe(true);
+    expect(p.onCancelEdit).not.toHaveBeenCalled();
+    expect(perguntaDeSaida()).toHaveLength(0);
   });
 
   it('um erro na tela não prende o voltar: fecha uma vez e libera', async () => {

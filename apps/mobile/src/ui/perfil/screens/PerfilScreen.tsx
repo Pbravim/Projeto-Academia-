@@ -108,6 +108,7 @@ function MetricTabs({
           <Pressable
             key={s.key}
             onPress={() => onSelect(s.key)}
+            hitSlop={{ top: 8, bottom: 8 }}
             style={({ pressed }) => [
               styles.metricTab,
               active ? styles.metricTabActive : null,
@@ -159,7 +160,6 @@ export function PerfilScreen({
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [isLangPickerOpen, setIsLangPickerOpen] = useState(false);
   const [isPesoOpen, setIsPesoOpen] = useState(false);
-  useFecharComVoltar(isPesoOpen, () => setIsPesoOpen(false));
   useFecharComVoltar(isConfigOpen, () => setIsConfigOpen(false));
   const scrollRef = useRef<ScrollView>(null);
   // #171: a aba fica montada (keep-alive); ao reabrir o Perfil, volta ao topo em vez da rolagem anterior.
@@ -781,7 +781,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     },
     themeOption: {
       flexDirection: 'row', alignItems: 'center', gap: 4,
-      paddingHorizontal: 10, paddingVertical: 5, borderRadius: 7,
+      minHeight: 44, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 7,
     },
     themeOptionActive: { backgroundColor: c.accent },
     themeOptionPressed: { opacity: 0.5 },

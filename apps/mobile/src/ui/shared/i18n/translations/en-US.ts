@@ -21,6 +21,8 @@ export const enUS = {
     cancel: 'Cancel', back: 'Back', backArrow: '← Back', confirm: 'Confirm', save: 'Save',
     delete: 'Delete', archive: 'Archive', restore: 'Restore', ok: 'OK',
     error: 'Error', loading: 'Loading...', refresh: 'Refresh',
+    sairSemSalvarTitulo: 'Leave without saving?', sairSemSalvarMensagem: 'What you changed here will be lost.',
+    sairSemSalvarConfirmar: 'Leave without saving', continuarEditando: 'Keep editing',
     seriesCount: { one: '%{count} set', other: '%{count} sets' },
   },
   tabs: { sessao: 'Session', treinos: 'Workouts', exercicios: 'Exercises', evolucao: 'Progress' },

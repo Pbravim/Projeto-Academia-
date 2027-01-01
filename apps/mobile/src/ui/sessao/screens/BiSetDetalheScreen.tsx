@@ -15,6 +15,7 @@ import { useLocale, useT } from '../../shared/i18n';
 import { type AppLocale,translate } from '../../shared/i18n/core';
 import { formatNumber } from '../../shared/i18n/formatters';
 import { useTheme } from '../../shared/theme';
+import { useFecharComVoltar, useVoltarDaSubtela } from '../../shared/voltar';
 import { cargaEstaNoSeletor, KG_VALUES, kgToIndex } from '../cargaValues';
 import { DegrauForm } from '../components/DegrauForm';
 import { MetodoSelector } from '../components/MetodoSelector';
@@ -92,7 +93,7 @@ export function BiSetDetalheScreen({
   const locale = useLocale();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
-  useAndroidBack(onBack);
+  useAndroidBack(useVoltarDaSubtela(onBack));
 
   // Lidos só na montagem: cada exercício abre na última série desta sessão ou na prescrição.
   const [iniciais] = useState(() => grupoItens.map((item) => valoresIniciais(item.sessaoExercicio, item.series)));
@@ -139,6 +140,8 @@ export function BiSetDetalheScreen({
   // "+ degrau" inline por linha do set pareado — um por vez.
   const [degrauAberto, setDegrauAberto] = useState<{ exIdx: number; setIdx: number } | null>(null);
   const degrauInline = useDegrauForm(locale);
+  const degrauVisivel = degrauAberto !== null && grupoItens[degrauAberto.exIdx]?.series[degrauAberto.setIdx] !== undefined;
+  useFecharComVoltar(degrauVisivel, () => setDegrauAberto(null));
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingSetIndexes, setDeletingSetIndexes] = useState<Set<number>>(new Set());
@@ -454,7 +457,7 @@ export function BiSetDetalheScreen({
                       <TextInput
                         style={styles.cargaInput}
                         value={cargaTexts[i]}
-                        onChangeText={(text) => updateArr(setCargaTexts, i, semZeroAEsquerda(text))}
+                        onChangeText={(text) => updateArr(setCargaTexts, i, semZeroAEsquerda(text, cargaTexts[i]))}
                         selectTextOnFocus
                         keyboardType="decimal-pad"
                         placeholder="0"
@@ -504,7 +507,7 @@ export function BiSetDetalheScreen({
                       <TextInput
                         style={styles.cargaInput}
                         value={repsTexts[i]}
-                        onChangeText={(text) => updateArr(setRepsTexts, i, semZeroAEsquerda(text))}
+                        onChangeText={(text) => updateArr(setRepsTexts, i, semZeroAEsquerda(text, repsTexts[i]))}
                         selectTextOnFocus
                         keyboardType="number-pad"
                         placeholder="0"

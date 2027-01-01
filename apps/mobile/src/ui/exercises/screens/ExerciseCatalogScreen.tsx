@@ -7,6 +7,7 @@ StyleSheet, Text, TextInput, View,
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
 import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
 import { normalizeText } from '../../../shared/utils/normalizeText';
+import { ConfirmarSaida } from '../../shared/components/ConfirmarSaida';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
@@ -88,6 +89,18 @@ export function ExerciseCatalogScreen({
     setErroFechado(errorMessage);
     if (isEditing) onCancelEdit();
   };
+  // Como o exercício estava ao abrir a edição: só o que mudou desde então se perde
+  // ao sair ("Novo exercício" guarda o rascunho, então não precisa perguntar).
+  const [aoAbrirEdicao, setAoAbrirEdicao] = useState({ id: editingExerciseId, draft });
+  if (aoAbrirEdicao.id !== editingExerciseId) setAoAbrirEdicao({ id: editingExerciseId, draft });
+  const edicaoAlterada = isEditing
+    && (Object.keys(draft) as (keyof typeof draft)[]).some((campo) => draft[campo] !== aoAbrirEdicao.draft[campo]);
+  const [confirmandoSaida, setConfirmandoSaida] = useState(false);
+  const sairDoFormulario = () => {
+    if (isSubmitting) return;
+    if (edicaoAlterada) setConfirmandoSaida(true);
+    else fecharFormulario();
+  };
   // Buscando, o banner, o "Novo exercício" e os filtros saem do caminho: sem
   // isto nenhum resultado cabia acima do teclado.
   const buscando = busca.ativa && !mostrarFormulario;
@@ -96,7 +109,7 @@ export function ExerciseCatalogScreen({
     if (buscando) listaRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: false });
   }, [buscando]);
   useFecharComVoltar(buscando, busca.sair);
-  useFecharComVoltar(mostrarFormulario, fecharFormulario);
+  useFecharComVoltar(mostrarFormulario, sairDoFormulario);
   const canSubmit = draft.name.trim().length > 0 && draft.groupMuscle.trim().length > 0 && !isSubmitting;
 
   // Opções únicas derivadas do catálogo real
@@ -260,7 +273,7 @@ export function ExerciseCatalogScreen({
             {isEditing ? t('exercises.catalog.editingFormTitle') : t('exercises.catalog.newFormTitle')}
           </Text>
           <Pressable
-            onPress={fecharFormulario}
+            onPress={sairDoFormulario}
             hitSlop={8}
           >
             <Text style={styles.cancelLink}>{t('common.cancel')}</Text>
@@ -588,7 +601,7 @@ export function ExerciseCatalogScreen({
         ListHeaderComponent={listHeader}
         stickySectionHeadersEnabled={false}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={busca.texto ? 'on-drag' : 'none'}
+        keyboardDismissMode={buscando ? 'on-drag' : 'none'}
         initialNumToRender={12}
       />
 
@@ -599,6 +612,13 @@ export function ExerciseCatalogScreen({
           mediaOnline={viewerExercise.mediaOnline}
           mediaLocal={viewerExercise.mediaLocal}
           onClose={() => setViewerExercise(null)}
+        />
+      ) : null}
+
+      {confirmandoSaida ? (
+        <ConfirmarSaida
+          onSair={() => { setConfirmandoSaida(false); fecharFormulario(); }}
+          onFicar={() => setConfirmandoSaida(false)}
         />
       ) : null}
 

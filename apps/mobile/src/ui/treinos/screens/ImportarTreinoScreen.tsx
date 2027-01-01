@@ -2,8 +2,10 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
+import { ConfirmarSaida } from '../../shared/components/ConfirmarSaida';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
+import { useFecharComVoltar } from '../../shared/voltar';
 import { EscolherExercicioModal } from '../components/EscolherExercicioModal';
 import type { ImportarTreinoControllerState } from '../hooks/useImportarTreinoController';
 
@@ -39,11 +41,19 @@ export function ImportarTreinoScreen({
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
   const [pickerFor, setPickerFor] = useState<number | null>(null);
+  const [confirmandoSaida, setConfirmandoSaida] = useState(false);
+  const sair = () => {
+    if (isSalvando) return;
+    if (etapa === 'revisao' || texto.trim().length > 0) setConfirmandoSaida(true);
+    else onCancelar();
+  };
+  useFecharComVoltar(true, sair);
 
   return (
     <View style={styles.screen}>
+      {confirmandoSaida ? <ConfirmarSaida onSair={onCancelar} onFicar={() => setConfirmandoSaida(false)} /> : null}
       <View style={styles.header}>
-        <Pressable onPress={onCancelar} accessibilityRole="button" style={({ pressed }) => [styles.backBtn, pressed ? { opacity: 0.6 } : null]}>
+        <Pressable onPress={sair} accessibilityRole="button" style={({ pressed }) => [styles.backBtn, pressed ? { opacity: 0.6 } : null]}>
           <Text style={styles.backBtnText}>{t('common.backArrow')}</Text>
         </Pressable>
         <Text style={styles.title}>{etapa === 'entrada' ? t('treinos.importar.titulo') : t('treinos.importar.revisaoTitulo')}</Text>

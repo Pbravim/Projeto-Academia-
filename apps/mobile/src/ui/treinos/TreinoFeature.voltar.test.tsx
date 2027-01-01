@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAndroidBack } from '../shared/hooks/useAndroidBack';
 import { TabActivityContext } from '../shared/tabActivity';
+import { criarPilhaDeVoltar, useFecharComVoltar, VoltarContext } from '../shared/voltar';
 
 import { TreinoFeature, type TreinoFeatureDependencies } from './TreinoFeature';
 
@@ -77,4 +78,23 @@ describe('TreinoFeature — voltar do Android no detalhe do treino', () => {
     expect(await voltar()).toBe(false);
     expect(r.root.findAll((n) => n.type === ('Detalhe' as never))).toHaveLength(1);
   });
+});
+
+it('com o editor do plano aberto, quem decide é a tela do editor: o plano não fecha por baixo dela', async () => {
+  estado.ouvintes = [];
+  const fecharEditor = vi.fn();
+  const perguntar = vi.fn();
+  function Editor() {
+    useFecharComVoltar(true, perguntar);
+    return null;
+  }
+  const useCiclo = () => ({ resumo: null, editorAberto: true, abrirEditor: vi.fn(), fecharEditor, renderEditor: () => createElement(Editor) });
+  await act(async () => {
+    TestRenderer.create(createElement(VoltarContext.Provider, { value: criarPilhaDeVoltar() },
+      createElement(TreinoFeature, { dependencies, onGoToSessao: vi.fn(), useCiclo })));
+  });
+
+  expect(await voltar()).toBe(true);
+  expect(perguntar).toHaveBeenCalledTimes(1);
+  expect(fecharEditor).not.toHaveBeenCalled();
 });

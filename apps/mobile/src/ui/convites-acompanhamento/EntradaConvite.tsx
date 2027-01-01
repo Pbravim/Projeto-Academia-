@@ -1,6 +1,6 @@
 import type { ConsultaConviteAcompanhamento } from '@academia/contracts';
 import { useCallback, useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
@@ -9,6 +9,7 @@ import { type EmailVerificationActions, EmailVerificationSection } from '../emai
 import type { ContaPerfilDependencies } from '../perfil/components/BackupSyncSection';
 import { ContaAccessForm } from '../perfil/components/ContaAccessForm';
 import { useBackupSync } from '../perfil/hooks/useBackupSync';
+import { AreaComTeclado } from '../shared/components/AreaComTeclado';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
@@ -61,7 +62,7 @@ function ConviteModal({ convite, backup, api, aoVincular, fechar, descartar, gua
   return (
     <Modal visible onRequestClose={sair}>
       <SafeAreaView style={styles.safe}>
-        <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <AreaComTeclado style={styles.safe}>
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
             <View style={styles.content} accessibilityViewIsModal>
               <Text accessibilityRole="header" style={styles.title}>{text.titulo}</Text>
@@ -69,7 +70,7 @@ function ConviteModal({ convite, backup, api, aoVincular, fechar, descartar, gua
               <SecondaryButton label={encerrado || aguardandoVaga ? text.fechar : text.descartar} onPress={sair} />
             </View>
           </ScrollView>
-        </KeyboardAvoidingView>
+        </AreaComTeclado>
       </SafeAreaView>
     </Modal>
   );

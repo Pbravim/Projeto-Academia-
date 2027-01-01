@@ -38,7 +38,10 @@ export function valoresIniciais(exercicio: SessaoExercicioPrimitives, series: re
   };
 }
 
-/** "040" → "40", ao digitar sobre um zero; "0", "0,5" e "0.5" ficam como estão. */
-export function semZeroAEsquerda(texto: string): string {
-  return texto.replace(/^0+(?=\d)/, '');
+/**
+ * Digitar sobre um "0" o substitui ("0" → "04" vira "4"). Só nesse caso: quem apaga
+ * o "1" de "105" para escrever "205" precisa que o "05" do meio do caminho fique.
+ */
+export function semZeroAEsquerda(texto: string, anterior: string): string {
+  return anterior === '0' ? texto.replace(/^0+(?=\d)/, '') : texto;
 }

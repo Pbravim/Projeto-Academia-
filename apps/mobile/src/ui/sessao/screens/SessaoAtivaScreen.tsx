@@ -108,7 +108,7 @@ export function SessaoAtivaScreen({
   // escolha de cada exercício fica aqui enquanto a sessão está aberta.
   const [descansos, setDescansos] = useState<Record<string, number | null>>({});
   const onEscolherDescanso = (id: string, segundos: number | null) => setDescansos((antes) => ({ ...antes, [id]: segundos }));
-  useFecharComVoltar(showAddExercise, onToggleShowAddExercise);
+  useFecharComVoltar(showAddExercise && !selectedExercicioId, onToggleShowAddExercise);
   const handleCancelar = () => {
     setConfirmCancelarVisible(true);
   };

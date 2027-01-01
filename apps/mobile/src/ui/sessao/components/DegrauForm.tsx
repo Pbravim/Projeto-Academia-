@@ -35,7 +35,7 @@ export function DegrauForm({ titulo, form, showDescanso, onConfirm, onCancel }: 
           <TextInput
             style={styles.input}
             value={form.cargaText}
-            onChangeText={(texto) => form.setCargaText(semZeroAEsquerda(texto))}
+            onChangeText={(texto) => form.setCargaText(semZeroAEsquerda(texto, form.cargaText))}
             selectTextOnFocus
             keyboardType="decimal-pad"
             placeholder="0"
@@ -48,7 +48,7 @@ export function DegrauForm({ titulo, form, showDescanso, onConfirm, onCancel }: 
           <TextInput
             style={styles.input}
             value={form.repsText}
-            onChangeText={(texto) => form.setRepsText(semZeroAEsquerda(texto))}
+            onChangeText={(texto) => form.setRepsText(semZeroAEsquerda(texto, form.repsText))}
             selectTextOnFocus
             keyboardType="number-pad"
             placeholder="0"
@@ -62,7 +62,8 @@ export function DegrauForm({ titulo, form, showDescanso, onConfirm, onCancel }: 
             <TextInput
               style={styles.input}
               value={form.descansoText}
-              onChangeText={form.setDescansoText}
+              onChangeText={(texto) => form.setDescansoText(semZeroAEsquerda(texto, form.descansoText))}
+              selectTextOnFocus
               keyboardType="number-pad"
               placeholder="0"
               placeholderTextColor={c.inputPlaceholder}

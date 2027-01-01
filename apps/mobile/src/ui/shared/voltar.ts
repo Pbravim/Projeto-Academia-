@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef } from 'react';
 
 import { useTabActive } from './tabActivity';
 
@@ -35,6 +35,15 @@ export function criarPilhaDeVoltar(): PilhaDeVoltar {
 
 /** Sem provedor (telas fora do shell, testes), o voltar não é interceptado. */
 export const VoltarContext = createContext<PilhaDeVoltar | null>(null);
+
+/**
+ * O voltar de uma tela inteira que tem painéis dentro dela: fecha o painel do
+ * topo e, sem nenhum aberto, chama `sair`. Use com `useAndroidBack`.
+ */
+export function useVoltarDaSubtela(sair: () => void): () => void {
+  const pilha = useContext(VoltarContext);
+  return useCallback(() => { if (!pilha?.fecharTopo()) sair(); }, [pilha, sair]);
+}
 
 /** Enquanto `aberto` e com a aba visível, o voltar do Android chama `fechar`. */
 export function useFecharComVoltar(aberto: boolean, fechar: () => void): void {

@@ -54,7 +54,7 @@ export function SerieEditor({
             <TextInput
               style={styles.editKgInput}
               value={editKgText}
-              onChangeText={(texto) => onChangeEditKgText(semZeroAEsquerda(texto))}
+              onChangeText={(texto) => onChangeEditKgText(semZeroAEsquerda(texto, editKgText))}
               selectTextOnFocus
               keyboardType="decimal-pad"
               textAlign="center"

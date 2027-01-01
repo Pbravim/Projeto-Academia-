@@ -1,8 +1,9 @@
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BackHandler } from 'react-native';
 
 import type { TreinoPrimitives } from '../../domain/treinos/entities/Treino';
 import { useTabActive } from '../shared/tabActivity';
+import { VoltarContext } from '../shared/voltar';
 
 import type { LinkDeTreino } from './codigo/EntradaLinkTreino';
 import type { CodigosTreinoDaAba } from './codigo/tipos';
@@ -102,9 +103,12 @@ export function TreinoFeature({
   // Layout effect: registra ANTES do `useAndroidBack` da tela aberta, que fica
   // no topo da pilha (LIFO) — o detalhe salva o que foi digitado antes de sair.
   // Com a aba escondida não registra, senão consumiria o voltar da aba visível.
+  // O editor do plano e a importação se põem na pilha e perguntam antes de descartar.
+  const pilhaDeVoltar = useContext(VoltarContext);
   useLayoutEffect(() => {
     if (!isTabActive || (!selectedTreino && !importando && !editandoPlano)) return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (pilhaDeVoltar?.fecharTopo()) return true;
       if (editandoPlano) {
         ciclo?.fecharEditor();
       } else if (importando) {
@@ -116,7 +120,7 @@ export function TreinoFeature({
     });
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- closeDetail é recriada a cada render; o listener deve ser (re)registrado só quando o treino selecionado/importando muda
-  }, [selectedTreino, importando, editandoPlano, isTabActive]);
+  }, [selectedTreino, importando, editandoPlano, isTabActive, pilhaDeVoltar]);
 
   const tela = () => {
     if (ciclo && editandoPlano) {
