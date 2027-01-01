@@ -41,6 +41,13 @@ export const ptBR = {
     weekday: { mon: 'Seg', tue: 'Ter', wed: 'Qua', thu: 'Qui', fri: 'Sex', sat: 'Sáb', sun: 'Dom' },
   },
   sessao: {
+    personal: {
+      titulo: 'Seu personal · %{nome}',
+      semNome: 'Seu personal',
+      fichas: 'Fichas recebidas',
+      novidade: 'Há novidade nas suas fichas.',
+      voltar: 'Voltar',
+    },
     a11y: {
       verMidia: 'Ver demonstração do exercício',
       concluirExercicio: 'Concluir exercício',
@@ -564,10 +571,9 @@ export const ptBR = {
     plano: {
       title: 'Plano da Semana',
       descanso: 'Descanso',
-      descansoAbrev: 'Desc.',
+      hoje: 'Hoje',
       abrirFichaHoje: 'Abrir ficha prescrita de hoje',
       aguardandoSubstituicao: 'Aguardando substituição',
-      aguardandoSubstituicaoAbrev: 'Aguardando troca',
       substituirFichaHoje: 'Substituir ficha de hoje',
       adicioneExerciciosPrimeiro: 'Adicione exercícios primeiro',
       dia: { seg: 'SEG', ter: 'TER', qua: 'QUA', qui: 'QUI', sex: 'SEX', sab: 'SÁB', dom: 'DOM' },

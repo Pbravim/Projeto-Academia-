@@ -27,15 +27,17 @@ interface Convite {
 interface Props {
   backup: ContaPerfilDependencies;
   api: Api;
+  /** O convite virou vínculo: quem mostra o personal precisa conferir de novo. */
+  aoVincular?: () => void;
 }
 
-export function EntradaConvite({ backup, api }: Props) {
+export function EntradaConvite({ backup, api, aoVincular }: Props) {
   const { convite, fechar, descartar, guardarEspera } = useConvitePendente();
   if (!convite) return null;
-  return <ConviteModal key={convite.id} {...{ convite, backup, api, fechar, descartar, guardarEspera }} />;
+  return <ConviteModal key={convite.id} {...{ convite, backup, api, aoVincular, fechar, descartar, guardarEspera }} />;
 }
 
-function ConviteModal({ convite, backup, api, fechar, descartar, guardarEspera }: Props & {
+function ConviteModal({ convite, backup, api, aoVincular, fechar, descartar, guardarEspera }: Props & {
   convite: Convite;
   fechar: (id: number, preservar: boolean) => void;
   descartar: (id: number) => void;
@@ -63,7 +65,7 @@ function ConviteModal({ convite, backup, api, fechar, descartar, guardarEspera }
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
             <View style={styles.content} accessibilityViewIsModal>
               <Text accessibilityRole="header" style={styles.title}>{text.titulo}</Text>
-              <ConviteConta {...{ conta, api, convite, concluir, manterEspera }} verification={backup.emailVerification} />
+              <ConviteConta {...{ conta, api, aoVincular, convite, concluir, manterEspera }} verification={backup.emailVerification} />
               <SecondaryButton label={encerrado || aguardandoVaga ? text.fechar : text.descartar} onPress={sair} />
             </View>
           </ScrollView>
@@ -74,9 +76,10 @@ function ConviteModal({ convite, backup, api, fechar, descartar, guardarEspera }
 }
 
 type Conta = ReturnType<typeof useBackupSync>;
-function ConviteConta({ conta, api, convite, verification, concluir, manterEspera }: {
+function ConviteConta({ conta, api, aoVincular, convite, verification, concluir, manterEspera }: {
   conta: Conta;
   api: Api;
+  aoVincular?: () => void;
   convite: Convite;
   verification: EmailVerificationActions;
   concluir: () => void;
@@ -99,18 +102,19 @@ function ConviteConta({ conta, api, convite, verification, concluir, manterEsper
       token={convite.token}
       email={conta.email}
       logout={conta.logout}
-      {...{ api, verification, concluir, manterEspera }}
+      {...{ api, aoVincular, verification, concluir, manterEspera }}
     />
   );
 }
 
 type Situacao = ConsultaConviteAcompanhamento | { estado: 'carregando' | 'erro' };
 type Escolha = Parameters<Api['aceitar']>[1];
-function AceiteConvite({ token, email, logout, api, verification, concluir, manterEspera }: {
+function AceiteConvite({ token, email, logout, api, aoVincular, verification, concluir, manterEspera }: {
   token: string;
   email: string;
   logout: () => Promise<void>;
   api: Api;
+  aoVincular?: () => void;
   verification: EmailVerificationActions;
   concluir: () => void;
   manterEspera: (expiraEm: string) => void;
@@ -127,12 +131,13 @@ function AceiteConvite({ token, email, logout, api, verification, concluir, mant
       const result = operation === 'aceitar' && escolha ? await api.aceitar(token, escolha) : await api[operation](token);
       setSituacao(result);
       if (result.estado === 'aguardando-vaga') manterEspera(result.expiraEm);
+      if ('vinculoId' in result) aoVincular?.();
       if ('vinculoId' in result || result.estado === 'expirado' || result.estado === 'invalido') concluir();
     } catch (error) {
       if (error instanceof NotAuthenticatedError) await logout().catch(() => undefined);
       setSituacao({ estado: 'erro' });
     }
-  }, [api, token, concluir, logout, manterEspera]);
+  }, [api, token, aoVincular, concluir, logout, manterEspera]);
   const consultar = useCallback(() => { void atualizar('consultar'); }, [atualizar]);
   useEffect(consultar, [consultar]);
 

@@ -5,10 +5,10 @@ import type { DiaSemana } from '../../../domain/plano/entities/DiaSemana';
 import { DIAS_SEMANA, diaSemanaHoje } from '../../../domain/plano/entities/DiaSemana';
 import type { DiasConectados, PlanoSemanal } from '../../../domain/plano/repositories/PlanoSemanalRepository';
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
+import { Chevron } from '../../shared/components/Chevron';
 import { SecondaryButton } from '../../shared/components/SecondaryButton';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
-import { siglaDoTreino } from '../presenters/siglaDoTreino';
 
 interface Props {
   plano: PlanoSemanal;
@@ -31,10 +31,6 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
   const diaHoje = diasConectados?.[hoje];
   const fichaHoje = diaHoje?.prescricaoId;
   const treinoMap = useMemo(() => new Map(treinos.map((tr) => [tr.id, tr])), [treinos]);
-  const nomesDaSemana = useMemo(() => DIAS_SEMANA.flatMap((dia) => {
-    const nome = diasConectados?.[dia]?.nome ?? (plano[dia] ? treinoMap.get(plano[dia])?.name : undefined);
-    return nome ? [nome] : [];
-  }), [diasConectados, plano, treinoMap]);
 
   return (
     <View style={styles.card}>
@@ -53,7 +49,7 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
       {isLoading ? (
         <ActivityIndicator size="small" color={c.accent} style={styles.loader} />
       ) : (
-      <View style={styles.row}>
+      <View style={styles.dias}>
         {DIAS_SEMANA.map((dia) => {
           const treinoId = plano[dia];
           const conectado = diasConectados?.[dia];
@@ -69,6 +65,7 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
               key={dia}
               accessibilityRole="button"
               accessibilityLabel={`${rotuloDia} · ${rotuloTreino}`}
+              accessibilityHint={isHoje ? t('treinos.plano.hoje') : undefined}
               onPress={() => onSelectDia(dia)}
               style={({ pressed }) => [
                 styles.cell,
@@ -76,20 +73,14 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
                 pressed ? styles.cellPressed : null,
               ]}
             >
-              <Text style={[styles.dayLabel, isHoje ? styles.dayLabelHoje : null]}>
-                {rotuloDia}
-              </Text>
-              <View style={[styles.badge, nomeTreino ? styles.badgeFilled : styles.badgeEmpty]}>
-                <Text
-                  style={[styles.badgeText, nomeTreino ? styles.badgeTextFilled : styles.badgeTextEmpty]}
-                  numberOfLines={1}
-                >
-                  {nomeTreino ? siglaDoTreino(nomeTreino, nomesDaSemana) : '—'}
-                </Text>
+              <View style={styles.dia}>
+                <Text style={[styles.dayLabel, isHoje ? styles.dayLabelHoje : null]}>{rotuloDia}</Text>
+                {isHoje ? <Text style={styles.hoje}>{t('treinos.plano.hoje')}</Text> : null}
               </View>
-              <Text style={[styles.treinoName, !nomeTreino ? styles.treinoNameEmpty : null]} numberOfLines={pendente ? 2 : 1}>
-                {pendente ? t('treinos.plano.aguardandoSubstituicaoAbrev') : nomeTreino || t('treinos.plano.descansoAbrev')}
+              <Text style={[styles.treinoName, !nomeTreino ? styles.treinoNameEmpty : null]} numberOfLines={2}>
+                {rotuloTreino}
               </Text>
+              <Chevron cor={c.textSecondary} />
             </Pressable>
           );
         })}
@@ -108,31 +99,24 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     card: { backgroundColor: c.card, borderRadius: 24, padding: 20, gap: 14, borderWidth: 1, borderColor: c.cardBorder },
     header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     headerTextos: { flex: 1, gap: 2 },
-    cardTitle: { color: c.textPrimary, fontSize: 16, fontWeight: '800' },
+    cardTitle: { color: c.textPrimary, fontSize: 20, fontWeight: '800' },
     ciclo: { color: c.accentInk, fontSize: 13, fontWeight: '700' },
-    editar: { minHeight: 36, justifyContent: 'center' },
+    editar: { minHeight: 44, justifyContent: 'center' },
     editarText: { color: c.accentInk, fontSize: 13, fontWeight: '700' },
     loader: { marginVertical: 16 },
-    // Os 7 dias dividem a largura do cartão em partes iguais: sem rolagem, o
-    // domingo nunca sai cortado, qualquer que seja a tela.
-    row: { flexDirection: 'row', gap: 4 },
+    // Um dia por linha: o nome do treino cabe inteiro em tela estreita e com a fonte do sistema grande.
+    dias: { gap: 6 },
     cell: {
-      alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 2,
-      flex: 1, minWidth: 0,
-      borderRadius: 14, borderWidth: 1.5, borderColor: c.cardBorder,
-      backgroundColor: c.cardAlt,
+      flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingVertical: 8, paddingHorizontal: 14,
+      borderRadius: 14, borderWidth: 1.5, borderColor: c.cardBorder, backgroundColor: c.cardAlt,
     },
     cellHoje: { borderColor: c.accent },
     cellPressed: { opacity: 0.7 },
-    dayLabel: { color: c.textSecondary, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+    dia: { minWidth: 44, flexShrink: 0 },
+    dayLabel: { color: c.textSecondary, fontSize: 14, fontWeight: '800', letterSpacing: 0.5 },
     dayLabelHoje: { color: c.accentInk },
-    badge: { alignSelf: 'stretch', maxWidth: 36, marginHorizontal: 'auto', height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-    badgeFilled: { backgroundColor: c.accent },
-    badgeEmpty: { backgroundColor: c.background, borderWidth: 1, borderColor: c.cardBorder },
-    badgeText: { fontSize: 11, fontWeight: '800' },
-    badgeTextFilled: { color: c.accentText },
-    badgeTextEmpty: { color: c.textSecondary },
-    treinoName: { color: c.textPrimary, fontSize: 10, fontWeight: '600', alignSelf: 'stretch', textAlign: 'center' },
-    treinoNameEmpty: { color: c.textSecondary },
+    hoje: { color: c.accentInk, fontSize: 12, fontWeight: '700' },
+    treinoName: { flex: 1, minWidth: 0, color: c.textPrimary, fontSize: 16, fontWeight: '700' },
+    treinoNameEmpty: { color: c.textSecondary, fontWeight: '500' },
   });
 }

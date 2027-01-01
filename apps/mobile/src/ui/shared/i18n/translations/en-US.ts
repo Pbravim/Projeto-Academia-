@@ -40,6 +40,13 @@ export const enUS = {
     weekday: { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' },
   },
   sessao: {
+    personal: {
+      titulo: 'Your trainer · %{nome}',
+      semNome: 'Your trainer',
+      fichas: 'Received workouts',
+      novidade: 'Your workouts have updates.',
+      voltar: 'Back',
+    },
     a11y: {
       verMidia: 'View exercise demo',
       concluirExercicio: 'Complete exercise',
@@ -563,10 +570,9 @@ export const enUS = {
     plano: {
       title: 'Weekly Plan',
       descanso: 'Rest',
-      descansoAbrev: 'Rest',
+      hoje: 'Today',
       abrirFichaHoje: 'Open today’s prescribed workout',
       aguardandoSubstituicao: 'Awaiting replacement',
-      aguardandoSubstituicaoAbrev: 'Awaiting swap',
       substituirFichaHoje: 'Replace today’s workout',
       adicioneExerciciosPrimeiro: 'Add exercises first',
       dia: { seg: 'MON', ter: 'TUE', qua: 'WED', qui: 'THU', sex: 'FRI', sab: 'SAT', dom: 'SUN' },

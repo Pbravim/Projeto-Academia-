@@ -9,7 +9,7 @@ import { ContentCard } from '../shared/components/ContentCard';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useT } from '../shared/i18n';
 
-import { CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, usePrescricaoUi } from './PrescricaoUi';
+import { CarregandoPrescricao, EntradaDoPersonal, FalhaPrescricao, PrescricaoModal, usePrescricaoUi, VazioPrescricao } from './PrescricaoUi';
 import { useConsultaPrescricao } from './useConsultaPrescricao';
 
 export type AcoesPropostasPlano = Pick<PropostasPlano, 'recebidas' | 'aplicar'>;
@@ -18,8 +18,8 @@ export function PropostasPlanoRecebidas({ api }: { api: AcoesPropostasPlano }) {
   const { texto } = usePrescricaoUi();
   const [aberto, setAberto] = useState(false);
   return <>
-    <SecondaryButton label={texto.propostasPlano} onPress={() => setAberto(true)} />
-    {aberto ? <PrescricaoModal titulo={texto.propostasPlano} onClose={() => setAberto(false)}>
+    <EntradaDoPersonal rotulo={texto.propostasPlano} descricao={texto.propostasPlanoDica} onPress={() => setAberto(true)} />
+    {aberto ? <PrescricaoModal titulo={texto.propostasPlano} topo="voltar" onClose={() => setAberto(false)}>
       <ListaPropostas api={api} />
     </PrescricaoModal> : null}
   </>;
@@ -48,8 +48,9 @@ function ListaPropostas({ api }: { api: AcoesPropostasPlano }) {
   };
   if (resultado.estado === 'carregando') return <CarregandoPrescricao />;
   if (resultado.estado === 'erro') return <FalhaPrescricao repetir={recarregar} />;
-  if (!resultado.dados.length) return <Text style={estilos.texto}>{texto.nenhumaPropostaPlano}</Text>;
+  if (!resultado.dados.length) return <VazioPrescricao titulo={texto.nenhumaPropostaPlano} dica={texto.propostasPlanoDica} />;
   return <>
+    <Text style={estilos.ajuda}>{texto.propostasPlanoDica}</Text>
     {estado === 'enviando' ? <CarregandoPrescricao /> : null}
     {estado === 'aplicado' ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.diaAplicado}</Text> : null}
     {estado === 'erro' || estado === 'indisponivel' ? <>
