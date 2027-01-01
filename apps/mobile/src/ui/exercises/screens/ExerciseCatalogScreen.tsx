@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Pressable, ScrollView, SectionList,   type SectionListData, type SectionListRenderItem,
-StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Keyboard, Pressable, ScrollView, SectionList, type SectionListData, type SectionListRenderItem, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
-import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
+import { gruposComExatosPrimeiro, matchesExerciseQuery, primeiroOsExatos } from '../../../domain/exercises/matchesExerciseQuery';
 import { normalizeText } from '../../../shared/utils/normalizeText';
 import { ConfirmarSaida } from '../../shared/components/ConfirmarSaida';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
@@ -13,12 +12,10 @@ import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 import { useFecharComVoltar } from '../../shared/voltar';
 import { CampoDeBusca, useBuscaDoCatalogo } from '../components/BuscaDoCatalogo';
-import {
-  CATEGORIES, ChipPicker, EQUIPMENTS, EXECUTION_TYPES,   Field, MediaFields,
-MOVEMENT_PATTERNS, MultiChipPicker, PRIMARY_EQUIPMENTS,
-} from '../components/ExerciseFormFields';
+import { CATEGORIES, ChipPicker, EQUIPMENTS, Field, MultiChipPicker } from '../components/ExerciseFormFields';
 import { ExerciseMediaViewer } from '../components/ExerciseMediaViewer';
 import { ExerciseCardRow, ExerciseSectionHeader } from '../components/ExerciseSection';
+import { MaisDetalhesDoExercicio } from '../components/MaisDetalhesDoExercicio';
 import { metadataLabel } from '../exerciseMetadataLabels';
 import { exerciseNameLabel } from '../exerciseNameLabel';
 import { chaveDeEquipamento, opcoesDeEquipamento } from '../filtroDeEquipamento';
@@ -30,6 +27,8 @@ import {
   type ExerciseCardViewModel,
   type ExerciseSectionViewModel,
 } from '../presenters/buildExerciseCatalogViewModel';
+
+import { ExerciseDetailScreen } from './ExerciseDetailScreen';
 
 // Seção da SectionList: `data` vazio quando o grupo está colapsado, então só
 // os cards de grupos expandidos (e visíveis) montam suas thumbs de GIF.
@@ -59,7 +58,13 @@ export function ExerciseCatalogScreen({
   onAddAlternativa,
   onRemoveAlternativa,
   onViewHistorico,
-}: ExerciseCatalogControllerState) {
+  detalheId = null,
+  onMudarDetalhe,
+}: ExerciseCatalogControllerState & {
+  /** O exercício com a página aberta. */
+  detalheId?: string | null;
+  onMudarDetalhe?: (id: string | null) => void;
+}) {
   const c = useTheme();
   const t = useT();
   const locale = useLocale();
@@ -108,8 +113,12 @@ export function ExerciseCatalogScreen({
   useEffect(() => {
     if (buscando) listaRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: false });
   }, [buscando]);
+  // O formulário de edição fica no topo da lista: sem isto, "Editar" num cartão lá embaixo parecia não fazer nada.
+  useEffect(() => {
+    if (editingExerciseId) listaRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: false });
+  }, [editingExerciseId]);
   useFecharComVoltar(buscando, busca.sair);
-  useFecharComVoltar(mostrarFormulario, sairDoFormulario);
+  useFecharComVoltar(mostrarFormulario && detalheId === null, sairDoFormulario);
   const canSubmit = draft.name.trim().length > 0 && draft.groupMuscle.trim().length > 0 && !isSubmitting;
 
   // Opções únicas derivadas do catálogo real
@@ -158,12 +167,22 @@ export function ExerciseCatalogScreen({
     [exercises]
   );
 
+  const detalhe = detalheId === null ? undefined : exercisesById.get(detalheId);
+  // Ao voltar do histórico o catálogo recarrega: espera por ele em vez de piscar a lista.
+  const esperandoDetalhe = detalheId !== null && !detalhe && isLoading;
+  const detalheSumiu = detalheId !== null && !detalhe && !isLoading;
+  useEffect(() => { if (detalheSumiu) onMudarDetalhe?.(null); }, [detalheSumiu, onMudarDetalhe]);
+  const abrirDetalhe = useMemo(
+    () => onMudarDetalhe && ((id: string) => { Keyboard.dismiss(); onMudarDetalhe(id); }),
+    [onMudarDetalhe]
+  );
+
   // Aplica busca por texto sobre as sections já filtradas
   const activeSearch = busca.texto.trim();
   const hasAnyFilter = activeSearch.length > 0 || !!filterCategory || !!filterEquipment;
   const filteredSections = useMemo(() => {
     if (activeSearch.length === 0) return viewModel.sections;
-    return viewModel.sections
+    const comResultado = viewModel.sections
       .map((section) => ({
         ...section,
         cards: section.cards.filter((card) =>
@@ -178,6 +197,7 @@ export function ExerciseCatalogScreen({
         ),
       }))
       .filter((section) => section.cards.length > 0);
+    return gruposComExatosPrimeiro(activeSearch, comResultado, 'cards', (card) => ({ name: card.title, nameVariations: card.nameVariations }));
   }, [viewModel, activeSearch]);
 
   const handleViewMedia = useCallback(
@@ -238,10 +258,11 @@ export function ExerciseCatalogScreen({
         onSelectEdit={onSelectEdit}
         onViewHistorico={onViewHistorico}
         onViewMedia={handleViewMedia}
+        onViewDetalhe={abrirDetalhe}
         onDelete={async (id) => setConfirmDeleteId(id)}
       />
     ),
-    [editingExerciseId, deletingId, exercisesById, onSelectEdit, onViewHistorico, handleViewMedia]
+    [editingExerciseId, deletingId, exercisesById, onSelectEdit, onViewHistorico, handleViewMedia, abrirDetalhe]
   );
 
   // Elemento (não componente) para o ListHeaderComponent: evita remontagem do
@@ -346,61 +367,11 @@ export function ExerciseCatalogScreen({
           formatOption={(v) => metadataLabel('equipment', v, locale)}
         />
 
-        <Text style={styles.helperText}>
-          {t('exercises.form.biomecanicoHelper')}
-        </Text>
-
-        <ChipPicker
-          label={t('exercises.form.padraoMovimento')}
-          options={MOVEMENT_PATTERNS}
-          customPlaceholder={t('exercises.form.padraoMovimentoPlaceholder')}
-          value={draft.movementPattern}
-          onChange={(value) => onChangeField('movementPattern', value)}
-          formatOption={(v) => metadataLabel('movementPattern', v, locale)}
+        <MaisDetalhesDoExercicio
+          key={editingExerciseId ?? 'novo'}
+          {...{ draft, editingExerciseId, onChangeField, onChangeMediaLocal }}
+          musculosDoCatalogo={musculoAlvoOptions}
         />
-        <ChipPicker
-          label={t('exercises.form.tipoExecucao')}
-          options={EXECUTION_TYPES}
-          allowCustom={false}
-          value={draft.executionType}
-          onChange={(value) => onChangeField('executionType', value)}
-          formatOption={(v) => metadataLabel('executionType', v, locale)}
-        />
-        <ChipPicker
-          label={t('exercises.form.equipamentoPrincipal')}
-          options={PRIMARY_EQUIPMENTS}
-          customPlaceholder={t('exercises.form.equipamentoPrincipalPlaceholder')}
-          value={draft.primaryEquipment}
-          onChange={(value) => onChangeField('primaryEquipment', value)}
-          formatOption={(v) => metadataLabel('primaryEquipment', v, locale)}
-        />
-        <ChipPicker
-          label={t('exercises.form.equipamentoSecundario')}
-          options={PRIMARY_EQUIPMENTS}
-          customPlaceholder={t('exercises.form.equipamentoSecundarioPlaceholder')}
-          value={draft.secondaryEquipment}
-          onChange={(value) => onChangeField('secondaryEquipment', value)}
-          formatOption={(v) => metadataLabel('secondaryEquipment', v, locale)}
-        />
-        <MultiChipPicker
-          label={t('exercises.form.musculosAlvo')}
-          options={musculoAlvoOptions}
-          placeholder={t('exercises.form.musculosAlvoPlaceholder')}
-          customPlaceholder={t('exercises.form.musculoNomePlaceholder')}
-          required={false}
-          value={draft.musculoAlvo}
-          onChange={(value) => onChangeField('musculoAlvo', value)}
-        />
-
-        <MediaFields
-          exercicioId={editingExerciseId}
-          mediaOnline={draft.mediaOnline}
-          mediaLocal={draft.mediaLocal}
-          onChangeOnline={(v) => onChangeField('mediaOnline', v)}
-          onChangeLocal={onChangeMediaLocal}
-        />
-
-        <Text style={styles.helperText}>{t('exercises.form.cargaHelper')}</Text>
 
         {/* ── Exercícios substitutos (only when editing) ── */}
         {isEditing ? (
@@ -447,12 +418,12 @@ export function ExerciseCatalogScreen({
                 <Pressable onPress={() => setShowSubstPicker(false)} style={styles.substCancelBtn}>
                   <Text style={styles.substCancelText}>{t('common.cancel')}</Text>
                 </Pressable>
-                {exercises
+                {primeiroOsExatos(substSearch, exercises
                   .filter((ex) =>
                     ex.id !== editingExerciseId &&
                     !alternativas.some((a) => a.id === ex.id) &&
                     matchesExerciseQuery(substSearch, ex)
-                  )
+                  ), (ex) => ex)
                   .slice(0, 8)
                   .map((ex) => (
                     <Pressable
@@ -590,9 +561,24 @@ export function ExerciseCatalogScreen({
 
   return (
     <>
+      {detalhe ? (
+        <ExerciseDetailScreen
+          key={detalhe.id}
+          exercicio={detalhe}
+          ultima={ultimosPesos.get(detalhe.id)}
+          excluindo={deletingId === detalhe.id}
+          erro={errorMessage}
+          onVoltar={() => onMudarDetalhe?.(null)}
+          onHistorico={() => onViewHistorico(detalhe.id, detalhe.name)}
+          onEditar={() => { onMudarDetalhe?.(null); onSelectEdit(detalhe); }}
+          onExcluir={() => setConfirmDeleteId(detalhe.id)}
+        />
+      ) : null}
+      {esperandoDetalhe ? <View style={styles.screen}><ActivityIndicator size="large" color={c.accent} style={styles.loading} /></View> : null}
+      {/* Com a página aberta a lista só se esconde: a busca e a rolagem continuam onde estavam. */}
       <SectionList
         ref={listaRef}
-        style={styles.screen}
+        style={[styles.screen, detalhe || esperandoDetalhe ? styles.escondida : null]}
         contentContainerStyle={styles.content}
         sections={listSections}
         keyExtractor={keyExtractor}
@@ -642,6 +628,7 @@ export function ExerciseCatalogScreen({
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.background },
+    escondida: { display: 'none' },
     // Sem `gap` aqui: na SectionList cada linha é filha direta do container de
     // conteúdo; o espaçamento de 18 vive em headerContent e sectionSpacer.
     content: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 40 },
@@ -656,7 +643,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     listCard: { backgroundColor: c.card, borderRadius: 24, padding: 20, gap: 14, borderWidth: 1, borderColor: c.cardBorder },
     sectionTitle: { color: c.textPrimary, fontSize: 20, fontWeight: '800' },
     cancelLink: { color: c.accentInk, fontSize: 14, fontWeight: '700' },
-    helperText: { color: c.textSecondary, fontSize: 13, lineHeight: 18 },
     errorBanner: { backgroundColor: c.errorBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: c.error },
     errorBannerText: { color: c.error, fontSize: 14, fontWeight: '700' },
     successMessage: { color: c.success, fontSize: 14, fontWeight: '600' },

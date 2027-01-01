@@ -71,6 +71,7 @@ import { AddExercicioAoTreinoUseCase } from '../application/treinos/use-cases/Ad
 import { ConfirmarImportacaoTreinoUseCase } from '../application/treinos/use-cases/ConfirmarImportacaoTreinoUseCase';
 import { CreateTreinoUseCase } from '../application/treinos/use-cases/CreateTreinoUseCase';
 import { DeleteTreinoUseCase } from '../application/treinos/use-cases/DeleteTreinoUseCase';
+import { DesfazerRemocaoDoTreinoUseCase } from '../application/treinos/use-cases/DesfazerRemocaoDoTreinoUseCase';
 import { DuplicarTreinoUseCase } from '../application/treinos/use-cases/DuplicarTreinoUseCase';
 import { ExportarTreinoUseCase } from '../application/treinos/use-cases/ExportarTreinoUseCase';
 import { ImportarTreinoUseCase } from '../application/treinos/use-cases/ImportarTreinoUseCase';
@@ -363,7 +364,7 @@ const backupSync = new BackupSyncService(authSession, {
     // Sem a garantia de que os dados em uso são da conta conectada, nada é lido nem enviado.
     contaDoBackup = await dadosDaConta.garantir();
     try {
-      await syncEngine.run();
+      return await syncEngine.run();
     } finally {
       contaDoBackup = null;
     }
@@ -761,6 +762,7 @@ export const mobileDependencies = {
         database: databaseClient,
       }),
       removeExercicioDoTreino: new RemoveExercicioDoTreinoUseCase({ treinoExercicioRepository }),
+      desfazerRemocao: new DesfazerRemocaoDoTreinoUseCase({ treinoExercicioRepository, database: databaseClient }),
       reordenarExercicios: new ReordenarExerciciosUseCase({ treinoRepository, treinoExercicioRepository, database: databaseClient }),
       updateTreino: new UpdateTreinoUseCase({ treinoRepository, now: () => new Date() }),
       listExercises,

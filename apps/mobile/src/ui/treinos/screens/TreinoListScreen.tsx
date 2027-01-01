@@ -19,6 +19,7 @@ import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 import { useFecharComVoltar } from '../../shared/voltar';
+import { CartaoDoTreino } from '../components/CartaoDoTreino';
 import { PlanoPickerModal } from '../components/PlanoPickerModal';
 import { PlanoSemanalCard } from '../components/PlanoSemanalCard';
 import type { PlanoControllerState } from '../hooks/usePlanoController';
@@ -74,11 +75,11 @@ export function TreinoListScreen({
   const emptyStateMessage = primeiraFicha
     ? viewModel.emptyStateMessage
     : t(mostrarArquivados ? 'treinos.list.arquivo.semArquivados' : 'treinos.list.arquivo.semAtivos');
-  const acaoArquivo = t(mostrarArquivados ? 'treinos.list.arquivo.restaurar' : 'treinos.list.arquivo.arquivar');
   const nameInputRef = useRef<TextInput>(null);
   // Excluir é destrutivo (leva a configuração de exercícios junto) — 1 toque
   // acidental não pode deletar; reset/import/deletar sessão já confirmam.
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [menuAberto, setMenuAberto] = useState<string | null>(null);
   // #116: o formulário de criação só aparece sob demanda; rascunho digitado, envio e o retorno dele ficam visíveis.
   const [formAberto, setFormAberto] = useState(false);
   const focarAoAbrir = useRef(false);
@@ -94,6 +95,7 @@ export function TreinoListScreen({
     setFormAberto(false);
     setRecolhido(true);
   });
+  useFecharComVoltar(menuAberto !== null, () => setMenuAberto(null));
   const abrirFormulario = () => {
     focarAoAbrir.current = true;
     setRecolhido(false);
@@ -236,10 +238,10 @@ export function TreinoListScreen({
               key={String(arquivados)}
               accessibilityRole="tab"
               accessibilityState={{ selected: mostrarArquivados === arquivados }}
-              onPress={() => setMostrarArquivados(arquivados)}
+              onPress={() => { setMenuAberto(null); setMostrarArquivados(arquivados); }}
               style={[styles.arquivoTab, mostrarArquivados === arquivados && styles.arquivoTabSelecionada]}
             >
-              <Text style={styles.duplicateButtonText}>
+              <Text style={styles.arquivoTabTexto}>
                 {t(arquivados ? 'treinos.list.arquivo.arquivados' : 'treinos.list.arquivo.ativos')}
               </Text>
             </Pressable>
@@ -269,72 +271,22 @@ export function TreinoListScreen({
           </View>
         ) : (
           viewModel.cards.map((card) => (
-            <View key={card.id} testID={`treino-card-${card.id}`} style={styles.treinoCard}>
-              <Pressable
-                accessibilityRole="link"
-                onPress={() => onSelectTreino(visiveis.find((treino) => treino.id === card.id)!)}
-                style={({ pressed }) => [styles.treinoCardContent, pressed && styles.treinoCardPressed]}
-              >
-                <View>
-                  <Text style={styles.treinoTitle}>{card.title}</Text>
-                  <Text style={styles.treinoSubtitle}>{card.subtitle}</Text>
-                  {treinoCardMeta(resumos?.[card.id], locale) ? (
-                    <Text style={styles.treinoMeta}>{treinoCardMeta(resumos?.[card.id], locale)}</Text>
-                  ) : null}
-                </View>
-                <Text style={styles.treinoArrow}>›</Text>
-              </Pressable>
-
-              <View style={styles.cardActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    void onDuplicate(card.id);
-                  }}
-                  disabled={duplicandoId !== null || deletingId !== null || arquivandoId != null}
-                  style={({ pressed }) => [
-                    styles.duplicateButton,
-                    pressed ? styles.duplicateButtonPressed : null,
-                    duplicandoId === card.id
-                      ? styles.duplicateButtonLoading
-                      : null,
-                  ]}
-                >
-                  <Text style={styles.duplicateButtonText}>
-                    {duplicandoId === card.id ? t('treinos.list.duplicando') : t('treinos.list.duplicar')}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${acaoArquivo} ${card.title}`}
-                  disabled={arquivandoId != null || deletingId !== null || duplicandoId !== null}
-                  onPress={() => {
-                    void onSetArquivado(card.id, !mostrarArquivados);
-                  }}
-                  style={[styles.duplicateButton, styles.arquivoAction]}
-                >
-                  <Text style={styles.duplicateButtonText}>
-                    {arquivandoId === card.id ? t('treinos.list.arquivo.salvando') : acaoArquivo}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setConfirmDeleteId(card.id);
-                  }}
-                  disabled={deletingId !== null || duplicandoId !== null || arquivandoId != null}
-                  style={({ pressed }) => [
-                    styles.deleteButton,
-                    pressed ? styles.deleteButtonPressed : null,
-                    deletingId === card.id ? styles.deleteButtonLoading : null,
-                  ]}
-                >
-                  <Text style={styles.deleteButtonText}>
-                    {deletingId === card.id ? t('treinos.list.excluindo') : t('common.delete')}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
+            <CartaoDoTreino
+              key={card.id}
+              id={card.id}
+              titulo={card.title}
+              subtitulo={card.subtitle}
+              meta={treinoCardMeta(resumos?.[card.id], locale)}
+              arquivado={mostrarArquivados}
+              menuAberto={menuAberto === card.id}
+              emCurso={duplicandoId === card.id ? 'duplicar' : arquivandoId === card.id ? 'arquivar' : deletingId === card.id ? 'excluir' : null}
+              bloqueado={duplicandoId !== null || deletingId !== null || arquivandoId != null}
+              onAbrir={() => onSelectTreino(visiveis.find((treino) => treino.id === card.id)!)}
+              onAlternarMenu={() => setMenuAberto(menuAberto === card.id ? null : card.id)}
+              onDuplicar={() => { setMenuAberto(null); void onDuplicate(card.id); }}
+              onArquivar={() => { setMenuAberto(null); void onSetArquivado(card.id, !mostrarArquivados); }}
+              onExcluir={() => { setMenuAberto(null); setConfirmDeleteId(card.id); }}
+            />
           ))
         )}
       </View>
@@ -730,28 +682,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     },
     emptyStateBox: { alignItems: 'center', paddingVertical: 16, gap: 6 },
     emptyStateIcon: { color: c.accentInk, fontSize: 28, fontWeight: '800' },
-    treinoCard: {
-      borderRadius: 18,
-      padding: 16,
-      backgroundColor: c.cardAlt,
-      gap: 10,
-    },
-    treinoCardPressed: { opacity: 0.8 },
-    treinoCardContent: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    treinoTitle: { color: c.textPrimary, fontSize: 16, fontWeight: '800' },
-    treinoMeta: { color: c.textLabel, fontSize: 12, marginTop: 2 },
-    treinoSubtitle: {
-      color: c.textLabel,
-      fontSize: 14,
-      fontWeight: '600',
-      marginTop: 2,
-    },
-    treinoArrow: { color: c.textLabel, fontSize: 22, fontWeight: '700' },
-    cardActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
     arquivoTabs: { flexDirection: 'row', gap: 8 },
     arquivoTab: {
       minHeight: 44,
@@ -762,35 +692,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       borderColor: c.cardBorder,
     },
     arquivoTabSelecionada: { backgroundColor: c.cardAlt, borderColor: c.accentInk },
-    arquivoAction: { minHeight: 44, justifyContent: 'center' },
-    duplicateButton: {
-      minHeight: 44,
-      justifyContent: 'center',
-      paddingHorizontal: 14,
-      paddingVertical: 7,
-      borderRadius: 10,
-      backgroundColor: c.cardAlt,
-      borderWidth: 1,
-      borderColor: c.cardBorder,
-    },
-    duplicateButtonPressed: { opacity: 0.75 },
-    duplicateButtonLoading: { opacity: 0.5 },
-    duplicateButtonText: {
-      color: c.textSecondary,
-      fontSize: 13,
-      fontWeight: '700',
-    },
-    deleteButton: {
-      minHeight: 44,
-      justifyContent: 'center',
-      paddingHorizontal: 14,
-      paddingVertical: 7,
-      borderRadius: 10,
-      backgroundColor: c.errorBg,
-    },
-    deleteButtonPressed: { opacity: 0.75 },
-    deleteButtonLoading: { opacity: 0.5 },
-    deleteButtonText: { color: c.error, fontSize: 13, fontWeight: '700' },
+    arquivoTabTexto: { color: c.textSecondary, fontSize: 13, fontWeight: '700' },
     weightRegular: { fontWeight: '400' },
     dimmedSoft: { opacity: 0.6 },
   });

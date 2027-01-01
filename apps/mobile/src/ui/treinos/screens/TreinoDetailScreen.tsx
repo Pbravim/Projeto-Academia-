@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
+import { gruposComExatosPrimeiro, matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
 import { parseDecimalInput } from '../../../shared/utils/parseDecimalInput';
 import { ExerciseMediaViewer } from '../../exercises/components/ExerciseMediaViewer';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
@@ -9,6 +9,7 @@ import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
 import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 import { AvisoNaoSalvo } from '../codigo/avisos';
+import { AvisoExercicioRemovido } from '../components/AvisoExercicioRemovido';
 import { ExercicioCardTreino } from '../components/ExercicioCardTreino';
 import { ExercisePickerGroup } from '../components/ExercisePickerGroup';
 import { SubstitutosPickerModal } from '../components/SubstitutosPickerModal';
@@ -20,7 +21,8 @@ import { faixaComoTexto, type FaixaTexto, interpretarFaixa } from '../presenters
 import { groupExercisesByMuscle } from '../presenters/groupExercisesByMuscle';
 
 interface Recs { series: string; execucoes: string; carga: string; descanso: string }
-type Recomendacoes = Pick<TreinoDetailControllerState['treinoExercicios'][number],
+type TreinoExercicio = TreinoDetailControllerState['treinoExercicios'][number];
+type Recomendacoes = Pick<TreinoExercicio,
   'seriesRecomendadas' | 'execucoesRecomendadas' | 'cargaPadrao' | 'tempoDescansoSegundos'>;
 
 const comoTexto = (valor: number | null) => (valor != null ? String(valor) : '');
@@ -66,6 +68,8 @@ export function TreinoDetailScreen({
   onAddExercicio,
   onAddMultiplosExercicios,
   onRemoveExercicio,
+  remocaoPendente,
+  onDesfazerRemocao,
   onMoveUp,
   onMoveDown,
   onMoveUpInGroup,
@@ -124,13 +128,14 @@ export function TreinoDetailScreen({
     }
   }, [treinoExercicios]);
   // #121: só há o que salvar se alguma recomendação mudou desde a abertura.
-  const temAlteracoes = () => treinoExercicios.some((te) => {
+  const foiAlterado = (te: TreinoExercicio) => {
     const atual = recsRef.current.get(te.id);
     if (atual !== undefined && !recsIguais(atual, recsIniciais(te))) return true;
     const faixa = faixaRef.current.get(te.id);
     const inicial = faixaComoTexto(te);
     return faixa !== undefined && (faixa.max !== inicial.max || faixa.rir !== inicial.rir);
-  });
+  };
+  const temAlteracoes = () => treinoExercicios.some(foiAlterado);
 
   useEffect(() => {
     registrarPendencias?.(temAlteracoes);
@@ -148,38 +153,43 @@ export function TreinoDetailScreen({
   const [naoSalvou, setNaoSalvou] = useState(false);
   const [avisarSaida, setAvisarSaida] = useState(false);
 
+  const salvarExercicio = async (te: TreinoExercicio): Promise<boolean> => {
+    const vals = recsRef.current.get(te.id);
+    if (!vals) return true;
+    const s = parseInt(vals.series, 10);
+    const e = parseInt(vals.execucoes, 10);
+    const cv = parseDecimalInput(vals.carga);
+    const d = parseInt(vals.descanso, 10);
+    const salvou = await onUpdateRecomendacoes(
+      te.id,
+      Number.isInteger(s) && s > 0 ? s : null,
+      Number.isInteger(e) && e > 0 ? e : null,
+      // Carga 0 é válida (peso corporal) — SerieRegistrada aceita >= 0; descartar
+      // silenciosamente quebrava a sugestão de progressão de barra fixa etc.
+      Number.isFinite(cv) && cv >= 0 ? cv : null,
+      Number.isInteger(d) && d > 0 ? d : null,
+    );
+    if (salvou === false) return false;
+    // O teto depende do piso recém-salvo: mexer só nas repetições também revalida a faixa.
+    if (!onUpdateFaixa) return true;
+    const faixa = interpretarFaixa(vals.execucoes, faixaRef.current.get(te.id) ?? faixaComoTexto(te));
+    if (faixa.execucoesMaximas === (te.execucoesMaximas ?? null) && faixa.rirAlvo === (te.rirAlvo ?? null)) return true;
+    return await onUpdateFaixa(te.id, faixa.execucoesMaximas, faixa.rirAlvo) !== false;
+  };
+
+  /** O "Desfazer" devolve o que está salvo: o que foi digitado é salvo antes; se não der, o exercício fica no treino. */
+  const remover = async (te: TreinoExercicio) => {
+    if (foiAlterado(te) && !(await salvarExercicio(te))) { setNaoSalvou(true); return; }
+    await onRemoveExercicio(te.id);
+  };
+
   /** Devolve se tudo foi salvo; se não, o rodapé avisa e o que foi digitado continua na tela. */
   const salvarRecomendacoes = async (): Promise<boolean> => {
     setIsSaving(true);
     setNaoSalvou(false);
     let tudoSalvo = true;
     for (const te of treinoExercicios) {
-      const vals = recsRef.current.get(te.id);
-      if (!vals) continue;
-      const s = parseInt(vals.series, 10);
-      const e = parseInt(vals.execucoes, 10);
-      const cv = parseDecimalInput(vals.carga);
-      const d = parseInt(vals.descanso, 10);
-      const salvou = await onUpdateRecomendacoes(
-        te.id,
-        Number.isInteger(s) && s > 0 ? s : null,
-        Number.isInteger(e) && e > 0 ? e : null,
-        // Carga 0 é válida (peso corporal) — SerieRegistrada aceita >= 0; descartar
-        // silenciosamente quebrava a sugestão de progressão de barra fixa etc.
-        Number.isFinite(cv) && cv >= 0 ? cv : null,
-        Number.isInteger(d) && d > 0 ? d : null,
-      );
-      if (salvou === false) {
-        tudoSalvo = false;
-        continue;
-      }
-      // O teto depende do piso recém-salvo: mexer só nas repetições também revalida a faixa.
-      if (onUpdateFaixa) {
-        const faixa = interpretarFaixa(vals.execucoes, faixaRef.current.get(te.id) ?? faixaComoTexto(te));
-        if (faixa.execucoesMaximas !== (te.execucoesMaximas ?? null) || faixa.rirAlvo !== (te.rirAlvo ?? null)) {
-          if (await onUpdateFaixa(te.id, faixa.execucoesMaximas, faixa.rirAlvo) === false) tudoSalvo = false;
-        }
-      }
+      if (!(await salvarExercicio(te))) tudoSalvo = false;
     }
     setIsSaving(false);
     setNaoSalvou(!tudoSalvo);
@@ -220,7 +230,9 @@ export function TreinoDetailScreen({
   );
 
   const groupedExercises = useMemo(
-    () => groupExercisesByMuscle(filteredExercises, { todosOsGrupos: search.trim() === '' }),
+    () => gruposComExatosPrimeiro(
+      search, groupExercisesByMuscle(filteredExercises, { todosOsGrupos: search.trim() === '' }), 'items', (ex) => ex,
+    ),
     [filteredExercises, search],
   );
 
@@ -350,7 +362,7 @@ export function TreinoDetailScreen({
                   canVincular={canVincular}
                   onMoveUp={() => { void onMoveUp(te.id); }}
                   onMoveDown={() => { void onMoveDown(te.id); }}
-                  onDesvincular={() => { void onRemoveExercicio(te.id); }}
+                  onDesvincular={() => { void remover(te); }}
                   onChangeRecs={(series, execucoes, carga, descanso) => {
                     recsRef.current.set(te.id, { series, execucoes, carga, descanso });
                   }}
@@ -475,7 +487,7 @@ export function TreinoDetailScreen({
                           onMoveDown={() => { void onMoveDown(te.id); }}
                           onMoveUpInGroup={() => { void onMoveUpInGroup(te.id); }}
                           onMoveDownInGroup={() => { void onMoveDownInGroup(te.id); }}
-                          onDesvincular={() => { void onRemoveExercicio(te.id); }}
+                          onDesvincular={() => { void remover(te); }}
                           onChangeRecs={(_series, execucoes, carga, _descanso) => {
                             const existing = recsRef.current.get(te.id) ?? { series: '', execucoes: '', carga: '', descanso: '' };
                             recsRef.current.set(te.id, { ...existing, execucoes, carga });
@@ -605,6 +617,14 @@ export function TreinoDetailScreen({
         }}
       />
     </ScrollView>
+    {remocaoPendente ? (
+      <AvisoExercicioRemovido remocao={remocaoPendente} onDesfazer={() => {
+        // O cartão volta com o que está salvo, que inclui o que estava digitado ao remover.
+        recsRef.current.delete(remocaoPendente.id);
+        faixaRef.current.delete(remocaoPendente.id);
+        void onDesfazerRemocao?.();
+      }} />
+    ) : null}
     {treinoExercicios.length > 0 ? (
       <TreinoDetailRodape salvando={isSaving} naoSalvou={naoSalvou} onSalvar={() => { void handleSaveAll(); }} onComecar={onComecar ? comecar : undefined}
         getSessaoAtiva={getSessaoAtiva} onGoToSessao={onGoToSessao} />

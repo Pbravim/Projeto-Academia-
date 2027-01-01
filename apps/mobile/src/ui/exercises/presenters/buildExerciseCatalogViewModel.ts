@@ -3,6 +3,7 @@ import type { UltimaExecucaoValida } from '../../../domain/historico/repositorie
 import { ordenarPorTexto } from '../../../domain/shared/ordenarPorTexto';
 import { type AppLocale,translate } from '../../shared/i18n/core';
 import { metadataLabel } from '../exerciseMetadataLabels';
+import { muscleGroupsLabel } from '../muscleGroupLabel';
 
 export interface ExerciseCardViewModel {
   id: string;
@@ -71,7 +72,7 @@ export function buildExerciseCatalogViewModel(
 
   for (const exercise of exercises) {
     const groups = exercise.groupMuscles;
-    const groupLabel = exercise.groupMuscles.join(', ');
+    const groupLabel = muscleGroupsLabel(exercise.groupMuscles, locale);
     const ultima = ultimosPesos.get(exercise.id);
     const card: ExerciseCardViewModel = {
       id: exercise.id,

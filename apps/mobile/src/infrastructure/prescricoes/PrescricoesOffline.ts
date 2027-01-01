@@ -1,6 +1,7 @@
 import type { ExercicioDePrescricao, PrescricaoRecebida, RegistroExercicioPrescrito, SessaoPrescritaRecebida } from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
+import { falhaDeRede } from '../../shared/utils/falhaDeRede';
 import { AuthApiError } from '../auth/AuthApiClient';
 
 import { type PrescricoesApi, PrescricoesApiError } from './PrescricoesApi';
@@ -291,5 +292,6 @@ function redeIndisponivel(erro: unknown) {
   if (erro instanceof PrescricoesApiError || erro instanceof AuthApiError) {
     return erro.status >= 500 || erro.status === 408 || erro.status === 429;
   }
-  return erro instanceof TypeError || (erro instanceof Error && erro.name === 'AbortError');
+  // Aqui quem cancela é o prazo do próprio pedido (`PrescricoesApi`).
+  return falhaDeRede(erro) || (erro instanceof Error && erro.name === 'AbortError');
 }

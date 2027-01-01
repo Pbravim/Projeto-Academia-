@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -9,7 +9,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useColorScheme,
   View,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -26,13 +25,11 @@ import type { StatsControllerState } from '../hooks/useStatsController';
 import { AderenciaCard } from '../../shared/components/AderenciaCard';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { LineChart, type LineChartPoint } from '../../shared/LineChart';
-import { useTheme, useThemePreference, type ThemePreference } from '../../shared/theme';
-import { useLocale, useLocalePreference, useT } from '../../shared/i18n';
+import { useTheme } from '../../shared/theme';
+import { useLocale, useT } from '../../shared/i18n';
 import { useTabActive } from '../../shared/tabActivity';
-import { useFecharComVoltar } from '../../shared/voltar';
-import { SUPPORTED_LANGUAGES } from '../../shared/i18n/languages';
-import { LanguagePickerModal } from '../../shared/components/LanguagePickerModal';
 import { formatFullDate, formatKgCompacto, formatTime } from '../../shared/i18n/formatters';
+import { ConfiguracoesScreen, type ConfiguracoesProps } from './ConfiguracoesScreen';
 
 // ─── Metric abstraction ──────────────────────────────────────────────────────
 // To add a new metric (arm, height, body fat…), push a MetricSeries into the
@@ -51,20 +48,10 @@ export interface MetricSeries {
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-interface PerfilScreenProps {
+interface PerfilScreenProps extends ConfiguracoesProps {
   perfil: PerfilControllerState;
   peso: PesoControllerState;
   statsState: StatsControllerState;
-  isExporting: boolean;
-  isResetting: boolean;
-  isBackingUp: boolean;
-  isImporting: boolean;
-  onExportar: () => Promise<void>;
-  onReset: () => Promise<void>;
-  onBackup: () => Promise<void>;
-  onImport: () => void;
-  /** Optional Backup & Sync section rendered inside the settings panel. */
-  backupSection?: ReactNode;
   /** Sem conta conectada: mostra o lembrete de que não há backup na nuvem. */
   semBackup?: boolean;
   /** Muda de valor a cada pedido de abrir a seção de peso (cartão da aba Evolução). */
@@ -72,11 +59,6 @@ interface PerfilScreenProps {
   /** Com elas, o perfil mostra o cartão de circunferências e dobras. */
   medidas?: MedidasDependencies;
 }
-
-const THEME_OPTIONS: { value: Exclude<ThemePreference, 'system'>; icon: string; labelKey: string }[] = [
-  { value: 'light', icon: '☀', labelKey: 'perfil.config.temaOptions.claro' },
-  { value: 'dark',  icon: '🌙', labelKey: 'perfil.config.temaOptions.escuro' },
-];
 
 function getInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -132,35 +114,20 @@ export function PerfilScreen({
   perfil,
   peso,
   statsState,
-  isExporting,
-  isResetting,
-  isBackingUp,
-  isImporting,
-  onExportar,
-  onReset,
-  onBackup,
-  onImport,
-  backupSection,
   semBackup,
   abrirPesoSinal,
   medidas,
+  ...configuracoes
 }: PerfilScreenProps) {
   const c = useTheme();
   const locale = useLocale();
   const t = useT();
-  const { preference, setPreference } = useThemePreference();
-  const { setPreference: setLocalePref } = useLocalePreference();
-  const systemScheme = useColorScheme();
-  const resolvedTheme = preference === 'system' ? (systemScheme ?? 'light') : preference;
-  const currentLanguage = SUPPORTED_LANGUAGES.find((l) => l.code === locale) ?? SUPPORTED_LANGUAGES[0];
   const styles = useMemo(() => makeStyles(c), [c]);
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameInput, setNameInput] = useState('');
   const [isConfigOpen, setIsConfigOpen] = useState(false);
-  const [isLangPickerOpen, setIsLangPickerOpen] = useState(false);
   const [isPesoOpen, setIsPesoOpen] = useState(false);
-  useFecharComVoltar(isConfigOpen, () => setIsConfigOpen(false));
   const scrollRef = useRef<ScrollView>(null);
   // #171: a aba fica montada (keep-alive); ao reabrir o Perfil, volta ao topo em vez da rolagem anterior.
   const abaAtiva = useTabActive();
@@ -168,11 +135,16 @@ export function PerfilScreen({
     if (abaAtiva) scrollRef.current?.scrollTo?.({ y: 0, animated: false });
   }, [abaAtiva]);
   // Vindo do cartão de peso da aba Evolução: abre a seção de peso (fica no fim da tela) e rola até ela.
+  const pesoAtendido = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (!abrirPesoSinal) return;
+    if (!abrirPesoSinal || pesoAtendido.current === abrirPesoSinal) return;
     setIsPesoOpen(true);
+    setIsConfigOpen(false);
+    // Com Configurações na frente, rola no desenho seguinte, já com o Perfil de volta.
+    if (isConfigOpen) return;
+    pesoAtendido.current = abrirPesoSinal;
     scrollRef.current?.scrollToEnd?.({ animated: true });
-  }, [abrirPesoSinal]);
+  }, [abrirPesoSinal, isConfigOpen]);
   const [activeMetricKey, setActiveMetricKey] = useState('peso');
   const [pickerStep, setPickerStep] = useState<'date' | 'time' | null>(null);
   const nameInputRef = useRef<TextInput>(null);
@@ -226,13 +198,10 @@ export function PerfilScreen({
     void perfil.onSaveName(nameInput);
   };
 
-  const [confirmResetVisible, setConfirmResetVisible] = useState(false);
   // Excluir registro de peso é destrutivo — 1 toque acidental não pode apagar.
   const [confirmDeletePesoId, setConfirmDeletePesoId] = useState<string | null>(null);
 
-  const handleReset = () => {
-    setConfirmResetVisible(true);
-  };
+  if (isConfigOpen) return <ConfiguracoesScreen {...configuracoes} onVoltar={() => setIsConfigOpen(false)} />;
 
   return (
     // KAV + persistTaps: sem eles o teclado cobria o botão "Registrar" do form
@@ -265,7 +234,7 @@ export function PerfilScreen({
               </View>
             )}
             <View style={styles.avatarEditBadge}>
-              <Text style={styles.avatarEditBadgeIcon}>📷</Text>
+              <Ionicons name="camera" size={12} color={c.textPrimary} />
             </View>
           </Pressable>
 
@@ -286,7 +255,7 @@ export function PerfilScreen({
             ) : (
               <Pressable onPress={startEditingName} style={styles.nameRow}>
                 <Text style={styles.nameText}>{perfil.displayName || t('perfil.hero.seuNome')}</Text>
-                <Text style={styles.editIcon}>✏️</Text>
+                <Ionicons name="pencil" size={15} color={c.heroSubtext} />
               </Pressable>
             )}
 
@@ -296,154 +265,20 @@ export function PerfilScreen({
           </View>
 
           <Pressable
-            onPress={() => setIsConfigOpen((v) => !v)}
+            onPress={() => setIsConfigOpen(true)}
             style={({ pressed }) => [
               styles.gearButton,
-              isConfigOpen ? styles.gearButtonActive : null,
               pressed ? styles.gearButtonPressed : null,
             ]}
+            accessibilityRole="button"
             accessibilityLabel={t('perfil.config.title')}
           >
-            <Text style={styles.gearIcon}>⚙️</Text>
+            <Ionicons name="settings-sharp" size={20} color={c.heroText} />
           </Pressable>
         </View>
       </View>
 
-      {semBackup && !isConfigOpen ? <AvisoSemBackup onAbrir={() => setIsConfigOpen(true)} /> : null}
-
-      {/* ── Configuracoes ── */}
-      {isConfigOpen ? (
-        <View style={styles.card}>
-          <View style={styles.configTitleRow}>
-            <Text style={styles.cardTitle}>{t('perfil.config.title')}</Text>
-            <View style={styles.configActiveDot} />
-          </View>
-
-          {/* Tema */}
-          <View style={styles.configRow}>
-            <Text style={styles.configLabel}>{t('perfil.config.tema')}</Text>
-            <View style={styles.themeTrack}>
-              {THEME_OPTIONS.map((opt) => {
-                const active = resolvedTheme === opt.value;
-                return (
-                  <Pressable
-                    key={opt.value}
-                    onPress={() => setPreference(opt.value)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: active }}
-                    accessibilityLabel={t(opt.labelKey)}
-                    style={({ pressed }) => [
-                      styles.themeOption,
-                      active ? styles.themeOptionActive : null,
-                      pressed && !active ? styles.themeOptionPressed : null,
-                    ]}
-                  >
-                    <Text style={[styles.themeIcon, active ? styles.themeOptionLabelActive : null]}>{opt.icon}</Text>
-                    <Text style={[styles.themeOptionLabel, active ? styles.themeOptionLabelActive : null]}>
-                      {t(opt.labelKey)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-
-          {/* Idioma */}
-          <View style={styles.configRow}>
-            <Text style={styles.configLabel}>{t('perfil.config.idioma')}</Text>
-            <Pressable
-              onPress={() => setIsLangPickerOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel={t('perfil.config.idioma')}
-              style={({ pressed }) => [styles.langTrigger, pressed ? styles.langTriggerPressed : null]}
-            >
-              <Text style={styles.langFlag}>{currentLanguage.flag}</Text>
-              <Text style={styles.langText}>{currentLanguage.endonym}</Text>
-              <Text style={styles.langChevron}>▾</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.configDivider} />
-
-          {/* Acoes de dados */}
-          <Text style={styles.configSectionLabel}>{t('perfil.config.dados')}</Text>
-          {(() => {
-            const busy = isExporting || isResetting || isBackingUp || isImporting;
-            return (
-              <>
-                <View style={styles.configActionsRow}>
-                  <Pressable
-                    onPress={() => { void onExportar(); }}
-                    disabled={busy}
-                    style={({ pressed }) => [
-                      styles.configActionBtn,
-                      pressed ? styles.configActionBtnPressed : null,
-                      busy ? styles.configActionBtnDisabled : null,
-                    ]}
-                  >
-                    <Text style={styles.configActionBtnText}>
-                      {isExporting ? t('dashboard.home.exportando') : t('perfil.config.exportarHistorico')}
-                    </Text>
-                  </Pressable>
-                </View>
-
-                <View style={styles.configActionsRow}>
-                  <Pressable
-                    onPress={() => { void onBackup(); }}
-                    disabled={busy}
-                    style={({ pressed }) => [
-                      styles.configActionBtn,
-                      pressed ? styles.configActionBtnPressed : null,
-                      busy ? styles.configActionBtnDisabled : null,
-                    ]}
-                  >
-                    <Text style={styles.configActionBtnText}>
-                      {isBackingUp ? t('perfil.config.gerando') : t('perfil.config.exportarBackup')}
-                    </Text>
-                  </Pressable>
-
-                  <Pressable
-                    onPress={onImport}
-                    disabled={busy}
-                    style={({ pressed }) => [
-                      styles.configActionBtn,
-                      pressed ? styles.configActionBtnPressed : null,
-                      busy ? styles.configActionBtnDisabled : null,
-                    ]}
-                  >
-                    <Text style={styles.configActionBtnText}>
-                      {isImporting ? t('perfil.config.importando') : t('perfil.config.importarBackup')}
-                    </Text>
-                  </Pressable>
-                </View>
-
-                {/* Apagar tudo fica por último e sozinho, longe de "Exportar" (#164). */}
-                <Pressable
-                  onPress={handleReset}
-                  disabled={busy}
-                  style={({ pressed }) => [
-                    styles.configActionBtn,
-                    styles.configActionBtnDanger,
-                    pressed ? styles.configActionBtnPressed : null,
-                    busy ? styles.configActionBtnDisabled : null,
-                  ]}
-                >
-                  <Text style={[styles.configActionBtnText, styles.configActionBtnTextDanger]}>
-                    {isResetting ? t('perfil.config.apagando') : t('perfil.config.apagarHistorico')}
-                  </Text>
-                </Pressable>
-              </>
-            );
-          })()}
-
-          {backupSection ? (
-            <>
-              <View style={styles.configDivider} />
-              {backupSection}
-            </>
-          ) : null}
-        </View>
-      ) : null}
+      {semBackup ? <AvisoSemBackup onAbrir={() => setIsConfigOpen(true)} /> : null}
 
       {/* ── Estatisticas ── */}
       {statsState.isLoading ? null : stats ? (
@@ -659,30 +494,6 @@ export function PerfilScreen({
       {medidas ? <MedidasCard dependencies={medidas} /> : null}
       {medidas?.fotos ? <FotosCard dependencies={medidas.fotos} /> : null}
 
-      <LanguagePickerModal
-        visible={isLangPickerOpen}
-        activeLocale={locale}
-        onSelect={(code) => {
-          setLocalePref(code);
-          setIsLangPickerOpen(false);
-        }}
-        onClose={() => setIsLangPickerOpen(false)}
-      />
-
-      <ConfirmDialog
-        visible={confirmResetVisible}
-        title={t('perfil.config.apagarHistorico')}
-        message={t('dashboard.home.confirmResetMessage')}
-        confirmLabel={t('perfil.config.confirmApagarLabel')}
-        cancelLabel={t('common.cancel')}
-        destructive
-        onConfirm={() => {
-          setConfirmResetVisible(false);
-          void onReset();
-        }}
-        onCancel={() => setConfirmResetVisible(false)}
-      />
-
       <ConfirmDialog
         visible={confirmDeletePesoId !== null}
         title={t('peso.confirmDeleteTitle')}
@@ -725,25 +536,21 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       alignItems: 'center', justifyContent: 'center',
       borderWidth: 1.5, borderColor: c.hero,
     },
-    avatarEditBadgeIcon: { fontSize: 11 },
     nameBlock: { flex: 1, gap: 6 },
     nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     nameText: { color: c.heroText, fontSize: 20, fontWeight: '800', flexShrink: 1 },
-    editIcon: { fontSize: 15 },
     nameInput: {
       color: c.heroText, fontSize: 20, fontWeight: '800',
       borderBottomWidth: 1, borderBottomColor: c.heroSubtext, paddingVertical: 2,
     },
     pesoAtualBadge: { color: c.heroSubtext, fontSize: 14, fontWeight: '600' },
     gearButton: {
-      width: 38, height: 38, borderRadius: 19,
+      width: 48, height: 48, borderRadius: 24,
       backgroundColor: 'rgba(255,255,255,0.12)',
       alignItems: 'center', justifyContent: 'center',
       borderWidth: 1.5, borderColor: 'transparent',
     },
-    gearButtonActive: { backgroundColor: c.accent, borderColor: c.accentText + '30' },
     gearButtonPressed: { opacity: 0.65 },
-    gearIcon: { fontSize: 18 },
 
     // ── Cards (base) ──
     card: {
@@ -751,52 +558,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
       gap: 14, borderWidth: 1.5, borderColor: c.cardBorder,
     },
     cardTitle: { color: c.textPrimary, fontSize: 20, fontWeight: '800' },
-
-    // ── Config ──
-    configTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    configActiveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: c.accent, marginTop: 2 },
-    configRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    configLabel: { color: c.textLabel, fontSize: 14, fontWeight: '700' },
-    configDivider: { height: 1, backgroundColor: c.cardBorder },
-    configSectionLabel: {
-      color: c.textLabel, fontSize: 11, fontWeight: '700',
-      textTransform: 'uppercase', letterSpacing: 0.8,
-    },
-    configActionsRow: { flexDirection: 'row', gap: 10 },
-    configActionBtn: {
-      flex: 1, paddingVertical: 10, borderRadius: 12,
-      alignItems: 'center', backgroundColor: c.cardAlt,
-      borderWidth: 1, borderColor: c.cardBorder,
-    },
-    configActionBtnDanger: { borderColor: c.error, backgroundColor: 'transparent', flex: 0, marginTop: 8 },
-    configActionBtnPressed: { opacity: 0.7 },
-    configActionBtnDisabled: { opacity: 0.4 },
-    configActionBtnText: { color: c.textPrimary, fontSize: 13, fontWeight: '700' },
-    configActionBtnTextDanger: { color: c.error },
-
-    themeTrack: {
-      flexDirection: 'row', backgroundColor: c.cardBorder,
-      borderRadius: 10, padding: 3, gap: 2,
-    },
-    themeOption: {
-      flexDirection: 'row', alignItems: 'center', gap: 4,
-      minHeight: 44, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 7,
-    },
-    themeOptionActive: { backgroundColor: c.accent },
-    themeOptionPressed: { opacity: 0.5 },
-    themeIcon: { color: c.textSecondary, fontSize: 13 },
-    themeOptionLabel: { color: c.textSecondary, fontSize: 12, fontWeight: '600' },
-    themeOptionLabelActive: { color: c.accentText },
-
-    langTrigger: {
-      flexDirection: 'row', alignItems: 'center', gap: 6,
-      backgroundColor: c.cardAlt, borderWidth: 1, borderColor: c.cardBorder,
-      borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7,
-    },
-    langTriggerPressed: { opacity: 0.6 },
-    langFlag: { fontSize: 14 },
-    langText: { color: c.textPrimary, fontSize: 13, fontWeight: '700' },
-    langChevron: { color: c.textSecondary, fontSize: 11, marginLeft: 2 },
 
     // ── Stats ──
     statsPills: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },

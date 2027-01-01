@@ -1,6 +1,5 @@
 import type { RegistroVinculoAcompanhamento } from '@academia/contracts';
-import { useState } from 'react';
-import { AccessibilityInfo, Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import type { AvaliacoesClient } from '../../infrastructure/avaliacoes/AvaliacoesApi';
 import type { VinculoAcompanhamentoApi } from '../../infrastructure/vinculos-acompanhamento/VinculoAcompanhamentoApi';
@@ -9,7 +8,6 @@ import { ConversaAcompanhamento } from '../chat-acompanhamento/ConversaAcompanha
 import type { ChatClient } from '../chat-acompanhamento/useConversaAcompanhamento';
 import { ConsultarResumoAcompanhamento, type ResumoAcompanhamentoClient } from '../prescricoes/ConsultarResumoAcompanhamento';
 import type { PecasDivulgacaoClient } from '../prescricoes/PecasDivulgacaoAcompanhamento';
-import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { formatFullDate } from '../shared/i18n/formatters';
 import type { Suspensao } from '../shared/suspensao';
@@ -20,14 +18,13 @@ import { CompartilhamentoSessoesVinculo, type RetornoApi, retornoApiDe } from '.
 import { RelatorioCicloVinculo, type RelatoriosCicloDoCartao } from './RelatorioCicloVinculo';
 import { vinculoText } from './translations';
 
-type Encerrar = (registro: RegistroVinculoAcompanhamento) => Promise<void>;
-
 type ClienteSessoes = Pick<VinculoAcompanhamentoApi, 'consultarCompartilhamento' | 'concederCompartilhamento' | 'revogarCompartilhamento' | 'listarSessoesCompartilhadas'>
   & Partial<RetornoApi>;
 
-export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avaliacoes, chat, compartilhamento, itens, pecasDivulgacao, atendimentoSuspenso, relatoriosCiclo }: {
+export function VinculoAcompanhamentoCard({ registro, resumo, avaliacoes, chat, compartilhamento, itens, pecasDivulgacao, atendimentoSuspenso, relatoriosCiclo }: {
   registro: RegistroVinculoAcompanhamento;
-  onEncerrar: Encerrar;
+  /** Sem efeito: encerrar passou para `EncerrarVinculos`. Fica só porque `AvaliacoesVinculo.test.tsx` ainda a informa. */
+  onEncerrar?: unknown;
   resumo?: ResumoAcompanhamentoClient;
   avaliacoes?: AvaliacoesClient;
   chat?: ChatClient;
@@ -63,7 +60,6 @@ export function VinculoAcompanhamentoCard({ registro, onEncerrar, resumo, avalia
       {chat && (registro.estado === 'ativo' || registro.papel === 'aluno') ? (
         <ConversaAcompanhamento api={chat} id={registro.id} papel={registro.papel} nome={nome} historico={registro.estado === 'encerrado'} />
       ) : null}
-      {registro.estado === 'ativo' ? <EncerrarVinculo {...{ registro, onEncerrar, nome }} /> : null}
     </View>
   );
 }
@@ -114,51 +110,12 @@ function FerramentasDoVinculoAtivo({ registro, nome, resumo, compartilhamento, i
   );
 }
 
-function EncerrarVinculo({ registro, onEncerrar, nome }: {
-  registro: RegistroVinculoAcompanhamento;
-  onEncerrar: Encerrar;
-  nome: string;
-}) {
-  const text = vinculoText[useLocale()];
-  const styles = makeStyles(useTheme());
-  const [estado, setEstado] = useState<'fechado' | 'confirmar' | 'enviando' | 'erro'>('fechado');
-  const efeito = text[registro.papel === 'aluno' ? 'efeitoAluno' : 'efeitoPersonal'];
-
-  async function encerrar() {
-    setEstado('enviando');
-    try {
-      await onEncerrar(registro);
-      if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(text.encerrado);
-    } catch {
-      setEstado('erro');
-    }
-  }
-
-  if (estado === 'fechado') {
-    return <SecondaryButton label={`${text.encerrar} · ${nome}`} onPress={() => {
-      setEstado('confirmar');
-      if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(efeito);
-    }} />;
-  }
-  const enviando = estado === 'enviando';
-  return (
-    <View style={styles.confirmacao}>
-      <Text accessibilityLiveRegion="polite" style={styles.detail}>{enviando ? text.encerrando : efeito}</Text>
-      {estado === 'erro' ? (
-        <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.status}>{text.erroEncerrar}</Text>
-      ) : null}
-      <SecondaryButton label={text.cancelar} disabled={enviando} onPress={() => setEstado('fechado')} />
-      <SecondaryButton label={text.confirmar} disabled={enviando} onPress={() => { void encerrar(); }} />
-    </View>
-  );
-}
-
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
-    card: { backgroundColor: c.cardAlt, borderRadius: 12, padding: 12, gap: 8 },
+    // Já está dentro do cartão dos vínculos: um fio separa um do outro, sem outro cartão em volta.
+    card: { gap: 12, paddingTop: 16, borderTopWidth: 1, borderTopColor: c.cardBorder },
     nome: { color: c.textPrimary, fontSize: 16, fontWeight: '700' },
     status: { color: c.textPrimary, fontSize: 15, fontWeight: '600' },
     detail: { color: c.textSecondary, fontSize: 15 },
-    confirmacao: { gap: 8 },
   });
 }

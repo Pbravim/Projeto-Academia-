@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
-import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
+import { gruposComExatosPrimeiro, matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel, muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
@@ -28,10 +28,10 @@ export function AddExercicioSection({ availableExercises, carregando = false, on
   // #169: a busca só filtra a partir de 2 letras — com 1 letra abriria quase o catálogo inteiro.
   const buscaAtiva = busca.trim().length >= 2;
   const grupos = useMemo(
-    () => groupExercisesByMuscle(
+    () => gruposComExatosPrimeiro(buscaAtiva ? busca : '', groupExercisesByMuscle(
       buscaAtiva ? availableExercises.filter((ex) => matchesExerciseQuery(busca, ex)) : availableExercises,
       { todosOsGrupos: !buscaAtiva },
-    ),
+    ), 'items', (ex) => ex),
     [availableExercises, busca, buscaAtiva],
   );
 

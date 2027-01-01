@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { ExercisePrimitives } from '../../../domain/exercises/entities/Exercise';
-import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
+import { gruposComExatosPrimeiro, matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
 import { JanelaDoApp } from '../../shared/components/JanelaDoApp';
@@ -169,7 +169,7 @@ export function SubstitutosPickerModal({
 
   const filtered = useMemo(() => candidates.filter((e) => matchesExerciseQuery(search, e)), [candidates, search]);
 
-  const grouped = useMemo(() => groupByMuscle(filtered), [filtered]);
+  const grouped = useMemo(() => gruposComExatosPrimeiro(search, groupByMuscle(filtered), 'items', (e) => e), [filtered, search]);
 
   const handleAdd = (exercicioId: string) => {
     if (adding || currentAlternativaIds.has(exercicioId) || addedThisSession.has(exercicioId)) return;

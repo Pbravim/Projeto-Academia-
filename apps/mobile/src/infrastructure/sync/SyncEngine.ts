@@ -16,6 +16,8 @@ import type {
   TreinoSyncRow,
 } from '@academia/contracts';
 
+import { falhaDeRede } from '../../shared/utils/falhaDeRede';
+
 import { dividirEmLotes } from './lotesDoPush';
 import { trocarExerciciosUnificados } from './trocarExerciciosUnificados';
 
@@ -62,9 +64,9 @@ interface RetryPolicy {
 
 const DEFAULT_RETRY: RetryPolicy = { attempts: 3, baseDelayMs: 1000 };
 
-/** Transitório = rede fora (fetch lança TypeError) ou erro 5xx do servidor. */
+/** Transitório = rede fora ou erro 5xx do servidor. */
 function isTransient(err: unknown): boolean {
-  if (err instanceof TypeError) return true;
+  if (falhaDeRede(err)) return true;
   const status = (err as { status?: number }).status;
   return typeof status === 'number' && status >= 500;
 }
@@ -122,7 +124,8 @@ export class SyncEngine {
     }
   }
 
-  async run(): Promise<void> {
+  /** `sem-rede`: esgotou as tentativas sem chegar ao servidor; o que falta segue pendente, e quem chamou não pode dar o envio como feito. */
+  async run(): Promise<'sincronizado' | 'sem-rede'> {
     // Settings usam '' como "ausente" (convenção do SettingsTokenStore).
     let since = (await this.storage.getItem(SYNC_CURSOR_KEY)) || null;
 
@@ -181,12 +184,12 @@ export class SyncEngine {
     try {
       for (const lote of lotes) {
         const resposta = await this.enviarLote(since, lote).catch((err: unknown) => {
-          // Esgotadas as tentativas com backoff: offline continua silencioso
+          // Esgotadas as tentativas com backoff: offline não é erro
           // (o auto-sync do foreground tenta de novo depois).
-          if (err instanceof TypeError) return null;
+          if (falhaDeRede(err)) return null;
           throw err;
         });
-        if (!resposta) return;
+        if (!resposta) return 'sem-rede';
         const { serverChanges, newCursor } = resposta;
         await this.aplicar(serverChanges, lote.treinos);
         await this.storage.setItem(SYNC_CURSOR_KEY, newCursor);
@@ -195,6 +198,7 @@ export class SyncEngine {
         mudouTreinos ||= serverChanges.treinos.length > 0 || serverChanges.treinoExercicios.length > 0
           || (this.planoRepo !== undefined && temPlano(serverChanges));
       }
+      return 'sincronizado';
     } finally {
       if (mudouTreinos) this.treinoListeners.forEach((listener) => listener());
     }

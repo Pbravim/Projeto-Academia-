@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { CandidatoSubstituto } from '../../../application/sessoes/use-cases/SugerirSubstitutosUseCase';
-import { matchesExerciseQuery } from '../../../domain/exercises/matchesExerciseQuery';
+import { matchesExerciseQuery, primeiroOsExatos } from '../../../domain/exercises/matchesExerciseQuery';
 import type { SubstituicaoMotivo } from '../../../domain/sessoes/entities/SessaoExercicio';
 import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
@@ -46,7 +46,8 @@ export function SubstituirExercicioModal({ visible, candidatos, onConfirmar, onF
         secondaryEquipment: item.exercicio.secondaryEquipment,
       });
 
-    const candidatosFiltrados = temBusca ? naoCatalogo.filter(candidatoCasa) : naoCatalogo;
+    const candidatosFiltrados = temBusca
+      ? primeiroOsExatos(query, naoCatalogo.filter(candidatoCasa), (item) => item.exercicio) : naoCatalogo;
 
     return {
       predefinidos: candidatosFiltrados.filter((item) => item.predefinido),
@@ -54,7 +55,8 @@ export function SubstituirExercicioModal({ visible, candidatos, onConfirmar, onF
       similares: candidatosFiltrados.filter((item) => !item.predefinido && item.similaridade === 'similar'),
       mesmoGrupo: candidatosFiltrados.filter((item) => !item.predefinido && item.similaridade === 'mesmo_grupo'),
       catalogo: temBusca
-        ? candidatos.filter((item) => item.similaridade === 'catalogo').filter(candidatoCasa).slice(0, LIMITE_CATALOGO)
+        ? primeiroOsExatos(query, candidatos.filter((item) => item.similaridade === 'catalogo' && candidatoCasa(item)), (item) => item.exercicio)
+          .slice(0, LIMITE_CATALOGO)
         : [],
     };
   }, [candidatos, naoCatalogo, query, temBusca]);

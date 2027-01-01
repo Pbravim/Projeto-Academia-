@@ -15,6 +15,7 @@ import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
 
 import type { ItensClient } from './CompartilhamentoItensVinculo';
+import { EncerrarVinculos } from './EncerrarVinculos';
 import type { RelatoriosCicloDoCartao } from './RelatorioCicloVinculo';
 import { vinculoText } from './translations';
 import { VinculoAcompanhamentoCard } from './VinculoAcompanhamentoCard';
@@ -135,7 +136,7 @@ function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat, pecasDivulgac
     <>
       {consulta.estado === 'erro' ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.text}>{text.erroConsulta}</Text>
-      ) : <VinculosLista vinculos={consulta.vinculos} api={api} onEncerrar={encerrar} resumo={resumo} avaliacoes={avaliacoes} chat={chat} pecasDivulgacao={pecasDivulgacao} atendimentoSuspenso={atendimentoSuspenso} relatoriosCiclo={relatoriosCiclo} />}
+      ) : <VinculosLista vinculos={consulta.vinculos} api={api} resumo={resumo} avaliacoes={avaliacoes} chat={chat} pecasDivulgacao={pecasDivulgacao} atendimentoSuspenso={atendimentoSuspenso} relatoriosCiclo={relatoriosCiclo} />}
       {assinaturaFalhou ? <View style={styles.noticeList}>
         <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.text}>{text.erroAssinatura}</Text>
         <SecondaryButton label={text.tentarAssinatura} onPress={() => { void consultarAssinatura(); }} />
@@ -145,14 +146,14 @@ function VinculosConteudo({ api, avisos, resumo, avaliacoes, chat, pecasDivulgac
       </View> : null}
       <SecondaryButton disabled={encerramentosPendentes > 0} label={text.atualizar} onPress={() => { void consultar(); }} />
       {chat ? <HistoricosPreservados api={chat} /> : null}
+      {consulta.estado === 'consultado' ? <EncerrarVinculos vinculos={consulta.vinculos} onEncerrar={encerrar} /> : null}
     </>
   );
 }
 
-function VinculosLista({ vinculos, api, onEncerrar, resumo, avaliacoes, chat, pecasDivulgacao, atendimentoSuspenso, relatoriosCiclo }: {
+function VinculosLista({ vinculos, api, resumo, avaliacoes, chat, pecasDivulgacao, atendimentoSuspenso, relatoriosCiclo }: {
   vinculos: RegistroVinculoAcompanhamento[];
   api: VinculosClient;
-  onEncerrar: (vinculo: RegistroVinculoAcompanhamento) => Promise<void>;
   resumo?: ResumoAcompanhamentoClient;
   avaliacoes?: AvaliacoesClient;
   chat?: ChatClient;
@@ -170,7 +171,7 @@ function VinculosLista({ vinculos, api, onEncerrar, resumo, avaliacoes, chat, pe
     return (
       <View key={papel} style={styles.group}>
         <Text accessibilityRole="header" style={styles.title}>{text[papel]}</Text>
-        {lista.map((registro) => <VinculoAcompanhamentoCard key={registro.id} {...{ registro, onEncerrar, resumo, avaliacoes, chat, atendimentoSuspenso, relatoriosCiclo }}
+        {lista.map((registro) => <VinculoAcompanhamentoCard key={registro.id} {...{ registro, resumo, avaliacoes, chat, atendimentoSuspenso, relatoriosCiclo }}
           compartilhamento={api.consultarCompartilhamento && api.concederCompartilhamento && api.revogarCompartilhamento && api.listarSessoesCompartilhadas
             ? api as VinculoAcompanhamentoApi : undefined} itens={clienteItens(api)} pecasDivulgacao={pecasDivulgacao} />)}
         {pecasDivulgacao ? <PecasDivulgacaoAcompanhamento api={pecasDivulgacao} papel={papel} suspenso={papel === 'personal' && atendimentoSuspenso} /> : null}
@@ -183,7 +184,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     title: { color: c.textPrimary, fontSize: 17, fontWeight: '700' },
     text: { color: c.textSecondary, fontSize: 15 },
-    group: { gap: 8 },
+    group: { gap: 16 },
     noticeList: { gap: 8, borderLeftWidth: 3, borderLeftColor: c.accent, paddingLeft: 12 },
     notice: { color: c.textPrimary, fontSize: 15, lineHeight: 22 },
     toggle: {

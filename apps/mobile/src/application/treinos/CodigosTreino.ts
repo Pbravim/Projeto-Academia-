@@ -5,6 +5,7 @@ import { CodigoTreinoError, type MotivoCodigoTreino } from '../../domain/treinos
 import { problemaDoTreino } from '../../domain/treinos/codigo/limitesDoCodigo';
 import type { TreinoJsonV1 } from '../../domain/treinos/treino-json/TreinoJsonSchema';
 import { CodigosTreinoApiError,type CodigosTreinoClient } from '../../infrastructure/treinos/CodigosTreinoApi';
+import { falhaDeRede } from '../../shared/utils/falhaDeRede';
 import { NotAuthenticatedError } from '../auth/AuthSession';
 
 import type { ExportarTreinoUseCase } from './use-cases/ExportarTreinoUseCase';
@@ -33,14 +34,13 @@ function traduzir(erro: unknown, recusas: Recusas): CodigoTreinoError {
   if (erro instanceof CodigosTreinoApiError) {
     return new CodigoTreinoError(recusas[erro.status] ?? MOTIVO_DO_STATUS[erro.status] ?? 'falha');
   }
-  // O fetch sem rede rejeita com TypeError.
-  return new CodigoTreinoError(erro instanceof TypeError ? 'sem_internet' : 'falha');
+  return new CodigoTreinoError(falhaDeRede(erro) ? 'sem_internet' : 'falha');
 }
 
 /** O pedido pode ter chegado ao servidor: sem resposta, não se sabe se o código foi criado. */
 function semResposta(erro: unknown): boolean {
   if (erro instanceof CodigosTreinoApiError) return erro.status === 0 || erro.status === 408 || erro.status >= 500;
-  return erro instanceof TypeError;
+  return falhaDeRede(erro);
 }
 
 function codigoNovo(ativos: CodigoTreino[], antes: Set<string>, nome: string) {
