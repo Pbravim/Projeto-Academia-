@@ -1,19 +1,21 @@
-import type { MensagemAcompanhamento, PapelNoVinculo } from '@academia/contracts';
-import { useState } from 'react';
-import { FlatList, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import type { PapelNoVinculo } from '@academia/contracts';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ConversaEncerradaError, ConversaIndisponivelError, PrazoRemocaoExpiradoError } from '../../infrastructure/chat-acompanhamento/ChatAcompanhamentoApi';
-import { AreaComTeclado } from '../shared/components/AreaComTeclado';
+import { BotaoIcone } from '../shared/components/BotaoIcone';
+import { JanelaDoApp } from '../shared/components/JanelaDoApp';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
-import { formatShortDate, formatTime } from '../shared/i18n/formatters';
 import { useTheme } from '../shared/theme';
 
-import { AnexoMensagem, descricaoAnexo, tamanhoLegivel } from './AnexoMensagem';
+import { AcoesDaMensagem } from './AcoesDaMensagem';
+import { BolhaMensagem, BolhaPendente } from './BolhaMensagem';
+import { ComporMensagem } from './ComporMensagem';
+import { type LinhaDaConversa, linhasDaConversa, PRAZO_DE_REMOCAO_MS, rotuloDoDia } from './linhasDaConversa';
 import { chatText, textoSomenteLeitura } from './translations';
-import { type AnexoPendente, type useAnexosConversa, useAnexosDaConsulta, useDescarteAoDesmontar } from './useAnexosConversa';
-import { type ChatClient, type Rascunho, rascunhoVazio, useConversaAcompanhamento } from './useConversaAcompanhamento';
+import { type AnexoPendente, useAnexosDaConsulta, useDescarteAoDesmontar } from './useAnexosConversa';
+import { type ChatClient, type EditarRascunho, type Rascunho, rascunhoVazio, semEnvio, useConversaAcompanhamento } from './useConversaAcompanhamento';
 
 interface Props {
   api: ChatClient;
@@ -50,226 +52,199 @@ export function ConversaAcompanhamento(props: Props) {
 function ConversaModal({ api, id, papel, nome, rotuloVoltar, fechar, rascunho, editar, anexo, editarAnexo }: Props & {
   fechar: () => void;
   rascunho: Rascunho;
-  editar: (rascunho: Rascunho) => void;
+  editar: EditarRascunho;
   anexo: AnexoPendente | null;
   editarAnexo: (anexo: AnexoPendente | null) => void;
+}) {
+  const text = chatText[useLocale()];
+  const c = useTheme();
+  const styles = makeStyles(c);
+  const conversa = useConversaAcompanhamento({ api, id, papel, rascunho, editar });
+  const { consulta, consultar, atualizar, atualizacao, incorporar, perderAcesso } = conversa;
+  const pagina = consulta.estado === 'consultado' ? consulta.pagina : null;
+  const anexos = useAnexosDaConsulta({ api, id, papel, consulta, consultar, incorporar, perderAcesso, pendente: anexo, editarPendente: editarAnexo });
+  const ocupada = consulta.estado === 'carregando' || atualizacao === 'carregando';
+
+  return (
+    <JanelaDoApp teclado="sempre" titulo={nome} voltar={rotuloVoltar ?? text.fechar} onVoltar={fechar}
+      acao={<BotaoIcone icone="refresh" rotulo={text.atualizar} cor={ocupada ? c.tabText : c.tabBarText} disabled={ocupada}
+        onPress={() => { void (pagina ? atualizar(true) : consultar()); }} />}
+      rodape={pagina?.podeEnviar ? <ComporMensagem {...{ rascunho, editar, anexo, anexos }} enviar={() => { void conversa.enviar(); }} /> : null}>
+      <View style={styles.tela}>
+        {atualizacao === 'falhou' ? <Cartao erro texto={text.erroAtualizar} /> : null}
+        {pagina ? <Mensagens {...{ api, id, papel, rascunho, editar, conversa, pagina }} /> : (
+          <EstadoConsulta estado={consulta.estado} repetir={() => { void consultar(); }} />
+        )}
+        {pagina && !pagina.podeEnviar ? (
+          <Cartao texto={textoSomenteLeitura(text, papel, pagina.motivoSomenteLeitura, pagina.vinculoEmConsulta)} />
+        ) : null}
+      </View>
+    </JanelaDoApp>
+  );
+}
+
+type Conversa = ReturnType<typeof useConversaAcompanhamento>;
+type Pagina = Extract<Conversa['consulta'], { estado: 'consultado' }>['pagina'];
+
+/** A hora de agora, renovada de tempos em tempos: o prazo de remoção e o "Hoje" vencem com a tela aberta. */
+function useAgora() {
+  const [agora, setAgora] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setAgora(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return agora;
+}
+
+/** Longe do fim da conversa, a mensagem que chega não puxa a leitura: aparece um botão para descer. */
+const LONGE_DO_FIM = 160;
+const MANTER_POSICAO = { minIndexForVisible: 0, autoscrollToTopThreshold: LONGE_DO_FIM };
+
+function useFimDaConversa(ultima: LinhaDaConversa['mensagem'] | undefined, papel: PapelNoVinculo) {
+  const lista = useRef<FlatList<ItemDaLista>>(null);
+  const longe = useRef(false);
+  const [novas, setNovas] = useState(false);
+  const vista = useRef(ultima?.id);
+  const descer = useCallback(() => {
+    setNovas(false);
+    lista.current?.scrollToOffset({ offset: 0, animated: true });
+  }, []);
+  const { id, autor } = ultima ?? {};
+  useEffect(() => {
+    if (!id || vista.current === id) return;
+    vista.current = id;
+    if (autor === papel) descer();
+    else if (longe.current) setNovas(true);
+  }, [autor, descer, id, papel]);
+  const aoRolar = useCallback(({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    longe.current = nativeEvent.contentOffset.y > LONGE_DO_FIM;
+    if (!longe.current) setNovas(false);
+  }, []);
+  return { lista, novas, descer, aoRolar };
+}
+
+type ItemDaLista = LinhaDaConversa | { id: string; pendente: true };
+
+function Mensagens({ api, id, papel, rascunho, editar, conversa, pagina }: {
+  api: ChatClient; id: string; papel: PapelNoVinculo; rascunho: Rascunho; editar: EditarRascunho; conversa: Conversa; pagina: Pagina;
 }) {
   const locale = useLocale();
   const text = chatText[locale];
   const styles = makeStyles(useTheme());
-  const [confirmando, setConfirmando] = useState<string | null>(null);
+  const agora = useAgora();
+  const { consultar, paginacao, perderAcesso } = conversa;
+  const [acoes, setAcoes] = useState<{ linha: LinhaDaConversa; confirmando: boolean } | null>(null);
   const [erroRemocao, setErroRemocao] = useState<'falha' | 'vencido' | null>(null);
-  const { consulta, consultar, paginacao, enviar, remover, incorporar, perderAcesso } = useConversaAcompanhamento({ api, id, papel, rascunho, editar });
-  const pagina = consulta.estado === 'consultado' ? consulta.pagina : null;
-  const anexos = useAnexosDaConsulta({ api, id, papel, consulta, consultar, incorporar, perderAcesso, pendente: anexo, editarPendente: editarAnexo });
-  const anterior = pagina?.anterior;
-  const confirmarRemocao = (item: MensagemAcompanhamento) => {
-    void remover(item).then(() => { setConfirmando(null); setErroRemocao(null); }).catch((erro: unknown) => {
-      setConfirmando(null);
+  const abrirAcoes = useCallback((linha: LinhaDaConversa) => setAcoes({ linha, confirmando: false }), []);
+  const pedirRemocao = useCallback((linha: LinhaDaConversa) => { setErroRemocao(null); setAcoes({ linha, confirmando: true }); }, []);
+  const linhas = useMemo(() => linhasDaConversa(pagina.mensagens), [pagina.mensagens]);
+  const { lista, novas, descer, aoRolar } = useFimDaConversa(linhas[0]?.mensagem, papel);
+  const pendente = rascunho.estado === 'editando' ? null : rascunho;
+  const itens: ItemDaLista[] = pendente ? [{ id: `pendente-${pendente.dados.tentativaId}`, pendente: true }, ...linhas] : linhas;
+  const podeRemover = ({ mensagem }: LinhaDaConversa) => pagina.podeEnviar && mensagem.autor === papel && !mensagem.removidaEm
+    && agora <= Date.parse(mensagem.enviadaEm) + PRAZO_DE_REMOCAO_MS;
+
+  const remover = ({ mensagem }: LinhaDaConversa) => {
+    setAcoes(null);
+    void conversa.remover(mensagem).then(() => setErroRemocao(null)).catch((erro: unknown) => {
       setErroRemocao(erro instanceof PrazoRemocaoExpiradoError ? 'vencido' : 'falha');
       if (erro instanceof ConversaEncerradaError || erro instanceof ConversaIndisponivelError) void consultar();
     });
   };
+  const desenhar = (item: ItemDaLista) => {
+    if (!('pendente' in item)) {
+      return (
+        <BolhaMensagem {...{ api, id, papel, perderAcesso, abrirAcoes, pedirRemocao }} linha={item} removivel={podeRemover(item)}
+          dia={item.abreDia ? rotuloDoDia(item.mensagem.enviadaEm, agora, locale, text) : undefined} />
+      );
+    }
+    return pendente ? <BolhaPendente rascunho={pendente} reenviar={() => { void conversa.enviar(); }} descartar={() => editar(semEnvio)} /> : null;
+  };
 
   return (
-    <Modal visible onRequestClose={fechar}>
-      <SafeAreaView style={styles.safe}>
-        <AreaComTeclado style={styles.safe}>
-          <View accessibilityViewIsModal style={styles.tela}>
-            <View style={styles.acoes}>
-              <View style={styles.acao}><SecondaryButton label={rotuloVoltar ?? text.fechar} onPress={fechar} /></View>
-              <View style={styles.acao}>
-                <SecondaryButton label={text.atualizar} disabled={consulta.estado === 'carregando' || rascunho.estado === 'enviando'} onPress={() => { void consultar(); }} />
-              </View>
+    <View style={styles.area}>
+      {itens.length ? (
+        <FlatList
+          ref={lista}
+          style={styles.area}
+          contentContainerStyle={styles.conteudo}
+          data={itens}
+          inverted
+          keyboardShouldPersistTaps="handled"
+          keyExtractor={(item) => item.id}
+          maintainVisibleContentPosition={MANTER_POSICAO}
+          onScroll={aoRolar}
+          scrollEventThrottle={100}
+          ListFooterComponent={pagina.anterior ? (
+            <View style={styles.anteriores}>
+              {paginacao === 'falhou' ? <Cartao erro texto={text.erroConsulta} /> : null}
+              <SecondaryButton label={paginacao === 'carregando' ? text.carregar : text.anteriores} disabled={paginacao === 'carregando'}
+                onPress={() => { void consultar(pagina.anterior!); }} />
             </View>
-            <Text accessibilityRole="header" style={styles.titulo}>{nome}</Text>
-            <EstadoConsulta estado={consulta.estado} />
-            {pagina ? (
-              <>
-                <FlatList
-                  style={styles.lista}
-                  data={[...pagina.mensagens].reverse()}
-                  inverted
-                  keyboardShouldPersistTaps="handled"
-                  keyExtractor={(mensagem) => mensagem.id}
-                  ListEmptyComponent={<Text style={styles.texto}>{text.vazia}</Text>}
-                  ListFooterComponent={anterior ? (
-                    <View style={styles.anteriores}>
-                      {paginacao === 'falhou' ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text.erroConsulta}</Text> : null}
-                      <SecondaryButton label={paginacao === 'carregando' ? text.carregar : text.anteriores} disabled={paginacao === 'carregando'} onPress={() => { void consultar(anterior); }} />
-                    </View>
-                  ) : null}
-                  renderItem={({ item }) => (
-                    <BalaoMensagem {...{ api, id, papel, item, perderAcesso }} confirmando={confirmando === item.id}
-                      confirmar={() => confirmarRemocao(item)} cancelar={() => setConfirmando(null)}
-                      pedirConfirmacao={() => { setConfirmando(item.id); setErroRemocao(null); }} />
-                  )}
-                />
-                {pagina.podeEnviar ? <ComporMensagem {...{ rascunho, editar, enviar, anexo, anexos }} /> : (
-                  <Text accessibilityLiveRegion="polite" style={styles.texto}>
-                    {textoSomenteLeitura(text, papel, pagina.motivoSomenteLeitura, pagina.vinculoEmConsulta)}
-                  </Text>
-                )}
-              </>
-            ) : null}
-            {erroRemocao ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{erroRemocao === 'vencido' ? text.prazoRemocaoVencido : text.erroRemocao}</Text> : null}
-          </View>
-        </AreaComTeclado>
-      </SafeAreaView>
-    </Modal>
-  );
-}
-
-function EstadoConsulta({ estado }: { estado: ReturnType<typeof useConversaAcompanhamento>['consulta']['estado'] }) {
-  const text = chatText[useLocale()];
-  const styles = makeStyles(useTheme());
-  if (estado === 'carregando') return <Text accessibilityLiveRegion="polite" style={styles.texto}>{text.carregar}</Text>;
-  if (estado === 'consultado') return null;
-  return (
-    <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>
-      {estado === 'falhou' ? text.erroConsulta : text.indisponivel}
-    </Text>
-  );
-}
-
-function BalaoMensagem({ api, id, papel, item, perderAcesso, confirmando, confirmar, cancelar, pedirConfirmacao }: {
-  api: ChatClient;
-  id: string;
-  papel: PapelNoVinculo;
-  item: MensagemAcompanhamento;
-  perderAcesso: () => void;
-  confirmando: boolean;
-  confirmar: () => void;
-  cancelar: () => void;
-  pedirConfirmacao: () => void;
-}) {
-  const locale = useLocale();
-  const text = chatText[locale];
-  const styles = makeStyles(useTheme());
-  const minha = item.autor === papel;
-  const removivel = minha && !item.removidaEm && Date.now() <= Date.parse(item.enviadaEm) + 15 * 60_000;
-  return (
-    <View style={[styles.balao, minha ? styles.meuBalao : null]}>
-      <Text style={styles.meta}>{minha ? text.voce : text[item.autor]} · {formatShortDate(item.enviadaEm, locale)} · {formatTime(item.enviadaEm, locale)}</Text>
-      {item.anexo && !item.removidaEm ? (
-        <AnexoMensagem api={api} id={id} papel={papel} mensagem={{ ...item, anexo: item.anexo }} aoPerderAcesso={perderAcesso} />
-      ) : <Text selectable style={styles.texto}>{item.removidaEm ? text.removida : item.texto}</Text>}
-      {removivel && confirmando ? (
-        <View style={styles.acoes}>
-          <Text style={styles.meta}>{text.confirmarRemocao}</Text>
-          <View style={styles.acao}><SecondaryButton label={text.confirmar} onPress={confirmar} /></View>
-          <View style={styles.acao}><SecondaryButton label={text.cancelar} onPress={cancelar} /></View>
-        </View>
+          ) : null}
+          renderItem={({ item }) => desenhar(item)}
+        />
+      ) : <View style={styles.centro}><Cartao titulo={text.vazia} texto={pagina.podeEnviar ? text.vaziaDica : undefined} /></View>}
+      {novas ? (
+        <Pressable accessibilityRole="button" onPress={descer} style={({ pressed }) => [styles.novas, pressed ? styles.pressionado : null]}>
+          <Text accessibilityLiveRegion="polite" style={styles.novasTexto}>{text.novas}</Text>
+        </Pressable>
       ) : null}
-      {removivel && !confirmando ? <SecondaryButton label={text.remover} onPress={pedirConfirmacao} /> : null}
+      {erroRemocao ? <Cartao erro texto={erroRemocao === 'vencido' ? text.prazoRemocaoVencido : text.erroRemocao} /> : null}
+      {acoes ? (
+        <AcoesDaMensagem mensagem={acoes.linha.mensagem} removivel={podeRemover(acoes.linha)} confirmando={acoes.confirmando}
+          pedirConfirmacao={() => pedirRemocao(acoes.linha)} confirmar={() => remover(acoes.linha)} fechar={() => setAcoes(null)} />
+      ) : null}
     </View>
   );
 }
 
-function ComporMensagem({ rascunho, editar, enviar, anexo, anexos }: {
-  rascunho: Rascunho;
-  editar: (rascunho: Rascunho) => void;
-  enviar: () => Promise<void>;
-  anexo: AnexoPendente | null;
-  anexos: ReturnType<typeof useAnexosConversa>;
-}) {
+function EstadoConsulta({ estado, repetir }: { estado: Conversa['consulta']['estado']; repetir: () => void }) {
   const text = chatText[useLocale()];
-  const arquivo = <ComporAnexo anexo={anexo} anexos={anexos} />;
   const styles = makeStyles(useTheme());
-  const acionarEnvio = () => { void enviar(); };
-  if (rascunho.estado !== 'editando') {
-    return (
-      <View style={styles.composicao}>
-        <Text numberOfLines={2} style={styles.texto}>{rascunho.dados.texto}</Text>
-        {rascunho.estado === 'enviando' ? (
-          <Text accessibilityLiveRegion="polite" style={styles.meta}>{text.enviando}</Text>
-        ) : (
-          <>
-            <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text.erroEnvio}</Text>
-            <View style={styles.acoes}>
-              <View style={styles.acao}><SecondaryButton label={text.reenviar} onPress={acionarEnvio} /></View>
-              <View style={styles.acao}><SecondaryButton label={text.descartar} onPress={() => editar(rascunhoVazio)} /></View>
-            </View>
-          </>
-        )}
-        {arquivo}
-      </View>
-    );
-  }
+  if (estado === 'carregando') return <View style={styles.centro}><Cartao texto={text.carregar} /></View>;
   return (
-    <View style={styles.composicao}>
-      <Text style={styles.meta}>{text.mensagem}</Text>
-      <TextInput
-        accessibilityLabel={text.mensagem}
-        multiline
-        maxLength={2000}
-        value={rascunho.texto}
-        onChangeText={(texto) => editar({ estado: 'editando', texto })}
-        style={styles.entrada}
-      />
-      <SecondaryButton label={text.enviar} disabled={!rascunho.texto.trim()} onPress={acionarEnvio} />
-      {arquivo}
+    <View style={styles.centro}>
+      <Cartao erro texto={estado === 'falhou' ? text.erroConsulta : text.indisponivel} />
+      {estado === 'falhou' ? <View style={styles.repetir}><SecondaryButton label={text.tentar} onPress={repetir} /></View> : null}
     </View>
   );
 }
 
-function ComporAnexo({ anexo, anexos }: { anexo: AnexoPendente | null; anexos: ReturnType<typeof useAnexosConversa> }) {
-  const locale = useLocale();
-  const text = chatText[locale];
+/** Aviso da conversa em cartão; o erro usa o vermelho do tema, que só se lê bem sobre `card`. */
+function Cartao({ titulo, texto, erro = false }: { titulo?: string; texto?: string; erro?: boolean }) {
   const styles = makeStyles(useTheme());
-  if (!anexos.disponivel) return null;
-  const erros = { tipo: text.anexoTipo, tamanho: text.anexoTamanho, recusado: text.anexoRecusado, selecao: text.anexoSelecao };
   return (
-    <View style={styles.composicao}>
-      {anexo ? (
-        <View style={styles.anexoPendente}>
-          <Text style={styles.meta}>{descricaoAnexo(anexo.arquivo.tipo, locale)} · {tamanhoLegivel(anexo.arquivo.tamanho, locale)}</Text>
-          {anexo.estado === 'enviando' ? (
-            <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(anexo.progresso * 100) }}>
-              <Text accessibilityLiveRegion="polite" style={styles.meta}>{text.enviandoAnexo} · {Math.round(anexo.progresso * 100)}%</Text>
-              <View style={styles.trilha}><View style={[styles.progresso, { width: `${Math.round(anexo.progresso * 100)}%` }]} /></View>
-            </View>
-          ) : (
-            <>
-              <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text.erroEnvioAnexo}</Text>
-              <View style={styles.acoes}>
-                <View style={styles.acao}><SecondaryButton label={text.reenviarAnexo} onPress={() => { void anexos.reenviar(); }} /></View>
-                <View style={styles.acao}><SecondaryButton label={text.descartarAnexo} onPress={anexos.descartar} /></View>
-              </View>
-            </>
-          )}
-        </View>
-      ) : (
-        <View style={styles.acoes}>
-          <View style={styles.acao}><SecondaryButton label={text.anexarFoto} onPress={() => { void anexos.anexar('foto'); }} /></View>
-          <View style={styles.acao}><SecondaryButton label={text.anexarPdf} onPress={() => { void anexos.anexar('pdf'); }} /></View>
-        </View>
-      )}
-      {anexos.erro ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{erros[anexos.erro]}</Text> : null}
+    <View style={styles.cartao}>
+      {titulo ? <Text style={styles.cartaoTitulo}>{titulo}</Text> : null}
+      {texto ? (
+        <Text accessibilityRole={erro ? 'alert' : undefined} accessibilityLiveRegion={erro ? 'assertive' : 'polite'}
+          style={erro ? styles.cartaoErro : styles.cartaoTexto}>{texto}</Text>
+      ) : null}
     </View>
   );
 }
 
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
-    safe: { flex: 1, backgroundColor: c.background },
-    tela: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center', padding: 12, gap: 8 },
-    titulo: { color: c.textPrimary, fontSize: 21, fontWeight: '700' },
-    texto: { color: c.textPrimary, fontSize: 16 },
-    meta: { color: c.textMeta, fontSize: 14, fontWeight: '600' },
-    lista: { flex: 1 },
+    area: { flex: 1 },
+    tela: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center', gap: 8 },
+    conteudo: { paddingHorizontal: 20, paddingVertical: 12 },
     anteriores: { gap: 8, paddingVertical: 8 },
-    balao: { maxWidth: '90%', alignSelf: 'flex-start', backgroundColor: c.card, borderRadius: 12, marginVertical: 4, padding: 12, gap: 4 },
-    meuBalao: { alignSelf: 'flex-end', backgroundColor: c.accentLight },
-    composicao: { gap: 8 },
-    anexoPendente: { gap: 8, padding: 12, borderRadius: 12, backgroundColor: c.card },
-    trilha: { height: 6, borderRadius: 3, backgroundColor: c.inputBg, overflow: 'hidden', marginTop: 4 },
-    progresso: { height: 6, backgroundColor: c.accent },
-    acoes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    acao: { flexGrow: 1, flexBasis: 132, minWidth: 0 },
-    entrada: {
-      minHeight: 48, maxHeight: 112, padding: 8, backgroundColor: c.inputBg,
-      borderColor: c.textSecondary, borderWidth: 1, borderRadius: 12, color: c.inputText, fontSize: 16, textAlignVertical: 'top',
+    centro: { flex: 1, justifyContent: 'center', gap: 12 },
+    cartao: {
+      gap: 6, marginHorizontal: 20, marginVertical: 8, padding: 18, borderRadius: 20, borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.card,
     },
+    repetir: { marginHorizontal: 20 },
+    cartaoTitulo: { color: c.textPrimary, fontSize: 16, fontWeight: '800', textAlign: 'center' },
+    cartaoTexto: { color: c.textSecondary, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+    cartaoErro: { color: c.error, fontSize: 14, lineHeight: 20, fontWeight: '600', textAlign: 'center' },
+    novas: {
+      position: 'absolute', bottom: 12, alignSelf: 'center', minHeight: 48, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 24,
+      backgroundColor: c.accent,
+    },
+    novasTexto: { color: c.accentText, fontSize: 14, fontWeight: '800' },
+    pressionado: { opacity: c.pressedOpacity },
+    meta: { color: c.textMeta, fontSize: 14, fontWeight: '600' },
   });
 }

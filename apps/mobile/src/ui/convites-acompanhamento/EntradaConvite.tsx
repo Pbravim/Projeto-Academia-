@@ -1,7 +1,6 @@
 import type { ConsultaConviteAcompanhamento } from '@academia/contracts';
 import { useCallback, useEffect, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
 import type { ConviteAcompanhamentoApi } from '../../infrastructure/convites-acompanhamento/ConviteAcompanhamentoApi';
@@ -9,7 +8,7 @@ import { type EmailVerificationActions, EmailVerificationSection } from '../emai
 import type { ContaPerfilDependencies } from '../perfil/components/BackupSyncSection';
 import { ContaAccessForm } from '../perfil/components/ContaAccessForm';
 import { useBackupSync } from '../perfil/hooks/useBackupSync';
-import { AreaComTeclado } from '../shared/components/AreaComTeclado';
+import { JanelaDoApp } from '../shared/components/JanelaDoApp';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
@@ -60,19 +59,15 @@ function ConviteModal({ convite, backup, api, aoVincular, fechar, descartar, gua
   const sair = () => fechar(convite.id, aguardandoVaga);
 
   return (
-    <Modal visible onRequestClose={sair}>
-      <SafeAreaView style={styles.safe}>
-        <AreaComTeclado style={styles.safe}>
-          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-            <View style={styles.content} accessibilityViewIsModal>
-              <Text accessibilityRole="header" style={styles.title}>{text.titulo}</Text>
-              <ConviteConta {...{ conta, api, aoVincular, convite, concluir, manterEspera }} verification={backup.emailVerification} />
-              <SecondaryButton label={encerrado || aguardandoVaga ? text.fechar : text.descartar} onPress={sair} />
-            </View>
-          </ScrollView>
-        </AreaComTeclado>
-      </SafeAreaView>
-    </Modal>
+    // Sem "voltar" no topo: sair pode descartar o convite, e quem diz isso é o botão do cartão.
+    <JanelaDoApp teclado="sempre" titulo={text.titulo} onVoltar={sair}>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <View style={styles.content}>
+          <ConviteConta {...{ conta, api, aoVincular, convite, concluir, manterEspera }} verification={backup.emailVerification} />
+          <SecondaryButton label={encerrado || aguardandoVaga ? text.fechar : text.descartar} onPress={sair} />
+        </View>
+      </ScrollView>
+    </JanelaDoApp>
   );
 }
 
@@ -192,13 +187,11 @@ function AceiteConvite({ token, email, logout, api, aoVincular, verification, co
 
 function makeStyles(c: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
-    safe: { flex: 1, backgroundColor: c.background },
-    scroll: { padding: 24 },
+    scroll: { padding: 20 },
     content: {
       alignSelf: 'center', width: '100%', maxWidth: 520, padding: 16, gap: 12,
       backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: 1, borderRadius: 16,
     },
-    title: { color: c.textPrimary, fontSize: 23, fontWeight: '800' },
     name: { color: c.textPrimary, fontSize: 17, fontWeight: '700' },
     message: { color: c.textSecondary, fontSize: 16, lineHeight: 22 },
   });

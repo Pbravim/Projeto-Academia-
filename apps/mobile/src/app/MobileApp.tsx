@@ -88,11 +88,13 @@ export function MobileApp() {
     <ThemeContext.Provider value={themeValue}>
       <LocaleProvider>
         <SafeAreaProvider>
-          <ComAreaSegura><AppContent /></ComAreaSegura>
-          {mobileDependencies.backup.convites ? (
-            <EntradaConvite backup={mobileDependencies.backup} api={mobileDependencies.backup.convites}
-              aoVincular={conferirPersonal} />
-          ) : null}
+          <ComAreaSegura>
+            <AppContent />
+            {mobileDependencies.backup.convites ? (
+              <EntradaConvite backup={mobileDependencies.backup} api={mobileDependencies.backup.convites}
+                aoVincular={conferirPersonal} />
+            ) : null}
+          </ComAreaSegura>
         </SafeAreaProvider>
       </LocaleProvider>
     </ThemeContext.Provider>

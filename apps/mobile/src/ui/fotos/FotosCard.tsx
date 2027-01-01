@@ -1,13 +1,15 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
   diaDe, type FotoDeProgresso, type FotosDeProgresso, FotoSemPermissaoError, instanteDoDia, type OrigemDaFoto,
   type Pose, POSES,
 } from '../../domain/fotos/fotosDeProgresso';
+import { useAreaSegura } from '../shared/areaSegura';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
+import { JanelaDoApp } from '../shared/components/JanelaDoApp';
 import { useLocale, useT } from '../shared/i18n';
 import { formatMediumDate } from '../shared/i18n/formatters';
 import { useTabActive } from '../shared/tabActivity';
@@ -31,6 +33,7 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
   const t = useT();
   const locale = useLocale();
   const styles = useMemo(() => makeStyles(c), [c]);
+  const { bottom } = useAreaSegura();
 
   const [fotos, setFotos] = useState<FotoDeProgresso[]>([]);
   const [diaVisto, setDiaVisto] = useState<string | null>(null);
@@ -194,10 +197,9 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
         <Text style={styles.dica}>{t('fotos.comparacaoIndisponivel')}</Text>
       ) : null}
 
-      <Modal visible={diaEmEdicao !== null} animationType="slide" onRequestClose={fecharDia}>
+      <JanelaDoApp visible={diaEmEdicao !== null} titulo={t('fotos.diaTitulo')} voltar={t('common.back')} onVoltar={fecharDia}>
         {diaEmEdicao ? (
-          <ScrollView style={styles.modal} contentContainerStyle={styles.modalConteudo}>
-            <Text style={styles.titulo}>{t('fotos.diaTitulo')}</Text>
+          <ScrollView style={styles.modal} contentContainerStyle={[styles.modalConteudo, { paddingBottom: bottom + 24 }]}>
             <Text style={styles.texto}>{t('fotos.diaDica')}</Text>
 
             <Text style={styles.rotulo}>{t('fotos.data')}</Text>
@@ -274,12 +276,11 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
             />
           </ScrollView>
         ) : null}
-      </Modal>
+      </JanelaDoApp>
 
-      <Modal visible={comparando !== null} animationType="slide" onRequestClose={() => setComparando(null)}>
+      <JanelaDoApp visible={comparando !== null} titulo={t('fotos.comparar')} voltar={t('common.back')} onVoltar={() => setComparando(null)}>
         {comparando ? (
-          <ScrollView style={styles.modal} contentContainerStyle={styles.modalConteudo}>
-            <Text style={styles.titulo}>{t('fotos.comparar')}</Text>
+          <ScrollView style={styles.modal} contentContainerStyle={[styles.modalConteudo, { paddingBottom: bottom + 24 }]}>
             <View style={styles.chips}>
               {comparaveis.map((pose) => chip(
                 pose, t(`fotos.pose.${pose}`), pose === comparando.pose,
@@ -315,7 +316,7 @@ export function FotosCard({ dependencies }: { dependencies: FotosDependencies })
             </Pressable>
           </ScrollView>
         ) : null}
-      </Modal>
+      </JanelaDoApp>
 
     </View>
   );
@@ -346,7 +347,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     botaoSecundario: { minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: c.cardBorder, alignItems: 'center', justifyContent: 'center' },
     botaoSecundarioTexto: { color: c.textPrimary, fontSize: 15, fontWeight: '700' },
     modal: { flex: 1, backgroundColor: c.background },
-    modalConteudo: { padding: 20, paddingTop: 48, paddingBottom: 48, gap: 12 },
+    modalConteudo: { padding: 20, gap: 12 },
     input: {
       minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg,
       paddingHorizontal: 14, justifyContent: 'center',

@@ -18,12 +18,14 @@ function lerSessao({ sessao, estado }: LinhaSessao): SessaoPrescritaLocal {
 export class SQLitePrescricoesLocais {
   constructor(private readonly db: SQLiteDatabaseClient) {}
 
-  async salvarFicha(contaId: string, ficha: PrescricaoRecebida) {
-    return this.db.runWithChanges(`INSERT INTO fichas_recebidas_locais (conta_id, id, versao, estado_rev, retirada, ficha) VALUES (?, ?, ?, ?, ?, ?)
+  /** `versaoLida` só vale para a ficha que ainda não está no aparelho: 0 é ficha nova, que o aluno ainda não abriu. */
+  async salvarFicha(contaId: string, ficha: PrescricaoRecebida, versaoLida = 1) {
+    return this.db.runWithChanges(`INSERT INTO fichas_recebidas_locais (conta_id, id, versao, estado_rev, retirada, ficha, versao_lida)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (conta_id, id) DO UPDATE SET ficha = excluded.ficha, versao = excluded.versao,
         estado_rev = excluded.estado_rev, retirada = excluded.retirada
       WHERE excluded.versao >= versao AND excluded.estado_rev >= estado_rev AND excluded.ficha <> ficha`,
-    [contaId, ficha.id, ficha.versao, ficha.estadoRev ?? 0, Number(Boolean(ficha.retiradaEm)), JSON.stringify(ficha)]);
+    [contaId, ficha.id, ficha.versao, ficha.estadoRev ?? 0, Number(Boolean(ficha.retiradaEm)), JSON.stringify(ficha), versaoLida]);
   }
 
   async temFichasParaAtualizar(contaId: string) {
@@ -43,6 +45,20 @@ export class SQLitePrescricoesLocais {
     const linha = await this.db.getFirst<{ ficha: string }>(
       'SELECT ficha FROM fichas_recebidas_locais WHERE conta_id = ? AND id = ?', [contaId, id]);
     return linha ? JSON.parse(linha.ficha) as PrescricaoRecebida : null;
+  }
+
+  /** Fim da última sessão concluída de cada ficha, pelo que está neste aparelho. */
+  async ultimosTreinos(contaId: string): Promise<Map<string, string>> {
+    const linhas = await this.db.getAll<{ id: string; fim: string }>(`SELECT prescricao_id AS id, MAX(concluida_em) AS fim
+      FROM sessoes_prescritas_locais WHERE conta_id = ? AND concluida_em IS NOT NULL GROUP BY prescricao_id`, [contaId]);
+    return new Map(linhas.map(({ id, fim }) => [id, fim]));
+  }
+
+  /** Fichas que ocupam algum dia do plano da semana em uso. */
+  async fichasNoPlano(contaId: string): Promise<Set<string>> {
+    const linhas = await this.db.getAll<{ id: string }>(
+      'SELECT DISTINCT prescricao_id AS id FROM dias_plano_conectado WHERE conta_id = ? AND prescricao_id IS NOT NULL', [contaId]);
+    return new Set(linhas.map(({ id }) => id));
   }
 
   async avisos(contaId: string): Promise<PrescricaoRecebida[]> {

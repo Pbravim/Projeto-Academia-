@@ -1,4 +1,4 @@
-import type { PrescricaoRecebida, RegistroExercicioPrescrito, SessaoPrescritaRecebida } from '@academia/contracts';
+import type { ExercicioDePrescricao, PrescricaoRecebida, RegistroExercicioPrescrito, SessaoPrescritaRecebida } from '@academia/contracts';
 
 import { NotAuthenticatedError } from '../../application/auth/AuthSession';
 import { AuthApiError } from '../auth/AuthApiClient';
@@ -10,6 +10,19 @@ type Api = Pick<PrescricoesApi, 'recebidas' | 'consultar' | 'historico' | 'inici
 type ApiDaConta = Api & Partial<Pick<PrescricoesApi, 'arquivar' | 'midia'>>;
 type Ouvinte = (sessao: SessaoPrescritaLocal) => void;
 type OuvinteAvisos = (fichas: PrescricaoRecebida[]) => void;
+/** Grupos musculares por id de exercício da ficha, pelo catálogo do aparelho. */
+type GruposDosExercicios = (contaId: string, exercicios: ExercicioDePrescricao[]) => Promise<Map<string, string[]>>;
+
+/** O que o aparelho sabe de uma ficha e a API não manda. */
+export interface DetalheLocalDaFicha {
+  /** Do mais para o menos trabalhado na ficha. */
+  grupos: string[];
+  ultimoTreino: string | null;
+  noPlano: boolean;
+}
+
+/** Num aparelho sem nenhuma ficha guardada, só a publicada há pouco é novidade: as outras já eram conhecidas em outro. */
+const PRAZO_DA_NOVIDADE_MS = 14 * 24 * 60 * 60_000;
 
 export class PrescricoesOffline {
   private emCurso: Promise<void> | undefined;
@@ -23,19 +36,34 @@ export class PrescricoesOffline {
     private readonly apiDaConta: (contaId: string) => ApiDaConta,
     private readonly agora: () => number = Date.now,
     private readonly registrarErro: (erro: unknown) => void = () => {},
+    private readonly gruposDosExercicios: GruposDosExercicios = async () => new Map(),
   ) {}
 
   async recebidas() {
     const contaId = this.conta();
     const fichas = await consultarRede(() => this.apiDaConta(contaId).recebidas());
     if (fichas) {
-      for (const ficha of fichas) await this.guardarFicha(contaId, ficha);
+      const primeiraCarga = !(await this.locais.recebidas(contaId)).length;
+      for (const ficha of fichas) await this.guardarFicha(contaId, ficha, this.ehNova(ficha, primeiraCarga) ? 0 : ficha.versao);
       await this.publicarAvisos(contaId);
       return this.locais.recebidas(contaId);
     }
     const salvas = await this.locais.recebidas(contaId);
     if (salvas.length) return salvas;
     throw new PrescricoesApiError(503);
+  }
+
+  async detalhesLocais(fichas: PrescricaoRecebida[]): Promise<Record<string, DetalheLocalDaFicha>> {
+    const contaId = this.conta();
+    const [treinos, noPlano, grupos] = await Promise.all([
+      this.locais.ultimosTreinos(contaId), this.locais.fichasNoPlano(contaId),
+      this.gruposDosExercicios(contaId, fichas.flatMap(({ exercicios }) => exercicios)),
+    ]);
+    return Object.fromEntries(fichas.map(({ id, exercicios }) => [id, {
+      grupos: porFrequencia(exercicios.flatMap((exercicio) => grupos.get(exercicio.id) ?? [])),
+      ultimoTreino: treinos.get(id) ?? null,
+      noPlano: noPlano.has(id),
+    }]));
   }
 
   async consultar(id: string) {
@@ -61,11 +89,12 @@ export class PrescricoesOffline {
     return contaId ? this.locais.temFichasParaAtualizar(contaId) : false;
   }
 
-  async verificarAvisos() {
+  /** `temPersonal`: com vínculo ativo, consulta mesmo sem ficha guardada, para a primeira também ser anunciada. */
+  async verificarAvisos(temPersonal = false) {
     const contaId = this.contaAtual();
     if (!contaId) return;
     try {
-      if (!(await this.locais.temFichasParaAtualizar(contaId)) || this.contaAtual() !== contaId) return;
+      if (!(temPersonal || await this.locais.temFichasParaAtualizar(contaId)) || this.contaAtual() !== contaId) return;
       await this.recebidas();
     } catch (erro) {
       if (!redeIndisponivel(erro) && !(erro instanceof NotAuthenticatedError)) this.registrarErro(erro);
@@ -219,9 +248,14 @@ export class PrescricoesOffline {
     if (ficha.aluno.id !== contaId) throw new NotAuthenticatedError();
   }
 
-  private async guardarFicha(contaId: string, ficha: PrescricaoRecebida) {
+  private ehNova({ arquivada, retiradaEm, publicadaEm }: PrescricaoRecebida, primeiraCarga: boolean) {
+    if (arquivada || retiradaEm) return false;
+    return !primeiraCarga || this.agora() - Date.parse(publicadaEm) <= PRAZO_DA_NOVIDADE_MS;
+  }
+
+  private async guardarFicha(contaId: string, ficha: PrescricaoRecebida, versaoLida?: number) {
     this.conferirAluno(contaId, ficha);
-    const alterada = await this.locais.salvarFicha(contaId, ficha);
+    const alterada = await this.locais.salvarFicha(contaId, ficha, versaoLida);
     if (alterada && this.contaAtual() === contaId) for (const ouvinte of this.ouvintesFichas) ouvinte();
   }
 
@@ -230,6 +264,12 @@ export class PrescricoesOffline {
     if (!ficha) throw new PrescricoesApiError(404);
     return ficha;
   }
+}
+
+function porFrequencia(nomes: string[]) {
+  const vezes = new Map<string, number>();
+  for (const nome of nomes) vezes.set(nome, (vezes.get(nome) ?? 0) + 1);
+  return [...vezes].sort(([, a], [, b]) => b - a).map(([nome]) => nome);
 }
 
 async function consultarRede<T>(consultar: () => Promise<T>) {
