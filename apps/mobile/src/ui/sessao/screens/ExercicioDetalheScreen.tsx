@@ -770,7 +770,8 @@ export function ExercicioDetalheScreen({
         />
       ) : null}
 
-      {trackingType === 'reps_load' && !sessaoExercicio.realizado ? (
+      {trackingType === 'reps_load' && !sessaoExercicio.realizado
+        && !ehCargaOpcional(sessaoExercicio.exercicioId) ? (
         <SugestaoDoBloco
           sessaoExercicioId={sessaoExercicio.id}
           repeticoes={sessaoExercicio.execucoesRecomendadas}
