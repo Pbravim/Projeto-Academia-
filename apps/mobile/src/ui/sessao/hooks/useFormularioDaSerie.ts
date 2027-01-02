@@ -5,20 +5,28 @@ import type { SerieComSegmentos } from '../../../application/sessoes/use-cases/G
 import { cargaDeReferencia, repsDeReferencia } from '../../../domain/progressao/sessoesAnteriores';
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
 import type { AppLocale } from '../../shared/i18n/core';
+import { ModoDeEntradaContext } from '../components/ModoDeEntradaContext';
 import { SessaoProgressaoContext } from '../components/SessaoProgressaoContext';
 import * as form from '../estadoDoFormulario';
 import type { TipoDeRegistro } from '../formularioDaSerie';
+import { aplicarPasso, type CampoDoPasso, paraPassos, paraSeletor } from '../passosDoFormulario';
 import { aceitaCargaOpcional } from '../valoresDoFormulario';
 
 type Mudanca = (estado: form.EstadoDoFormulario) => form.EstadoDoFormulario;
 
 /** As ações da tela sobre o estado; estáveis entre renderizações (o seletor rolante depende disso). */
-function criarAcoes(aplicar: (mudanca: Mudanca) => void) {
+function criarAcoes(aplicar: (mudanca: Mudanca) => void, soRepeticoes: boolean) {
+  /** Os botões "±kg" do seletor (um número) ou o − e + de um campo, no modo "passos". */
+  function passo(delta: number): void;
+  function passo(campo: CampoDoPasso, direcao: 1 | -1): void;
+  function passo(alvo: number | CampoDoPasso, direcao: 1 | -1 = 1): void {
+    aplicar((e) => (typeof alvo === 'number' ? form.passo(e, alvo) : aplicarPasso(e, soRepeticoes && alvo === 'reps' ? 'repsSo' : alvo, direcao)));
+  }
   return {
+    passo,
     mudar: (campo: form.CampoDigitavel, texto: string) => aplicar((e) => form.mudar(e, campo, texto)),
     rolarCarga: (indice: number) => aplicar((e) => form.rolarCarga(e, indice)),
     rolarReps: (indice: number) => aplicar((e) => form.rolarReps(e, indice)),
-    passo: (delta: number) => aplicar((e) => form.passo(e, delta)),
     usarTexto: (campo: form.CampoComSeletor) => aplicar((e) => form.usarTexto(e, campo)),
     usarSeletor: (campo: form.CampoComSeletor) => aplicar((e) => form.usarSeletor(e, campo)),
     usar: (sugestao: form.SugestaoUsada) => aplicar((e) => form.usar(e, sugestao)),
@@ -36,10 +44,14 @@ export function useFormularioDaSerie(
   const historicoDoExercicio = useContext(SessaoProgressaoContext)?.get(exercicio.id);
   const historico = historicoDoExercicio ?? [];
   const cargaProposta = form.cargaPropostaDe(exercicio, series, historico);
-  const inicial = () => form.iniciar(exercicio, series, historico, locale);
+  const modo = useContext(ModoDeEntradaContext);
+  const noModo = (e: form.EstadoDoFormulario) =>
+    (modo === 'passos' ? paraPassos(e, { locale, cargaOpcional: cargaEhOpcional }) : paraSeletor(e));
+  const inicial = () => noModo(form.iniciar(exercicio, series, historico, locale));
 
   const [estado, setEstado] = useState(inicial);
-  const acoes = useMemo(() => criarAcoes(setEstado), []);
+  // "Só repetições" tem um campo próprio, e o − e + dele chega como `reps`.
+  const acoes = useMemo(() => criarAcoes(setEstado, tipo === 'reps_only'), [tipo]);
   const campoCargaRef = useRef<TextInput>(null);
 
   // A ordem dos efeitos importa: primeiro reinicia, depois o histórico preenche.
@@ -47,6 +59,11 @@ export function useFormularioDaSerie(
     setEstado(inicial());
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só a troca de exercício reinicia; série nova ou histórico não apagam o digitado
   }, [exercicio.id]);
+
+  useEffect(() => {
+    setEstado(noModo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `noModo` só depende do que está listado
+  }, [modo, locale, cargaEhOpcional, exercicio.id]);
 
   const cargaReferencia = useMemo(
     () => (tipo === 'reps_load' && exercicio.cargaPadrao == null && historicoDoExercicio

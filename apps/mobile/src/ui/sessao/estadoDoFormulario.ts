@@ -21,6 +21,13 @@ export const REPS_NO_SELETOR = 30;
 export type ModoDoCampo = 'carousel' | 'text';
 export type CampoComSeletor = 'carga' | 'reps';
 
+/** O que o modo "passos" (− e +) precisa saber para escrever no campo. */
+export interface OpcoesDosPassos {
+  locale: AppLocale;
+  /** Carga opcional: vazio é "sem carga". */
+  cargaOpcional: boolean;
+}
+
 export interface EstadoDoFormulario {
   cargaModo: ModoDoCampo;
   cargaIndice: number;
@@ -47,6 +54,8 @@ export interface EstadoDoFormulario {
   repsSoTexto: string;
   /** O teclado só sobe quando a pessoa pede para digitar, não ao abrir a tela. */
   pediuDigitar: boolean;
+  /** Presente no modo "passos", em que o texto é o que vale; ausente no modo seletor (`passosDoFormulario`). */
+  passos?: OpcoesDosPassos;
 }
 
 const indiceDasReps = (reps: number): number => Math.max(0, Math.min(reps - 1, REPS_NO_SELETOR - 1));
@@ -194,12 +203,16 @@ export function usar(estado: EstadoDoFormulario, sugestao: SugestaoUsada): Estad
 /** Sem carga prescrita, o seletor abre na carga da última sessão, até a pessoa mexer nela. */
 export function aoChegarCargaDoHistorico(estado: EstadoDoFormulario, cargaKg: number | null): EstadoDoFormulario {
   if (cargaKg == null || estado.cargaMexida) return estado;
+  if (estado.passos) return { ...estado, cargaTexto: cargaParaCampo(cargaKg, estado.passos.locale) };
   return { ...estado, cargaIndice: kgToIndex(cargaKg), cargaTexto: String(cargaKg) };
 }
 
 /** As repetições abrem no que foi feito na última sessão, até a pessoa mexer nelas. */
 export function aoChegarRepsDoHistorico(estado: EstadoDoFormulario, reps: number | null): EstadoDoFormulario {
-  if (reps == null || estado.repsMexidas || reps < 1 || reps > REPS_NO_SELETOR) return estado;
+  if (reps == null || estado.repsMexidas || reps < 1) return estado;
+  // O teto é do seletor: o campo digitado aceita mais.
+  if (estado.passos) return { ...estado, repsTexto: String(reps) };
+  if (reps > REPS_NO_SELETOR) return estado;
   return { ...estado, repsIndice: reps - 1, repsTexto: String(reps) };
 }
 

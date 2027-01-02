@@ -1,18 +1,18 @@
-import { type Ref, useContext, useMemo, useState } from 'react';
-import { type LayoutChangeEvent, StyleSheet, Text, TextInput, View } from 'react-native';
+import { type Ref, useContext, useState } from 'react';
+import { type LayoutChangeEvent, StyleSheet, type TextInput, View } from 'react-native';
 
 import { useT } from '../../shared/i18n';
 import type { AppLocale } from '../../shared/i18n/core';
 import { formatNumber } from '../../shared/i18n/formatters';
-import { useTheme } from '../../shared/theme';
 import { KG_VALUES } from '../cargaValues';
 import { type CampoComSeletor as CampoRolavel, type CampoDigitavel, type ModoDoCampo, REPS_NO_SELETOR } from '../estadoDoFormulario';
 import type { CampoDaSerie, TipoDeRegistro, ValoresDigitados } from '../formularioDaSerie';
 import { cargaParaCampo } from '../valoresDoFormulario';
 
 import { CampoCargaOpcional } from './CampoCargaOpcional';
-import { ALTURA_DO_ROTULO, CampoComPassos } from './CampoComPassos';
+import { ALTURA_DO_ROTULO, CampoComPassos, MensagemDeErro } from './CampoComPassos';
 import { CampoComSeletor } from './CampoComSeletor';
+import { CampoSimples } from './CampoSimples';
 import { ModoDeEntradaContext } from './ModoDeEntradaContext';
 
 /** O que o seletor rolante precisa saber além dos valores. */
@@ -62,7 +62,9 @@ const erroDe = (edicao: EdicaoDaSerie, campo: CampoDaSerie) => (edicao.erro?.cam
 
 /** Os campos da série, conforme o tipo de registro. */
 export function CamposDaSerie(props: Props) {
-  const { tipo, cargaOpcional, edicao } = props;
+  const { tipo, cargaOpcional, quem, edicao } = props;
+  const t = useT();
+  const modo = useContext(ModoDeEntradaContext);
   if (tipo === 'cardio') return <CamposDeCardio {...props} />;
   if (tipo === 'hold' || tipo === 'reps_only') {
     return (
@@ -70,6 +72,12 @@ export function CamposDaSerie(props: Props) {
         {tipo === 'hold' ? <CampoDeTempo {...props} /> : <CamposDeReps {...props} />}
         {cargaOpcional ? (
           <CampoCargaOpcional
+            dica={t('linhaDaSerie.cargaOpcionalDe', { quem })}
+            passos={modo === 'passos' ? {
+              rotuloMenos: t('linhaDaSerie.diminuirCargaOpcional', { quem }),
+              rotuloMais: t('linhaDaSerie.aumentarCargaOpcional', { quem }),
+              onPasso: (direcao) => edicao.onPasso('carga', direcao),
+            } : undefined}
             value={textoDaCarga(edicao.valores.carga, edicao.locale)}
             onChangeText={(texto) => edicao.onMudar('carga', texto)}
             editable={!edicao.bloqueada}
@@ -102,25 +110,31 @@ function CamposDeCargaEReps({ quem, edicao }: Props) {
   const { empilhado, medirLargura, medirRotulo } = useEmpilhamento();
   if (modo === 'seletor') return <CamposComSeletor quem={quem} edicao={edicao} />;
   const { valores, locale, onMudar, onPasso, bloqueada } = edicao;
+  // O texto do erro fica abaixo dos dois campos: dentro da coluna ele a alargaria e desfaria o lado a lado.
+  const erroDaCarga = erroDe(edicao, 'carga');
   return (
-    <View testID="campos-da-serie" onLayout={medirLargura} style={empilhado ? estilos.coluna : estilos.linha}>
-      <CampoComPassos
-        rotulo={t('sessao.common.cargaKgLabel')}
-        rotuloDoCampo={`${t('sessao.common.cargaKgLabel')}, ${quem}`}
-        rotuloMenos={t('linhaDaSerie.diminuirCarga', { quem })}
-        rotuloMais={t('linhaDaSerie.aumentarCarga', { quem })}
-        valor={textoDaCarga(valores.carga, locale)}
-        onMudar={(texto) => onMudar('carga', texto)}
-        onPasso={(direcao) => onPasso('carga', direcao)}
-        teclado="decimal-pad"
-        editavel={!bloqueada}
-        erro={erroDe(edicao, 'carga')}
-        campoRef={edicao.campoRef}
-        larguraDoValor={56}
-        esticado={empilhado}
-        onMedirRotulo={medirRotulo}
-      />
-      <RepsComPassos quem={quem} edicao={edicao} campo="reps" esticado={empilhado} onMedirRotulo={medirRotulo} />
+    <View style={estilos.coluna}>
+      <View testID="campos-da-serie" onLayout={medirLargura} style={empilhado ? estilos.coluna : estilos.linha}>
+        <CampoComPassos
+          rotulo={t('sessao.common.cargaKgLabel')}
+          rotuloDoCampo={`${t('sessao.common.cargaKgLabel')}, ${quem}`}
+          rotuloMenos={t('linhaDaSerie.diminuirCarga', { quem })}
+          rotuloMais={t('linhaDaSerie.aumentarCarga', { quem })}
+          valor={textoDaCarga(valores.carga, locale)}
+          onMudar={(texto) => onMudar('carga', texto)}
+          onPasso={(direcao) => onPasso('carga', direcao)}
+          teclado="decimal-pad"
+          editavel={!bloqueada}
+          erro={erroDaCarga}
+          erroFora
+          campoRef={edicao.campoRef}
+          larguraDoValor={56}
+          esticado={empilhado}
+          onMedirRotulo={medirRotulo}
+        />
+        <RepsComPassos quem={quem} edicao={edicao} campo="reps" esticado={empilhado} onMedirRotulo={medirRotulo} />
+      </View>
+      <MensagemDeErro texto={erroDaCarga ?? erroDe(edicao, 'repeticoes')} />
     </View>
   );
 }
@@ -141,6 +155,7 @@ function RepsComPassos({ quem, edicao, campo, esticado, onMedirRotulo }: Pick<Pr
       teclado="number-pad"
       editavel={!edicao.bloqueada}
       erro={erroDe(edicao, 'repeticoes')}
+      erroFora={campo === 'reps'}
       larguraDoValor={40}
       esticado={esticado}
       onMedirRotulo={onMedirRotulo}
@@ -249,46 +264,9 @@ function CamposDeCardio({ quem, edicao }: Props) {
   );
 }
 
-function CampoSimples({ edicao, rotulo, rotuloDoCampo, valor, campo, teclado, placeholder, erro, autoFocus }: {
-  edicao: EdicaoDaSerie; rotulo: string; rotuloDoCampo: string; valor: string; campo: CampoDigitavel;
-  teclado: 'decimal-pad' | 'number-pad'; placeholder: string; erro: string | null; autoFocus?: boolean;
-}) {
-  const c = useTheme();
-  const styles = useMemo(() => makeStyles(c), [c]);
-  return (
-    <View style={styles.campo}>
-      <Text style={styles.rotulo}>{rotulo}</Text>
-      <TextInput
-        accessibilityLabel={rotuloDoCampo}
-        style={[styles.entrada, erro ? styles.comErro : null]}
-        value={valor}
-        onChangeText={(texto) => edicao.onMudar(campo, texto)}
-        selectTextOnFocus
-        keyboardType={teclado}
-        placeholder={placeholder}
-        placeholderTextColor={c.inputPlaceholder}
-        textAlign="center"
-        editable={!edicao.bloqueada}
-        autoFocus={autoFocus}
-      />
-      {erro ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.erro}>{erro}</Text> : null}
-    </View>
-  );
-}
-
 const estilos = StyleSheet.create({
   linha: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   coluna: { flexDirection: 'column', gap: 8 },
   seletores: { flexDirection: 'row', gap: 12 },
   cardio: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
-
-function makeStyles(c: ReturnType<typeof useTheme>) {
-  return StyleSheet.create({
-    campo: { flexGrow: 1, flexBasis: 120, gap: 6 },
-    rotulo: { color: c.textSecondary, fontSize: 12, fontWeight: '700' },
-    entrada: { minHeight: 56, borderRadius: 14, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg, color: c.inputText, fontSize: 24, fontWeight: '700' },
-    comErro: { borderColor: c.error },
-    erro: { color: c.error, fontSize: 13 },
-  });
-}
