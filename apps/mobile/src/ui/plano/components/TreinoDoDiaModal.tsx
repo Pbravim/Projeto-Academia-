@@ -13,7 +13,7 @@ interface Props {
   onFechar: () => void;
 }
 
-/** Escolhe o treino (ou descanso) de um dia da semana modelo de um bloco. */
+/** Escolhe o treino (ou nenhum) de um dia da semana modelo de um bloco. */
 export function TreinoDoDiaModal({ dia, treinos, treinoAtualId, onEscolher, onFechar }: Props) {
   const c = useTheme();
   const t = useT();
@@ -21,7 +21,7 @@ export function TreinoDoDiaModal({ dia, treinos, treinoAtualId, onEscolher, onFe
   if (!dia) return null;
 
   const opcoes: { id: string | null; nome: string }[] = [
-    { id: null, nome: t('treinos.plano.descanso') },
+    { id: null, nome: t('treinos.plano.semTreino') },
     ...treinos.map((tr) => ({ id: tr.id, nome: tr.name })),
   ];
 

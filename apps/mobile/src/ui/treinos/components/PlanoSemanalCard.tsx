@@ -57,6 +57,8 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
           const pendente = Boolean(conectado?.aguardandoSubstituicao);
           const nomeTreino = pendente ? null : conectado ? conectado.nome : nomeTreinoLocal;
           const rotuloDia = t(`treinos.plano.dia.${dia}`);
+          // Descanso só quando veio prescrito (dia conectado sem ficha); o plano local não distingue descanso de dia vazio.
+          const semTreino = !pendente && !nomeTreino && !conectado;
           const rotuloTreino = pendente ? t('treinos.plano.aguardandoSubstituicao') : nomeTreino || t('treinos.plano.descanso');
           const isHoje = dia === hoje;
 
@@ -64,7 +66,7 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
             <Pressable
               key={dia}
               accessibilityRole="button"
-              accessibilityLabel={`${rotuloDia} · ${rotuloTreino}`}
+              accessibilityLabel={`${rotuloDia} · ${semTreino ? t('treinos.plano.semTreino') : rotuloTreino}`}
               accessibilityHint={isHoje ? t('treinos.plano.hoje') : undefined}
               onPress={() => onSelectDia(dia)}
               style={({ pressed }) => [
@@ -78,7 +80,7 @@ export function PlanoSemanalCard({ plano, diasConectados, treinos, isLoading, on
                 {isHoje ? <Text style={styles.hoje}>{t('treinos.plano.hoje')}</Text> : null}
               </View>
               <Text style={[styles.treinoName, !nomeTreino ? styles.treinoNameEmpty : null]} numberOfLines={2}>
-                {rotuloTreino}
+                {semTreino ? '–' : rotuloTreino}
               </Text>
               <Chevron cor={c.textSecondary} />
             </Pressable>

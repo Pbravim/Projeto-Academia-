@@ -260,14 +260,14 @@ function PropostaDeAlteracao({ proposta, bloqueado, decidindo, erro, semSeries, 
 }) {
   const locale = useLocale();
   const texto = avaliacaoIaText[locale];
-  const { estilos } = usePrescricaoUi();
+  const { estilos, texto: textoPrescricao } = usePrescricaoUi();
   const recomendacao = resumoDaRecomendacao(texto, locale, proposta.recomendacao);
   return (
     <ContentCard>
       <Text accessibilityRole="header" style={estilos.titulo}>{texto.proposta(proposta.numero, proposta.nomeFicha)}</Text>
       <Text style={estilos.texto}>{[alteracao(texto, proposta), recomendacao].filter(Boolean).join(' · ')}</Text>
       <Text style={estilos.texto}>{`${texto.justificativa} · ${proposta.justificativa}`}</Text>
-      {semSeries ? <AvisoSemSeries exercicios={semSeries} voltar={voltar} publicarAssimMesmo={() => decidir('aprovar', true)} />
+      {semSeries ? <AvisoSemSeries exercicios={semSeries} voltar={voltar} rotuloVoltar={textoPrescricao.voltar} publicarAssimMesmo={() => decidir('aprovar', true)} />
         : proposta.estado === 'pendente' ? (
         <>
           <PrimaryButton label={texto.aprovar(proposta.numero)} disabled={bloqueado} onPress={() => decidir('aprovar')} />
