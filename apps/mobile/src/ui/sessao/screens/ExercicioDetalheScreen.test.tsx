@@ -343,7 +343,7 @@ describe('ExercicioDetalheScreen', () => {
   it('toggles the media viewer, picks a rest preset and opens the custom rest field', async () => {
     let renderer!: ReactTestRenderer;
     await act(async () => {
-      renderer = TestRenderer.create(createElement(ExercicioDetalheScreen, baseProps()));
+      renderer = TestRenderer.create(createElement(ExercicioDetalheScreen, baseProps({ mediaOnline: 'https://exemplo.test/x.gif' })));
     });
     const mediaBtn = pressableWithText(renderer, 'sessao.detalhe.verExecucao')!;
     await act(async () => { mediaBtn.props.onPress(); });
