@@ -5,6 +5,8 @@ import { type AppLocale,useT } from '../i18n';
 import { SUPPORTED_LANGUAGES } from '../i18n/languages';
 import { useTheme } from '../theme';
 
+import { FaixaDaBarraDoSistema } from './FaixaDaBarraDoSistema';
+
 interface Props {
   visible: boolean;
   activeLocale: AppLocale;
@@ -81,6 +83,7 @@ export function LanguagePickerModal({ visible, activeLocale, onSelect, onClose }
             })}
           </ScrollView>
         </Animated.View>
+        <FaixaDaBarraDoSistema />
       </View>
     </Modal>
   );

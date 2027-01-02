@@ -4,6 +4,7 @@ import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text,
 import type { DiaSemana } from '../../../domain/plano/entities/DiaSemana';
 import type { DiasConectados } from '../../../domain/plano/repositories/PlanoSemanalRepository';
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
+import { FaixaDaBarraDoSistema } from '../../shared/components/FaixaDaBarraDoSistema';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 
@@ -104,6 +105,7 @@ export function PlanoPickerModal({ dia, treinos, treinosVazios, treinoAtualId, d
             })}
           </ScrollView>
         </Animated.View>
+        <FaixaDaBarraDoSistema />
       </View>
     </Modal>
   );

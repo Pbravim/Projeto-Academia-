@@ -31,6 +31,7 @@
       "expo-sharing",
       "expo-status-bar",
       "expo-notifications",
+      "./plugins/comBarraDeNavegacaoEscura",
       [
         "expo-splash-screen",
         {
