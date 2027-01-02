@@ -2,6 +2,7 @@ import type { MensagemAcompanhamento } from '@academia/contracts';
 import { Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
 import { useAreaSegura } from '../shared/areaSegura';
+import { FaixaDaBarraDoSistema } from '../shared/components/FaixaDaBarraDoSistema';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
@@ -64,6 +65,7 @@ export function AcoesDaMensagem({ coberta, mensagem, removivel, confirmando, ped
               <SecondaryButton label={text.fecharAcoes} onPress={fechar} />
             </>
           )}
+          <FaixaDaBarraDoSistema sobreposta />
         </View>
         {coberta ? <View style={styles.cobertura} /> : null}
       </View>

@@ -7,6 +7,7 @@ import { isYouTubeUrl } from '../../../application/exercises/use-cases/BaixarMid
 import { guardarMidiaProvisoria, nomeVisivelDaMidia } from '../../../infrastructure/exercises/midiaProvisoria';
 import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
+import { FaixaDaBarraDoSistema } from '../../shared/components/FaixaDaBarraDoSistema';
 import { useT } from '../../shared/i18n';
 import { useLocale } from '../../shared/i18n/localeContext';
 import { useTheme } from '../../shared/theme';
@@ -211,6 +212,7 @@ export function MultiChipPicker({
           </Pressable>
         </View>
         </AreaComTecladoSoAndroid>
+        <FaixaDaBarraDoSistema />
       </Modal>
     </View>
   );
@@ -315,6 +317,7 @@ export function ChipPicker({ label, options = CATEGORIES, customPlaceholder, all
           </ScrollView>
         </View>
         </AreaComTecladoSoAndroid>
+        <FaixaDaBarraDoSistema />
       </Modal>
     </View>
   );

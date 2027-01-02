@@ -15,6 +15,7 @@ import {
 import type { TreinoPrimitives } from '../../../domain/treinos/entities/Treino';
 import { SubstituirFichaPlanejada } from '../../prescricoes/SubstituirFichaPlanejada';
 import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
+import { FaixaDaBarraDoSistema } from '../../shared/components/FaixaDaBarraDoSistema';
 import { SecondaryButton } from '../../shared/components/SecondaryButton';
 import { useLocale, useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
@@ -466,6 +467,7 @@ function ObjetivoPicker({
           </ScrollView>
         </View>
         </AreaComTecladoSoAndroid>
+        <FaixaDaBarraDoSistema />
       </Modal>
     </View>
   );
