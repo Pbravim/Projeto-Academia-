@@ -1,10 +1,10 @@
 {
-  "catalog_version": 1,
+  "catalog_version": 2,
   "exercises": [
     {
       "id": "seed-ex-258",
       "name": "Rotacao Externa Deitado de Lado com Haltere",
-      "name_variations": ["Side-Lying External Rotation", "Rotacao Externa Deitado de Lado com Haltere", "Side-Lying Dumbbell External Rotation", "Rotacao Externa em Decubito Lateral", "Sidelying ER"],
+      "name_variations": ["Side-Lying External Rotation", "Rotacao Externa Deitado de Lado com Halter", "Side-Lying Dumbbell External Rotation", "Rotacao Externa em Decubito Lateral", "Sidelying ER"],
       "group_muscles": ["Reabilitacao"],
       "category": "Rehabilitation",
       "tracking_type": "reps_only",
@@ -123,7 +123,7 @@
     {
       "id": "seed-ex-265",
       "name": "Rotacao Externa Prona a 90 graus com Haltere",
-      "name_variations": ["Prone External Rotation at 90 degrees", "Rotacao Externa Prona a 90 graus com Haltere", "Prone Dumbbell External Rotation", "Rotacao Externa em Decubito Ventral", "Prone ER 90/90"],
+      "name_variations": ["Prone External Rotation at 90 degrees", "Rotacao Externa Prona a 90 graus com Halter", "Prone Dumbbell External Rotation", "Rotacao Externa em Decubito Ventral", "Prone ER 90/90"],
       "group_muscles": ["Reabilitacao"],
       "category": "Rehabilitation",
       "tracking_type": "reps_only",
@@ -452,7 +452,7 @@
     {
       "id": "seed-ex-284",
       "name": "Rosca de Punho (Wrist Curl) de Reabilitacao",
-      "name_variations": ["Wrist Curl", "Rosca de Punho (Wrist Curl) de Reabilitacao", "Rehab Wrist Flexion Curl", "Flexao de Punho com Haltere", "Seated Wrist Curl"],
+      "name_variations": ["Wrist Curl", "Rosca de Punho (Wrist Curl) de Reabilitacao", "Rehab Wrist Flexion Curl", "Flexao de Punho com Halter", "Seated Wrist Curl"],
       "group_muscles": ["Reabilitacao"],
       "category": "Rehabilitation",
       "tracking_type": "reps_only",
@@ -469,7 +469,7 @@
     {
       "id": "seed-ex-285",
       "name": "Extensao de Punho (Wrist Extension) de Reabilitacao",
-      "name_variations": ["Wrist Extension", "Extensao de Punho (Wrist Extension) de Reabilitacao", "Rehab Reverse Wrist Curl", "Extensao de Punho com Haltere", "Seated Reverse Wrist Curl"],
+      "name_variations": ["Wrist Extension", "Extensao de Punho (Wrist Extension) de Reabilitacao", "Rehab Reverse Wrist Curl", "Extensao de Punho com Halter", "Seated Reverse Wrist Curl"],
       "group_muscles": ["Reabilitacao"],
       "category": "Rehabilitation",
       "tracking_type": "reps_only",
