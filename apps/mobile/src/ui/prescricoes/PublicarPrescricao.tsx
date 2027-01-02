@@ -2,9 +2,11 @@ import type { ExercicioDePrescricao, FichaPropostaIa, PrescricaoRecebida, Vincul
 import { useCallback, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { semSeriesNemRepeticoes } from '../../application/prescricoes/semSeriesNemRepeticoes';
 import type { RelatoriosCicloClient } from '../../infrastructure/plano/RelatoriosCicloApi';
 import { DadosDaFichaNaoAceitosError, FormatoMidiaPrescritaError, type PrescricoesApi, vinculoEmConsulta } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { generateId } from '../../shared/utils/generateId';
+import { exerciseNameLabel } from '../exercises/exerciseNameLabel';
 import { type AvaliacaoIaClient, AvaliarTreinoIa } from '../ia-treino/AvaliarTreinoIa';
 import { type GeracaoIaClient, GerarTreinoIa } from '../ia-treino/GerarTreinoIa';
 import { ContentCard } from '../shared/components/ContentCard';
@@ -132,7 +134,7 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, rascunho, aoPublicar 
     inicial.exercicios.map(({ id, instrucoes: valor }) => [id, valor ?? '']),
   ));
   const [escolhendoModelo, setEscolhendoModelo] = useState(false);
-  const [estado, setEstado] = useState<'enviando' | 'erro' | 'erroMidia' | 'erroVinculoEmConsulta' | 'erroServidorSemDadosDaFicha' | 'publicada'>();
+  const [estado, setEstado] = useState<'revisar' | 'enviando' | 'erro' | 'erroMidia' | 'erroVinculoEmConsulta' | 'erroServidorSemDadosDaFicha' | 'publicada'>();
   const tentativa = useRef<ReturnType<typeof generateId> | undefined>(undefined);
   const emEnvio = useRef(false);
   const enviando = estado === 'enviando';
@@ -144,8 +146,16 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, rascunho, aoPublicar 
     setEstado(undefined);
   };
 
-  const publicar = async () => {
+  const semSeries = recomendacoes ? selecionados.filter(({ id }) =>
+    semSeriesNemRepeticoes(recomendacoes.find(({ exercicioId }) => exercicioId === id))) : [];
+
+  const publicar = async (assimMesmo = false) => {
     if (emEnvio.current || !recomendacoes || !dadosLidos) return;
+    // Não bloqueia: só diz o que falta antes de enviar.
+    if (!assimMesmo && semSeries.length) {
+      setEstado('revisar');
+      return;
+    }
     emEnvio.current = true;
     setEstado('enviando');
     tentativa.current ??= generateId();
@@ -220,9 +230,19 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, rascunho, aoPublicar 
           setSelecionados((itens) => itens.some(({ id }) => id === item.id) ? itens : [...itens, item]);
         }}
       />
-      <PrimaryButton label={enviando ? texto.publicando : edicao ? texto.publicarVersao : texto.publicar}
-        disabled={enviando || !nome.trim() || selecionados.length === 0 || !recomendacoes || !dadosLidos}
-        onPress={() => { void publicar(); }} />
+      {estado === 'revisar' ? (
+        <ContentCard>
+          <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={estilos.titulo}>{texto.faltaNoEnvioTitulo}</Text>
+          <Text style={estilos.ajuda}>{texto.faltaNoEnvioDica}</Text>
+          {semSeries.map(({ id, nome: exercicio }) => <Text key={id} style={estilos.texto}>{exerciseNameLabel(exercicio)}</Text>)}
+          <PrimaryButton label={texto.voltarEPreencher} onPress={() => setEstado(undefined)} />
+          <SecondaryButton label={texto.publicarAssimMesmo} onPress={() => { void publicar(true); }} />
+        </ContentCard>
+      ) : (
+        <PrimaryButton label={enviando ? texto.publicando : edicao ? texto.publicarVersao : texto.publicar}
+          disabled={enviando || !nome.trim() || selecionados.length === 0 || !recomendacoes || !dadosLidos}
+          onPress={() => { void publicar(); }} />
+      )}
       {estado === 'erro' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroPublicar}</Text> : null}
       {estado === 'erroMidia' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroMidia}</Text> : null}
       {estado === 'erroServidorSemDadosDaFicha' ? <Text accessibilityRole="alert" style={estilos.erro}>{texto.erroServidorSemDadosDaFicha}</Text> : null}

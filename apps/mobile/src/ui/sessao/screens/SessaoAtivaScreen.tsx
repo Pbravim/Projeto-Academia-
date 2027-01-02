@@ -17,6 +17,7 @@ import { METODO_CONFIG, metodoLabel } from '../../shared/metodoPresentation';
 import { useTheme } from '../../shared/theme';
 import { useFecharComVoltar } from '../../shared/voltar';
 import { AddExercicioSection } from '../components/AddExercicioSection';
+import { AvisoSemPrescricao } from '../components/AvisoSemPrescricao';
 import { AvisoSeriesApagadas } from '../components/AvisoSeriesApagadas';
 import { ExercicioCard } from '../components/ExercicioCard';
 import { SessaoAndamentoResumo } from '../components/SessaoAndamentoResumo';
@@ -312,6 +313,7 @@ export function SessaoAtivaScreen({
                           ) : null}
                         </View>
                         <Text style={styles.grupoItemMeta}>{muscleGroupLabel(item.sessaoExercicio.grupoMuscularSnapshot, locale)} · {metadataLabel('category', item.sessaoExercicio.categoriaSnapshot, locale)}</Text>
+                        <AvisoSemPrescricao sessaoExercicio={item.sessaoExercicio} style={styles.grupoItemMeta} />
                       </View>
                     </View>
                   </View>

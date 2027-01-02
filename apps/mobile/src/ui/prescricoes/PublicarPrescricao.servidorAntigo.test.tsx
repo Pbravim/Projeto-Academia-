@@ -62,6 +62,7 @@ describe('servidor que ainda não aceita objetivo e período', () => {
     await editarFicha(['property objetivo should not exist', 'property vigenciaFim should not exist']);
     await digitar(texto.objetivoOpcional, 'Força');
     await tocar(texto.publicarVersao);
+    await tocar(texto.publicarAssimMesmo);
     expect(textos()).toContain(texto.erroServidorSemDadosDaFicha);
     expect(textos()).not.toContain(texto.erroPublicar);
   });
@@ -71,6 +72,7 @@ describe('servidor que ainda não aceita objetivo e período', () => {
       await editarFicha(mensagem);
       await digitar(texto.objetivoOpcional, 'Força');
       await tocar(texto.publicarVersao);
+      await tocar(texto.publicarAssimMesmo);
       expect(textos()).toContain(texto.erroPublicar);
     });
 
@@ -81,6 +83,7 @@ describe('servidor que ainda não aceita objetivo e período', () => {
     await digitar(texto.vigenciaFimOpcional, '01');
     await digitar(texto.vigenciaFimOpcional, '');
     await tocar(texto.publicarVersao);
+    await tocar(texto.publicarAssimMesmo);
     expect(Object.keys(corpos[0]).sort()).toEqual(['exercicioIds', 'nome', 'versaoBase']);
   });
 });

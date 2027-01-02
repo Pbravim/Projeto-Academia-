@@ -316,6 +316,7 @@ describe('Fichas conectadas no app', () => {
     await tocar('Editar ficha publicada');
     await digitar('Nome da ficha', 'Treino revisado');
     await tocar('Publicar nova versão');
+    await tocar('Publicar assim mesmo');
     expect(textoVisivel('Nova versão publicada para o aluno.')).toBe(true);
     await tocar('Retirar ficha');
     expect(fetchFn.mock.calls.some(([url]) => String(url).endsWith('/retirar'))).toBe(false);
@@ -373,8 +374,10 @@ describe('Fichas conectadas no app', () => {
     await tocar('Adicionar · Supino');
     await tocar('Remover · Remada');
     await tocar('Publicar ficha', true);
+    await tocar('Publicar assim mesmo');
     expect(textoVisivel('Não foi possível publicar a ficha. Confira a conexão e se o vínculo continua ativo.')).toBe(true);
     await tocar('Publicar ficha', true);
+    await tocar('Publicar assim mesmo');
     expect(publicacoes).toEqual([
       { id: expect.stringMatching(/^[\da-f-]{36}$/), nome: 'Treino A', vinculoId: ficha.vinculoId, exercicioIds: ['supino'] },
       publicacoes[0],
