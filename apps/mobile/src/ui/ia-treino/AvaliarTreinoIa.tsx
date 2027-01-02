@@ -200,6 +200,8 @@ function RelatorioAvaliacao({ ia, avaliacao, atualizar, aoAlterarFicha, consulta
     const { numero } = proposta;
     setAviso(undefined);
     setErros(({ [numero]: _, ...demais }) => demais);
+    // Marca como ocupada antes de ler a ficha: a leitura pode ir à rede e a tela não pode parecer parada.
+    setDecidindo(numero);
     try {
       if (decisao === 'aprovar' && !assimMesmo) {
         const exercicios = await semSeriesDepois(proposta);
@@ -209,7 +211,6 @@ function RelatorioAvaliacao({ ia, avaliacao, atualizar, aoAlterarFicha, consulta
           return;
         }
       }
-      setDecidindo(numero);
       atualizar(await ia.decidir(avaliacao.id, numero, decisao));
       if (decisao === 'aprovar') aoAlterarFicha();
     } catch (erro) {
