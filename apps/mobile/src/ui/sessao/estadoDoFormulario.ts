@@ -6,6 +6,7 @@
 import type { SerieComSegmentos } from '../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
 import type { ExecucaoExercicio } from '../../domain/historico/repositories/HistoricoRepository';
 import { proximaCargaOpcional } from '../../domain/progressao/sessoesAnteriores';
+import { incrementoDeCarga } from '../../domain/progressao/sugestaoDoBloco';
 import type { SessaoExercicioPrimitives } from '../../domain/sessoes/entities/SessaoExercicio';
 import { parseDecimalInput } from '../../shared/utils/parseDecimalInput';
 import type { AppLocale } from '../shared/i18n/core';
@@ -127,6 +128,16 @@ export function passo(estado: EstadoDoFormulario, delta: number): EstadoDoFormul
   const base = Number.isFinite(atual) && atual >= 0 ? atual : 0;
   return { ...estado, cargaTexto: String(Math.max(0, Math.round((base + delta) * 10) / 10)), cargaMexida: true };
 }
+
+/** O − e o + da carga. Campo vazio ou inválido parte de zero; nunca fica negativa. */
+export function passoDaCarga(valorAtual: number, direcao: 1 | -1): number {
+  const base = Number.isFinite(valorAtual) && valorAtual >= 0 ? valorAtual : 0;
+  return Math.max(0, Math.round((base + direcao * incrementoDeCarga(base, direcao)) * 100) / 100);
+}
+
+/** O − e o + das repetições: de 1 em 1, nunca menos que 1. */
+export const passoDasReps = (valorAtual: number, direcao: 1 | -1): number =>
+  Math.max(1, (Number.isFinite(valorAtual) ? valorAtual : 0) + direcao);
 
 /** "Digitar": o campo recebe o que o seletor mostrava. */
 export function usarTexto(estado: EstadoDoFormulario, campo: CampoComSeletor): EstadoDoFormulario {

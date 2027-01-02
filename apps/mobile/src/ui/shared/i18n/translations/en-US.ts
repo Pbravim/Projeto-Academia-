@@ -1,7 +1,9 @@
 import { cadastroProfissionalEnUS } from '../../../cadastro-profissional/cadastroProfissionalTranslations';
 
+import { linhaDaSerieEnUS } from './linhaDaSerie.en-US';
+
 export const enUS = {
-  cadastroProfissional: cadastroProfissionalEnUS,
+  cadastroProfissional: cadastroProfissionalEnUS, linhaDaSerie: linhaDaSerieEnUS,
   progressao: {
     newPR: 'PR · New personal record', dayPRs: 'Today’s PRs',
     last: 'Last: %{serie}', previous: 'Previous: %{serie}',
@@ -52,7 +54,6 @@ export const enUS = {
     },
     a11y: {
       verMidia: 'View exercise demo',
-      concluirExercicio: 'Complete exercise',
       concluirGrupo: 'Complete exercise group',
       removerSerie: 'Remove set %{n}',
     },
@@ -195,7 +196,6 @@ export const enUS = {
       titulo: 'Step %{n}',
       prescrito: 'Step 2 of the same set',
       descansoLabel: 'Rest (s)',
-      remover: 'Remove step',
       removerN: 'Remove step %{n} (%{carga} kg × %{reps})',
       erroInvalido: 'Invalid step load/reps',
     },
