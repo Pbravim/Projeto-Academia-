@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 
 import { gruposDaFicha } from '../../application/prescricoes/gruposDaFicha';
+import { semSeriesNemRepeticoes } from '../../application/prescricoes/semSeriesNemRepeticoes';
 import { exerciseNameLabel } from '../exercises/exerciseNameLabel';
 import { Chevron } from '../shared/components/Chevron';
 import { JanelaDoApp } from '../shared/components/JanelaDoApp';
@@ -116,7 +117,7 @@ export function ResumoFicha({ ficha, abrirMidia, paraAluno = false }: {
           {item.instrucoes ? <Text style={estilos.texto}>{item.instrucoes}</Text> : null}
           {item.temMidia && abrirMidia ? <SecondaryButton label={`${texto.abrirMidia} · ${item.nome}`}
             onPress={() => abrirMidia(item)} /> : null}
-          <ResumoRecomendacao recomendacao={item.recomendacao}
+          <ResumoRecomendacao recomendacao={item.recomendacao} avisarFalta={paraAluno}
             sequencia={grupos[indice]} />
         </View>
       ))}
@@ -127,22 +128,30 @@ export function ResumoFicha({ ficha, abrirMidia, paraAluno = false }: {
 const ROTULO_DO_METODO = { drop_set: 'metodoDropSet', piramide: 'metodoPiramide', rest_pause: 'metodoRestPause' } as const;
 
 /** `sequencia`: número do bi-set, tri-set ou circuito na ficha; aparece como letra (Sequência A, B…). */
-export function ResumoRecomendacao({ recomendacao, sequencia, style }: {
+export function ResumoRecomendacao({ recomendacao, sequencia, style, avisarFalta = false }: {
   recomendacao?: ExercicioDePrescricao['recomendacao']; sequencia?: number; style?: StyleProp<TextStyle>;
+  /** Só na visão do aluno: diz que séries e repetições não vieram, em tom secundário. */
+  avisarFalta?: boolean;
 }) {
   const { texto, estilos } = usePrescricaoUi();
   const locale = useLocale();
   const repeticoes = recomendacao?.repeticoes === undefined ? ''
     : recomendacao.repeticoesMax === undefined ? `${recomendacao.repeticoes}` : `${recomendacao.repeticoes}–${recomendacao.repeticoesMax}`;
-  return recomendacao ? <Text style={style ?? estilos.texto}>{[
-    sequencia === undefined ? '' : `${texto.emSequencia} ${String.fromCharCode(64 + sequencia)}`,
-    recomendacao.metodo ? texto[ROTULO_DO_METODO[recomendacao.metodo]] : '',
-    recomendacao.series === undefined ? '' : `${texto.series} · ${recomendacao.series}`,
-    repeticoes ? `${texto.repeticoes} · ${repeticoes}` : '',
-    recomendacao.cargaKg === undefined ? '' : `${formatNumber(recomendacao.cargaKg, locale)} kg`,
-    recomendacao.duracaoSegundos === undefined ? '' : `${texto.duracao} · ${recomendacao.duracaoSegundos}`,
-    recomendacao.descansoSegundos === undefined ? '' : `${texto.descanso} · ${recomendacao.descansoSegundos}`,
-  ].filter(Boolean).join(' · ')}</Text> : null;
+  return (
+    <>
+      {recomendacao ? <Text style={style ?? estilos.texto}>{[
+        sequencia === undefined ? '' : `${texto.emSequencia} ${String.fromCharCode(64 + sequencia)}`,
+        recomendacao.metodo ? texto[ROTULO_DO_METODO[recomendacao.metodo]] : '',
+        recomendacao.series === undefined ? '' : `${texto.series} · ${recomendacao.series}`,
+        repeticoes ? `${texto.repeticoes} · ${repeticoes}` : '',
+        recomendacao.cargaKg === undefined ? '' : `${formatNumber(recomendacao.cargaKg, locale)} kg`,
+        recomendacao.duracaoSegundos === undefined ? '' : `${texto.duracao} · ${recomendacao.duracaoSegundos}`,
+        recomendacao.descansoSegundos === undefined ? '' : `${texto.descanso} · ${recomendacao.descansoSegundos}`,
+      ].filter(Boolean).join(' · ')}</Text> : null}
+      {avisarFalta && semSeriesNemRepeticoes(recomendacao)
+        ? <Text style={style ?? estilos.ajuda}>{texto.semSeriesNemRepeticoes}</Text> : null}
+    </>
+  );
 }
 
 function makeStyles(c: ReturnType<typeof useTheme>) {

@@ -60,7 +60,7 @@ export class SqliteDashboardRepository implements DashboardRepository {
 
     const yearStr = String(year);
 
-    const [total, sessoes, records, ultimoMes, weekRows, monthRows, yearRows] = await Promise.all([
+    const [total, sessoes, records, weekRows, monthRows, yearRows] = await Promise.all([
       this.database.getFirst<{ count: number }>(
         `SELECT COUNT(*) as count FROM sessao_treinos st
          WHERE status = 'finalizada' AND arquivado = 0 AND st.deleted_at IS NULL
@@ -113,10 +113,6 @@ export class SqliteDashboardRepository implements DashboardRepository {
          GROUP BY se.exercicio_id
          ORDER BY melhor_orm DESC
          LIMIT 10`
-      ),
-      this.database.getFirst<{ count: number }>(
-        "SELECT COUNT(*) as count FROM sessao_treinos WHERE status = 'finalizada' AND arquivado = 0 AND deleted_at IS NULL AND data_hora_inicio >= ?",
-        [new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()]
       ),
       this.database.getAll<{ dia: string; total: number }>(
         `SELECT date(data_hora_inicio, 'localtime') AS dia, COUNT(*) AS total
@@ -205,7 +201,8 @@ export class SqliteDashboardRepository implements DashboardRepository {
 
     return {
       totalSessoes: total?.count ?? 0,
-      sessoesUltimoMes: ultimoMes?.count ?? 0,
+      // "Este mês": o mês do calendário local, do dia 1 até hoje (#309).
+      sessoesUltimoMes: monthRows.reduce((soma, r) => (r.dia <= todayKey ? soma + r.total : soma), 0),
       aderenciaSemanal,
       aderenciaMensal,
       aderenciaAnual,

@@ -2,7 +2,7 @@ import type { PrescricaoRecebida } from '@academia/contracts';
 import { useState, useSyncExternalStore } from 'react';
 
 import { Catalogo } from './Catalogo';
-import { errosDoRascunho } from './conteudo';
+import { errosDoRascunho, semSeriesNemRepeticoes } from './conteudo';
 import { DadosDaFicha } from './DadosDaFicha';
 import { Descartar } from './Descartar';
 import { LinhaDaFicha } from './LinhaDaFicha';
@@ -26,7 +26,8 @@ export function RodapeDaFicha(props: {
   onConfirmar: () => void;
   onCancelar: () => void;
 }) {
-  return <Rodape {...props} erros={errosDoRascunho(props.estado.rascunho)} textos={TEXTOS} />;
+  const { rascunho } = props.estado;
+  return <Rodape {...props} erros={errosDoRascunho(rascunho)} textos={TEXTOS} semSeries={semSeriesNemRepeticoes(rascunho.exercicios)} />;
 }
 
 export function EditorDeFicha({ montagem, vinculoId, aluno, ficha, lerFichas, onSair }: {

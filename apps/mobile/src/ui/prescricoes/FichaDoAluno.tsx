@@ -78,7 +78,7 @@ export function ItensDaFicha({ ficha, abrirMidia }: { ficha: FichaRecebida; abri
           <View style={styles.textos}>
             <Text style={styles.exercicio}>{exerciseNameLabel(item.nome)}</Text>
             {item.proprio ? <Text style={styles.apoio}>{texto.exercicioProprio}</Text> : null}
-            <ResumoRecomendacao recomendacao={item.recomendacao} sequencia={grupos[indice]} style={styles.apoio} />
+            <ResumoRecomendacao recomendacao={item.recomendacao} sequencia={grupos[indice]} style={styles.apoio} avisarFalta />
             {item.instrucoes ? <Text style={styles.objetivo}>{item.instrucoes}</Text> : null}
             {item.temMidia && abrirMidia
               ? <SecondaryButton label={`${texto.abrirMidia} · ${item.nome}`} onPress={() => abrirMidia(item)} /> : null}

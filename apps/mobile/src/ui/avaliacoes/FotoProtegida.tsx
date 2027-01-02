@@ -5,6 +5,7 @@ import { AppState, Modal, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { generateId } from '../../shared/utils/generateId';
+import { FaixaDaBarraDoSistema } from '../shared/components/FaixaDaBarraDoSistema';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
@@ -70,6 +71,7 @@ export function FotoProtegida({ rotulo, carregar }: { rotulo: string; carregar: 
           {!origem && !erro ? <Text accessibilityLiveRegion="polite" style={styles.texto}>{text.carregar}</Text> : null}
           {!origem && erro ? <SecondaryButton label={text.repetir} onPress={() => setTentativa((n) => n + 1)} /> : null}
           <SecondaryButton label={text.fecharFoto} onPress={() => { setAberta(false); setOrigem(undefined); }} />
+          <FaixaDaBarraDoSistema sobreposta />
         </SafeAreaView>
       </Modal>
     </>

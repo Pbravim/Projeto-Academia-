@@ -13,6 +13,8 @@ import { useLocale, useT } from '../../shared/i18n';
 import { METODO_CONFIG, metodoLabel } from '../../shared/metodoPresentation';
 import { useTheme } from '../../shared/theme';
 
+import { AvisoSemPrescricao } from './AvisoSemPrescricao';
+
 interface Props {
   sessaoExercicio: SessaoExercicioPrimitives;
   series: SerieRegistradaPrimitives[];
@@ -80,6 +82,7 @@ export function ExercicioCard({ sessaoExercicio, series, mediaLocal, mediaOnline
         <Text style={styles.meta}>
           {muscleGroupLabel(sessaoExercicio.grupoMuscularSnapshot, locale)} · {metadataLabel('category', sessaoExercicio.categoriaSnapshot, locale)}
         </Text>
+        <AvisoSemPrescricao sessaoExercicio={sessaoExercicio} style={styles.meta} />
         {metodoConfig ? (
           <View style={[styles.metodoBadge, { backgroundColor: metodoConfig.color }]}>
             <Text style={styles.metodoBadgeText}>{metodoConfigLabel}</Text>

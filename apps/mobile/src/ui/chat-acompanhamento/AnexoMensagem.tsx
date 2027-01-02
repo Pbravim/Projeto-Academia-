@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { type AccessibilityActionEvent, type AccessibilityActionInfo, AppState, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FaixaDaBarraDoSistema } from '../shared/components/FaixaDaBarraDoSistema';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { useTheme } from '../shared/theme';
@@ -142,6 +143,7 @@ function AbrirFoto({ api, id, papel, mensagem, aoPerderAcesso, resumo, propria, 
             {erro ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.texto}>{text.erroAnexo}</Text> : null}
             {erro ? <SecondaryButton label={text.repetirAnexo} onPress={() => setTentativa((n) => n + 1)} /> : null}
             <SecondaryButton label={text.fecharFoto} onPress={fechar} />
+            <FaixaDaBarraDoSistema sobreposta />
           </SafeAreaView>
         </Modal>
       ) : null}
