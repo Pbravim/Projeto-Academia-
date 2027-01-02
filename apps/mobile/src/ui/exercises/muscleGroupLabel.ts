@@ -1,3 +1,5 @@
+import { exerciseNameLabel } from './exerciseNameLabel';
+
 type LabelLocale = 'pt-BR' | 'en-US';
 
 // Valor guardado (sem acento, nunca muda) → rótulo exibido por idioma.
@@ -31,4 +33,12 @@ export function muscleGroupLabel(value: string, locale: LabelLocale = 'pt-BR'): 
 
 export function muscleGroupsLabel(values: readonly string[], locale: LabelLocale = 'pt-BR'): string {
   return values.map((value) => muscleGroupLabel(value, locale)).join(', ');
+}
+
+// Músculos do catálogo cujo valor guardado não é português: acentuar não basta.
+const MUSCULOS_EM_PORTUGUES: Record<string, string> = { serratus_anterior: 'serrátil anterior' };
+
+/** Músculo guardado como "flexores_antebraco", na forma de exibição. */
+export function musculoLabel(value: string, locale: LabelLocale = 'pt-BR'): string {
+  return (locale === 'pt-BR' ? MUSCULOS_EM_PORTUGUES[value] : undefined) ?? exerciseNameLabel(value.replaceAll('_', ' '));
 }
