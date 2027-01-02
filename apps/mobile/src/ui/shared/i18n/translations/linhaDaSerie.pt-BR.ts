@@ -2,7 +2,7 @@
 export const linhaDaSeriePtBR = {
   serie: 'Série %{n}',
   quem: 'série %{n}',
-  estado: { feita: 'feita', atual: 'atual', gravada: 'gravada', erro: 'não gravou', futura: 'a fazer' },
+  estado: { editando: 'editando', feita: 'feita', atual: 'atual', gravada: 'gravada', erro: 'não gravou', futura: 'a fazer' },
   ultimaVez: 'Última vez: %{valor}',
   recorde: 'recorde',
   toqueParaEditar: 'Toque para editar',
@@ -14,4 +14,12 @@ export const linhaDaSeriePtBR = {
   repeticoes: 'Repetições',
   minutos: 'Minutos',
   segundos: 'Segundos',
+  colunas: { serie: 'Série', ultimaVez: 'Última vez', hoje: 'Hoje' },
+  falado: { ultimaVez: 'última vez %{valor}', hoje: 'hoje %{valor}' },
+  tendencia: { acima: '↑ acima', igual: '= igual', abaixo: '↓ abaixo' },
+  salvarSerie: 'Salvar série %{n}',
+  cancelarEdicao: 'Cancelar edição da série %{n}',
+  apagarSerie: 'Apagar série',
+  apagarSerieN: 'Apagar série %{n}',
+  salveOuCancele: 'Salve ou cancele esta edição antes de abrir outra série.',
 };

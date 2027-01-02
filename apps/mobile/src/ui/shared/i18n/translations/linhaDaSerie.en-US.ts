@@ -2,7 +2,7 @@
 export const linhaDaSerieEnUS = {
   serie: 'Set %{n}',
   quem: 'set %{n}',
-  estado: { feita: 'done', atual: 'current', gravada: 'saved', erro: 'not saved', futura: 'to do' },
+  estado: { editando: 'editing', feita: 'done', atual: 'current', gravada: 'saved', erro: 'not saved', futura: 'to do' },
   ultimaVez: 'Last time: %{valor}',
   recorde: 'record',
   toqueParaEditar: 'Tap to edit',
@@ -14,4 +14,12 @@ export const linhaDaSerieEnUS = {
   repeticoes: 'Reps',
   minutos: 'Minutes',
   segundos: 'Seconds',
+  colunas: { serie: 'Set', ultimaVez: 'Last time', hoje: 'Today' },
+  falado: { ultimaVez: 'last time %{valor}', hoje: 'today %{valor}' },
+  tendencia: { acima: '↑ higher', igual: '= same', abaixo: '↓ lower' },
+  salvarSerie: 'Save set %{n}',
+  cancelarEdicao: 'Cancel editing set %{n}',
+  apagarSerie: 'Delete set',
+  apagarSerieN: 'Delete set %{n}',
+  salveOuCancele: 'Save or cancel this edit before opening another set.',
 };
