@@ -49,7 +49,7 @@ describe('Desenvolvimento com Halteres em Pé (#301)', () => {
   it.each([
     ['category', 'Composto', 'Compound'],
     ['equipment', 'Haltere', 'Dumbbell'],
-    ['primary_equipment', 'Halter', 'Dumbbell'],
+    ['primary_equipment', 'Haltere', 'Dumbbell'],
     ['movement_pattern', 'Empurrar vertical', 'Vertical push'],
     ['execution_type', 'Bilateral', 'Bilateral'],
   ] as const)('%s aparece como "%s" em pt-BR e "%s" em en-US', (campo, pt, en) => {
