@@ -173,6 +173,8 @@ export const ptBR = {
       maxLabel: 'Máx',
       volumePorSerie: 'Volume por série',
       verExecucao: 'Ver execução',
+      usarSugestao: 'Usar',
+      usarSugestaoA11y: 'Usar sugestão: %{valor}',
       minPlaceholder: 'min',
       segPlaceholder: 'seg',
       opcionalPlaceholder: 'opcional',

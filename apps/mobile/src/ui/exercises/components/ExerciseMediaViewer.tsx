@@ -1,4 +1,3 @@
-import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useMemo } from 'react';
@@ -8,6 +7,7 @@ import { isYouTubeUrl } from '../../../application/exercises/use-cases/BaixarMid
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 import { exerciseNameLabel } from '../exerciseNameLabel';
+import { midiaAtiva } from '../midiaAtiva';
 
 import { gifAssets } from './gifAssets';
 
@@ -19,14 +19,6 @@ interface Props {
   onClose: () => void;
   inline?: boolean;
   temporaria?: boolean;
-}
-
-function fileExists(uri: string): boolean {
-  try {
-    return new File(uri).exists;
-  } catch {
-    return false;
-  }
 }
 
 function isImageUri(uri: string): boolean {
@@ -56,10 +48,7 @@ export function MidiaDoExercicio({ mediaOnline, mediaLocal, temporaria }: Pick<P
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
 
-  // Ponteiro local quebrado (arquivo tmp_ limpo pelo SO ou download antigo com
-  // nome errado) não pode deixar o viewer em branco: cai para a URL online.
-  const localOk = mediaLocal != null && (!mediaLocal.startsWith('file://') || fileExists(mediaLocal));
-  const activeUri = (localOk ? mediaLocal : null) ?? mediaOnline;
+  const activeUri = midiaAtiva(mediaOnline, mediaLocal);
   const isYT = activeUri ? isYouTubeUrl(activeUri) : false;
   const isImage = activeUri && !isYT ? isImageUri(activeUri) : false;
 
