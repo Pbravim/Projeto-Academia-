@@ -58,6 +58,14 @@ function faixaInvalida({ tipo, campos }: Linha): boolean {
   return typeof maximo === 'number' && minimo !== null && (minimo === undefined || maximo <= minimo);
 }
 
+/** Nomes dos exercícios sem séries, sem repetições e sem duração. Não impede publicar: a tela avisa antes. */
+export function semSeriesNemRepeticoes(exercicios: readonly Linha[]): string[] {
+  const quanto: Campo[] = ['series', 'repeticoes', 'duracaoSegundos'];
+  return exercicios
+    .filter(({ tipo, campos }) => camposDoTipo(tipo).every((campo) => !quanto.includes(campo) || lerNumero(campo, campos[campo]) === undefined))
+    .map(({ nome }) => nome);
+}
+
 /** Numera os grupos na ordem da ficha, como o aplicativo faz. */
 function gruposDasLinhas(linhas: readonly Linha[]): (number | undefined)[] {
   const grupos: (number | undefined)[] = [];

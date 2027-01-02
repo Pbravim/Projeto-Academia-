@@ -64,6 +64,7 @@ describe('publicar ficha com objetivo e período', () => {
     expect(campo(texto.vigenciaInicioOpcional).value).toBe('05/01/2020');
     await digitar(texto.vigenciaFimOpcional, '01022020');
     await tocar(texto.publicar);
+    await tocar(texto.publicarAssimMesmo);
     expect(api.publicar.mock.calls[0][0]).toMatchObject({ nome: 'Treino B', ...completos });
     expect(campo(texto.objetivoOpcional).value).toBe('');
     expect(campo(texto.vigenciaInicioOpcional).value).toBe('');
@@ -73,6 +74,7 @@ describe('publicar ficha com objetivo e período', () => {
     const api = await abrir();
     await preencherNova();
     await tocar(texto.publicar);
+    await tocar(texto.publicarAssimMesmo);
     expect(Object.keys(api.publicar.mock.calls[0][0]).sort()).toEqual(['exercicioIds', 'id', 'nome', 'vinculoId']);
   });
 
@@ -100,6 +102,7 @@ describe('publicar ficha com objetivo e período', () => {
       .toEqual(['Ganhar força', '05/01/2020', '01/02/2020']);
     await digitar(texto.vigenciaFimOpcional, '');
     await tocar(texto.publicarVersao);
+    await tocar(texto.publicarAssimMesmo);
     expect(api.atualizar.mock.calls[0]).toEqual(['f', expect.objectContaining({ ...completos, vigenciaFim: null, versaoBase: 3 })]);
   });
 });

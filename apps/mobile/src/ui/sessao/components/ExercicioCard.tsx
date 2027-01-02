@@ -2,12 +2,15 @@ import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { SerieRegistradaPrimitives } from '../../../domain/sessoes/entities/SerieRegistrada';
+import { semSeriesNemRepeticoes } from '../../../application/prescricoes/semSeriesNemRepeticoes';
+import { sessaoVeioDaFicha } from '../../../application/prescricoes/sessaoPrescritaNaSessaoNormal';
+import type { SerieRegistradaPrimitives }from '../../../domain/sessoes/entities/SerieRegistrada';
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
 import { ExerciseMediaViewer } from '../../exercises/components/ExerciseMediaViewer';
 import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupLabel } from '../../exercises/muscleGroupLabel';
+import { prescricaoText } from '../../prescricoes/prescricaoText';
 import { resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useLocale, useT } from '../../shared/i18n';
 import { METODO_CONFIG, metodoLabel } from '../../shared/metodoPresentation';
@@ -33,6 +36,12 @@ export function ExercicioCard({ sessaoExercicio, series, mediaLocal, mediaOnline
   const finalizado = sessaoExercicio.realizado;
   const validCount = series.length;
   const total = sessaoExercicio.seriesRecomendadas;
+  // Só na sessão que veio de uma ficha do personal: no treino próprio a falta não é novidade.
+  const semPrescricao = Boolean(sessaoExercicio.id) && sessaoVeioDaFicha([sessaoExercicio]) && semSeriesNemRepeticoes({
+    series: total,
+    repeticoes: sessaoExercicio.execucoesRecomendadas,
+    duracaoSegundos: sessaoExercicio.duracaoRecomendadaSegundos,
+  });
   const metodoConfig = sessaoExercicio.metodo !== 'normal' ? METODO_CONFIG[sessaoExercicio.metodo] : null;
   const metodoConfigLabel = sessaoExercicio.metodo !== 'normal' ? metodoLabel(sessaoExercicio.metodo, locale) : null;
 
@@ -80,6 +89,7 @@ export function ExercicioCard({ sessaoExercicio, series, mediaLocal, mediaOnline
         <Text style={styles.meta}>
           {muscleGroupLabel(sessaoExercicio.grupoMuscularSnapshot, locale)} · {metadataLabel('category', sessaoExercicio.categoriaSnapshot, locale)}
         </Text>
+        {semPrescricao ? <Text style={styles.meta}>{prescricaoText[locale].semSeriesNemRepeticoes}</Text> : null}
         {metodoConfig ? (
           <View style={[styles.metodoBadge, { backgroundColor: metodoConfig.color }]}>
             <Text style={styles.metodoBadgeText}>{metodoConfigLabel}</Text>
