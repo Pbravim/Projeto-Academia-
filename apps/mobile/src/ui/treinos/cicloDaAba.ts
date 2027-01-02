@@ -12,7 +12,7 @@ export interface CicloDaAba {
   abrirEditor: () => void;
   fecharEditor: () => void;
   /** A tela do editor, com os treinos que podem entrar na semana. */
-  renderEditor: (treinos: { id: string; name: string }[]) => ReactNode;
+  renderEditor: (treinos: { id: string; name: string; arquivado?: boolean }[]) => ReactNode;
 }
 
 export type UsoDoCiclo = (onSemanaMudou: () => void, abaAtiva: boolean) => CicloDaAba | null;

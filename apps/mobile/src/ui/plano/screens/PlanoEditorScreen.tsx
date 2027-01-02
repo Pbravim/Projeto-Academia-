@@ -23,8 +23,8 @@ import { dataLocal } from '../presenters/textoDoCiclo';
 interface Props {
   plano: Plano;
   semanas: Record<string, PlanoSemanal>;
-  /** Treinos que podem ir para a semana (ativos). */
-  treinos: { id: string; name: string }[];
+  /** Todos os treinos; só os ativos podem ir para a semana. */
+  treinos: { id: string; name: string; arquivado?: boolean }[];
   blocoAtualId: string | null;
   onSalvar: (rascunho: RascunhoPlano) => Promise<void>;
   onVoltar: () => void;

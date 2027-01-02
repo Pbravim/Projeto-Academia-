@@ -304,7 +304,7 @@ export function TreinoListScreen({
     </ScrollView>
     </AreaComTecladoSoAndroid>
 
-    <EditarDiaDoPlano plano={plano} treinos={ativos} treinosVazios={treinosVazios} />
+    <EditarDiaDoPlano plano={plano} treinos={treinos} treinosVazios={treinosVazios} />
 
     <ConfirmarExclusaoTreino
       treinoId={confirmDeleteId}
@@ -327,7 +327,7 @@ function EditarDiaDoPlano({ plano, treinos, treinosVazios }: {
   const ficha = diasConectados?.[dia];
   if (ficha?.aguardandoSubstituicao && ficha.prescricaoId && substituicoes) {
     return <SubstituirFichaPlanejada key={`${dia}-${ficha.prescricaoId}`} dia={dia}
-      fichaOriginal={{ id: ficha.prescricaoId, nome: ficha.nome }} treinosLocais={treinos.filter(({ id }) => !treinosVazios.has(id))}
+      fichaOriginal={{ id: ficha.prescricaoId, nome: ficha.nome }} treinosLocais={treinos.filter(({ id, arquivado }) => !arquivado && !treinosVazios.has(id))}
       acoes={substituicoes} onClose={onClosePicker} />;
   }
   return <PlanoPickerModal dia={dia} treinos={treinos} treinosVazios={treinosVazios} treinoAtualId={plano.plano[dia]}
