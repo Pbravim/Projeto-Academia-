@@ -7,7 +7,7 @@ import type { SugestaoProgressao } from '../../../application/sessoes/use-cases/
 import type { SerieComSegmentos } from '../../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
 import { ehCargaOpcional } from '../../../domain/exercises/cargaOpcional';
 import { melhorSerieDaSessaoId } from '../../../domain/progressao/melhorSerie';
-import { cargaDeReferencia, cargasOpcionaisQueFaltam, proximaCargaOpcional, repsDeReferencia } from '../../../domain/progressao/sessoesAnteriores';
+import { cargaDeReferencia, proximaCargaOpcional, repsDeReferencia } from '../../../domain/progressao/sessoesAnteriores';
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
 
 type MetodoSessao = SessaoExercicioPrimitives['metodo'];
@@ -33,7 +33,6 @@ import { useDegrauForm } from '../hooks/useDegrauForm';
 import { type GravacoesEmCurso, type ResultadoGravacao, useGravacaoUnica } from '../hooks/useGravacaoUnica';
 import type { ResultadoDaSerie } from '../hooks/useSessaoAtivaController';
 import { formatFaixa } from '../../treinos/presenters/faixaReps';
-import { textoDaSerieComCargaOpcional } from '../presenters/buildUltimaSessaoViewModel';
 import { precisaDegrauPrescrito, mostraDescanso, formatSerieMetric } from '../presenters/segmentosPresentation';
 import { formatDuracao } from '../../shared/degrauFormatters';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
@@ -46,6 +45,9 @@ import { useFecharComVoltar, useVoltarDaSubtela } from '../../shared/voltar';
 import { useLocale, useT } from '../../shared/i18n';
 import { formatNumber } from '../../shared/i18n/formatters';
 import { cargaEstaNoSeletor, KG_VALUES, kgToIndex } from '../cargaValues';
+import {
+  seriesQueFaltam, seriesQueSeraoGravadas, textoDoQueSeraGravado, validarSerie, type TipoDeRegistro, type ValoresDigitados,
+} from '../formularioDaSerie';
 import { aceitaCargaOpcional, cargaParaCampo, lerCargaOpcional, semZeroAEsquerda, valoresIniciais } from '../valoresDoFormulario';
 
 interface Props {
@@ -129,7 +131,7 @@ export function ExercicioDetalheScreen({
   useAndroidBack(useVoltarDaSubtela(onBack));
   const degrau2 = useDegrauForm(locale, { cargaVaziaEhConvite: true });
 
-  const trackingType = sessaoExercicio.trackingTypeSnapshot;
+  const trackingType = sessaoExercicio.trackingTypeSnapshot as TipoDeRegistro;
   const cargaEhOpcional = aceitaCargaOpcional(sessaoExercicio);
   const aceitaBloco = trackingType === 'reps_load' && !ehCargaOpcional(sessaoExercicio.exercicioId);
   const doBloco = useSugestaoDoBloco(sessaoExercicio.id, sessaoExercicio.execucoesRecomendadas, sessaoExercicio.execucoesMaximas ?? null);
@@ -370,13 +372,19 @@ export function ExercicioDetalheScreen({
   const isCustomDescanso = descanso !== null && !DESCANSO_PRESETS.some(p => p.value === descanso);
 
   // --- submit ---
-  const cargaOpcionalDigitada = () => (cargaEhOpcional ? lerCargaOpcional(cargaText) : undefined);
+  const valoresDigitados = (): ValoresDigitados => ({
+    // Fora de carga × repetições, a carga (opcional) só existe como texto, qualquer que seja o modo.
+    carga: cargaEhOpcional || cargaMode === 'text' ? cargaText : KG_VALUES[cargaIndex],
+    repeticoes: trackingType === 'reps_only' ? repsOnlyText : repsMode === 'carousel' ? repsIndex + 1 : repsText,
+    minutos: duracaoMinText,
+    segundos: trackingType === 'hold' ? holdSecText : duracaoSecText,
+    intensidade: intensidadeText,
+    distancia: distanciaText,
+  });
   /** Carga que não vale: mostra o erro no campo e leva o foco até ele, que pode estar fora da tela. */
-  const recusarCargaInvalida = (): boolean => {
-    if (!Number.isNaN(cargaOpcionalDigitada())) return false;
+  const mostrarCargaInvalida = () => {
     setCargaErro(t('sessao.detalhe.cargaInvalida'));
     campoCargaRef.current?.focus();
-    return true;
   };
   /** Grava e só então limpa o formulário e inicia o descanso; na falha, mostra o erro e mantém o que foi digitado. */
   const enviarSerie = async (input: RegistrarSerieInput): Promise<ResultadoGravacao> => {
@@ -393,110 +401,25 @@ export function ExercicioDetalheScreen({
   };
   const registrarSerie = async (): Promise<ResultadoGravacao> => {
     setFormError(null);
-
-    if (trackingType === 'cardio') {
-      const min = parseInt(duracaoMinText, 10) || 0;
-      const sec = parseInt(duracaoSecText, 10) || 0;
-      const totalSegundos = min * 60 + sec;
-      if (!Number.isInteger(totalSegundos) || totalSegundos < 1) {
-        setFormError(t('sessao.detalhe.duracaoInvalidaCardio'));
-        return 'falhou';
-      }
-
-      let intensidade: number | undefined;
-      if (intensidadeText.trim() !== '') {
-        const intNum = parseDecimalInput(intensidadeText);
-        if (!Number.isFinite(intNum) || intNum < 0) {
-          setFormError(t('sessao.detalhe.intensidadeInvalida'));
-          return 'falhou';
-        }
-        intensidade = intNum;
-      }
-
-      let distanciaMetros: number | undefined;
-      if (distanciaText.trim() !== '') {
-        const distNum = parseDecimalInput(distanciaText);
-        if (!Number.isFinite(distNum) || distNum < 0) {
-          setFormError(t('sessao.detalhe.distanciaInvalida'));
-          return 'falhou';
-        }
-        distanciaMetros = distNum;
-      }
-
-      return enviarSerie({
-        sessaoExercicioId: sessaoExercicio.id,
-        duracaoSegundos: totalSegundos,
-        intensidade,
-        distanciaMetros,
-        observacao: obs,
-      });
-    }
-
-    if (trackingType === 'hold') {
-      const segundos = parseInt(holdSecText, 10);
-      if (!Number.isInteger(segundos) || segundos < 1) {
-        setFormError(t('sessao.detalhe.duracaoInvalidaHold'));
-        return 'falhou';
-      }
-
-      if (recusarCargaInvalida()) return 'falhou';
-      marcarCargaEnviada();
-
-      return enviarSerie({
-        sessaoExercicioId: sessaoExercicio.id,
-        duracaoSegundos: segundos,
-        cargaKg: cargaOpcionalDigitada(),
-        observacao: obs,
-      });
-    }
-
-    if (trackingType === 'reps_only') {
-      const repsNum = parseInt(repsOnlyText, 10);
-      if (!Number.isInteger(repsNum) || repsNum < 1) {
-        setFormError(t('sessao.detalhe.repsInvalidas'));
-        return 'falhou';
-      }
-
-      if (recusarCargaInvalida()) return 'falhou';
-      marcarCargaEnviada();
-
-      return enviarSerie({
-        sessaoExercicioId: sessaoExercicio.id,
-        repeticoes: repsNum,
-        cargaKg: cargaOpcionalDigitada(),
-        observacao: obs,
-      });
-    }
-
-    // reps_load (default)
-    const cargaNum = cargaMode === 'carousel'
-      ? KG_VALUES[cargaIndex]
-      : parseDecimalInput(cargaText);
-
-    if (!Number.isFinite(cargaNum) || cargaNum < 0) {
-      setFormError(t('sessao.detalhe.cargaInvalida'));
+    const validacao = validarSerie(trackingType, cargaEhOpcional, valoresDigitados());
+    if (!validacao.ok) {
+      const { campo, chave } = validacao.erro;
+      if (cargaEhOpcional && campo === 'carga') mostrarCargaInvalida();
+      else setFormError(t(chave));
       return 'falhou';
     }
-
-    const repsNum = repsMode === 'carousel'
-      ? repsIndex + 1
-      : parseInt(repsText, 10);
-
-    if (!Number.isInteger(repsNum) || repsNum < 1) {
-      setFormError(t('sessao.detalhe.repsInvalidas'));
-      return 'falhou';
-    }
+    if (trackingType === 'hold' || trackingType === 'reps_only') marcarCargaEnviada();
 
     // Degrau 2 preenchido porém inválido bloqueia o registro (vazio = convite, sem bloqueio) — achado #1 (r1).
-    const { input: degrau2Input, error: degrau2Error } = precisaDegrauPrescrito(metodo)
+    const comDegrau = trackingType !== 'cardio' && trackingType !== 'hold' && trackingType !== 'reps_only';
+    const { input: degrau2Input, error: degrau2Error } = comDegrau && precisaDegrauPrescrito(metodo)
       ? degrau2.parse()
       : { input: null, error: null };
     if (degrau2Error) return 'falhou';
 
     return enviarSerie({
       sessaoExercicioId: sessaoExercicio.id,
-      cargaKg: cargaNum,
-      repeticoes: repsNum,
+      ...validacao.valores,
       observacao: obs,
       segmentos: degrau2Input ? [degrau2Input] : undefined,
     });
@@ -506,109 +429,33 @@ export function ExercicioDetalheScreen({
   const formatKgItem = useCallback((i: number) => formatNumber(KG_VALUES[i], locale), [locale]);
   const formatRepsItem = useCallback((i: number) => String(i + 1), []);
 
-  const valoresDoFormularioDeForca = () => {
-    const cargaNum = cargaMode === 'carousel' ? KG_VALUES[cargaIndex] : parseDecimalInput(cargaText);
-    const repsNum = repsMode === 'carousel' ? repsIndex + 1 : parseInt(repsText, 10);
-    return {
-      cargaFinal: Number.isFinite(cargaNum) && cargaNum >= 0 ? cargaNum : (sessaoExercicio.cargaPadrao ?? 0),
-      repsFinal: Number.isInteger(repsNum) && repsNum >= 1 ? repsNum : (sessaoExercicio.execucoesRecomendadas ?? 1),
-    };
-  };
-  /** Carga opcional: as séries que faltam, uma a uma. A confirmação descreve exatamente esta lista. */
-  const seriesOpcionaisQueFaltam = () => {
-    const quantas = Math.max(0, (sessaoExercicio.seriesRecomendadas ?? 0) - series.length);
-    const digitado = parseInt(trackingType === 'hold' ? holdSecText : repsOnlyText, 10);
-    const valido = Number.isInteger(digitado) && digitado >= 1;
-    const medida = trackingType === 'hold'
-      ? { repeticoes: null, duracaoSegundos: valido ? digitado : (sessaoExercicio.duracaoRecomendadaSegundos ?? 30) }
-      : { repeticoes: valido ? digitado : (sessaoExercicio.execucoesRecomendadas ?? 1), duracaoSegundos: null };
-    return cargasOpcionaisQueFaltam(quantas, cargaOpcionalDigitada() ?? null, cargasDeHoje, historicoDoExercicio ?? [])
-      .map((cargaKg) => ({ ...medida, cargaKg }));
-  };
-  // O que o "Concluir exercício" vai registrar sozinho, para a confirmação dizer antes de gravar.
-  const seriesAPreencher = (() => {
-    const count = Math.max(0, (sessaoExercicio.seriesRecomendadas ?? 0) - series.length);
-    if (cargaEhOpcional && count > 0) {
-      const textos = seriesOpcionaisQueFaltam().map((serie) => textoDaSerieComCargaOpcional(serie, locale, formatNumber));
-      return { count, serie: new Set(textos).size === 1 ? textos[0] : textos.join(' | ') };
-    }
-    if (trackingType !== 'reps_load' || count === 0) return null;
-    const { cargaFinal, repsFinal } = valoresDoFormularioDeForca();
-    return { count, serie: `${formatNumber(cargaFinal, locale)} kg × ${repsFinal}` };
-  })();
+  // O que o "Concluir exercício" vai registrar sozinho: a mesma lista serve à confirmação e à gravação.
+  const seriesDoConcluir = () => seriesQueSeraoGravadas({
+    tipo: trackingType,
+    cargaOpcional: cargaEhOpcional,
+    exercicio: sessaoExercicio,
+    valores: valoresDigitados(),
+    registradas: series.length,
+    cargasDeHoje,
+    historico: historicoDoExercicio ?? [],
+  });
+  const seriesAPreencher = textoDoQueSeraGravado(trackingType, cargaEhOpcional, seriesDoConcluir(), locale, formatNumber);
 
   /** As séries que faltam levariam a carga do campo: sem uma que valha, nada é gravado. */
-  const cargaImpedeConcluir = () => series.length < (sessaoExercicio.seriesRecomendadas ?? 0) && recusarCargaInvalida();
+  const cargaImpedeConcluir = (): boolean => {
+    const impede = cargaEhOpcional && seriesQueFaltam(sessaoExercicio.seriesRecomendadas, series.length) > 0
+      && Number.isNaN(lerCargaOpcional(cargaText));
+    if (impede) mostrarCargaInvalida();
+    return impede;
+  };
 
   // Completa as series que faltam (com os valores atuais do formulario) e marca o exercicio como realizado.
   const concluirExercicio = async (): Promise<ResultadoGravacao> => {
     if (cargaImpedeConcluir()) return 'falhou';
     setFormError(null);
     marcarCargaEnviada();
-    let gravou: boolean | void = true;
-    const validCount = series.length;
-    const recomendadas = sessaoExercicio.seriesRecomendadas ?? 0;
-    const missing = Math.max(0, recomendadas - validCount);
-
-    if (missing > 0 && cargaEhOpcional) {
-      gravou = await onRegistrarSeriesEmLote(seriesOpcionaisQueFaltam().map(({ repeticoes, duracaoSegundos, cargaKg }) => ({
-        sessaoExercicioId: sessaoExercicio.id,
-        repeticoes: repeticoes ?? undefined,
-        duracaoSegundos: duracaoSegundos ?? undefined,
-        cargaKg: cargaKg ?? undefined,
-        observacao: '',
-      })));
-    } else if (missing > 0) {
-      let baseInput: RegistrarSerieInput;
-
-      if (trackingType === 'cardio') {
-        const min = parseInt(duracaoMinText, 10) || 0;
-        const sec = parseInt(duracaoSecText, 10) || 0;
-        const totalSegundos = min * 60 + sec;
-        const duracaoFinal = Number.isInteger(totalSegundos) && totalSegundos >= 1
-          ? totalSegundos
-          : (sessaoExercicio.duracaoRecomendadaSegundos ?? 60);
-        const intensidadeNum = parseDecimalInput(intensidadeText);
-        const distanciaNum = parseDecimalInput(distanciaText);
-        baseInput = {
-          sessaoExercicioId: sessaoExercicio.id,
-          duracaoSegundos: duracaoFinal,
-          intensidade: Number.isFinite(intensidadeNum) && intensidadeNum >= 0 ? intensidadeNum : (sessaoExercicio.intensidadeRecomendada ?? undefined),
-          distanciaMetros: Number.isFinite(distanciaNum) && distanciaNum >= 0 ? distanciaNum : (sessaoExercicio.distanciaRecomendadaMetros ?? undefined),
-          observacao: '',
-        };
-      } else if (trackingType === 'hold') {
-        const segundos = parseInt(holdSecText, 10);
-        const duracaoFinal = Number.isInteger(segundos) && segundos >= 1
-          ? segundos
-          : (sessaoExercicio.duracaoRecomendadaSegundos ?? 30);
-        baseInput = {
-          sessaoExercicioId: sessaoExercicio.id,
-          duracaoSegundos: duracaoFinal,
-          observacao: '',
-        };
-      } else if (trackingType === 'reps_only') {
-        const repsNum = parseInt(repsOnlyText, 10);
-        const repsFinal = Number.isInteger(repsNum) && repsNum >= 1 ? repsNum : (sessaoExercicio.execucoesRecomendadas ?? 1);
-        baseInput = {
-          sessaoExercicioId: sessaoExercicio.id,
-          repeticoes: repsFinal,
-          observacao: '',
-        };
-      } else {
-        const { cargaFinal, repsFinal } = valoresDoFormularioDeForca();
-        baseInput = {
-          sessaoExercicioId: sessaoExercicio.id,
-          cargaKg: cargaFinal,
-          repeticoes: repsFinal,
-          observacao: '',
-        };
-      }
-
-      const inputs = Array.from({ length: missing }, () => ({ ...baseInput }));
-      gravou = await onRegistrarSeriesEmLote(inputs);
-    }
-    if (gravou === false) {
+    const inputs = seriesDoConcluir().map((valores) => ({ sessaoExercicioId: sessaoExercicio.id, ...valores, observacao: '' }));
+    if (inputs.length > 0 && (await onRegistrarSeriesEmLote(inputs)) === false) {
       setFormError(t('sessao.errors.registrarSeries'));
       return 'falhou';
     }
