@@ -8,7 +8,9 @@ import { gruposDaFicha } from '../../application/prescricoes/gruposDaFicha';
 import { semSeriesNemRepeticoes } from '../../application/prescricoes/semSeriesNemRepeticoes';
 import { exerciseNameLabel } from '../exercises/exerciseNameLabel';
 import { Chevron } from '../shared/components/Chevron';
+import { ContentCard } from '../shared/components/ContentCard';
 import { JanelaDoApp } from '../shared/components/JanelaDoApp';
+import { PrimaryButton } from '../shared/components/PrimaryButton';
 import { SecondaryButton } from '../shared/components/SecondaryButton';
 import { useLocale } from '../shared/i18n';
 import { formatNumber } from '../shared/i18n/formatters';
@@ -122,6 +124,22 @@ export function ResumoFicha({ ficha, abrirMidia, paraAluno = false }: {
         </View>
       ))}
     </View>
+  );
+}
+
+/** Antes de publicar: quem vai sem séries, repetições e duração. Não bloqueia. */
+export function AvisoSemSeries({ exercicios, voltar, publicarAssimMesmo }: {
+  exercicios: Pick<ExercicioDePrescricao, 'id' | 'nome'>[]; voltar: () => void; publicarAssimMesmo: () => void;
+}) {
+  const { texto, estilos } = usePrescricaoUi();
+  return (
+    <ContentCard>
+      <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={estilos.titulo}>{texto.faltaNoEnvioTitulo}</Text>
+      <Text style={estilos.ajuda}>{texto.faltaNoEnvioDica}</Text>
+      {exercicios.map(({ id, nome }) => <Text key={id} style={estilos.texto}>{exerciseNameLabel(nome)}</Text>)}
+      <PrimaryButton label={texto.voltarEPreencher} onPress={voltar} />
+      <SecondaryButton label={texto.publicarAssimMesmo} onPress={publicarAssimMesmo} />
+    </ContentCard>
   );
 }
 

@@ -1,12 +1,11 @@
 import type { ExercicioDePrescricao, FichaPropostaIa, PrescricaoRecebida, VinculoPublicavel } from '@academia/contracts';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { semSeriesNemRepeticoes } from '../../application/prescricoes/semSeriesNemRepeticoes';
 import type { RelatoriosCicloClient } from '../../infrastructure/plano/RelatoriosCicloApi';
 import { DadosDaFichaNaoAceitosError, FormatoMidiaPrescritaError, type PrescricoesApi, vinculoEmConsulta } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { generateId } from '../../shared/utils/generateId';
-import { exerciseNameLabel } from '../exercises/exerciseNameLabel';
 import { type AvaliacaoIaClient, AvaliarTreinoIa } from '../ia-treino/AvaliarTreinoIa';
 import { type GeracaoIaClient, GerarTreinoIa } from '../ia-treino/GerarTreinoIa';
 import { ContentCard } from '../shared/components/ContentCard';
@@ -18,7 +17,7 @@ import { dadosParaEditar, lerDados, semApagarOVazio } from './dadosDaFicha';
 import { EditarDadosDaFicha } from './EditarDadosDaFicha';
 import { EscolherModeloPrescricao, type Modelos } from './EscolherModeloPrescricao';
 import {
-  CampoPrescricao, CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, ResumoFicha, usePrescricaoUi,
+  AvisoSemSeries, CampoPrescricao, CarregandoPrescricao, FalhaPrescricao, PrescricaoModal, ResumoFicha, usePrescricaoUi,
 } from './PrescricaoUi';
 import { ProporPlanoSemanal } from './ProporPlanoSemanal';
 import { PublicarPlanoPrescrito } from './PublicarPlanoPrescrito';
@@ -88,6 +87,10 @@ function FormularioPrescricao({ api, modelos, ia, avaliacaoIa, relatorios, vincu
   const [atualizada, setAtualizada] = useState(false);
   const [iaAberta, setIaAberta] = useState(false);
   const [avaliacaoAberta, setAvaliacaoAberta] = useState(false);
+  // A última lista lida diz à avaliação por IA como a ficha fica; é descartada quando uma aprovação a envelhece.
+  const fichasLidas = useRef<PrescricaoRecebida[] | undefined>(undefined);
+  const guardarFichas = useCallback((fichas: PrescricaoRecebida[]) => { fichasLidas.current = fichas; }, []);
+  const consultarFichas = useCallback(async () => fichasLidas.current ?? api.doVinculo(vinculo.id), [api, vinculo.id]);
   const aoPublicar = () => {
     setRevision((valor) => valor + 1);
     if (edicao) {
@@ -104,12 +107,15 @@ function FormularioPrescricao({ api, modelos, ia, avaliacaoIa, relatorios, vincu
           aoPublicar={(ficha) => { aoPublicar(); if (ficha) publicada(ficha); }} />} /> : null}
       {/* A avaliação da IA (#136) só altera uma ficha quando o personal aprova a proposta; a lista abaixo recarrega para mostrar a nova versão. */}
       {avaliacaoIa && !edicao && !iaAberta ? <AvaliarTreinoIa ia={avaliacaoIa} vinculoId={vinculo.id} aberto={avaliacaoAberta} abrir={setAvaliacaoAberta}
-        aoAlterarFicha={() => setRevision((valor) => valor + 1)} /> : null}
+        consultarFichas={consultarFichas} aoAlterarFicha={() => {
+          fichasLidas.current = undefined;
+          setRevision((valor) => valor + 1);
+        }} /> : null}
       {/* Com a geração ou a avaliação por IA aberta, o editor em branco sai da tela: fica um fluxo só. */}
       {(iaAberta || avaliacaoAberta) && !edicao ? null
         : <EditorPrescricao key={edicao?.id ?? 'nova'} api={api} modelos={modelos} vinculo={vinculo} edicao={edicao} aoPublicar={aoPublicar} />}
       {!edicao && atualizada ? <Text accessibilityLiveRegion="polite" style={estilos.texto}>{texto.novaVersaoPublicada}</Text> : null}
-      {!edicao ? <FichasPublicadas key={revision} api={api} relatorios={relatorios} vinculoId={vinculo.id} editar={(ficha) => {
+      {!edicao ? <FichasPublicadas key={revision} api={api} aoCarregar={guardarFichas} relatorios={relatorios} vinculoId={vinculo.id} editar={(ficha) => {
         setAtualizada(false);
         setEdicao(ficha);
       }} /> : null}
@@ -231,13 +237,7 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, rascunho, aoPublicar 
         }}
       />
       {estado === 'revisar' ? (
-        <ContentCard>
-          <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={estilos.titulo}>{texto.faltaNoEnvioTitulo}</Text>
-          <Text style={estilos.ajuda}>{texto.faltaNoEnvioDica}</Text>
-          {semSeries.map(({ id, nome: exercicio }) => <Text key={id} style={estilos.texto}>{exerciseNameLabel(exercicio)}</Text>)}
-          <PrimaryButton label={texto.voltarEPreencher} onPress={() => setEstado(undefined)} />
-          <SecondaryButton label={texto.publicarAssimMesmo} onPress={() => { void publicar(true); }} />
-        </ContentCard>
+        <AvisoSemSeries exercicios={semSeries} voltar={() => setEstado(undefined)} publicarAssimMesmo={() => { void publicar(true); }} />
       ) : (
         <PrimaryButton label={enviando ? texto.publicando : edicao ? texto.publicarVersao : texto.publicar}
           disabled={enviando || !nome.trim() || selecionados.length === 0 || !recomendacoes || !dadosLidos}
@@ -307,12 +307,16 @@ function ResultadosCatalogo({ api, busca, selecionados, desabilitado, selecionar
   );
 }
 
-function FichasPublicadas({ api, relatorios, vinculoId, editar }: {
+function FichasPublicadas({ api, relatorios, vinculoId, editar, aoCarregar }: {
   api: Api; relatorios?: Dependencias['relatorios']; vinculoId: string; editar: (ficha: PrescricaoRecebida) => void;
+  aoCarregar: (fichas: PrescricaoRecebida[]) => void;
 }) {
   const { texto, estilos } = usePrescricaoUi();
   const consultar = useCallback(() => api.doVinculo(vinculoId), [api, vinculoId]);
   const { resultado, recarregar } = useConsultaPrescricao(consultar);
+  useEffect(() => {
+    if (resultado.estado === 'pronto') aoCarregar(resultado.dados);
+  }, [resultado, aoCarregar]);
   return (
     <>
       <Text accessibilityRole="header" style={estilos.titulo}>{texto.publicadas}</Text>

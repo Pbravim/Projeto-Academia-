@@ -28,7 +28,7 @@ const remada = { id: 'remada', nome: 'Remada curvada', tipo: 'reps_load' as cons
 const prancha = { id: 'prancha', nome: 'Prancha', tipo: 'hold' as const };
 const ficha = (versao = 1): PrescricaoRecebida => ({
   id: 'ficha-a', vinculoId: vinculo.id, autor: { id: 'p', nome: 'Personal' }, aluno: vinculo.aluno, nome: 'Treino A', versao,
-  publicadaEm: '2026-12-20T12:00:00.000Z', exercicios: [supino, prancha],
+  publicadaEm: '2026-12-20T12:00:00.000Z', exercicios: [{ ...supino, recomendacao: { series: 3, repeticoes: 10 } }, { ...prancha, recomendacao: { series: 3, duracaoSegundos: 30 } }],
 });
 const proposta = (numero: number, extra: Partial<PropostaAlteracaoIa>): PropostaAlteracaoIa => ({
   numero, prescricaoId: 'ficha-a', nomeFicha: 'Treino A', tipo: 'ajustar', justificativa: 'Carga estagnada.', estado: 'pendente', ...extra,
