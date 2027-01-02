@@ -25,7 +25,7 @@ import { MetaDaSemana } from '../components/MetaDaSemana';
 import { SugestaoDoBloco } from '../components/SugestaoDoBloco';
 import { SugestaoDeProgressao } from '../components/SugestaoDeProgressao';
 import { BotaoVerExecucao } from '../components/BotaoVerExecucao';
-import { useSugestaoDoBloco } from '../hooks/useSugestaoDoBloco';
+import { useSituacaoDoBloco, useSugestaoDoBloco } from '../hooks/useSugestaoDoBloco';
 import { escolherSugestaoDeCarga } from '../../../application/sessoes/escolherSugestaoDeCarga';
 import { CampoCargaOpcional } from '../components/CampoCargaOpcional';
 import { useConfirmacaoUnica } from '../hooks/useConfirmacaoUnica';
@@ -133,7 +133,9 @@ export function ExercicioDetalheScreen({
   const cargaEhOpcional = aceitaCargaOpcional(sessaoExercicio);
   const aceitaBloco = trackingType === 'reps_load' && !ehCargaOpcional(sessaoExercicio.exercicioId);
   const doBloco = useSugestaoDoBloco(sessaoExercicio.id, sessaoExercicio.execucoesRecomendadas, sessaoExercicio.execucoesMaximas ?? null);
-  const escolhida = escolherSugestaoDeCarga(aceitaBloco ? doBloco : null, sugestao);
+  const situacaoDoBloco = useSituacaoDoBloco(sessaoExercicio.id);
+  const escolhida = escolherSugestaoDeCarga(aceitaBloco ? doBloco : null, sugestao, aceitaBloco ? situacaoDoBloco : undefined);
+  const scrollRef = useRef<ScrollView>(null);
 
   // --- form state ---
   const [mediaVisible, setMediaVisible] = useState(false);
@@ -210,6 +212,8 @@ export function ExercicioDetalheScreen({
   const timerRunIdRef = useRef(0);
 
   useEffect(() => {
+    // "Próximo exercício" troca o conteúdo sem desmontar a tela: a rolagem volta ao topo.
+    scrollRef.current?.scrollTo?.({ y: 0, animated: false });
     cargaTocadaRef.current = inicio.daUltimaSerie;
     repsTocadaRef.current = inicio.daUltimaSerie;
     setPediuDigitar(false);
@@ -631,6 +635,7 @@ export function ExercicioDetalheScreen({
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
     <ScrollView
+      ref={scrollRef}
       style={styles.screen}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
@@ -859,6 +864,7 @@ export function ExercicioDetalheScreen({
           repeticoesMax={sessaoExercicio.execucoesMaximas ?? null}
           locale={locale}
           onUsar={usarSugestaoDoBloco}
+          disabled={isSubmittingSerie}
         />
       ) : null}
 
@@ -914,7 +920,7 @@ export function ExercicioDetalheScreen({
 
           {/* Suggestion — full-width above both carousels so alignment is unaffected */}
           {escolhida?.origem === 'progressao' ? (
-            <SugestaoDeProgressao sugestao={escolhida.sugestao} cargaPadrao={sessaoExercicio.cargaPadrao} onUsar={handleSugestao} />
+            <SugestaoDeProgressao sugestao={escolhida.sugestao} cargaPadrao={sessaoExercicio.cargaPadrao} onUsar={handleSugestao} disabled={isSubmittingSerie} />
           ) : null}
 
           {/* Cardio inputs — duration (min/sec) + intensity + optional distance */}
@@ -1289,12 +1295,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     screen: { flex: 1, backgroundColor: c.background },
     content: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16, gap: 14 },
 
-    metodoBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
-    metodoBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
 
-    mediaToggleBtn: { flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: c.accentLight, borderWidth: 1, borderColor: c.accent },
-    mediaToggleBtnIcon: { color: c.accentInk, fontSize: 12, fontWeight: '800' },
-    mediaToggleBtnText: { color: c.accentInk, fontSize: 13, fontWeight: '700' },
 
     // Stats card
     statsCard: { backgroundColor: c.card, borderRadius: 20, padding: 16, gap: 10, borderWidth: 1, borderColor: c.cardBorder },
@@ -1318,56 +1319,9 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     barLabelRow: { flexDirection: 'row', gap: 8 },
     barLabelCol: { flex: 1, alignItems: 'center', gap: 2 },
 
-    seriesCard: { backgroundColor: c.card, borderRadius: 20, padding: 16, gap: 12, borderWidth: 1, borderColor: c.cardBorder },
-    seriesHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-    seriesTitle: { color: c.textPrimary, fontSize: 14, fontWeight: '700' },
-    seriesSummaryChip: {
-      backgroundColor: c.cardAlt,
-      borderRadius: 8,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderWidth: 1,
-      borderColor: c.cardBorder,
-    },
-    seriesSummaryText: { color: c.textSecondary, fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
-    seriesList: { gap: 8 },
-    serieRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.cardAlt, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
-    serieBadge: {
-      width: 26,
-      height: 26,
-      borderRadius: 13,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: c.card,
-      borderWidth: 1,
-      borderColor: c.cardBorder,
-    },
-    serieBadgeBest: { backgroundColor: c.accent, borderColor: c.accent },
-    serieBadgeText: { color: c.textSecondary, fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
-    serieBadgeTextBest: { color: c.accentText },
-    serieMetricCellRight: { width: 76, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'flex-end' },
-    serieMetricCellLeft: { flexDirection: 'row', alignItems: 'baseline' },
-    serieValue: { color: c.textPrimary, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
-    serieValueBest: { color: c.accentInk },
-    serieUnit: { color: c.textSecondary, fontSize: 11, fontWeight: '600' },
-    serieBestStar: { color: c.accentInk, fontSize: 14, fontWeight: '800' },
-    tipoBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-    tipoBadgeAquec: { backgroundColor: '#d4e8fc' },
-    tipoBadgeValida: { backgroundColor: c.accentLight },
-    tipoBadgeText: { fontSize: 11, fontWeight: '700', color: c.inputText },
-    serieLabel: { flex: 1, color: c.textPrimary, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
-    serieMetricRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-    serieTimes: { color: c.textSecondary, fontSize: 13, fontWeight: '600' },
-    serieLabelBest: { color: c.accentInk, fontWeight: '800' },
-    serieRowBest: { borderWidth: 1, borderColor: c.accent },
-    serieObs: { color: c.textSecondary, fontSize: 12, flexShrink: 1 },
-    deleteSerieBtn: { padding: 4 },
-    deleteSerieBtnText: { color: c.error, fontSize: 15, fontWeight: '700' },
 
     formCard: { backgroundColor: c.card, borderRadius: 20, padding: 16, gap: 10, borderWidth: 1, borderColor: c.cardBorder },
-    formTitle: { color: c.textPrimary, fontSize: 14, fontWeight: '700' },
 
-    pickersRow: { flexDirection: 'row', gap: 12 },
     textModeRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
     pickerCol: { flex: 1, gap: 6 },
     textModeCol: { flex: 1, gap: 8 },
@@ -1390,14 +1344,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     customDescansoOk: { backgroundColor: c.accent, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
     customDescansoOkText: { color: c.accentText, fontSize: 14, fontWeight: '700' },
 
-    tecnicaSection: { gap: 8 },
-    tecnicaChipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    tecnicaChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder },
-    tecnicaChipNormal: { backgroundColor: c.accent, borderColor: c.accent },
-    tecnicaChipText: { color: c.textSecondary, fontSize: 13, fontWeight: '600' },
-    tecnicaChipTextNormal: { color: c.accentText, fontWeight: '700' },
-    tecnicaChipTextActive: { color: '#fff', fontWeight: '700' },
-    tecnicaDescricao: { color: c.textSecondary, fontSize: 12, fontStyle: 'italic', paddingHorizontal: 2 },
     obsInput: { minHeight: 40, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg, paddingHorizontal: 12, color: c.inputText, fontSize: 14 },
     formError: { color: c.error, fontSize: 13 },
     addSerieBtn: { backgroundColor: c.textPrimary, borderRadius: 14, paddingVertical: 11, alignItems: 'center' },
@@ -1416,7 +1362,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     seriesProgressOverflow: { color: c.textSecondary, fontSize: 11, fontWeight: '700' },
     seriesProgressLabel: { color: c.textSecondary, fontSize: 13, fontWeight: '700', marginLeft: 8 },
     seriesProgressLabelDone: { color: c.success },
-    seriesProgressComplete: { color: c.success, fontSize: 12, fontWeight: '700' },
     navegacaoBtn: { borderRadius: 14, paddingVertical: 11, alignItems: 'center' },
     navegacaoBtnProximo: { backgroundColor: c.cardAlt, borderWidth: 1.5, borderColor: c.accent },
     navegacaoBtnFinalizar: { backgroundColor: c.accent },

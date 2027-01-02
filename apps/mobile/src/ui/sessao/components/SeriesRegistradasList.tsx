@@ -29,7 +29,7 @@ interface Props {
   bestSerieId: string | null;
   locale: AppLocale;
   onDeleteSerie: (id: string) => Promise<void>;
-  onUpdateSerie: (input: { serieId: string; cargaKg: number; repeticoes: number }) => Promise<boolean | void>;
+  onUpdateSerie: (input: { serieId: string; cargaKg: number; repeticoes: number; observacao?: string }) => Promise<boolean | void>;
   onRegistrarSegmento: (input: RegistrarSegmentoInput) => Promise<boolean>;
   onRemoverSegmento: (id: string) => Promise<void>;
 }
@@ -130,7 +130,9 @@ export function SeriesRegistradasList({
               onSave={() => {
                 // Se não gravou, o editor fica aberto com os valores; se a pessoa já abriu outra série, não fecha a dela.
                 void edicao.enviar(async () => {
-                  const gravou = await onUpdateSerie({ serieId: serie.id, cargaKg: editKg, repeticoes: editReps });
+                  // Sem a observação na entrada, a edição a apagaria.
+                  const observacao = serie.observacao ? { observacao: serie.observacao } : {};
+                  const gravou = await onUpdateSerie({ serieId: serie.id, cargaKg: editKg, repeticoes: editReps, ...observacao });
                   if (gravou !== false) setEditingSerieId((atual) => (atual === serie.id ? null : atual));
                 });
               }}
