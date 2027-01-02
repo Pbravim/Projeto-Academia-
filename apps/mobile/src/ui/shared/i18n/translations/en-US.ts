@@ -108,7 +108,7 @@ export const enUS = {
       haDias: { one: '%{count} day ago', other: '%{count} days ago' },
       planejadoParaHoje: 'Planned for today',
       sugeridoParaHoje: 'Suggested for today',
-      descansoTitulo: 'Today is a rest day',
+      descansoTitulo: 'No workout in today’s plan',
       descansoDesc: 'Your week has no workout for today. If you want to train anyway, pick a workout below.',
       descansoDescSemTreinos: 'Your week has no workout for today. If you want to train anyway, start a free session.',
       comecar: 'Start',

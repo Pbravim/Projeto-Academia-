@@ -105,7 +105,7 @@ describe('PlanoPickerModal', () => {
 
     const descanso = renderer.root
       .findAllByType('Pressable')
-      .find((p) => p.findAllByType('Text').some((t) => t.props.children === 'treinos.plano.descanso'));
+      .find((p) => p.findAllByType('Text').some((t) => t.props.children === 'treinos.plano.semTreino'));
     await act(async () => {
       (descanso!.props as { onPress: () => void }).onPress();
     });

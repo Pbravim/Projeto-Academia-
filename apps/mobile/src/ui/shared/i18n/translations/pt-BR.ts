@@ -109,7 +109,7 @@ export const ptBR = {
       haDias: { one: 'Há %{count} dia', other: 'Há %{count} dias' },
       planejadoParaHoje: 'Planejado para hoje',
       sugeridoParaHoje: 'Sugerido para hoje',
-      descansoTitulo: 'Hoje é descanso',
+      descansoTitulo: 'Hoje não há treino no plano',
       descansoDesc: 'Sua semana não tem treino para hoje. Se quiser treinar mesmo assim, escolha um treino abaixo.',
       descansoDescSemTreinos: 'Sua semana não tem treino para hoje. Se quiser treinar mesmo assim, comece uma sessão livre.',
       comecar: 'Começar',

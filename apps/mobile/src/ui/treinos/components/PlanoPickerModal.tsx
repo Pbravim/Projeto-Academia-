@@ -77,7 +77,7 @@ export function PlanoPickerModal({ dia, treinos, treinosVazios, treinoAtualId, d
               style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]}
             >
               <Text style={[styles.rowText, descansoAtivo ? styles.rowTextActive : null]}>
-                {t('treinos.plano.descanso')}
+                {t('treinos.plano.semTreino')}
               </Text>
               {descansoAtivo ? <Text style={styles.check}>✓</Text> : null}
             </Pressable>
