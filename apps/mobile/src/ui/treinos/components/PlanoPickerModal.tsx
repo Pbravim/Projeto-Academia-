@@ -59,6 +59,11 @@ export function PlanoPickerModal({ dia, treinos, treinosVazios, treinoAtualId, d
   const nomeConectado = diaConectado?.nome
     || (diaConectado && !diaConectado.prescricaoId ? t('treinos.plano.descanso') : null);
   const semTreinoAtivo = !diaConectado && treinoAtualId === null;
+  // O arquivado não é opção, mas o dia ainda aponta para ele: aparece marcado numa linha que não grava.
+  const arquivado = diaConectado ? undefined : treinos.find((tr) => tr.arquivado && tr.id === treinoAtualId);
+  const linhaFixa = nomeConectado
+    ? { nome: nomeConectado }
+    : arquivado && { nome: arquivado.name, detalhe: t('treinos.list.arquivo.arquivado') };
   // Tocar no que já está marcado só fecha: gravar de novo apagaria o dia conectado.
   const escolher = (treinoId: string | null, marcada: boolean) => {
     if (marcada) onClose();
@@ -76,39 +81,29 @@ export function PlanoPickerModal({ dia, treinos, treinosVazios, treinoAtualId, d
           </Pressable>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
-            {nomeConectado ? <View style={styles.row}>
-              <Text style={[styles.rowText, styles.rowTextActive]}>{nomeConectado}</Text>
-              <Text style={styles.check}>✓</Text>
-            </View> : null}
-            <Pressable
+            {linhaFixa ? <Opcao {...linhaFixa} marcada styles={styles} /> : null}
+            <Opcao
+              nome={t('treinos.plano.semTreino')}
+              marcada={semTreinoAtivo}
               onPress={() => escolher(null, semTreinoAtivo)}
-              style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]}
-            >
-              <Text style={[styles.rowText, semTreinoAtivo ? styles.rowTextActive : null]}>
-                {t('treinos.plano.semTreino')}
-              </Text>
-              {semTreinoAtivo ? <Text style={styles.check}>✓</Text> : null}
-            </Pressable>
+              styles={styles}
+            />
 
-            {treinos.map((treino) => {
+            {treinos.filter((treino) => !treino.arquivado).map((treino) => {
               const active = !diaConectado && treinoAtualId === treino.id;
               const vazio = treinosVazios.has(treino.id);
+              // O já marcado continua tocável mesmo vazio: o toque só fecha.
+              const bloqueada = vazio && !active;
               return (
-                <Pressable
+                <Opcao
                   key={treino.id}
-                  onPress={() => { if (!vazio) escolher(treino.id, active); }}
-                  style={({ pressed }) => [styles.row, !vazio && pressed ? styles.rowPressed : null, vazio ? styles.rowDisabled : null]}
-                >
-                  <View style={styles.rowInfo}>
-                    <Text style={[styles.rowText, active ? styles.rowTextActive : null, vazio ? styles.rowTextDisabled : null]} numberOfLines={1}>
-                      {treino.name}
-                    </Text>
-                    <Text style={styles.rowMeta} numberOfLines={1}>
-                      {vazio ? t('treinos.plano.adicioneExerciciosPrimeiro') : (treino.objetivo ?? '')}
-                    </Text>
-                  </View>
-                  {active ? <Text style={styles.check}>✓</Text> : null}
-                </Pressable>
+                  nome={treino.name}
+                  detalhe={vazio ? t('treinos.plano.adicioneExerciciosPrimeiro') : (treino.objetivo ?? '')}
+                  marcada={active}
+                  bloqueada={bloqueada}
+                  onPress={() => { if (!bloqueada) escolher(treino.id, active); }}
+                  styles={styles}
+                />
               );
             })}
           </ScrollView>
@@ -116,6 +111,49 @@ export function PlanoPickerModal({ dia, treinos, treinosVazios, treinoAtualId, d
         <FaixaDaBarraDoSistema />
       </View>
     </Modal>
+  );
+}
+
+interface OpcaoProps {
+  nome: string;
+  detalhe?: string;
+  marcada: boolean;
+  bloqueada?: boolean;
+  /** Sem ele a linha só informa o estado atual do dia. */
+  onPress?: () => void;
+  styles: ReturnType<typeof makeStyles>;
+}
+
+function Opcao({ nome, detalhe, marcada, bloqueada = false, onPress, styles }: OpcaoProps) {
+  const rotulo = [nome, detalhe].filter(Boolean).join(', ');
+  const conteudo = (
+    <>
+      <View style={styles.rowInfo}>
+        <Text style={[styles.rowText, marcada ? styles.rowTextActive : null, bloqueada ? styles.rowTextDisabled : null]} numberOfLines={1}>
+          {nome}
+        </Text>
+        {detalhe === undefined ? null : <Text style={styles.rowMeta} numberOfLines={1}>{detalhe}</Text>}
+      </View>
+      {marcada ? <Text style={styles.check}>✓</Text> : null}
+    </>
+  );
+  if (!onPress) {
+    return (
+      <View accessible accessibilityLabel={rotulo} accessibilityState={{ selected: marcada }} style={styles.row}>
+        {conteudo}
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={rotulo}
+      accessibilityState={{ selected: marcada, disabled: bloqueada }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, !bloqueada && pressed ? styles.rowPressed : null, bloqueada ? styles.rowDisabled : null]}
+    >
+      {conteudo}
+    </Pressable>
   );
 }
 
@@ -128,7 +166,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: c.cardBorder, alignSelf: 'center', marginTop: 10, marginBottom: 4 },
     title: { color: c.textPrimary, fontSize: 17, fontWeight: '800', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: c.cardBorder },
     list: { paddingVertical: 8 },
-    row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: c.cardBorder },
+    row: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: c.cardBorder },
     rowPressed: { backgroundColor: c.cardAlt },
     rowInfo: { flex: 1 },
     rowText: { color: c.textPrimary, fontSize: 15, fontWeight: '600' },

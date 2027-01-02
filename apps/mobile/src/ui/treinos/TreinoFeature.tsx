@@ -126,7 +126,7 @@ export function TreinoFeature({
 
   const tela = () => {
     if (ciclo && editandoPlano) {
-      return <>{ciclo.renderEditor(listController.treinos.filter((tr) => !tr.arquivado))}</>;
+      return <>{ciclo.renderEditor(listController.treinos)}</>;
     }
 
     if (importando) {
