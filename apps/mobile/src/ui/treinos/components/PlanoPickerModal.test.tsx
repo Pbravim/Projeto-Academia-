@@ -89,7 +89,7 @@ describe('PlanoPickerModal', () => {
     expect(onSelect).toHaveBeenCalledWith('t1');
   });
 
-  it('descanso: chama onSelect(null) e mostra o check quando já ativo', async () => {
+  it('sem treino: mostra o check quando já ativo e tocar de novo não grava nada', async () => {
     const onSelect = vi.fn(async () => {});
     const renderer = await render({
       dia: 'ter',
@@ -109,7 +109,7 @@ describe('PlanoPickerModal', () => {
     await act(async () => {
       (descanso!.props as { onPress: () => void }).onPress();
     });
-    expect(onSelect).toHaveBeenCalledWith(null);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it('treino vazio: não chama onSelect ao pressionar e mostra a dica', async () => {

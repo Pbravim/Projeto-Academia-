@@ -55,7 +55,15 @@ export function PlanoPickerModal({ dia, treinos, treinosVazios, treinoAtualId, d
 
   if (!dia) return null;
   const diaConectado = diasConectados?.[dia];
-  const descansoAtivo = diaConectado ? !diaConectado.prescricaoId : treinoAtualId === null;
+  // Dia conectado sem ficha é o descanso prescrito pelo personal, como no cartão da semana.
+  const nomeConectado = diaConectado?.nome
+    || (diaConectado && !diaConectado.prescricaoId ? t('treinos.plano.descanso') : null);
+  const semTreinoAtivo = !diaConectado && treinoAtualId === null;
+  // Tocar no que já está marcado só fecha: gravar de novo apagaria o dia conectado.
+  const escolher = (treinoId: string | null, marcada: boolean) => {
+    if (marcada) onClose();
+    else void onSelect(treinoId);
+  };
 
   return (
     <Modal visible animationType="slide" transparent onRequestClose={onClose}>
@@ -68,18 +76,18 @@ export function PlanoPickerModal({ dia, treinos, treinosVazios, treinoAtualId, d
           </Pressable>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
-            {diaConectado?.nome ? <View style={styles.row}>
-              <Text style={[styles.rowText, styles.rowTextActive]}>{diaConectado.nome}</Text>
+            {nomeConectado ? <View style={styles.row}>
+              <Text style={[styles.rowText, styles.rowTextActive]}>{nomeConectado}</Text>
               <Text style={styles.check}>✓</Text>
             </View> : null}
             <Pressable
-              onPress={() => { void onSelect(null); }}
+              onPress={() => escolher(null, semTreinoAtivo)}
               style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]}
             >
-              <Text style={[styles.rowText, descansoAtivo ? styles.rowTextActive : null]}>
+              <Text style={[styles.rowText, semTreinoAtivo ? styles.rowTextActive : null]}>
                 {t('treinos.plano.semTreino')}
               </Text>
-              {descansoAtivo ? <Text style={styles.check}>✓</Text> : null}
+              {semTreinoAtivo ? <Text style={styles.check}>✓</Text> : null}
             </Pressable>
 
             {treinos.map((treino) => {
@@ -88,7 +96,7 @@ export function PlanoPickerModal({ dia, treinos, treinosVazios, treinoAtualId, d
               return (
                 <Pressable
                   key={treino.id}
-                  onPress={() => { if (!vazio) void onSelect(treino.id); }}
+                  onPress={() => { if (!vazio) escolher(treino.id, active); }}
                   style={({ pressed }) => [styles.row, !vazio && pressed ? styles.rowPressed : null, vazio ? styles.rowDisabled : null]}
                 >
                   <View style={styles.rowInfo}>

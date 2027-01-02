@@ -30,7 +30,7 @@ describe('PlanoPickerModal — opção de deixar o dia sem treino', () => {
       const onSelect = vi.fn(async () => {});
       let r!: ReactTestRenderer;
       await act(async () => {
-        r = TestRenderer.create(<PlanoPickerModal dia="ter" treinos={[]} treinosVazios={new Set()} treinoAtualId={null}
+        r = TestRenderer.create(<PlanoPickerModal dia="ter" treinos={[]} treinosVazios={new Set()} treinoAtualId="t1"
           onSelect={onSelect} onClose={vi.fn()} />);
       });
       const textos = (no = r.root) => no.findAll((n) => (n.type as unknown) === 'Text').map((n) => n.props.children);
