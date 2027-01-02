@@ -59,7 +59,7 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     container: { backgroundColor: c.background, paddingHorizontal: 20, paddingVertical: 8, gap: 8 },
     aviso: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.card, borderRadius: 14, borderWidth: 1, borderColor: c.cardBorder, paddingHorizontal: 14, paddingVertical: 10 },
     texto: { flex: 1, color: c.textPrimary, fontSize: 14 },
-    botao: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: c.accentLight, borderWidth: 1, borderColor: c.accent },
+    botao: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: c.accentLight, borderWidth: 1, borderColor: c.accent },
     botaoText: { color: c.accentInk, fontSize: 13, fontWeight: '800' },
   });
 }
