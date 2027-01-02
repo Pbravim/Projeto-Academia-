@@ -122,18 +122,21 @@ export interface ContextoDoConcluir {
   historico: ExecucaoExercicio[];
 }
 
+function cardioDoConcluir({ exercicio, valores }: ContextoDoConcluir): ValoresDaSerie {
+  const total = duracaoCardio(valores);
+  const intensidade = parseDecimalInput(valores.intensidade);
+  const distancia = parseDecimalInput(valores.distancia);
+  return {
+    duracaoSegundos: positivo(total) ? total : (exercicio.duracaoRecomendadaSegundos ?? 60),
+    intensidade: naoNegativo(intensidade) ? intensidade : (exercicio.intensidadeRecomendada ?? undefined),
+    distanciaMetros: naoNegativo(distancia) ? distancia : (exercicio.distanciaRecomendadaMetros ?? undefined),
+  };
+}
+
 /** A série que o "Concluir" repete: o formulário ou, onde ele não vale, o prescrito. */
-function serieDoConcluir({ tipo, exercicio, valores }: ContextoDoConcluir): ValoresDaSerie {
-  if (tipo === 'cardio') {
-    const total = duracaoCardio(valores);
-    const intensidade = parseDecimalInput(valores.intensidade);
-    const distancia = parseDecimalInput(valores.distancia);
-    return {
-      duracaoSegundos: positivo(total) ? total : (exercicio.duracaoRecomendadaSegundos ?? 60),
-      intensidade: naoNegativo(intensidade) ? intensidade : (exercicio.intensidadeRecomendada ?? undefined),
-      distanciaMetros: naoNegativo(distancia) ? distancia : (exercicio.distanciaRecomendadaMetros ?? undefined),
-    };
-  }
+function serieDoConcluir(contexto: ContextoDoConcluir): ValoresDaSerie {
+  const { tipo, exercicio, valores } = contexto;
+  if (tipo === 'cardio') return cardioDoConcluir(contexto);
   if (tipo === 'hold') {
     const segundos = inteiro(valores.segundos);
     return { duracaoSegundos: positivo(segundos) ? segundos : (exercicio.duracaoRecomendadaSegundos ?? 30) };
