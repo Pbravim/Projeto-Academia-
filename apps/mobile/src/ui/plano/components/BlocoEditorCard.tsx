@@ -115,12 +115,12 @@ export function BlocoEditorCard(props: Props) {
           const rotuloDia = t(`treinos.plano.dia.${dia}`);
           return (
             <Pressable key={dia} accessibilityRole="button"
-              accessibilityLabel={`${rotuloDia} · ${nome ?? t('treinos.plano.descanso')}`}
+              accessibilityLabel={`${rotuloDia} · ${nome ?? t('treinos.plano.semTreino')}`}
               onPress={() => props.onDia(dia)}
               style={({ pressed }) => [styles.dia, nome ? styles.diaCheio : null, pressed ? styles.pressionado : null]}>
               <Text style={styles.diaRotulo}>{rotuloDia}</Text>
               {nome ? <Text style={styles.diaSigla}>{siglaDoTreino(nome, nomesDaSemana)}</Text> : null}
-              <Text style={[styles.diaTreino, nome ? styles.diaTreinoCheio : null]}>{nome ?? t('treinos.plano.descanso')}</Text>
+              <Text style={[styles.diaTreino, nome ? styles.diaTreinoCheio : null]}>{nome ?? '–'}</Text>
               <Chevron cor={c.textSecondary} />
             </Pressable>
           );

@@ -42,7 +42,7 @@ Fonte do sistema, com a escala de texto do aparelho ligada. Título de tela 22 a
 ## Listas
 
 - Lista longa é virtualizada. Dentro de uma tela que já rola (grupos do catálogo), usa `ListaEmPartes`: 20 itens e um botão "Mostrar mais (faltam N)". O total no cabeçalho, a busca e a seleção valem para a lista inteira.
-- Semana: um dia por linha, com o nome inteiro do treino e "Descanso" por extenso. Sete colunas não cabem em celular estreito.
+- Semana: um dia por linha, com o nome inteiro do treino; "Descanso" por extenso só quando é prescrito, e "–" (lido como "Sem treino") no dia sem treino. Sete colunas não cabem em celular estreito.
 
 ## Palavras
 

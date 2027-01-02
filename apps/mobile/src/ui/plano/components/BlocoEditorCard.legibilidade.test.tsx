@@ -38,10 +38,10 @@ const dias = () => botoes().filter((n) => String(n.props.accessibilityLabel).sta
 const textosDe = (n: ReactTestInstance) => n.findAll((x) => (x.type as unknown) === 'Text');
 
 describe('BlocoEditorCard — semana do bloco', () => {
-  it('um dia por linha, com o nome inteiro do treino e "Descanso" por extenso', () => {
+  it('um dia por linha, com o nome inteiro do treino e "–" no dia sem treino', () => {
     expect(dias()).toHaveLength(7);
     expect(textosDe(dias()[0]).map((t) => t.props.children)).toContain(LONGO);
-    expect(textosDe(dias()[1]).map((t) => t.props.children)).toContain('treinos.plano.descanso');
+    expect(textosDe(dias()[1]).map((t) => t.props.children)).toContain('–');
     expect(estilo(dias()[0]).flexDirection).toBe('row');
     expect(estilo(dias()[0].parent!.parent!).flexDirection).toBeUndefined();
   });

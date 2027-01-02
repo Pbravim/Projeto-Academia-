@@ -620,7 +620,7 @@ export const ptBR = {
     },
     plano: {
       title: 'Plano da Semana',
-      descanso: 'Descanso',
+      descanso: 'Descanso', semTreino: 'Sem treino',
       hoje: 'Hoje',
       abrirFichaHoje: 'Abrir ficha prescrita de hoje',
       aguardandoSubstituicao: 'Aguardando substituição',

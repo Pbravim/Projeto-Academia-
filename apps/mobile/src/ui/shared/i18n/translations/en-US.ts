@@ -619,7 +619,7 @@ export const enUS = {
     },
     plano: {
       title: 'Weekly Plan',
-      descanso: 'Rest',
+      descanso: 'Rest', semTreino: 'No workout',
       hoje: 'Today',
       abrirFichaHoje: 'Open today’s prescribed workout',
       aguardandoSubstituicao: 'Awaiting replacement',

@@ -82,7 +82,7 @@ async function comRelatorio(propostas: PropostaAlteracaoIa[], fichas: Array<Exer
 const listados = (p: (typeof prescricaoText)['pt-BR']) => {
   const linhas = textos();
   const inicio = linhas.indexOf(p.faltaNoEnvioDica);
-  return inicio < 0 ? [] : linhas.slice(inicio + 1, linhas.indexOf(p.voltarEPreencher));
+  return inicio < 0 ? [] : linhas.slice(inicio + 1, linhas.indexOf(p.voltar, inicio));
 };
 
 describe('aprovar proposta da IA que deixa exercício sem séries, repetições e duração', () => {
@@ -95,7 +95,8 @@ describe('aprovar proposta da IA que deixa exercício sem séries, repetições 
     expect(decidir).not.toHaveBeenCalled();
     expect(textos()).not.toContain(t.decidindo);
 
-    await tocar(p.voltarEPreencher);
+    // Há um "Voltar" no topo da tela; o do aviso é o último.
+    await act(async () => { await nos('Pressable').filter((node) => rotulo(node) === p.voltar).at(-1)!.props.onPress(); });
     expect(textos()).not.toContain(p.faltaNoEnvioTitulo);
     expect(decidir).not.toHaveBeenCalled();
     expect(botao(t.rejeitar(1))).toBeDefined();

@@ -128,8 +128,10 @@ export function ResumoFicha({ ficha, abrirMidia, paraAluno = false }: {
 }
 
 /** Antes de publicar: quem vai sem séries, repetições e duração. Não bloqueia. */
-export function AvisoSemSeries({ exercicios, voltar, publicarAssimMesmo }: {
+export function AvisoSemSeries({ exercicios, voltar, publicarAssimMesmo, rotuloVoltar }: {
   exercicios: Pick<ExercicioDePrescricao, 'id' | 'nome'>[]; voltar: () => void; publicarAssimMesmo: () => void;
+  /** Onde não há campo para preencher, o botão só volta. */
+  rotuloVoltar?: string;
 }) {
   const { texto, estilos } = usePrescricaoUi();
   return (
@@ -137,7 +139,7 @@ export function AvisoSemSeries({ exercicios, voltar, publicarAssimMesmo }: {
       <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={estilos.titulo}>{texto.faltaNoEnvioTitulo}</Text>
       <Text style={estilos.ajuda}>{texto.faltaNoEnvioDica}</Text>
       {exercicios.map(({ id, nome }) => <Text key={id} style={estilos.texto}>{exerciseNameLabel(nome)}</Text>)}
-      <PrimaryButton label={texto.voltarEPreencher} onPress={voltar} />
+      <PrimaryButton label={rotuloVoltar ?? texto.voltarEPreencher} onPress={voltar} />
       <SecondaryButton label={texto.publicarAssimMesmo} onPress={publicarAssimMesmo} />
     </ContentCard>
   );
