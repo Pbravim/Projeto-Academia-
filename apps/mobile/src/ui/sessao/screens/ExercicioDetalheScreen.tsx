@@ -515,7 +515,7 @@ export function ExercicioDetalheScreen({
   const seriesAPreencher = (() => {
     const count = Math.max(0, (sessaoExercicio.seriesRecomendadas ?? 0) - series.length);
     if (cargaEhOpcional && count > 0) {
-      const textos = seriesOpcionaisQueFaltam().map((serie) => textoDaSerieComCargaOpcional(serie, locale));
+      const textos = seriesOpcionaisQueFaltam().map((serie) => textoDaSerieComCargaOpcional(serie, locale, formatNumber));
       return { count, serie: new Set(textos).size === 1 ? textos[0] : textos.join(' | ') };
     }
     if (trackingType !== 'reps_load' || count === 0) return null;

@@ -74,14 +74,19 @@ export function buildUltimaSessaoViewModel(
   };
 }
 
-/** "2,5 kg × 12", "12 reps · sem carga", "30s · 8 kg" ou "30s · sem carga". A carga sai exata, sem arredondar. */
-export function textoDaSerieComCargaOpcional(serie: SerieComCargaOpcional, locale: AppLocale): string {
+/**
+ * "2,5 kg × 12", "12 reps · sem carga", "30s · 8 kg" ou "30s · sem carga". Sem `formatarCarga`, a carga sai exata,
+ * sem arredondar.
+ */
+export function textoDaSerieComCargaOpcional(
+  serie: SerieComCargaOpcional, locale: AppLocale, formatarCarga: (kg: number, locale: AppLocale) => string = cargaParaCampo,
+): string {
   const porTempo = serie.repeticoes === null;
   const feito = formatSerieMetric(
     { ...serie, cargaKg: null, distanciaMetros: null, intensidade: null }, porTempo ? 'hold' : 'reps_only', locale,
   );
   if (serie.cargaKg === null) return `${feito} · ${translate(locale, 'progressao.semCarga')}`;
-  const carga = `${cargaParaCampo(serie.cargaKg, locale)} kg`;
+  const carga = `${formatarCarga(serie.cargaKg, locale)} kg`;
   return porTempo ? `${feito} · ${carga}` : `${carga} × ${serie.repeticoes}`;
 }
 

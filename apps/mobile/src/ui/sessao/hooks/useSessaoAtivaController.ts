@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ListExercisesUseCase } from '../../../application/exercises/use-cases/ListExercisesUseCase';
 import { ExercicioJaNaSessaoError } from '../../../application/sessoes/errors/ExercicioJaNaSessaoError';
+import { SessaoEncerradaError } from '../../../application/sessoes/errors/SessaoEncerradaError';
 import type { AddExercicioASessaoUseCase } from '../../../application/sessoes/use-cases/AddExercicioASessaoUseCase';
 import type { CancelarSessaoUseCase } from '../../../application/sessoes/use-cases/CancelarSessaoUseCase';
 import type { DeleteSerieUseCase } from '../../../application/sessoes/use-cases/DeleteSerieUseCase';
@@ -456,11 +457,41 @@ export function useSessaoAtivaController(
     }
   };
 
+  /** O que está na tela agora: `onFinalizar` pode ter sido capturado antes da última série gravada. */
+  const detalheRef = useRef(detalhe);
+  detalheRef.current = detalhe;
+
+  /** A sessão já está finalizada no banco: se a releitura falhar, segue com o que está na tela. */
+  const lerDetalheFinalizado = async (finalizada: SessaoTreinoPrimitives | null): Promise<SessaoDetalhe> => {
+    try {
+      return await dependencies.getSessaoDetalhe.execute(sessao.id);
+    } catch (error) {
+      const naTela = detalheRef.current;
+      if (!naTela) throw error;
+      dependencies.logger.error('sessao_ativa.reler_finalizada_failed', error);
+      return { ...naTela, sessao: finalizada ?? { ...naTela.sessao, status: 'finalizada' } };
+    }
+  };
+
   const onFinalizar = async () => {
     setIsFinalizing(true);
     setErrorMessage(null);
     try {
-      await dependencies.finalizarSessao.execute(sessao.id);
+      let finalizada: SessaoTreinoPrimitives | null = null;
+      try {
+        finalizada = await dependencies.finalizarSessao.execute(sessao.id);
+      } catch (error) {
+        if (!(error instanceof SessaoEncerradaError)) throw error;
+        dependencies.logger.error('sessao_ativa.finalizar_ja_encerrada', error);
+        // "Encerrada" vale para finalizada E cancelada (por exemplo em outro aparelho): só o banco
+        // diz qual. Sem conseguir reler, não se afirma que finalizou — a leitura que falha sobe.
+        const atual = await dependencies.getSessaoDetalhe.execute(sessao.id);
+        if (atual.sessao.status !== 'finalizada') {
+          setIsFinalizing(false);
+          onCancelado();
+          return;
+        }
+      }
 
       // A decisao (D6) e uma etapa opcional apos a sessao ja finalizada: uma falha
       // aqui nao pode prender o aluno numa sessao encerrada — cai em 'nenhuma' e loga.
@@ -471,8 +502,7 @@ export function useSessaoAtivaController(
         dependencies.logger.error('sessao_ativa.get_decisao_failed', decisaoError);
       }
 
-      const detalheCompleto = await dependencies.getSessaoDetalhe.execute(sessao.id);
-      onFinalizado(detalheCompleto, decisao);
+      onFinalizado(await lerDetalheFinalizado(finalizada), decisao);
     } catch (error) {
       dependencies.logger.error('sessao_ativa.finalizar_failed', error);
       setErrorMessage(textoDaFalha(error, 'sessao.errors.finalizar'));
