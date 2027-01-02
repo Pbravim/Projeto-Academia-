@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { semSeriesNemRepeticoes } from '../../application/prescricoes/semSeriesNemRepeticoes';
-import type { RelatoriosCicloClient }from '../../infrastructure/plano/RelatoriosCicloApi';
+import type { RelatoriosCicloClient } from '../../infrastructure/plano/RelatoriosCicloApi';
 import { DadosDaFichaNaoAceitosError, FormatoMidiaPrescritaError, type PrescricoesApi, vinculoEmConsulta } from '../../infrastructure/prescricoes/PrescricoesApi';
 import { generateId } from '../../shared/utils/generateId';
 import { exerciseNameLabel } from '../exercises/exerciseNameLabel';
@@ -134,7 +134,7 @@ function EditorPrescricao({ api, modelos, vinculo, edicao, rascunho, aoPublicar 
     inicial.exercicios.map(({ id, instrucoes: valor }) => [id, valor ?? '']),
   ));
   const [escolhendoModelo, setEscolhendoModelo] = useState(false);
-  const [estado, setEstado] = useState<'revisar' | 'enviando' | 'erro'| 'erroMidia' | 'erroVinculoEmConsulta' | 'erroServidorSemDadosDaFicha' | 'publicada'>();
+  const [estado, setEstado] = useState<'revisar' | 'enviando' | 'erro' | 'erroMidia' | 'erroVinculoEmConsulta' | 'erroServidorSemDadosDaFicha' | 'publicada'>();
   const tentativa = useRef<ReturnType<typeof generateId> | undefined>(undefined);
   const emEnvio = useRef(false);
   const enviando = estado === 'enviando';

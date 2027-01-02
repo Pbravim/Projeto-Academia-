@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, useState } from 'react';
+import { type ReactNode, type Ref, useId, useState } from 'react';
 
 import { useFocoDeVolta } from '../foco';
 
@@ -32,19 +32,24 @@ interface Props<T> {
 
 /** O botão de publicar, o aviso de nova versão, os erros e o que acontece com o rascunho. */
 export function Rodape<T extends { versaoBase?: number }>(props: Props<T>) {
-  const { estado: { fase }, versaoPublicada, semSeries = [] } = props;
+  const { estado: { fase, rascunho }, versaoPublicada, semSeries = [] } = props;
   const editando = versaoPublicada !== undefined;
   // Na ficha nova não há confirmação de versão: a revisão do que falta abre por aqui.
-  const [pediuRevisao, setRevisando] = useState(false);
-  const revisando = pediuRevisao && !editando && fase === 'editando' && semSeries.length > 0;
-  const botaoPublicar = useFocoDeVolta(fase === 'confirmando' || (fase === 'enviando' && editando) || revisando);
-  return <RodapeEmPassos {...props} botao={botaoPublicar} revisando={revisando} onRevisando={setRevisando} />;
+  // Vale só para o rascunho em que se clicou: qualquer mudança fecha o aviso, e ele não reabre sozinho.
+  const [pedidoSobre, setPedidoSobre] = useState<T | null>(null);
+  const revisando = pedidoSobre === rascunho && !editando && fase === 'editando' && semSeries.length > 0;
+  const botaoPublicar = useFocoDeVolta(fase === 'confirmando' || (fase === 'enviando' && editando) || revisando, rascunho);
+  const descricao = useId();
+  return (
+    <RodapeEmPassos {...props} botao={botaoPublicar} descricao={descricao} revisando={revisando}
+      onRevisando={(abrir) => setPedidoSobre(abrir ? rascunho : null)} />
+  );
 }
 
 export function RodapeEmPassos<T extends { versaoBase?: number }>({
   estado, erros, textos, versaoPublicada, aviso, alerta, podeConfirmar = true, semSeries = [], onPublicar, onConfirmar, onCancelar,
-  botao, revisando, onRevisando,
-}: Props<T> & { botao?: Ref<HTMLButtonElement>; revisando: boolean; onRevisando: (revisando: boolean) => void }) {
+  botao, descricao, revisando, onRevisando,
+}: Props<T> & { botao?: Ref<HTMLButtonElement>; descricao?: string; revisando: boolean; onRevisando: (revisando: boolean) => void }) {
   const { rascunho, fase, falha, guardado } = estado;
   const enviando = fase === 'enviando';
   const editando = versaoPublicada !== undefined;
@@ -82,14 +87,16 @@ export function RodapeEmPassos<T extends { versaoBase?: number }>({
       </div>
       {aviso && <p className="aviso">{aviso}</p>}
       {confirmando || revisando ? (
-        <div className="aviso" role="alertdialog" aria-label={editando ? 'Confirmar nova versão' : 'Faltam séries e repetições'}>
-          {editando && <p>{textos.porCima(versaoPublicada!)}</p>}
+        <div className="aviso" role="alertdialog" aria-label={editando ? 'Confirmar nova versão' : 'Faltam séries e repetições'}
+          // O `alerta` fica de fora: ele pode ter campos, que não cabem numa descrição.
+          aria-describedby={[editando && `${descricao}-versao`, falta && `${descricao}-falta`].filter(Boolean).join(' ')}>
+          {editando && <p id={`${descricao}-versao`}>{textos.porCima(versaoPublicada!)}</p>}
           {alerta}
           {falta && (
-            <>
+            <div id={`${descricao}-falta`}>
               <p>Faltam séries e repetições (ou duração). O aluno vai ver “Séries e repetições não informadas” em:</p>
               <ul>{semSeries.map((nome, indice) => <li key={indice}>{nome}</li>)}</ul>
-            </>
+            </div>
           )}
           <div className="confirmar">
             <button type="button" className="discreto" autoFocus disabled={enviando} onClick={voltar}>

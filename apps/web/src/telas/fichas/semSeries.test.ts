@@ -62,6 +62,7 @@ describe('exercícios sem séries e repetições', () => {
   it('voltar fecha sem enviar; publicar assim mesmo envia', () => {
     const { tela, acoes } = passos(rascunho, true);
     botao(tela, 'Voltar e preencher')!();
+    expect(acoes.onRevisando).toHaveBeenCalledWith(false);
     expect(acoes.onPublicar).not.toHaveBeenCalled();
     botao(tela, 'Publicar assim mesmo')!();
     expect(acoes.onPublicar).toHaveBeenCalledOnce();
