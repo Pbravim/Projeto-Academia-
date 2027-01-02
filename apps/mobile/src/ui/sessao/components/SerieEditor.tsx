@@ -23,6 +23,8 @@ interface Props {
   onChangeEditReps: (reps: number) => void;
   formatKgItem: (i: number) => string;
   formatRepsItem: (i: number) => string;
+  /** A edição está sendo gravada: o botão espera. */
+  salvando?: boolean;
   onSave: () => void;
   onCancel: () => void;
 }
@@ -37,6 +39,7 @@ export function SerieEditor({
   onChangeEditReps,
   formatKgItem,
   formatRepsItem,
+  salvando = false,
   onSave,
   onCancel,
 }: Props) {
@@ -79,8 +82,13 @@ export function SerieEditor({
         </View>
       </View>
       <View style={styles.editActionsRow}>
-        <Pressable onPress={onSave} style={({ pressed }) => [styles.saveBtn, pressed ? { opacity: 0.85 } : null]}>
-          <Text style={styles.saveBtnText}>{t('common.save')}</Text>
+        <Pressable
+          onPress={onSave}
+          disabled={salvando}
+          accessibilityState={{ busy: salvando, disabled: salvando }}
+          style={({ pressed }) => [styles.saveBtn, pressed ? { opacity: 0.85 } : null, salvando ? { opacity: 0.4 } : null]}
+        >
+          <Text style={styles.saveBtnText}>{salvando ? t('sessao.common.salvando') : t('common.save')}</Text>
         </Pressable>
         <Pressable onPress={onCancel} style={({ pressed }) => [styles.cancelBtn, pressed ? { opacity: 0.75 } : null]}>
           <Text style={styles.cancelBtnText}>{t('common.cancel')}</Text>

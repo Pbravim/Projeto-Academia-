@@ -6,6 +6,7 @@ import type { SessaoExercicioRepository } from '../../../domain/sessoes/reposito
 import type { SessaoTreinoRepository } from '../../../domain/sessoes/repositories/SessaoTreinoRepository';
 import type { TransactionPort } from '../../../domain/shared/ports/TransactionPort';
 import { ExerciseNotFoundError } from '../../exercises/errors/ExerciseNotFoundError';
+import { naTransacao } from '../../shared/naTransacao';
 import { SessaoEncerradaError } from '../errors/SessaoEncerradaError';
 import { SessaoExercicioNotFoundError } from '../errors/SessaoExercicioNotFoundError';
 
@@ -33,7 +34,11 @@ export class DuplicateExercicioInSessaoError extends Error {
 export class SubstituirExercicioSessaoUseCase {
   constructor(private readonly deps: Dependencies) {}
 
-  async execute(input: SubstituirExercicioInput): Promise<void> {
+  execute(input: SubstituirExercicioInput): Promise<void> {
+    return naTransacao(this.deps.database, () => this.executar(input));
+  }
+
+  private async executar(input: SubstituirExercicioInput): Promise<void> {
     const sessaoExercicio = await this.deps.sessaoExercicioRepository.findById(input.sessaoExercicioId);
     if (!sessaoExercicio) throw new SessaoExercicioNotFoundError(input.sessaoExercicioId);
 
@@ -65,14 +70,7 @@ export class SubstituirExercicioSessaoUseCase {
 
     // Transação: sem ela, morrer entre o delete e o save deixava as séries
     // apagadas sem a substituição gravada.
-    const apply = async () => {
-      await this.deps.serieRegistradaRepository.deleteBySessaoExercicioId(input.sessaoExercicioId);
-      await this.deps.sessaoExercicioRepository.save(substituido);
-    };
-    if (this.deps.database) {
-      await this.deps.database.withTransaction(apply);
-    } else {
-      await apply();
-    }
+    await this.deps.serieRegistradaRepository.deleteBySessaoExercicioId(input.sessaoExercicioId);
+    await this.deps.sessaoExercicioRepository.save(substituido);
   }
 }

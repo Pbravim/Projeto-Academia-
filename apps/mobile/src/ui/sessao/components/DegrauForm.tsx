@@ -16,12 +16,14 @@ interface Props {
   titulo: string;
   form: DegrauFormFieldsState;
   showDescanso: boolean;
+  /** O degrau está sendo gravado: o botão espera. */
+  salvando?: boolean;
   onConfirm?: () => void;
   onCancel?: () => void;
 }
 
 /** Inputs de carga × reps (+ descanso opcional) de um degrau. Usado inline na lista ("+ degrau") e no formulário (Degrau 2 prescrito). */
-export function DegrauForm({ titulo, form, showDescanso, onConfirm, onCancel }: Props) {
+export function DegrauForm({ titulo, form, showDescanso, salvando = false, onConfirm, onCancel }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -78,11 +80,13 @@ export function DegrauForm({ titulo, form, showDescanso, onConfirm, onCancel }: 
           {onConfirm ? (
             <Pressable
               onPress={onConfirm}
+              disabled={salvando}
+              accessibilityState={{ busy: salvando, disabled: salvando }}
               accessibilityRole="button"
               accessibilityLabel={t('sessao.degrau.adicionar')}
-              style={({ pressed }) => [styles.confirmBtn, pressed ? { opacity: 0.85 } : null]}
+              style={({ pressed }) => [styles.confirmBtn, pressed ? { opacity: 0.85 } : null, salvando ? { opacity: 0.4 } : null]}
             >
-              <Text style={styles.confirmBtnText}>{t('common.ok')}</Text>
+              <Text style={styles.confirmBtnText}>{salvando ? t('sessao.common.salvando') : t('common.ok')}</Text>
             </Pressable>
           ) : null}
           {onCancel ? (

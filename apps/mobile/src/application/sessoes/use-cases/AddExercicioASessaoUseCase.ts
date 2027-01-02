@@ -4,6 +4,7 @@ import type { SessaoExercicioRepository } from '../../../domain/sessoes/reposito
 import type { SessaoTreinoRepository } from '../../../domain/sessoes/repositories/SessaoTreinoRepository';
 import type { TransactionPort } from '../../../domain/shared/ports/TransactionPort';
 import { ExerciseNotFoundError } from '../../exercises/errors/ExerciseNotFoundError';
+import { naTransacao } from '../../shared/naTransacao';
 import { ExercicioJaNaSessaoError } from '../errors/ExercicioJaNaSessaoError';
 import { SessaoEncerradaError } from '../errors/SessaoEncerradaError';
 import { SessaoNotFoundError } from '../errors/SessaoNotFoundError';
@@ -34,7 +35,11 @@ export class AddExercicioASessaoUseCase {
    * @throws {ExerciseNotFoundError} exercicio nao encontrado no catalogo
    * @throws {ExercicioJaNaSessaoError} exercicio ja esta na sessao
    */
-  async execute(input: AddExercicioASessaoInput): Promise<SessaoExercicioPrimitives> {
+  execute(input: AddExercicioASessaoInput): Promise<SessaoExercicioPrimitives> {
+    return naTransacao(this.dependencies.database, () => this.executar(input));
+  }
+
+  private async executar(input: AddExercicioASessaoInput): Promise<SessaoExercicioPrimitives> {
     const sessao = await this.dependencies.sessaoTreinoRepository.findById(input.sessaoId);
     if (!sessao) throw new SessaoNotFoundError(input.sessaoId);
     if (!sessao.isAtiva()) throw new SessaoEncerradaError();
@@ -49,44 +54,34 @@ export class AddExercicioASessaoUseCase {
     if (existing) throw new ExercicioJaNaSessaoError(input.exercicioId);
 
     const ex = exercise.toPrimitives();
-    let sessaoExercicio!: SessaoExercicio;
-
-    const saveNew = async () => {
-      const count = await this.dependencies.sessaoExercicioRepository.countBySessaoId(input.sessaoId);
-      sessaoExercicio = SessaoExercicio.create({
-        id: this.dependencies.idGenerator(),
-        sessaoTreinoId: input.sessaoId,
-        exercicioId: input.exercicioId,
-        ordem: count + 1,
-        nomeSnapshot: ex.name,
-        grupoMuscularSnapshot: ex.groupMuscles.join(', '),
-        categoriaSnapshot: ex.category,
-        equipamentoSnapshot: ex.equipment,
-        musculoAlvoSnapshot: ex.musculoAlvo,
-        movementPatternSnapshot: ex.movementPattern,
-        realizado: false,
-        seriesRecomendadas: null,
-        execucoesRecomendadas: null,
-        cargaPadrao: null,
-        tempoDescansoSegundos: null,
-        metodo: 'normal',
-        grupoId: null,
-        trackingTypeSnapshot: ex.trackingType,
-        duracaoRecomendadaSegundos: null,
-        distanciaRecomendadaMetros: null,
-        intensidadeRecomendada: null,
-        substituidoPorExercicioId: null,
-        substituicaoMotivo: null,
-        nomeOriginalSnapshot: null,
-      });
-      await this.dependencies.sessaoExercicioRepository.save(sessaoExercicio);
-    };
-
-    if (this.dependencies.database) {
-      await this.dependencies.database.withTransaction(saveNew);
-    } else {
-      await saveNew();
-    }
+    const count = await this.dependencies.sessaoExercicioRepository.countBySessaoId(input.sessaoId);
+    const sessaoExercicio = SessaoExercicio.create({
+      id: this.dependencies.idGenerator(),
+      sessaoTreinoId: input.sessaoId,
+      exercicioId: input.exercicioId,
+      ordem: count + 1,
+      nomeSnapshot: ex.name,
+      grupoMuscularSnapshot: ex.groupMuscles.join(', '),
+      categoriaSnapshot: ex.category,
+      equipamentoSnapshot: ex.equipment,
+      musculoAlvoSnapshot: ex.musculoAlvo,
+      movementPatternSnapshot: ex.movementPattern,
+      realizado: false,
+      seriesRecomendadas: null,
+      execucoesRecomendadas: null,
+      cargaPadrao: null,
+      tempoDescansoSegundos: null,
+      metodo: 'normal',
+      grupoId: null,
+      trackingTypeSnapshot: ex.trackingType,
+      duracaoRecomendadaSegundos: null,
+      distanciaRecomendadaMetros: null,
+      intensidadeRecomendada: null,
+      substituidoPorExercicioId: null,
+      substituicaoMotivo: null,
+      nomeOriginalSnapshot: null,
+    });
+    await this.dependencies.sessaoExercicioRepository.save(sessaoExercicio);
 
     return sessaoExercicio.toPrimitives();
   }

@@ -1,6 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 
 import type { DatabaseExportPort } from '../../../domain/dashboard/ports/DatabaseExportPort';
+import { EsperaDaTransacaoEsgotadaError } from '../../../domain/shared/errors/EsperaDaTransacaoEsgotadaError';
 import type { TransactionPort } from '../../../domain/shared/ports/TransactionPort';
 import { nowIso } from '../../../shared/utils/syncStamp';
 import type { AppLogger } from '../../logging/AppLogger';
@@ -8,14 +9,27 @@ import type { AppLogger } from '../../logging/AppLogger';
 import { migrations, MIGRATIONS_SEM_FK, splitSqlStatements } from './migrations';
 import type { SQLiteBindParams, SQLiteDatabaseClient } from './SQLiteDatabaseClient';
 
+function semTransacaoAberta(erro: unknown): boolean {
+  return /no transaction is active/i.test(erro instanceof Error ? erro.message : String(erro));
+}
+
+interface EstadoDaTransacao {
+  /** Um savepoint não pôde ser desfeito: a transação de fora não pode confirmar o que sobrou dele. */
+  savepointNaoDesfeito: { erro: unknown } | null;
+}
+
 export class ExpoSQLiteDatabaseClient implements SQLiteDatabaseClient, DatabaseExportPort, TransactionPort {
   private databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
   private migrationPromise: Promise<void> | null = null;
-  private _txDepth = 0;
+  private fila: Promise<void> = Promise.resolve();
+  /** O ROLLBACK falhou e a transação pode continuar aberta: nada roda antes de fechá-la. */
+  private transacaoPresa = false;
+  private fechandoTransacaoPresa: Promise<void> | null = null;
 
   constructor(
     private readonly databaseName: string,
-    private readonly logger: AppLogger
+    private readonly logger: AppLogger,
+    private readonly esperaMaximaMs = 15_000
   ) {}
 
   get databaseFileName(): string {
@@ -37,6 +51,7 @@ export class ExpoSQLiteDatabaseClient implements SQLiteDatabaseClient, DatabaseE
     } finally {
       this.databasePromise = null;
       this.migrationPromise = null;
+      this.transacaoPresa = false;
     }
   }
 
@@ -73,32 +88,81 @@ export class ExpoSQLiteDatabaseClient implements SQLiteDatabaseClient, DatabaseE
     return database.getAllAsync<T>(statement, params);
   }
 
-  async withTransaction<T>(fn: () => Promise<T>): Promise<T> {
-    const depth = this._txDepth;
-    if (depth === 0) {
-      await this.run('BEGIN');
-    } else {
-      await this.run(`SAVEPOINT sp${depth}`);
-    }
-    this._txDepth++;
+  /**
+   * Uma transação por vez: as de origens diferentes (sync, registro de série) esperam a vez. Juntas na mesma
+   * conexão, uma confirmaria ou desfaria o que é da outra.
+   *
+   * Para aninhar, use o `tx` que o corpo recebe: só ele abre um savepoint. Chamar `withTransaction` do cliente
+   * dentro do corpo espera por si mesmo e falha com `EsperaDaTransacaoEsgotadaError`, desfazendo a de fora.
+   * @throws {EsperaDaTransacaoEsgotadaError} a vez não chegou a tempo; nada foi executado.
+   */
+  async withTransaction<T>(fn: (tx: TransactionPort) => Promise<T>): Promise<T> {
+    const sairDaFila = await this.entrarNaFila();
     try {
-      const result = await fn();
-      this._txDepth--;
-      if (this._txDepth === 0) {
-        await this.run('COMMIT');
-      } else {
-        await this.run(`RELEASE SAVEPOINT sp${depth}`);
-      }
+      return await this.executarNivel(0, { savepointNaoDesfeito: null }, fn);
+    } finally {
+      sairDaFila();
+    }
+  }
+
+  private async entrarNaFila(): Promise<() => void> {
+    const anterior = this.fila;
+    let liberar!: () => void;
+    const minhaVez = new Promise<void>((resolve) => { liberar = resolve; });
+    this.fila = anterior.then(() => minhaVez);
+    let relogio: ReturnType<typeof setTimeout> | undefined;
+    const limite = new Promise<never>((_, reject) => {
+      relogio = setTimeout(() => reject(new EsperaDaTransacaoEsgotadaError()), this.esperaMaximaMs);
+    });
+    try {
+      await Promise.race([anterior, limite]);
+      return liberar;
+    } catch (erro) {
+      // Desistiu: o lugar fica vago, e quem vem depois continua esperando só quem está à frente.
+      liberar();
+      throw erro;
+    } finally {
+      clearTimeout(relogio);
+    }
+  }
+
+  private async executarNivel<T>(depth: number, estado: EstadoDaTransacao, fn: (tx: TransactionPort) => Promise<T>): Promise<T> {
+    await this.run(depth === 0 ? 'BEGIN' : `SAVEPOINT sp${depth}`);
+    try {
+      const result = await fn({ withTransaction: (interna) => this.executarNivel(depth + 1, estado, interna) });
+      if (estado.savepointNaoDesfeito) throw estado.savepointNaoDesfeito.erro;
+      await this.run(depth === 0 ? 'COMMIT' : `RELEASE SAVEPOINT sp${depth}`);
       return result;
     } catch (err) {
-      this._txDepth--;
-      if (this._txDepth === 0) {
-        await this.run('ROLLBACK');
-      } else {
-        await this.run(`ROLLBACK TO SAVEPOINT sp${depth}`);
-      }
+      await this.desfazer(depth, estado);
       throw err;
     }
+  }
+
+  /** Nunca lança: quem chamou precisa receber o erro original, não o do ROLLBACK. */
+  private async desfazer(depth: number, estado: EstadoDaTransacao): Promise<void> {
+    try {
+      await this.run(depth === 0 ? 'ROLLBACK' : `ROLLBACK TO SAVEPOINT sp${depth}`);
+    } catch (erro) {
+      // Em erro grave (disco cheio, E/S) o SQLite já desfaz tudo sozinho.
+      if (depth === 0 && semTransacaoAberta(erro)) return;
+      this.logger.error('database.rollback_failed', erro);
+      if (depth === 0) this.transacaoPresa = true;
+      else estado.savepointNaoDesfeito = { erro };
+    }
+  }
+
+  /** Sem isto, as gravações seguintes entrariam na transação presa e sumiriam ao fechar o app. */
+  private async fecharTransacaoPresa(database: SQLite.SQLiteDatabase): Promise<void> {
+    this.fechandoTransacaoPresa ??= (async () => {
+      try {
+        await database.runAsync('ROLLBACK', []);
+      } catch (erro) {
+        if (!semTransacaoAberta(erro)) throw erro;
+      }
+      this.transacaoPresa = false;
+    })().finally(() => { this.fechandoTransacaoPresa = null; });
+    await this.fechandoTransacaoPresa;
   }
 
   async getSetting(key: string): Promise<string | null> {
@@ -132,6 +196,7 @@ export class ExpoSQLiteDatabaseClient implements SQLiteDatabaseClient, DatabaseE
     }
 
     await this.migrationPromise;
+    if (this.transacaoPresa) await this.fecharTransacaoPresa(database);
 
     return database;
   }

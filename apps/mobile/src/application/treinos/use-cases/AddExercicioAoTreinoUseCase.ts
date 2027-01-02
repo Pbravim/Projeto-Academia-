@@ -4,6 +4,7 @@ import { TreinoExercicio, type TreinoExercicioPrimitives } from '../../../domain
 import type { TreinoExercicioRepository } from '../../../domain/treinos/repositories/TreinoExercicioRepository';
 import type { TreinoRepository } from '../../../domain/treinos/repositories/TreinoRepository';
 import { ExerciseNotFoundError } from '../../exercises/errors/ExerciseNotFoundError';
+import { naTransacao } from '../../shared/naTransacao';
 import { ExercicioJaNoTreinoError } from '../errors/ExercicioJaNoTreinoError';
 import { TreinoNotFoundError } from '../errors/TreinoNotFoundError';
 
@@ -29,7 +30,11 @@ export class AddExercicioAoTreinoUseCase {
    * @throws {ExerciseNotFoundError} exercicio nao encontrado
    * @throws {ExercicioJaNoTreinoError} exercicio ja esta no treino
    */
-  async execute(input: AddExercicioAoTreinoInput): Promise<TreinoExercicioPrimitives> {
+  execute(input: AddExercicioAoTreinoInput): Promise<TreinoExercicioPrimitives> {
+    return naTransacao(this.dependencies.database, () => this.executar(input));
+  }
+
+  private async executar(input: AddExercicioAoTreinoInput): Promise<TreinoExercicioPrimitives> {
     const treino = await this.dependencies.treinoRepository.findById(input.treinoId);
     if (!treino) throw new TreinoNotFoundError(input.treinoId);
 
@@ -42,41 +47,31 @@ export class AddExercicioAoTreinoUseCase {
     );
     if (existing) throw new ExercicioJaNoTreinoError(input.exercicioId);
 
-    let treinoExercicio!: TreinoExercicio;
-
-    const saveNew = async () => {
-      // MAX(ordem)+1 incluindo soft-deletadas: count+1 colide após remover do meio.
-      const maxOrdem = await this.dependencies.treinoExercicioRepository.maxOrdemByTreinoId(input.treinoId);
-      // Se existe tombstone do mesmo par (removido e re-adicionado), reutiliza o id:
-      // inserir um id novo estouraria o UNIQUE(treino_id, exercicio_id) e o REPLACE
-      // destruiria o tombstone antes do push (a deleção nunca chegaria ao servidor).
-      const tombstonedId = await this.dependencies.treinoExercicioRepository.findTombstonedId(
-        input.treinoId,
-        input.exercicioId
-      );
-      treinoExercicio = TreinoExercicio.create({
-        id: tombstonedId ?? this.dependencies.idGenerator(),
-        treinoId: input.treinoId,
-        exercicioId: input.exercicioId,
-        ordem: maxOrdem + 1,
-        seriesRecomendadas: null,
-        execucoesRecomendadas: null,
-        cargaPadrao: null,
-        tempoDescansoSegundos: null,
-        metodo: 'normal',
-        grupoId: null,
-        duracaoRecomendadaSegundos: null,
-        distanciaRecomendadaMetros: null,
-        intensidadeRecomendada: null,
-      });
-      await this.dependencies.treinoExercicioRepository.save(treinoExercicio);
-    };
-
-    if (this.dependencies.database) {
-      await this.dependencies.database.withTransaction(saveNew);
-    } else {
-      await saveNew();
-    }
+    // MAX(ordem)+1 incluindo soft-deletadas: count+1 colide após remover do meio.
+    const maxOrdem = await this.dependencies.treinoExercicioRepository.maxOrdemByTreinoId(input.treinoId);
+    // Se existe tombstone do mesmo par (removido e re-adicionado), reutiliza o id:
+    // inserir um id novo estouraria o UNIQUE(treino_id, exercicio_id) e o REPLACE
+    // destruiria o tombstone antes do push (a deleção nunca chegaria ao servidor).
+    const tombstonedId = await this.dependencies.treinoExercicioRepository.findTombstonedId(
+      input.treinoId,
+      input.exercicioId
+    );
+    const treinoExercicio = TreinoExercicio.create({
+      id: tombstonedId ?? this.dependencies.idGenerator(),
+      treinoId: input.treinoId,
+      exercicioId: input.exercicioId,
+      ordem: maxOrdem + 1,
+      seriesRecomendadas: null,
+      execucoesRecomendadas: null,
+      cargaPadrao: null,
+      tempoDescansoSegundos: null,
+      metodo: 'normal',
+      grupoId: null,
+      duracaoRecomendadaSegundos: null,
+      distanciaRecomendadaMetros: null,
+      intensidadeRecomendada: null,
+    });
+    await this.dependencies.treinoExercicioRepository.save(treinoExercicio);
 
     return treinoExercicio.toPrimitives();
   }
