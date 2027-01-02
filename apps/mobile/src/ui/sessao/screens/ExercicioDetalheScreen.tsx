@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { RegistrarSegmentoInput } from '../../../application/sessoes/use-cases/RegistrarSegmentoUseCase';
 import type { RegistrarSerieInput } from '../../../application/sessoes/use-cases/RegistrarSerieUseCase';
@@ -23,6 +23,9 @@ import { MetaDaSemana } from '../components/MetaDaSemana';
 import { SugestaoDoBloco } from '../components/SugestaoDoBloco';
 import { SugestaoDeProgressao } from '../components/SugestaoDeProgressao';
 import { BotaoVerExecucao } from '../components/BotaoVerExecucao';
+import { BotaoDeNavegacao } from '../components/BotaoDeNavegacao';
+import { RodapeDeRegistro } from '../components/RodapeDeRegistro';
+import { TelaComRodape } from '../components/TelaComRodape';
 import { useSituacaoDoBloco, useSugestaoDoBloco } from '../hooks/useSugestaoDoBloco';
 import { escolherSugestaoDeCarga } from '../../../application/sessoes/escolherSugestaoDeCarga';
 import { CampoCargaOpcional } from '../components/CampoCargaOpcional';
@@ -78,6 +81,8 @@ interface Props {
   sessaoDeFicha?: boolean;
   /** Gravações em curso da sessão: reabrir o exercício durante uma delas não deixa gravar de novo. */
   gravacoes?: GravacoesEmCurso;
+  /** Avisos da sessão, mostrados no rodapé, acima do botão de registrar. */
+  children?: ReactNode;
 }
 
 interface TimerState { total: number; runId: number }
@@ -118,6 +123,7 @@ export function ExercicioDetalheScreen({
   onEscolherDescanso,
   sessaoDeFicha = false,
   gravacoes,
+  children,
 }: Props) {
   const c = useTheme();
   const locale = useLocale();
@@ -236,7 +242,10 @@ export function ExercicioDetalheScreen({
     const { input: degrau2Input, error: degrau2Error } = comDegrau && precisaDegrauPrescrito(metodo)
       ? degrau2.parse()
       : { input: null, error: null };
-    if (degrau2Error) return 'falhou';
+    if (degrau2Error) {
+      setFormError(degrau2Error); // o campo com o erro pode estar fora da tela; o botão, não
+      return 'falhou';
+    }
 
     return enviarSerie({
       sessaoExercicioId: sessaoExercicio.id,
@@ -300,8 +309,24 @@ export function ExercicioDetalheScreen({
     else onProximoExercicio();
   });
 
+  const seguirBloqueado = (isLastExercicio && !canFinalizar) || gravacao.saindo;
+  const botaoSeguir = (
+    <BotaoDeNavegacao
+      rotulo={gravacao.saindo ? t('sessao.common.salvandoAguarde') : isLastExercicio ? t('sessao.common.finalizarSessao') : t('sessao.common.proximoExercicio')}
+      onPress={seguirAdiante}
+      variante={isLastExercicio && sessaoExercicio.realizado ? 'principal' : 'contorno'}
+      disabled={seguirBloqueado}
+      ocupado={gravacao.saindo}
+    />
+  );
+  const registro = sessaoExercicio.realizado ? null : {
+    rotulo: isSubmittingSerie && !gravacao.saindo ? t('sessao.common.registrando') : t('sessao.detalhe.registrarSerieBtn', { n: series.length + 1 }),
+    gravando: isSubmittingSerie,
+    onPress: () => { void handleAdd(); },
+  };
+
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <TelaComRodape rodape={<RodapeDeRegistro erro={formError} registro={registro}>{children}</RodapeDeRegistro>}>
     <ScrollView
       ref={scrollRef}
       style={styles.screen}
@@ -482,29 +507,13 @@ export function ExercicioDetalheScreen({
       {/* Navigation — shown when exercise is done */}
       {sessaoExercicio.realizado ? (
         <View style={styles.formCard}>
-          <Pressable
-            onPress={seguirAdiante}
-            disabled={(isLastExercicio && !canFinalizar) || gravacao.saindo}
-            accessibilityState={{ busy: gravacao.saindo, disabled: (isLastExercicio && !canFinalizar) || gravacao.saindo }}
-            style={({ pressed }) => [
-              styles.navegacaoBtn,
-              isLastExercicio ? styles.navegacaoBtnFinalizar : styles.navegacaoBtnProximo,
-              pressed ? { opacity: 0.85 } : null,
-              ((isLastExercicio && !canFinalizar) || gravacao.saindo) ? { opacity: 0.4 } : null,
-            ]}
-          >
-            <Text style={[styles.navegacaoBtnText, isLastExercicio ? styles.navegacaoBtnTextFinalizar : styles.navegacaoBtnTextProximo]}>
-              {gravacao.saindo ? t('sessao.common.salvandoAguarde') : isLastExercicio ? t('sessao.common.finalizarSessao') : t('sessao.common.proximoExercicio')}
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
+          {botaoSeguir}
+          <BotaoDeNavegacao
+            rotulo={t('sessao.common.retomarExercicio')}
             onPress={() => { void gravacao.gravar(marcarComoFeito); }}
+            variante="neutro"
             disabled={isSubmittingSerie}
-            style={({ pressed }) => [styles.navegacaoBtn, styles.retomarBtn, pressed ? { opacity: 0.7 } : null, isSubmittingSerie ? { opacity: 0.4 } : null]}
-          >
-            <Text style={[styles.navegacaoBtnText, styles.retomarBtnText]}>{t('sessao.common.retomarExercicio')}</Text>
-          </Pressable>
+          />
         </View>
       ) : null}
 
@@ -874,48 +883,17 @@ export function ExercicioDetalheScreen({
             />
           ) : null}
 
-          {formError ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.formError}>{formError}</Text> : null}
-
-          <Pressable
-            onPress={() => { void handleAdd(); }}
-            disabled={isSubmittingSerie}
-            style={({ pressed }) => [
-              styles.addSerieBtn,
-              pressed && !isSubmittingSerie ? { opacity: 0.85 } : null,
-              isSubmittingSerie ? styles.addSerieBtnDisabled : null,
-            ]}
-          >
-            <Text style={styles.addSerieBtnText}>
-              {isSubmittingSerie && !gravacao.saindo ? t('sessao.common.registrando') : t('sessao.detalhe.registrarSerieBtn')}
-            </Text>
-          </Pressable>
-
-          <Pressable
+          <BotaoDeNavegacao
+            rotulo={t('sessao.common.concluirExercicioBtn')}
             onPress={() => { if (!gravacao.emCurso() && !cargaImpedeConcluir()) confirmacaoConcluir.abrir(); }}
+            variante="concluir"
             disabled={isSubmittingSerie}
-            style={({ pressed }) => [styles.concluirBtn, pressed ? { opacity: 0.75 } : null, isSubmittingSerie ? styles.addSerieBtnDisabled : null]}
-          >
-            <Text style={styles.concluirBtnText}>{t('sessao.common.concluirExercicioBtn')}</Text>
-          </Pressable>
+          />
 
           {/* Afasta "Finalizar sessão" do "Concluir exercício" para não tocar errado (#165) */}
           <View testID="separador-navegacao" style={styles.separadorNavegacao} />
 
-          <Pressable
-            onPress={seguirAdiante}
-            disabled={(isLastExercicio && !canFinalizar) || gravacao.saindo}
-            accessibilityState={{ busy: gravacao.saindo, disabled: (isLastExercicio && !canFinalizar) || gravacao.saindo }}
-            style={({ pressed }) => [
-              styles.navegacaoBtn,
-              isLastExercicio ? styles.navegacaoBtnFinalizar : styles.navegacaoBtnProximo,
-              pressed ? { opacity: 0.85 } : null,
-              ((isLastExercicio && !canFinalizar) || gravacao.saindo) ? { opacity: 0.4 } : null,
-            ]}
-          >
-            <Text style={[styles.navegacaoBtnText, isLastExercicio ? styles.navegacaoBtnTextFinalizar : styles.navegacaoBtnTextProximo]}>
-              {gravacao.saindo ? t('sessao.common.salvandoAguarde') : isLastExercicio ? t('sessao.common.finalizarSessao') : t('sessao.common.proximoExercicio')}
-            </Text>
-          </Pressable>
+          {botaoSeguir}
         </View>
       ) : null}
 
@@ -954,7 +932,7 @@ export function ExercicioDetalheScreen({
         onDone={() => setTimer(null)}
       />
     ) : null}
-    </KeyboardAvoidingView>
+    </TelaComRodape>
   );
 }
 
@@ -1013,12 +991,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     customDescansoOkText: { color: c.accentText, fontSize: 14, fontWeight: '700' },
 
     obsInput: { minHeight: 40, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.inputBg, paddingHorizontal: 12, color: c.inputText, fontSize: 14 },
-    formError: { color: c.error, fontSize: 13 },
-    addSerieBtn: { backgroundColor: c.textPrimary, borderRadius: 14, paddingVertical: 11, alignItems: 'center' },
-    addSerieBtnDisabled: { opacity: 0.6 },
-    addSerieBtnText: { color: c.background, fontSize: 15, fontWeight: '800' },
-    concluirBtn: { borderRadius: 14, paddingVertical: 10, alignItems: 'center', borderWidth: 1.5, borderColor: c.success },
-    concluirBtnText: { color: c.success, fontSize: 14, fontWeight: '700' },
     seriesProgressSection: { gap: 4, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: c.cardBorder },
     seriesProgressRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     seriesProgressLeft: { flexDirection: 'row', alignItems: 'center' },
@@ -1030,13 +1002,5 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     seriesProgressOverflow: { color: c.textSecondary, fontSize: 11, fontWeight: '700' },
     seriesProgressLabel: { color: c.textSecondary, fontSize: 13, fontWeight: '700', marginLeft: 8 },
     seriesProgressLabelDone: { color: c.success },
-    navegacaoBtn: { borderRadius: 14, paddingVertical: 11, alignItems: 'center' },
-    navegacaoBtnProximo: { backgroundColor: c.cardAlt, borderWidth: 1.5, borderColor: c.accent },
-    navegacaoBtnFinalizar: { backgroundColor: c.accent },
-    navegacaoBtnText: { fontSize: 15, fontWeight: '800' },
-    navegacaoBtnTextProximo: { color: c.accentInk },
-    navegacaoBtnTextFinalizar: { color: c.accentText },
-    retomarBtn: { marginTop: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder },
-    retomarBtnText: { color: c.textSecondary },
   });
 }

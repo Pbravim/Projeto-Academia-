@@ -62,8 +62,8 @@ export function withHorizontalOf(corner: Corner, reference: Corner): Corner {
 // novo aqui só afasta o pill mais do que o necessário das bordas do tabPage
 // (achado #4, review-a-1.md: safe area contada duas vezes).
 //
-// Sem offset de teclado: as duas telas consumidoras renderizam o banner como
-// filho direto de `KeyboardAvoidingView` (behavior padding/height) e no
+// Sem offset de teclado: as duas telas consumidoras renderizam o banner dentro
+// de uma `KeyboardAvoidingView` (behavior padding/height) e no
 // Android o `softwareKeyboardLayoutMode` é o default `resize` — o container
 // já encolhe pela altura do teclado. Somar de novo aqui empurrava o pill
 // ~1× a altura do teclado para cima, cobrindo a lista (achado #1,

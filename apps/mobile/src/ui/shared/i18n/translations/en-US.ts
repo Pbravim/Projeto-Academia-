@@ -185,7 +185,7 @@ export const enUS = {
       seriesRegistradasTitle: 'Sets recorded',
       seriesRegistradasCount: { one: '%{count} set recorded', other: '%{count} sets recorded' },
       seriesCount: { one: '%{count} set', other: '%{count} sets' },
-      registrarSerieBtn: '+ Record set',
+      registrarSerieBtn: 'Log set %{n}',
       concluirTitle: 'Complete exercise',
       concluirMessage: 'Mark "%{nome}" as complete?',
       concluirMessageAutoFill: 'Mark "%{nome}" as complete? The missing sets (%{count}) will be logged as %{serie}.',

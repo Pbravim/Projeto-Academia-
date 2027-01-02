@@ -186,7 +186,7 @@ export const ptBR = {
       seriesRegistradasTitle: 'Séries registradas',
       seriesRegistradasCount: { one: '%{count} série registrada', other: '%{count} séries registradas' },
       seriesCount: { one: '%{count} série', other: '%{count} séries' },
-      registrarSerieBtn: '+ Registrar série',
+      registrarSerieBtn: 'Registrar série %{n}',
       concluirTitle: 'Concluir exercício',
       concluirMessage: 'Marcar "%{nome}" como concluído?',
       concluirMessageAutoFill: 'Marcar "%{nome}" como concluído? As séries que faltam (%{count}) serão registradas com %{serie}.',

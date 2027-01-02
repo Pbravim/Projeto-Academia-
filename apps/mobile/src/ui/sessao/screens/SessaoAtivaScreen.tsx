@@ -286,9 +286,10 @@ export function SessaoAtivaScreen({
             onProximoExercicio={handleProximoExercicio}
             onFinalizarSessao={finalizar}
             onBack={() => irPara(null)}
-          />
-          {avisoDeFalha}
-          <AvisoSeriesApagadas exclusoes={exclusoesPendentes} exercicios={[item]} onDesfazer={onDesfazerExclusao} />
+          >
+            {avisoDeFalha}
+            <AvisoSeriesApagadas exclusoes={exclusoesPendentes} exercicios={[item]} onDesfazer={onDesfazerExclusao} />
+          </ExercicioDetalheScreen>
           <SubstituirExercicioModal
             visible={sessaoExercicioSubstituindo === selectedExercicioId}
             candidatos={candidatosSubstituicao}
