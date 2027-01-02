@@ -172,6 +172,8 @@ export const enUS = {
       maxLabel: 'Max',
       volumePorSerie: 'Volume per set',
       verExecucao: 'View demo',
+      usarSugestao: 'Use',
+      usarSugestaoA11y: 'Use suggestion: %{valor}',
       minPlaceholder: 'min',
       segPlaceholder: 'sec',
       opcionalPlaceholder: 'optional',

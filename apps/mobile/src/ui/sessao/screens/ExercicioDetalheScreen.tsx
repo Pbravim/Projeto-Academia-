@@ -23,6 +23,10 @@ import { UltimaSessaoCard } from '../components/UltimaSessaoCard';
 import { AlvoDaFicha } from '../components/AlvoDaFicha';
 import { MetaDaSemana } from '../components/MetaDaSemana';
 import { SugestaoDoBloco } from '../components/SugestaoDoBloco';
+import { SugestaoDeProgressao } from '../components/SugestaoDeProgressao';
+import { BotaoVerExecucao } from '../components/BotaoVerExecucao';
+import { useSugestaoDoBloco } from '../hooks/useSugestaoDoBloco';
+import { escolherSugestaoDeCarga } from '../../../application/sessoes/escolherSugestaoDeCarga';
 import { CampoCargaOpcional } from '../components/CampoCargaOpcional';
 import { useConfirmacaoUnica } from '../hooks/useConfirmacaoUnica';
 import { useDegrauForm } from '../hooks/useDegrauForm';
@@ -127,6 +131,9 @@ export function ExercicioDetalheScreen({
 
   const trackingType = sessaoExercicio.trackingTypeSnapshot;
   const cargaEhOpcional = aceitaCargaOpcional(sessaoExercicio);
+  const aceitaBloco = trackingType === 'reps_load' && !ehCargaOpcional(sessaoExercicio.exercicioId);
+  const doBloco = useSugestaoDoBloco(sessaoExercicio.id, sessaoExercicio.execucoesRecomendadas, sessaoExercicio.execucoesMaximas ?? null);
+  const escolhida = escolherSugestaoDeCarga(aceitaBloco ? doBloco : null, sugestao);
 
   // --- form state ---
   const [mediaVisible, setMediaVisible] = useState(false);
@@ -320,20 +327,23 @@ export function ExercicioDetalheScreen({
 
   // sugestao fills text mode (exact decimal values may not be in carousel steps)
   const handleSugestao = () => {
+    cargaTocadaRef.current = true;
     setPediuDigitar(true);
     setCargaText(String(sugestao!.cargaSugerida));
     setCargaMode('text');
   };
 
-  const sugestaoLabel = (() => {
-    if (!sugestao) return '';
-    const ref = sessaoExercicio.cargaPadrao;
-    if (ref != null) {
-      const delta = sugestao.cargaSugerida - ref;
-      return delta !== 0 ? `${delta > 0 ? '+' : ''}${formatNumber(delta, locale)} kg` : `${formatNumber(sugestao.cargaSugerida, locale)} kg`;
-    }
-    return `${formatNumber(sugestao.cargaSugerida, locale)} kg`;
-  })();
+  // A carga do bloco vem do seletor: não troca de modo nem abre o teclado, salvo se passar dele.
+  const usarSugestaoDoBloco = (cargaKg: number, reps: number) => {
+    cargaTocadaRef.current = true;
+    repsTocadaRef.current = true;
+    setCargaText(String(cargaKg));
+    if (cargaEstaNoSeletor(cargaKg)) setCargaIndex(kgIndexFor(cargaKg));
+    else setCargaMode('text');
+    setRepsText(String(reps));
+    if (reps <= 30) setRepsIndex(reps - 1);
+    else setRepsMode('text');
+  };
 
   const adjustCarga = (delta: number) => {
     cargaTocadaRef.current = true;
@@ -842,13 +852,13 @@ export function ExercicioDetalheScreen({
         />
       ) : null}
 
-      {trackingType === 'reps_load' && !sessaoExercicio.realizado
-        && !ehCargaOpcional(sessaoExercicio.exercicioId) ? (
+      {aceitaBloco && !sessaoExercicio.realizado ? (
         <SugestaoDoBloco
           sessaoExercicioId={sessaoExercicio.id}
           repeticoes={sessaoExercicio.execucoesRecomendadas}
           repeticoesMax={sessaoExercicio.execucoesMaximas ?? null}
           locale={locale}
+          onUsar={usarSugestaoDoBloco}
         />
       ) : null}
 
@@ -896,23 +906,15 @@ export function ExercicioDetalheScreen({
                       {t('sessao.detalhe.seriesRegistradasCount', { count: validCount })}
                     </Text>
                   )}
-                  <Pressable
-                    onPress={() => setMediaVisible((v) => !v)}
-                    style={({ pressed }) => [styles.mediaInlineBtn, pressed ? { opacity: 0.7 } : null]}
-                  >
-                    <Text style={styles.mediaInlineBtnIcon}>{mediaVisible ? '✕' : '▶'}</Text>
-                    <Text style={styles.mediaInlineBtnText}>{mediaVisible ? t('sessao.common.fechar') : t('sessao.detalhe.verExecucao')}</Text>
-                  </Pressable>
+                  <BotaoVerExecucao mediaOnline={mediaOnline} mediaLocal={mediaLocal} aberto={mediaVisible} onPress={() => setMediaVisible((v) => !v)} />
                 </View>
               </View>
             );
           })()}
 
           {/* Suggestion — full-width above both carousels so alignment is unaffected */}
-          {sugestao ? (
-            <Pressable onPress={handleSugestao} style={({ pressed }) => [styles.sugestaoChip, pressed ? { opacity: 0.75 } : null]}>
-              <Text style={styles.sugestaoText}>↑ {sugestaoLabel} — {sugestao.motivo}</Text>
-            </Pressable>
+          {escolhida?.origem === 'progressao' ? (
+            <SugestaoDeProgressao sugestao={escolhida.sugestao} cargaPadrao={sessaoExercicio.cargaPadrao} onUsar={handleSugestao} />
           ) : null}
 
           {/* Cardio inputs — duration (min/sec) + intensity + optional distance */}
@@ -1293,11 +1295,6 @@ function makeStyles(c: ReturnType<typeof useTheme>) {
     mediaToggleBtn: { flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: c.accentLight, borderWidth: 1, borderColor: c.accent },
     mediaToggleBtnIcon: { color: c.accentInk, fontSize: 12, fontWeight: '800' },
     mediaToggleBtnText: { color: c.accentInk, fontSize: 13, fontWeight: '700' },
-    mediaInlineBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: c.accentLight, borderWidth: 1, borderColor: c.accent },
-    mediaInlineBtnIcon: { color: c.accentInk, fontSize: 10, fontWeight: '800' },
-    mediaInlineBtnText: { color: c.accentInk, fontSize: 11, fontWeight: '700' },
-    sugestaoChip: { backgroundColor: c.accentLight, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: c.accent },
-    sugestaoText: { color: c.accentInk, fontSize: 13, fontWeight: '700' },
 
     // Stats card
     statsCard: { backgroundColor: c.card, borderRadius: 20, padding: 16, gap: 10, borderWidth: 1, borderColor: c.cardBorder },
