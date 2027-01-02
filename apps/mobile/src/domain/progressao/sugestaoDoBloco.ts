@@ -23,12 +23,18 @@ export interface SugestaoDoBloco {
 export const FRACAO_DELOAD = 0.6;
 const PASSO_FINO_ATE_KG = 20;
 
+/** O passo da carga: 1 kg até 20 kg e 2,5 kg acima, nos dois sentidos (de 20 sobe 2,5 e desce 1). */
+export function incrementoDeCarga(cargaKg: number, direcao: 1 | -1): number {
+  const fino = direcao === 1 ? cargaKg < PASSO_FINO_ATE_KG : cargaKg <= PASSO_FINO_ATE_KG;
+  return fino ? 1 : 2.5;
+}
+
 /**
  * Próxima carga a partir de `cargaKg`: +1 kg até 20 kg e +2,5 kg daí em diante,
  * ajustada para a primeira carga do seletor que alcança esse valor.
  */
 export function proximaCarga(cargaKg: number, cargas: readonly number[]): number {
-  const alvo = cargaKg + (cargaKg < PASSO_FINO_ATE_KG ? 1 : 2.5);
+  const alvo = cargaKg + incrementoDeCarga(cargaKg, 1);
   return cargas.find((kg) => kg >= alvo) ?? alvo;
 }
 

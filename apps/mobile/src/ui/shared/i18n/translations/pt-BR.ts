@@ -1,7 +1,9 @@
 import { cadastroProfissionalPtBR } from '../../../cadastro-profissional/cadastroProfissionalTranslations';
 
+import { linhaDaSeriePtBR } from './linhaDaSerie.pt-BR';
+
 export const ptBR = {
-  cadastroProfissional: cadastroProfissionalPtBR,
+  cadastroProfissional: cadastroProfissionalPtBR, linhaDaSerie: linhaDaSeriePtBR,
   progressao: {
     newPR: 'PR · Novo recorde pessoal', dayPRs: 'PRs do dia',
     last: 'Último: %{serie}', previous: 'Anterior: %{serie}',
@@ -53,7 +55,6 @@ export const ptBR = {
     },
     a11y: {
       verMidia: 'Ver demonstração do exercício',
-      concluirExercicio: 'Concluir exercício',
       concluirGrupo: 'Concluir grupo de exercícios',
       removerSerie: 'Remover série %{n}',
     },
@@ -196,7 +197,6 @@ export const ptBR = {
       titulo: 'Degrau %{n}',
       prescrito: 'Degrau 2 da mesma série',
       descansoLabel: 'Descanso (s)',
-      remover: 'Remover degrau',
       removerN: 'Remover degrau %{n} (%{carga} kg × %{reps})',
       erroInvalido: 'Carga e repetições do degrau inválidas',
     },
