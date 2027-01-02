@@ -1,12 +1,15 @@
 import type {
-  AvaliacaoTreinoIaConcluida, AvaliarTreinoIa as PedidoAvaliacao, DecidirPropostaAlteracaoIa, PropostaAlteracaoIa, RespostaPerguntaIa,
+  AvaliacaoTreinoIaConcluida, AvaliarTreinoIa as PedidoAvaliacao, DecidirPropostaAlteracaoIa, ExercicioDePrescricao, PrescricaoRecebida, PropostaAlteracaoIa,
+  RespostaPerguntaIa,
 } from '@academia/contracts';
 import { useCallback, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { exerciciosAposProposta } from '../../application/prescricoes/exerciciosAposProposta';
+import { semSeriesNemRepeticoes } from '../../application/prescricoes/semSeriesNemRepeticoes';
 import { type AvaliacaoTreinoIaApi, AvaliacaoTreinoIaApiError } from '../../infrastructure/ia-treino/AvaliacaoTreinoIaApi';
 import { generateId } from '../../shared/utils/generateId';
-import { CampoPrescricao, usePrescricaoUi } from '../prescricoes/PrescricaoUi';
+import { AvisoSemSeries, CampoPrescricao, usePrescricaoUi } from '../prescricoes/PrescricaoUi';
 import { useConsultaPrescricao } from '../prescricoes/useConsultaPrescricao';
 import { ContentCard } from '../shared/components/ContentCard';
 import { PrimaryButton } from '../shared/components/PrimaryButton';
@@ -25,6 +28,8 @@ interface Props {
   abrir: (aberto: boolean) => void;
   /** Uma proposta aprovada publicou nova versão de uma ficha: quem lista as fichas deve recarregar. */
   aoAlterarFicha: () => void;
+  /** Fichas do aluno. Sem elas, o aviso antes de aprovar olha só o exercício que a proposta toca. */
+  consultarFichas?: () => Promise<PrescricaoRecebida[]>;
 }
 
 type Texto = (typeof avaliacaoIaText)['pt-BR'];
@@ -65,7 +70,7 @@ export function AvaliarTreinoIa(props: Props) {
     : <SecondaryButton label={texto.abrir} onPress={() => props.abrir(true)} />;
 }
 
-function FluxoAvaliacao({ ia, vinculoId, aoAlterarFicha, fechar }: Pick<Props, 'ia' | 'vinculoId' | 'aoAlterarFicha'> & { fechar: () => void }) {
+function FluxoAvaliacao({ ia, vinculoId, aoAlterarFicha, consultarFichas, fechar }: Omit<Props, 'aberto' | 'abrir'> & { fechar: () => void }) {
   const texto = avaliacaoIaText[useLocale()];
   const { estilos } = usePrescricaoUi();
   const [orientacoes, setOrientacoes] = useState('');
@@ -121,7 +126,8 @@ function FluxoAvaliacao({ ia, vinculoId, aoAlterarFicha, fechar }: Pick<Props, '
   if (avaliacao) {
     return (
       <ContentCard>
-        <RelatorioAvaliacao key={avaliacao.id} ia={ia} avaliacao={avaliacao} atualizar={setAvaliacao} aoAlterarFicha={aoAlterarFicha} />
+        <RelatorioAvaliacao key={avaliacao.id} ia={ia} avaliacao={avaliacao} atualizar={setAvaliacao}
+          aoAlterarFicha={aoAlterarFicha} consultarFichas={consultarFichas} />
         <SecondaryButton label={texto.novaAvaliacao} onPress={() => { setAvaliacao(undefined); setRespondidas([]); }} />
         <SecondaryButton label={texto.cancelar} onPress={fechar} />
       </ContentCard>
@@ -161,13 +167,14 @@ function rotuloDoEnvio(texto: Texto, envio: 'enviando' | MotivoErroAvaliacaoIa |
 }
 
 /** O relatório em três partes. Cada proposta é decidida sozinha; só a aprovada altera a ficha, pelo servidor e em nome do personal. */
-function RelatorioAvaliacao({ ia, avaliacao, atualizar, aoAlterarFicha }: {
-  ia: AvaliacaoIaClient; avaliacao: AvaliacaoTreinoIaConcluida; atualizar: (avaliacao: AvaliacaoTreinoIaConcluida) => void; aoAlterarFicha: () => void;
+function RelatorioAvaliacao({ ia, avaliacao, atualizar, aoAlterarFicha, consultarFichas }: Pick<Props, 'ia' | 'aoAlterarFicha' | 'consultarFichas'> & {
+  avaliacao: AvaliacaoTreinoIaConcluida; atualizar: (avaliacao: AvaliacaoTreinoIaConcluida) => void;
 }) {
   const texto = avaliacaoIaText[useLocale()];
   const { estilos } = usePrescricaoUi();
   const [decidindo, setDecidindo] = useState<number>();
   const [erros, setErros] = useState<Record<number, MotivoErroDecisaoIa>>({});
+  const [aviso, setAviso] = useState<{ numero: number; exercicios: ExercicioDePrescricao[] }>();
   const emEnvio = useRef(false);
 
   /** Relê esta avaliação do servidor. As fichas também são recarregadas: a decisão de fora pode ter sido uma aprovação. */
@@ -179,12 +186,31 @@ function RelatorioAvaliacao({ ia, avaliacao, atualizar, aoAlterarFicha }: {
     return true;
   };
 
-  const decidir = async (numero: number, decisao: Decisao) => {
+  /** Quem fica sem séries, repetições e duração na ficha que a aprovação publica. */
+  const semSeriesDepois = async (proposta: PropostaAlteracaoIa) => {
+    // Se a ficha não puder ser lida, olha só o que a proposta toca: o aviso nunca impede a aprovação.
+    const fichas = await consultarFichas?.().catch(() => undefined);
+    const atuais = fichas?.find(({ id }) => id === proposta.prescricaoId)?.exercicios ?? (proposta.exercicio ? [proposta.exercicio] : []);
+    return exerciciosAposProposta(atuais, proposta).filter(({ recomendacao }) => semSeriesNemRepeticoes(recomendacao));
+  };
+
+  const decidir = async (proposta: PropostaAlteracaoIa, decisao: Decisao, assimMesmo = false) => {
     if (emEnvio.current) return;
     emEnvio.current = true;
-    setDecidindo(numero);
+    const { numero } = proposta;
+    setAviso(undefined);
     setErros(({ [numero]: _, ...demais }) => demais);
+    // Marca como ocupada antes de ler a ficha: a leitura pode ir à rede e a tela não pode parecer parada.
+    setDecidindo(numero);
     try {
+      if (decisao === 'aprovar' && !assimMesmo) {
+        const exercicios = await semSeriesDepois(proposta);
+        // Não bloqueia: só diz o que falta antes de aprovar.
+        if (exercicios.length) {
+          setAviso({ numero, exercicios });
+          return;
+        }
+      }
       atualizar(await ia.decidir(avaliacao.id, numero, decisao));
       if (decisao === 'aprovar') aoAlterarFicha();
     } catch (erro) {
@@ -219,15 +245,18 @@ function RelatorioAvaliacao({ ia, avaliacao, atualizar, aoAlterarFicha }: {
         {avaliacao.propostas.length ? null : <Text style={estilos.texto}>{texto.semPropostas}</Text>}
         {avaliacao.propostas.map((proposta) => (
           <PropostaDeAlteracao key={proposta.numero} proposta={proposta} bloqueado={decidindo !== undefined} decidindo={decidindo === proposta.numero}
-            erro={erros[proposta.numero]} decidir={(decisao) => { void decidir(proposta.numero, decisao); }} />
+            erro={erros[proposta.numero]} semSeries={aviso?.numero === proposta.numero ? aviso.exercicios : undefined}
+            voltar={() => setAviso(undefined)} decidir={(decisao, assimMesmo) => { void decidir(proposta, decisao, assimMesmo); }} />
         ))}
       </View>
     </>
   );
 }
 
-function PropostaDeAlteracao({ proposta, bloqueado, decidindo, erro, decidir }: {
-  proposta: PropostaAlteracaoIa; bloqueado: boolean; decidindo: boolean; erro?: MotivoErroDecisaoIa; decidir: (decisao: Decisao) => void;
+function PropostaDeAlteracao({ proposta, bloqueado, decidindo, erro, semSeries, voltar, decidir }: {
+  proposta: PropostaAlteracaoIa; bloqueado: boolean; decidindo: boolean; erro?: MotivoErroDecisaoIa;
+  /** Presente enquanto o aviso antes de aprovar está na tela. */
+  semSeries?: ExercicioDePrescricao[]; voltar: () => void; decidir: (decisao: Decisao, assimMesmo?: boolean) => void;
 }) {
   const locale = useLocale();
   const texto = avaliacaoIaText[locale];
@@ -238,7 +267,8 @@ function PropostaDeAlteracao({ proposta, bloqueado, decidindo, erro, decidir }: 
       <Text accessibilityRole="header" style={estilos.titulo}>{texto.proposta(proposta.numero, proposta.nomeFicha)}</Text>
       <Text style={estilos.texto}>{[alteracao(texto, proposta), recomendacao].filter(Boolean).join(' · ')}</Text>
       <Text style={estilos.texto}>{`${texto.justificativa} · ${proposta.justificativa}`}</Text>
-      {proposta.estado === 'pendente' ? (
+      {semSeries ? <AvisoSemSeries exercicios={semSeries} voltar={voltar} publicarAssimMesmo={() => decidir('aprovar', true)} />
+        : proposta.estado === 'pendente' ? (
         <>
           <PrimaryButton label={texto.aprovar(proposta.numero)} disabled={bloqueado} onPress={() => decidir('aprovar')} />
           <SecondaryButton label={texto.rejeitar(proposta.numero)} disabled={bloqueado} onPress={() => decidir('rejeitar')} />
