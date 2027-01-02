@@ -194,7 +194,7 @@ export function SerieRow({
         <View style={[styles.serieBadge, isBest ? styles.serieBadgeBest : null]}>
           <Text style={[styles.serieBadgeText, isBest ? styles.serieBadgeTextBest : null]}>{index + 1}</Text>
         </View>
-        <Pressable style={styles.serieMetricPressable} onLongPress={onLongPress}>
+        <Pressable style={styles.serieMetricPressable} onPress={onLongPress} onLongPress={onLongPress}>
           <SerieMetricContent serie={serie} trackingType={trackingType} isBest={isBest} locale={locale} styles={styles} />
           {serie.observacao ? <Text style={styles.serieObs}>{serie.observacao}</Text> : null}
           {comparacao ? (

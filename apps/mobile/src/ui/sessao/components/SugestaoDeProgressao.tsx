@@ -10,10 +10,11 @@ interface Props {
   sugestao: SugestaoProgressao;
   cargaPadrao: number | null;
   onUsar: () => void;
+  disabled?: boolean;
 }
 
 /** Aviso de aumento de carga (+2,5 kg); o cartão inteiro é o botão "Usar". */
-export function SugestaoDeProgressao({ sugestao, cargaPadrao, onUsar }: Props) {
+export function SugestaoDeProgressao({ sugestao, cargaPadrao, onUsar, disabled = false }: Props) {
   const c = useTheme();
   const t = useT();
   const locale = useLocale();
@@ -28,7 +29,9 @@ export function SugestaoDeProgressao({ sugestao, cargaPadrao, onUsar }: Props) {
       accessibilityRole="button"
       accessibilityLabel={t('sessao.detalhe.usarSugestaoA11y', { valor: `${formatNumber(sugestao.cargaSugerida, locale)} kg` })}
       onPress={onUsar}
-      style={({ pressed }) => [styles.chip, pressed ? { opacity: 0.75 } : null]}
+      disabled={disabled}
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => [styles.chip, pressed ? { opacity: 0.75 } : null, disabled ? { opacity: 0.4 } : null]}
     >
       <Text style={styles.texto}>↑ {carga} — {sugestao.motivo}</Text>
       <Text style={styles.usar}>{t('sessao.detalhe.usarSugestao')}</Text>

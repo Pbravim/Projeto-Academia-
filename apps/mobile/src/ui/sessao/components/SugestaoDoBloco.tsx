@@ -13,13 +13,15 @@ interface Props {
   locale: AppLocale;
   /** Sem ele, não há botão "Usar". */
   onUsar?: (cargaKg: number, repeticoes: number) => void;
+  /** Enquanto uma série é gravada, "Usar" não mexe no formulário. */
+  disabled?: boolean;
 }
 
 /**
  * Carga e repetições a tentar hoje, pela regra do bloco e pela última sessão.
  * É só sugestão: o registro da série só é preenchido se a pessoa tocar em "Usar".
  */
-export function SugestaoDoBloco({ sessaoExercicioId, repeticoes, repeticoesMax, locale, onUsar }: Props) {
+export function SugestaoDoBloco({ sessaoExercicioId, repeticoes, repeticoesMax, locale, onUsar, disabled = false }: Props) {
   const c = useTheme();
   const t = useT();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -40,7 +42,9 @@ export function SugestaoDoBloco({ sessaoExercicioId, repeticoes, repeticoesMax, 
           accessibilityRole="button"
           accessibilityLabel={t('sessao.detalhe.usarSugestaoA11y', { valor })}
           onPress={() => onUsar(sugestao.cargaKg, sugestao.repeticoes)}
-          style={({ pressed }) => [styles.usar, pressed ? { opacity: 0.75 } : null]}
+          disabled={disabled}
+          accessibilityState={{ disabled }}
+          style={({ pressed }) => [styles.usar, pressed ? { opacity: 0.75 } : null, disabled ? { opacity: 0.4 } : null]}
         >
           <Text style={styles.usarTexto}>{t('sessao.detalhe.usarSugestao')}</Text>
         </Pressable>
