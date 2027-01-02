@@ -9,6 +9,7 @@ import { metadataLabel } from '../../exercises/exerciseMetadataLabels';
 import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { muscleGroupsLabel } from '../../exercises/muscleGroupLabel';
 import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
+import { FaixaDaBarraDoSistema } from '../../shared/components/FaixaDaBarraDoSistema';
 import { resolveFullMediaSource, resolveThumbSource, resolveThumbSourceOrPlaceholder } from '../../shared/exerciseMedia';
 import { useT } from '../../shared/i18n';
 import { formatNumber } from '../../shared/i18n/formatters';
@@ -220,6 +221,7 @@ export function SubstituirExercicioModal({ visible, candidatos, onConfirmar, onF
           ) : null}
         </View>
       </AreaComTecladoSoAndroid>
+      <FaixaDaBarraDoSistema />
     </Modal>
   );
 }

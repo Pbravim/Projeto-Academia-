@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AreaComTecladoSoAndroid } from '../../shared/components/AreaComTecladoSoAndroid';
+import { FaixaDaBarraDoSistema } from '../../shared/components/FaixaDaBarraDoSistema';
 import { useT } from '../../shared/i18n';
 import { useTheme } from '../../shared/theme';
 
@@ -110,6 +111,7 @@ export function ObjetivoInlineField({ value, onChange }: ObjetivoInlineFieldProp
           </ScrollView>
         </View>
         </AreaComTecladoSoAndroid>
+        <FaixaDaBarraDoSistema />
       </Modal>
     </>
   );
