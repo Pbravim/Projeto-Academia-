@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { RegistrarSegmentoInput } from '../../../application/sessoes/use-cases/RegistrarSegmentoUseCase';
@@ -7,7 +7,6 @@ import type { SugestaoProgressao } from '../../../application/sessoes/use-cases/
 import type { SerieComSegmentos } from '../../../application/sessoes/use-cases/GetSessaoDetalheUseCase';
 import { ehCargaOpcional } from '../../../domain/exercises/cargaOpcional';
 import { melhorSerieDaSessaoId } from '../../../domain/progressao/melhorSerie';
-import { cargaDeReferencia, proximaCargaOpcional, repsDeReferencia } from '../../../domain/progressao/sessoesAnteriores';
 import type { SessaoExercicioPrimitives } from '../../../domain/sessoes/entities/SessaoExercicio';
 
 type MetodoSessao = SessaoExercicioPrimitives['metodo'];
@@ -18,7 +17,6 @@ import { MetodoSelector } from '../components/MetodoSelector';
 import { DegrauForm } from '../components/DegrauForm';
 import { ExercicioHeader } from '../components/ExercicioHeader';
 import { SeriesRegistradasList } from '../components/SeriesRegistradasList';
-import { SessaoProgressaoContext } from '../components/SessaoProgressaoContext';
 import { UltimaSessaoCard } from '../components/UltimaSessaoCard';
 import { AlvoDaFicha } from '../components/AlvoDaFicha';
 import { MetaDaSemana } from '../components/MetaDaSemana';
@@ -30,6 +28,7 @@ import { escolherSugestaoDeCarga } from '../../../application/sessoes/escolherSu
 import { CampoCargaOpcional } from '../components/CampoCargaOpcional';
 import { useConfirmacaoUnica } from '../hooks/useConfirmacaoUnica';
 import { useDegrauForm } from '../hooks/useDegrauForm';
+import { useFormularioDaSerie } from '../hooks/useFormularioDaSerie';
 import { type GravacoesEmCurso, type ResultadoGravacao, useGravacaoUnica } from '../hooks/useGravacaoUnica';
 import type { ResultadoDaSerie } from '../hooks/useSessaoAtivaController';
 import { formatFaixa } from '../../treinos/presenters/faixaReps';
@@ -39,16 +38,16 @@ import { exerciseNameLabel } from '../../exercises/exerciseNameLabel';
 import { ExerciseMediaViewer } from '../../exercises/components/ExerciseMediaViewer';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useAndroidBack } from '../../shared/hooks/useAndroidBack';
-import { parseDecimalInput } from '../../../shared/utils/parseDecimalInput';
 import { useTheme } from '../../shared/theme';
 import { useFecharComVoltar, useVoltarDaSubtela } from '../../shared/voltar';
 import { useLocale, useT } from '../../shared/i18n';
 import { formatNumber } from '../../shared/i18n/formatters';
-import { cargaEstaNoSeletor, KG_VALUES, kgToIndex } from '../cargaValues';
+import { KG_VALUES } from '../cargaValues';
+import { REPS_NO_SELETOR } from '../estadoDoFormulario';
 import {
-  seriesQueFaltam, seriesQueSeraoGravadas, textoDoQueSeraGravado, validarSerie, type TipoDeRegistro, type ValoresDigitados,
+  seriesQueFaltam, seriesQueSeraoGravadas, textoDoQueSeraGravado, validarSerie, type TipoDeRegistro,
 } from '../formularioDaSerie';
-import { aceitaCargaOpcional, cargaParaCampo, lerCargaOpcional, semZeroAEsquerda, valoresIniciais } from '../valoresDoFormulario';
+import { lerCargaOpcional } from '../valoresDoFormulario';
 
 interface Props {
   sessaoExercicio: SessaoExercicioPrimitives;
@@ -95,10 +94,6 @@ const DESCANSO_PRESETS: { label: string; value: number | null }[] = [
   { label: '3min', value: 180 },
 ];
 
-function kgIndexFor(kg: number): number {
-  return kgToIndex(kg);
-}
-
 export function ExercicioDetalheScreen({
   sessaoExercicio,
   series,
@@ -132,64 +127,17 @@ export function ExercicioDetalheScreen({
   const degrau2 = useDegrauForm(locale, { cargaVaziaEhConvite: true });
 
   const trackingType = sessaoExercicio.trackingTypeSnapshot as TipoDeRegistro;
-  const cargaEhOpcional = aceitaCargaOpcional(sessaoExercicio);
+  const formulario = useFormularioDaSerie(sessaoExercicio, series, locale);
+  const { estado, cargaEhOpcional, mudar } = formulario;
   const aceitaBloco = trackingType === 'reps_load' && !ehCargaOpcional(sessaoExercicio.exercicioId);
   const doBloco = useSugestaoDoBloco(sessaoExercicio.id, sessaoExercicio.execucoesRecomendadas, sessaoExercicio.execucoesMaximas ?? null);
   const situacaoDoBloco = useSituacaoDoBloco(sessaoExercicio.id);
   const escolhida = escolherSugestaoDeCarga(aceitaBloco ? doBloco : null, sugestao, aceitaBloco ? situacaoDoBloco : undefined);
   const scrollRef = useRef<ScrollView>(null);
 
-  // --- form state ---
   const [mediaVisible, setMediaVisible] = useState(false);
 
-  const inicio = valoresIniciais(sessaoExercicio, series);
   const descansoInicial = descansoEscolhido !== undefined ? descansoEscolhido : sessaoExercicio.tempoDescansoSegundos ?? null;
-  // Carga/reps já feitas que o seletor não tem abrem digitadas, com o valor exato.
-  const cargaModeInicial = inicio.daUltimaSerie && inicio.cargaKg != null && !cargaEstaNoSeletor(inicio.cargaKg) ? 'text' : 'carousel';
-  const repsModeInicial = inicio.daUltimaSerie && (inicio.repeticoes ?? 0) > 30 ? 'text' : 'carousel';
-  // O teclado só sobe quando a pessoa pede para digitar, não ao abrir a tela.
-  const [pediuDigitar, setPediuDigitar] = useState(false);
-
-  const [cargaMode, setCargaMode] = useState<'carousel' | 'text'>(cargaModeInicial);
-  const [cargaIndex, setCargaIndex] = useState(inicio.cargaKg != null ? kgIndexFor(inicio.cargaKg) : 0);
-  const historicoDoExercicio = useContext(SessaoProgressaoContext)?.get(sessaoExercicio.id);
-  const cargasDeHoje = series.filter((s) => s.tipoSerie === 'valida').map((s) => s.cargaKg || null);
-  const cargaProposta = cargaEhOpcional
-    ? proximaCargaOpcional(cargasDeHoje, historicoDoExercicio ?? [], sessaoExercicio.cargaPadrao) : null;
-  const cargaTextInicial = cargaEhOpcional ? cargaParaCampo(cargaProposta, locale) : String(inicio.cargaKg ?? '');
-  const [cargaText, setCargaText] = useState(cargaTextInicial);
-  const [cargaErro, setCargaErro] = useState<string | null>(null);
-  const campoCargaRef = useRef<TextInput>(null);
-  /**
-   * Carga opcional digitada e ainda não gravada; `enviadaCom` é quantas séries havia ao mandar gravar.
-   * Só a série gravada a consome: apagar, desfazer ou editar outra série não mexe no que foi digitado.
-   */
-  const cargaDigitadaRef = useRef<{ enviadaCom: number | null } | null>(null);
-  const marcarCargaEnviada = () => { if (cargaDigitadaRef.current) cargaDigitadaRef.current = { enviadaCom: series.length }; };
-
-  const [repsMode, setRepsMode] = useState<'carousel' | 'text'>(repsModeInicial);
-  const [repsIndex, setRepsIndex] = useState(Math.max(0, Math.min((inicio.repeticoes ?? 8) - 1, 29)));
-  const [repsText, setRepsText] = useState(String(inicio.repeticoes ?? 8));
-
-  // --- non-strength form state ---
-  const [duracaoMinText, setDuracaoMinText] = useState(
-    inicio.duracaoSegundos != null ? String(Math.floor(inicio.duracaoSegundos / 60)) : '',
-  );
-  const [duracaoSecText, setDuracaoSecText] = useState(
-    inicio.duracaoSegundos != null ? String(inicio.duracaoSegundos % 60) : '',
-  );
-  const [intensidadeText, setIntensidadeText] = useState(
-    inicio.intensidade != null ? String(inicio.intensidade) : '',
-  );
-  const [distanciaText, setDistanciaText] = useState(
-    inicio.distanciaMetros != null ? String(inicio.distanciaMetros) : '',
-  );
-  const [holdSecText, setHoldSecText] = useState(
-    inicio.duracaoSegundos != null ? String(inicio.duracaoSegundos) : '',
-  );
-  const [repsOnlyText, setRepsOnlyText] = useState(
-    inicio.repeticoes != null ? String(inicio.repeticoes) : '',
-  );
 
   const [descanso, setDescanso] = useState<number | null>(descansoInicial);
   const [metodo, setMetodo] = useState<MetodoSessao>(sessaoExercicio.metodo);
@@ -207,8 +155,6 @@ export function ExercicioDetalheScreen({
   // --- timer ---
   // A contagem por segundo vive no RestTimerBanner; aqui só existe o "há um
   // descanso ativo" — o ecrã inteiro não re-renderiza a cada tick.
-  const cargaTocadaRef = useRef(false);
-  const repsTocadaRef = useRef(false);
   const [timer, setTimer] = useState<TimerState | null>(null);
   const [timerMinimized, setTimerMinimized] = useState(false);
   const timerRunIdRef = useRef(0);
@@ -216,23 +162,6 @@ export function ExercicioDetalheScreen({
   useEffect(() => {
     // "Próximo exercício" troca o conteúdo sem desmontar a tela: a rolagem volta ao topo.
     scrollRef.current?.scrollTo?.({ y: 0, animated: false });
-    cargaTocadaRef.current = inicio.daUltimaSerie;
-    repsTocadaRef.current = inicio.daUltimaSerie;
-    setPediuDigitar(false);
-    setCargaMode(cargaModeInicial);
-    setCargaIndex(inicio.cargaKg != null ? kgIndexFor(inicio.cargaKg) : 0);
-    cargaDigitadaRef.current = null;
-    setCargaText(cargaTextInicial);
-    setCargaErro(null);
-    setRepsMode(repsModeInicial);
-    setRepsIndex(Math.max(0, Math.min((inicio.repeticoes ?? 8) - 1, 29)));
-    setRepsText(String(inicio.repeticoes ?? 8));
-    setDuracaoMinText(inicio.duracaoSegundos != null ? String(Math.floor(inicio.duracaoSegundos / 60)) : '');
-    setDuracaoSecText(inicio.duracaoSegundos != null ? String(inicio.duracaoSegundos % 60) : '');
-    setIntensidadeText(inicio.intensidade != null ? String(inicio.intensidade) : '');
-    setDistanciaText(inicio.distanciaMetros != null ? String(inicio.distanciaMetros) : '');
-    setHoldSecText(inicio.duracaoSegundos != null ? String(inicio.duracaoSegundos) : '');
-    setRepsOnlyText(inicio.repeticoes != null ? String(inicio.repeticoes) : '');
     setDescanso(descansoInicial);
     setMetodo(sessaoExercicio.metodo);
     setCustomDescansoOpen(false);
@@ -250,47 +179,6 @@ export function ExercicioDetalheScreen({
     }
   }, [sessaoExercicio.id]);
 
-  // Sem carga prescrita, o seletor abre na carga da última sessão (a série "a
-  // superar"), e não em 0 kg. Depois que a pessoa mexe na carga, não é mais trocada.
-  const cargaReferencia = useMemo(
-    () => (trackingType === 'reps_load' && sessaoExercicio.cargaPadrao == null && historicoDoExercicio
-      ? cargaDeReferencia(historicoDoExercicio, series.length)
-      : null),
-    [trackingType, sessaoExercicio.cargaPadrao, historicoDoExercicio, series.length],
-  );
-  useEffect(() => {
-    if (cargaReferencia == null || cargaTocadaRef.current) return;
-    setCargaIndex(kgIndexFor(cargaReferencia));
-    setCargaText(String(cargaReferencia));
-  }, [cargaReferencia, sessaoExercicio.id]);
-  // Carga opcional: a cada série o campo recebe a carga proposta (ver `proximaCargaOpcional`), menos
-  // quando a pessoa já digitou a desta série.
-  useEffect(() => {
-    const digitada = cargaDigitadaRef.current;
-    if (!cargaEhOpcional || (digitada && (digitada.enviadaCom === null || series.length <= digitada.enviadaCom))) return;
-    cargaDigitadaRef.current = null;
-    setCargaErro(null);
-    setCargaText(cargaParaCampo(cargaProposta, locale));
-  }, [cargaEhOpcional, cargaProposta, series.length, sessaoExercicio.id, locale]);
-  // As repetições seguem a mesma ideia: abrem no que foi feito na última sessão
-  // (o número a superar), não na meta do treino, até a pessoa mexer nelas.
-  const repsReferencia = useMemo(
-    () => (trackingType === 'reps_load' && historicoDoExercicio ? repsDeReferencia(historicoDoExercicio, series.length) : null),
-    [trackingType, historicoDoExercicio, series.length],
-  );
-  useEffect(() => {
-    if (repsReferencia == null || repsTocadaRef.current || repsReferencia < 1 || repsReferencia > 30) return;
-    setRepsIndex(repsReferencia - 1);
-    setRepsText(String(repsReferencia));
-  }, [repsReferencia, sessaoExercicio.id]);
-  const mudarRepsIndex = useCallback((index: number) => { repsTocadaRef.current = true; setRepsIndex(index); }, []);
-  const mudarCargaIndex = useCallback((index: number) => { cargaTocadaRef.current = true; setCargaIndex(index); }, []);
-  const mudarCargaText = useCallback((texto: string) => {
-    cargaTocadaRef.current = true;
-    cargaDigitadaRef.current = { enviadaCom: null };
-    setCargaErro(null);
-    setCargaText((antes) => semZeroAEsquerda(texto, antes));
-  }, []);
   const escolherDescanso = (segundos: number | null) => {
     setDescanso(segundos);
     onEscolherDescanso?.(sessaoExercicio.id, segundos);
@@ -306,59 +194,6 @@ export function ExercicioDetalheScreen({
     setTimer(null);
   };
 
-  // --- kg mode toggle ---
-  const switchToText = () => {
-    setPediuDigitar(true);
-    setCargaText(String(KG_VALUES[cargaIndex]));
-    setCargaMode('text');
-  };
-
-  const switchToCarousel = () => {
-    const num = parseDecimalInput(cargaText);
-    if (Number.isFinite(num) && num >= 0) setCargaIndex(kgIndexFor(num));
-    setCargaMode('carousel');
-  };
-
-  const switchRepsToText = () => {
-    setPediuDigitar(true);
-    setRepsText(String(repsIndex + 1));
-    setRepsMode('text');
-  };
-
-  const switchRepsToCarousel = () => {
-    const num = parseInt(repsText, 10);
-    if (Number.isInteger(num) && num >= 1 && num <= 30) setRepsIndex(num - 1);
-    setRepsMode('carousel');
-  };
-
-  // sugestao fills text mode (exact decimal values may not be in carousel steps)
-  const handleSugestao = () => {
-    cargaTocadaRef.current = true;
-    setPediuDigitar(true);
-    setCargaText(String(sugestao!.cargaSugerida));
-    setCargaMode('text');
-  };
-
-  // A carga do bloco vem do seletor: não troca de modo nem abre o teclado, salvo se passar dele.
-  const usarSugestaoDoBloco = (cargaKg: number, reps: number) => {
-    cargaTocadaRef.current = true;
-    repsTocadaRef.current = true;
-    setCargaText(String(cargaKg));
-    if (cargaEstaNoSeletor(cargaKg)) setCargaIndex(kgIndexFor(cargaKg));
-    else setCargaMode('text');
-    setRepsText(String(reps));
-    if (reps <= 30) setRepsIndex(reps - 1);
-    else setRepsMode('text');
-  };
-
-  const adjustCarga = (delta: number) => {
-    cargaTocadaRef.current = true;
-    const current = parseDecimalInput(cargaText);
-    const base = Number.isFinite(current) && current >= 0 ? current : 0;
-    const result = Math.max(0, Math.round((base + delta) * 10) / 10);
-    setCargaText(String(result));
-  };
-
   // --- custom rest ---
   const handleConfirmCustomDescanso = () => {
     const num = parseInt(customDescansoText, 10);
@@ -372,25 +207,11 @@ export function ExercicioDetalheScreen({
   const isCustomDescanso = descanso !== null && !DESCANSO_PRESETS.some(p => p.value === descanso);
 
   // --- submit ---
-  const valoresDigitados = (): ValoresDigitados => ({
-    // Fora de carga × repetições, a carga (opcional) só existe como texto, qualquer que seja o modo.
-    carga: cargaEhOpcional || cargaMode === 'text' ? cargaText : KG_VALUES[cargaIndex],
-    repeticoes: trackingType === 'reps_only' ? repsOnlyText : repsMode === 'carousel' ? repsIndex + 1 : repsText,
-    minutos: duracaoMinText,
-    segundos: trackingType === 'hold' ? holdSecText : duracaoSecText,
-    intensidade: intensidadeText,
-    distancia: distanciaText,
-  });
-  /** Carga que não vale: mostra o erro no campo e leva o foco até ele, que pode estar fora da tela. */
-  const mostrarCargaInvalida = () => {
-    setCargaErro(t('sessao.detalhe.cargaInvalida'));
-    campoCargaRef.current?.focus();
-  };
   /** Grava e só então limpa o formulário e inicia o descanso; na falha, mostra o erro e mantém o que foi digitado. */
   const enviarSerie = async (input: RegistrarSerieInput): Promise<ResultadoGravacao> => {
     const resultado = await onRegistrarSerie(input);
     if (typeof resultado === 'object') {
-      if (cargaDigitadaRef.current) cargaDigitadaRef.current = { enviadaCom: null };
+      formulario.envioFalhou();
       setFormError(resultado.erro);
       return 'falhou';
     }
@@ -401,14 +222,14 @@ export function ExercicioDetalheScreen({
   };
   const registrarSerie = async (): Promise<ResultadoGravacao> => {
     setFormError(null);
-    const validacao = validarSerie(trackingType, cargaEhOpcional, valoresDigitados());
+    const validacao = validarSerie(trackingType, cargaEhOpcional, formulario.valoresDigitados());
     if (!validacao.ok) {
       const { campo, chave } = validacao.erro;
-      if (cargaEhOpcional && campo === 'carga') mostrarCargaInvalida();
+      if (cargaEhOpcional && campo === 'carga') formulario.mostrarCargaInvalida(t(chave));
       else setFormError(t(chave));
       return 'falhou';
     }
-    if (trackingType === 'hold' || trackingType === 'reps_only') marcarCargaEnviada();
+    if (trackingType === 'hold' || trackingType === 'reps_only') formulario.marcarCargaEnviada(series.length);
 
     // Degrau 2 preenchido porém inválido bloqueia o registro (vazio = convite, sem bloqueio) — achado #1 (r1).
     const comDegrau = trackingType !== 'cardio' && trackingType !== 'hold' && trackingType !== 'reps_only';
@@ -434,18 +255,18 @@ export function ExercicioDetalheScreen({
     tipo: trackingType,
     cargaOpcional: cargaEhOpcional,
     exercicio: sessaoExercicio,
-    valores: valoresDigitados(),
+    valores: formulario.valoresDigitados(),
     registradas: series.length,
-    cargasDeHoje,
-    historico: historicoDoExercicio ?? [],
+    cargasDeHoje: series.filter((s) => s.tipoSerie === 'valida').map((s) => s.cargaKg || null),
+    historico: formulario.historico,
   });
   const seriesAPreencher = textoDoQueSeraGravado(trackingType, cargaEhOpcional, seriesDoConcluir(), locale, formatNumber);
 
   /** As séries que faltam levariam a carga do campo: sem uma que valha, nada é gravado. */
   const cargaImpedeConcluir = (): boolean => {
     const impede = cargaEhOpcional && seriesQueFaltam(sessaoExercicio.seriesRecomendadas, series.length) > 0
-      && Number.isNaN(lerCargaOpcional(cargaText));
-    if (impede) mostrarCargaInvalida();
+      && Number.isNaN(lerCargaOpcional(estado.cargaTexto));
+    if (impede) formulario.mostrarCargaInvalida(t('sessao.detalhe.cargaInvalida'));
     return impede;
   };
 
@@ -453,7 +274,7 @@ export function ExercicioDetalheScreen({
   const concluirExercicio = async (): Promise<ResultadoGravacao> => {
     if (cargaImpedeConcluir()) return 'falhou';
     setFormError(null);
-    marcarCargaEnviada();
+    formulario.marcarCargaEnviada(series.length);
     const inputs = seriesDoConcluir().map((valores) => ({ sessaoExercicioId: sessaoExercicio.id, ...valores, observacao: '' }));
     if (inputs.length > 0 && (await onRegistrarSeriesEmLote(inputs)) === false) {
       setFormError(t('sessao.errors.registrarSeries'));
@@ -710,7 +531,7 @@ export function ExercicioDetalheScreen({
           repeticoes={sessaoExercicio.execucoesRecomendadas}
           repeticoesMax={sessaoExercicio.execucoesMaximas ?? null}
           locale={locale}
-          onUsar={usarSugestaoDoBloco}
+          onUsar={(cargaKg, repeticoes) => formulario.usar({ origem: 'bloco', cargaKg, repeticoes })}
           disabled={isSubmittingSerie}
         />
       ) : null}
@@ -767,7 +588,7 @@ export function ExercicioDetalheScreen({
 
           {/* Suggestion — full-width above both carousels so alignment is unaffected */}
           {escolhida?.origem === 'progressao' ? (
-            <SugestaoDeProgressao sugestao={escolhida.sugestao} cargaPadrao={sessaoExercicio.cargaPadrao} onUsar={handleSugestao} disabled={isSubmittingSerie} />
+            <SugestaoDeProgressao sugestao={escolhida.sugestao} cargaPadrao={sessaoExercicio.cargaPadrao} onUsar={() => formulario.usar({ origem: 'progressao', cargaKg: sugestao!.cargaSugerida })} disabled={isSubmittingSerie} />
           ) : null}
 
           {/* Cardio inputs — duration (min/sec) + intensity + optional distance */}
@@ -778,8 +599,8 @@ export function ExercicioDetalheScreen({
                 <View style={styles.adjustRow}>
                   <TextInput
                     style={styles.cargaInput}
-                    value={duracaoMinText}
-                    onChangeText={(texto) => setDuracaoMinText(semZeroAEsquerda(texto, duracaoMinText))}
+                    value={estado.duracaoMin}
+                    onChangeText={(texto) => mudar('duracaoMin', texto)}
                     selectTextOnFocus
                     keyboardType="number-pad"
                     placeholder={t('sessao.detalhe.minPlaceholder')}
@@ -789,8 +610,8 @@ export function ExercicioDetalheScreen({
                   />
                   <TextInput
                     style={styles.cargaInput}
-                    value={duracaoSecText}
-                    onChangeText={(texto) => setDuracaoSecText(semZeroAEsquerda(texto, duracaoSecText))}
+                    value={estado.duracaoSeg}
+                    onChangeText={(texto) => mudar('duracaoSeg', texto)}
                     selectTextOnFocus
                     keyboardType="number-pad"
                     placeholder={t('sessao.detalhe.segPlaceholder')}
@@ -804,8 +625,8 @@ export function ExercicioDetalheScreen({
                 <Text style={styles.pickerLabel}>{t('sessao.detalhe.intensidadeLabel')}</Text>
                 <TextInput
                   style={styles.cargaInput}
-                  value={intensidadeText}
-                  onChangeText={(texto) => setIntensidadeText(semZeroAEsquerda(texto, intensidadeText))}
+                  value={estado.intensidade}
+                  onChangeText={(texto) => mudar('intensidade', texto)}
                   selectTextOnFocus
                   keyboardType="decimal-pad"
                   placeholder={t('sessao.detalhe.opcionalPlaceholder')}
@@ -818,8 +639,8 @@ export function ExercicioDetalheScreen({
                 <Text style={styles.pickerLabel}>{t('sessao.detalhe.distanciaMLabel')}</Text>
                 <TextInput
                   style={styles.cargaInput}
-                  value={distanciaText}
-                  onChangeText={(texto) => setDistanciaText(semZeroAEsquerda(texto, distanciaText))}
+                  value={estado.distancia}
+                  onChangeText={(texto) => mudar('distancia', texto)}
                   selectTextOnFocus
                   keyboardType="decimal-pad"
                   placeholder={t('sessao.detalhe.opcionalPlaceholder')}
@@ -838,8 +659,8 @@ export function ExercicioDetalheScreen({
                 <Text style={styles.pickerLabel}>{t('sessao.detalhe.duracaoSegundosLabel')}</Text>
                 <TextInput
                   style={styles.cargaInput}
-                  value={holdSecText}
-                  onChangeText={(texto) => setHoldSecText(semZeroAEsquerda(texto, holdSecText))}
+                  value={estado.holdSeg}
+                  onChangeText={(texto) => mudar('hold', texto)}
                   selectTextOnFocus
                   keyboardType="number-pad"
                   placeholder="0"
@@ -859,8 +680,8 @@ export function ExercicioDetalheScreen({
                 <Text style={styles.pickerLabel}>{t('sessao.common.repsLabel')}</Text>
                 <TextInput
                   style={styles.cargaInput}
-                  value={repsOnlyText}
-                  onChangeText={(texto) => setRepsOnlyText(semZeroAEsquerda(texto, repsOnlyText))}
+                  value={estado.repsSoTexto}
+                  onChangeText={(texto) => mudar('repsSo', texto)}
                   selectTextOnFocus
                   keyboardType="number-pad"
                   placeholder="0"
@@ -875,12 +696,12 @@ export function ExercicioDetalheScreen({
 
           {cargaEhOpcional ? (
             <CampoCargaOpcional
-              value={cargaText}
-              onChangeText={mudarCargaText}
+              value={estado.cargaTexto}
+              onChangeText={(texto) => mudar('carga', texto)}
               editable={!isSubmittingSerie}
-              erro={cargaErro}
+              erro={estado.cargaErro}
               avisarPersonal={sessaoDeFicha}
-              campoRef={campoCargaRef}
+              campoRef={formulario.campoCargaRef}
             />
           ) : null}
 
@@ -888,18 +709,18 @@ export function ExercicioDetalheScreen({
           {trackingType === 'reps_load' ? (
           <View style={styles.textModeRow}>
             {/* Carga column */}
-            {cargaMode === 'carousel' ? (
+            {estado.cargaModo === 'carousel' ? (
               <View style={styles.pickerCol}>
                 <View style={styles.pickerLabelRow}>
                   <Text style={styles.pickerLabel}>{t('sessao.common.cargaKgLabel')}</Text>
-                  <Pressable onPress={switchToText}>
+                  <Pressable onPress={() => formulario.usarTexto('carga')}>
                     <Text style={styles.modeToggleText}>{t('sessao.common.digitar')}</Text>
                   </Pressable>
                 </View>
                 <PickerCarousel
                   count={KG_VALUES.length}
-                  selectedIndex={cargaIndex}
-                  onChangeIndex={mudarCargaIndex}
+                  selectedIndex={estado.cargaIndice}
+                  onChangeIndex={formulario.rolarCarga}
                   formatItem={formatKgItem}
                 />
               </View>
@@ -907,27 +728,27 @@ export function ExercicioDetalheScreen({
               <View style={styles.textModeCol}>
                 <View style={styles.pickerLabelRow}>
                   <Text style={styles.pickerLabel}>{t('sessao.common.cargaKgLabel')}</Text>
-                  <Pressable onPress={switchToCarousel}>
+                  <Pressable onPress={() => formulario.usarSeletor('carga')}>
                     <Text style={styles.modeToggleText}>{t('sessao.common.rolar')}</Text>
                   </Pressable>
                 </View>
                 <TextInput
                   style={styles.cargaInput}
-                  value={cargaText}
-                  onChangeText={mudarCargaText}
+                  value={estado.cargaTexto}
+                  onChangeText={(texto) => mudar('carga', texto)}
                   selectTextOnFocus
                   keyboardType="decimal-pad"
                   placeholder="0"
                   placeholderTextColor={c.inputPlaceholder}
                   textAlign="center"
                   editable={!isSubmittingSerie}
-                  autoFocus={pediuDigitar && repsMode !== 'text'}
+                  autoFocus={estado.pediuDigitar && estado.repsModo !== 'text'}
                 />
                 <View style={styles.adjustRow}>
                   {([-5, -2.5, 2.5, 5] as const).map((delta) => (
                     <Pressable
                       key={delta}
-                      onPress={() => adjustCarga(delta)}
+                      onPress={() => formulario.passo(delta)}
                       disabled={isSubmittingSerie}
                       style={({ pressed }) => [styles.adjustBtn, pressed ? { opacity: 0.6 } : null]}
                     >
@@ -939,18 +760,18 @@ export function ExercicioDetalheScreen({
             )}
 
             {/* Reps column */}
-            {repsMode === 'carousel' ? (
+            {estado.repsModo === 'carousel' ? (
               <View style={styles.pickerCol}>
                 <View style={styles.pickerLabelRow}>
                   <Text style={styles.pickerLabel}>{t('sessao.common.repsLabel')}</Text>
-                  <Pressable onPress={switchRepsToText}>
+                  <Pressable onPress={() => formulario.usarTexto('reps')}>
                     <Text style={styles.modeToggleText}>{t('sessao.common.digitar')}</Text>
                   </Pressable>
                 </View>
                 <PickerCarousel
-                  count={30}
-                  selectedIndex={repsIndex}
-                  onChangeIndex={mudarRepsIndex}
+                  count={REPS_NO_SELETOR}
+                  selectedIndex={estado.repsIndice}
+                  onChangeIndex={formulario.rolarReps}
                   formatItem={formatRepsItem}
                 />
               </View>
@@ -958,21 +779,21 @@ export function ExercicioDetalheScreen({
               <View style={styles.textModeCol}>
                 <View style={styles.pickerLabelRow}>
                   <Text style={styles.pickerLabel}>{t('sessao.common.repsLabel')}</Text>
-                  <Pressable onPress={switchRepsToCarousel}>
+                  <Pressable onPress={() => formulario.usarSeletor('reps')}>
                     <Text style={styles.modeToggleText}>{t('sessao.common.rolar')}</Text>
                   </Pressable>
                 </View>
                 <TextInput
                   style={styles.cargaInput}
-                  value={repsText}
-                  onChangeText={(texto) => { repsTocadaRef.current = true; setRepsText(semZeroAEsquerda(texto, repsText)); }}
+                  value={estado.repsTexto}
+                  onChangeText={(texto) => mudar('reps', texto)}
                   selectTextOnFocus
                   keyboardType="number-pad"
                   placeholder="0"
                   placeholderTextColor={c.inputPlaceholder}
                   textAlign="center"
                   editable={!isSubmittingSerie}
-                  autoFocus={pediuDigitar}
+                  autoFocus={estado.pediuDigitar}
                 />
               </View>
             )}
